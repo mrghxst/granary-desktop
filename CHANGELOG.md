@@ -5,6 +5,18 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-11-30
+Dependency security fixes and up-to-date documentation.
+
+### Changed
+
+- The README, website and documentation describe the current version, with new screenshots and pages for streaming
+  quality, audiobooks and reading, and Watch Together.
+
+### Security
+
+- Updated the `url` (RUSTSEC-2026-0592) and `cookie` (RUSTSEC-2026-0594) libraries, and Next.js on the website.
+
 ## [0.7.4] - 2026-11-30
 Volume control in the audiobook player.
 
