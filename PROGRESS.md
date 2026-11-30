@@ -141,6 +141,7 @@ Releases: tags are published by the workflow as public pre-releases; no drafts (
   the mock answers every plan as direct play, so a live transcode check is in MANUAL_TEST_CHECKLIST.md.
 
 ## Log (newest first, one line per completed step)
+- 2026-11-30 0.7.4: volume control in the audiobook player; a reused mpv core keeps its shown volume and mute (regression test); tag v0.7.4 at the owner's request.
 - 2026-11-22 0.7.1: redesigned audiobook player, no automatic full screen for audiobooks; first release delivered through the in-app updater; tag v0.7.1 at the owner's request.
 - 2026-11-28 0.7.2: a slow first second no longer lowers quality to a transcode; tag v0.7.2 at the owner's request.
 - 2026-11-28 0.7.3: picture subtitles (PGS/DVD/DVB) show the line on screen right after a track switch; tag v0.7.3 at the owner's request.

@@ -5,6 +5,9 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-11-30
+Volume control in the audiobook player.
+
 ### Fixed
 
 - The audiobook player has a volume control: mute, a slider (also with the mouse wheel over it) and the video player's
