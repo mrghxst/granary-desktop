@@ -42,6 +42,8 @@ struct State {
     dismissed: HashSet<String>,
     counter: u64,
     access_lifetime: i64,
+    /// How long playback starts and replans take (a slow server).
+    playback_delay: Duration,
     live_access: HashSet<String>,
     /// refresh token → user id
     live_refresh: HashMap<String, String>,
@@ -676,6 +678,10 @@ impl MockSiloApi {
         self.with_state(|s| s.access_lifetime = secs);
     }
     /// Every issued access token becomes invalid (as after expiry).
+    /// Playback starts and replans take this long from now on (a slow server).
+    pub fn set_playback_delay(&self, delay: Duration) {
+        self.with_state(|s| s.playback_delay = delay);
+    }
     pub fn expire_access_tokens(&self) {
         self.with_state(|s| s.live_access.clear());
     }
@@ -1471,8 +1477,10 @@ impl SiloApi for MockSiloApi {
     async fn logout(&self, _origin: &str, auth: &Auth) -> Result<()> {
         self.check(auth)?;
         self.with_state(|s| {
-            s.live_access.remove(auth.access.expose());
-            s.live_refresh.clear();
+            let access = auth.access.expose();
+            s.live_access.remove(access);
+            // Only the caller's session, as on the server.
+            s.live_refresh.remove(&access.replace("access", "refresh"));
         });
         Ok(())
     }
@@ -1763,6 +1771,7 @@ impl SiloApi for MockSiloApi {
     }
 
     async fn start_playback(&self, _origin: &str, auth: &Auth, body: &PlaybackStartBody) -> Result<PlaybackDecision> {
+        tokio::time::sleep(self.with_state(|s| s.playback_delay)).await;
         self.check(auth)?;
         self.check_profile(auth)?
             .ok_or_else(|| problem(400, "profile_required"))?;
@@ -1942,6 +1951,7 @@ impl SiloApi for MockSiloApi {
         session_id: &str,
         body: &PlaybackReplanBody,
     ) -> Result<PlaybackDecision> {
+        tokio::time::sleep(self.with_state(|s| s.playback_delay)).await;
         self.check(auth)?;
         self.check_profile(auth)?;
         Self::check_installation(&body.installation_id)?;

@@ -31,6 +31,8 @@ const RELOADS_PER_SESSION: u32 = 2;
 const EARLY_EOF_SECONDS: f64 = 60.0;
 /// New attempts after the reloads are exhausted.
 const RENEGOTIATIONS: u32 = 1;
+/// After playing this long without a break, earlier drops no longer count against the limits above.
+const STEADY: Duration = Duration::from_secs(60);
 /// How long `stop` waits for the server stop before the UI moves on; delivery continues in the background with the
 /// same stop id (phase-6 review M2).
 const STOP_WAIT: Duration = Duration::from_secs(4);
@@ -229,6 +231,8 @@ pub struct Controller {
     server_ended: bool,
     reloads: u32,
     renegotiations: u32,
+    /// Playing without a break since this moment, while drops are counted ([`STEADY`]).
+    steady_since: Option<Instant>,
     retry_at: Option<Instant>,
     started_reported: bool,
     /// At most one progress sample in flight (sequence order is kept).
@@ -402,6 +406,7 @@ impl Controller {
             server_ended: false,
             reloads: 0,
             renegotiations: 0,
+            steady_since: None,
             retry_at: None,
             started_reported: false,
             progress_inflight: None,
@@ -475,18 +480,44 @@ impl Controller {
         }
     }
 
+    /// Ask the server to start playing. When the viewer stops before it answered (this future is dropped), the
+    /// session it then opens is ended again.
+    async fn start_playback(&self, start_seconds: f64) -> Result<PlaybackDecision, ApiError> {
+        let session = Arc::clone(&self.session);
+        let body = self.start_body(start_seconds);
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        tokio::spawn(async move {
+            let answer = session.start_playback(&body).await;
+            if let Err(Ok(unwanted)) = tx.send(answer)
+                && let Some((id, _)) = unwanted.playable()
+            {
+                tracing::info!("playback was stopped before it started; ending its session");
+                let stop = PlaybackStopBody {
+                    installation_id: body.installation_id.clone(),
+                    stop_id: mint_id(),
+                    sequence: None,
+                    position: None,
+                    is_paused: None,
+                };
+                deliver_stop(Arc::clone(&session), id.to_owned(), stop).await;
+            }
+        });
+        rx.await
+            .unwrap_or_else(|_| Err(ApiError::Internal("the start request was lost".into())))
+    }
+
     /// Start a new attempt at `start_seconds` and load it.
     async fn negotiate(&mut self, start_seconds: f64) -> Result<(), ControllerError> {
         self.attempt_id = mint_id();
         // A new attempt discards the kept estimate (the server's learned limit, if any, still applies).
         self.kept_estimate = None;
-        let decision = match self.session.start_playback(&self.start_body(start_seconds)).await {
+        let decision = match self.start_playback(start_seconds).await {
             Err(e) if e.problem_id() == Some("installation_changed") => {
                 tracing::warn!("installation changed; refreshing playback capabilities");
                 self.caps = Self::capabilities(&self.session).await?;
                 self.installation_id = self.caps.installation_id.clone().unwrap_or_default();
                 self.attempt_id = mint_id();
-                self.session.start_playback(&self.start_body(start_seconds)).await?
+                self.start_playback(start_seconds).await?
             }
             other => other?,
         };
@@ -739,6 +770,7 @@ impl Controller {
             self.recover().await;
             return;
         }
+        self.forgive_drops(now);
         self.check_sync(now);
         let interval = match self.state.phase {
             Phase::Playing | Phase::Buffering => PROGRESS_INTERVAL,
@@ -747,6 +779,18 @@ impl Controller {
         };
         if self.started_reported && self.last_progress.is_none_or(|t| now.duration_since(t) >= interval) {
             self.request_progress();
+        }
+    }
+
+    fn forgive_drops(&mut self, now: Instant) {
+        let playing = self.state.phase == Phase::Playing && self.retry_at.is_none();
+        if !playing || (self.reloads == 0 && self.renegotiations == 0) {
+            self.steady_since = None;
+        } else if now.duration_since(*self.steady_since.get_or_insert(now)) >= STEADY {
+            tracing::info!("the stream is steady again; reconnect limits reset");
+            self.reloads = 0;
+            self.renegotiations = 0;
+            self.steady_since = None;
         }
     }
 
@@ -1865,6 +1909,29 @@ mod tests {
                 .iter()
                 .any(|n| matches!(n, Notice::Error { code, fatal: true, .. } if code == "stream_failed"))
         );
+    }
+
+    #[tokio::test]
+    async fn drops_far_apart_never_use_up_the_reconnects() {
+        let mut r = rig(args()).await;
+        let c = &mut r.controller;
+        let fail = MpvEvent::EndFile {
+            reason: EndReason::Error("network".into()),
+        };
+        let mut now = Instant::now();
+        for drop in 0..8 {
+            c.on_event(&MpvEvent::FileLoaded).await;
+            c.on_event(&MpvEvent::PlaybackRestart).await;
+            play_to(c, 42.0).await;
+            c.tick(now).await;
+            now += STEADY;
+            c.tick(now).await;
+            c.on_event(&fail).await;
+            now += Duration::from_secs(120);
+            c.tick(now).await;
+            assert!(!c.is_finished(), "drop {drop}");
+        }
+        assert_eq!(r.api.playback_log().starts.len(), 1, "a reload is enough each time");
     }
 
     #[tokio::test]

@@ -389,8 +389,8 @@ pub struct PageQuery {
 /// `reqwest` + rustls with the platform verifier (Windows certificate store, ADR-0004 L3).
 pub struct HttpSiloApi {
     http: reqwest::Client,
-    /// Media client: no total timeout (a film streams for hours), but a read timeout so a stalled connection fails
-    /// and the player reconnects.
+    /// Media client (streams, whole books, theme audio): no total timeout (a film streams for hours), but a read
+    /// timeout so a stalled connection fails and the player reconnects.
     media: reqwest::Client,
     device: DeviceIdentity,
 }
@@ -727,7 +727,9 @@ impl SiloApi for HttpSiloApi {
             url_segment(content_id),
             url_segment(file_id)
         );
-        let mut resp = send_raw(self.authed(Method::GET, origin, &path, auth)).await?;
+        // The media client: a large book takes longer than the API client's total limit.
+        let request = self.device_headers(self.media.get(format!("{origin}{path}")));
+        let mut resp = send_raw(Self::with_auth(request, auth)).await?;
         let too_large = || ApiError::Internal("ebook too large to open".into());
         if resp.content_length().is_some_and(|n| n > MAX_EBOOK_BYTES as u64) {
             return Err(too_large());
@@ -928,8 +930,8 @@ impl SiloApi for HttpSiloApi {
     }
 
     async fn fetch_audio(&self, url: &str) -> Result<Vec<u8>> {
-        // As for artwork: no device identity, no bearer, no profile headers.
-        let mut resp = send_raw(self.http.get(url).header("Accept", "audio/*, video/mp4")).await?;
+        // As for artwork: no device identity, no bearer, no profile headers. The media client has no total limit.
+        let mut resp = send_raw(self.media.get(url).header("Accept", "audio/*, video/mp4")).await?;
         let too_large = || ApiError::Internal("theme audio too large".into());
         if resp.content_length().is_some_and(|n| n > MAX_AUDIO_BYTES as u64) {
             return Err(too_large());

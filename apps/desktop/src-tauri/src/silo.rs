@@ -276,20 +276,30 @@ impl SiloState {
 
     pub async fn login(&self, server_id: &str, username: &str, password: Secret) -> CmdResult<LoginView> {
         let record = Self::record(&*self.registry.lock().await, server_id)?;
-        if record.account.is_some() {
-            // One account per server: end the previous session first so its credential does not linger (M2).
-            self.sign_out(server_id).await?;
-        }
-        let (session, user) = Session::login(
+        // One account per server: the previous session ends once the new password is accepted, so its credential does
+        // not linger (M2) and a typo signs nobody out.
+        let previous = match &record.account {
+            Some(_) => self.session(server_id).await.ok(),
+            None => None,
+        };
+        let (session, user) = Session::login_replacing(
             self.api.clone(),
             self.store.clone(),
             &record.origin,
             server_id,
             username.trim(),
             &password,
+            previous.as_deref(),
         )
         .await?;
         let account = session.account().clone();
+        if let Some(old) = record
+            .account
+            .filter(|a| previous.is_none() && a.user_id != account.user_id)
+        {
+            self.store
+                .delete(&granary_silo_api::credentials::account_key(server_id, &old.user_id))?;
+        }
         self.sessions
             .lock()
             .await
@@ -645,6 +655,12 @@ mod tests {
         s.login(&id, "alice", Secret::new("pw")).await?;
         assert_eq!(store.len(), 1);
         assert_eq!(api.live_sessions(), 1, "previous session revoked");
+        let err = s.login(&id, "alice", Secret::new("typo")).await.unwrap_err();
+        assert_eq!(err.code, "invalid_credentials");
+        assert_eq!(s.profiles(&id).await?.len(), 2, "a wrong password signs nobody out");
+        // The stored credential is the new session's: a restart resumes it.
+        let restarted = SiloState::new(api.clone(), store.clone(), path.clone());
+        assert_eq!(restarted.profiles(&id).await?.len(), 2);
         let _ = std::fs::remove_dir_all(path.parent().unwrap_or(&path));
         Ok(())
     }

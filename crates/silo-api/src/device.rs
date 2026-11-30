@@ -29,8 +29,9 @@ struct DeviceFile {
 impl DeviceIdentity {
     /// Load `device.json` from `path`, creating it with a new UUID when it is missing or unreadable.
     pub fn load_or_create(path: &Path, client_version: &str) -> Result<Self> {
-        let existing = std::fs::read_to_string(path)
+        let existing = crate::registry::read_retrying(path)
             .ok()
+            .flatten()
             .and_then(|s| serde_json::from_str::<DeviceFile>(&s).ok())
             .filter(|f| uuid::Uuid::parse_str(&f.device_id).is_ok());
         let id = match existing {
@@ -39,7 +40,7 @@ impl DeviceIdentity {
                 let id = uuid::Uuid::new_v4().to_string();
                 let json = serde_json::to_string_pretty(&DeviceFile { device_id: id.clone() })
                     .map_err(|e| ApiError::Storage(e.to_string()))?;
-                crate::registry::write_atomic(path, json.as_bytes())?;
+                crate::registry::write_atomic(path, json.as_bytes()).map_err(|e| ApiError::Storage(e.to_string()))?;
                 id
             }
         };

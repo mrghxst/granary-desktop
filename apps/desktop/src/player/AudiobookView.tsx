@@ -52,7 +52,7 @@ type Menu = "speed" | "sleep" | null;
  */
 export function AudiobookView() {
   const { t } = useTranslation();
-  const { state, ctx, start, toast, sleep, setSleep, window: win, setWindow } = usePlayer();
+  const { state, ctx, start, stop, toast, sleep, setSleep, window: win, setWindow } = usePlayer();
   const [detail, setDetail] = useState<CatalogItemDetail | null>(null);
   const [showChapters, setShowChapters] = useState(false);
   const [menu, setMenu] = useState<Menu>(null);
@@ -175,7 +175,7 @@ export function AudiobookView() {
         if (menu) setMenu(null);
         else if (showChapters) setShowChapters(false);
         else if (win.fullscreen) toggleFullscreen(false);
-        else void player.stop().catch(() => undefined);
+        else void stop().catch(() => undefined);
       }
     };
   });
@@ -230,7 +230,7 @@ export function AudiobookView() {
         <GlassButton
           label={t("player.back")}
           onClick={() => {
-            void player.stop().catch(() => undefined);
+            void stop().catch(() => undefined);
           }}
         >
           <ArrowLeft className="size-5" />

@@ -16,6 +16,7 @@ pub mod registry;
 pub mod secret;
 pub mod session;
 pub mod together;
+mod ws;
 
 pub use api::{Auth, HttpSiloApi, ProfileAuth, SiloApi};
 pub use error::{ApiError, Result, TlsProblem};

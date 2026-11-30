@@ -2,9 +2,10 @@
 //! are clamped/normalised on load and save, so a hand-edited or older file can never put the player into an invalid
 //! state. Defaults target the primary setup (OLED desktop HDR monitor); TV/receiver features are opt-in.
 
+use granary_silo_api::registry::{read_retrying, write_atomic};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -295,13 +296,17 @@ impl Settings {
 pub struct SettingsStore {
     path: PathBuf,
     current: Mutex<Settings>,
+    /// The file exists but could not be read at start: never overwrite it with defaults.
+    unreadable: bool,
 }
 
 impl SettingsStore {
-    /// Load, falling back to defaults for a missing file; a corrupt file is kept as `settings.json.bad`.
+    /// Load, falling back to defaults for a missing file; a corrupt file is kept as `settings.json.bad`. A file that
+    /// cannot be read (locked by a virus scanner) also gives defaults, and nothing is saved until the next start.
     pub fn load(path: PathBuf) -> Self {
-        let current = match std::fs::read_to_string(&path) {
-            Ok(text) => match serde_json::from_str::<Settings>(&text) {
+        let mut unreadable = false;
+        let current = match read_retrying(&path) {
+            Ok(Some(text)) => match serde_json::from_str::<Settings>(&text) {
                 Ok(s) => s.normalized(),
                 Err(e) => {
                     tracing::warn!(error = %e, "settings.json unreadable; using defaults");
@@ -309,11 +314,17 @@ impl SettingsStore {
                     Settings::default()
                 }
             },
-            Err(_) => Settings::default(),
+            Ok(None) => Settings::default(),
+            Err(e) => {
+                tracing::error!(error = %e, "settings.json cannot be read; using defaults, saving is off");
+                unreadable = true;
+                Settings::default()
+            }
         };
         Self {
             path,
             current: Mutex::new(current),
+            unreadable,
         }
     }
 
@@ -330,25 +341,19 @@ impl SettingsStore {
     }
 
     pub async fn set(&self, next: Settings) -> std::io::Result<Settings> {
+        if self.unreadable {
+            return Err(std::io::Error::other("settings.json could not be read at start"));
+        }
         let next = next.normalized();
         let mut cur = match self.current.lock() {
             Ok(c) => c,
             Err(poisoned) => poisoned.into_inner(),
         };
-        write_atomic(&self.path, &next)?;
+        let json = serde_json::to_vec_pretty(&next).map_err(std::io::Error::other)?;
+        write_atomic(&self.path, &json)?;
         *cur = next.clone();
         Ok(next)
     }
-}
-
-fn write_atomic(path: &Path, s: &Settings) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let tmp = path.with_extension("json.tmp");
-    let json = serde_json::to_vec_pretty(s).map_err(std::io::Error::other)?;
-    std::fs::write(&tmp, json)?;
-    std::fs::rename(&tmp, path)
 }
 
 #[tauri::command]
@@ -460,6 +465,22 @@ mod tests {
         std::fs::write(&path, "{not json").unwrap();
         assert_eq!(SettingsStore::load(path.clone()).get().await, Settings::default());
         assert!(path.with_extension("json.bad").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_file_is_never_overwritten() {
+        let dir = std::env::temp_dir().join(format!("granary-settings-locked-{}", std::process::id()));
+        let path = dir.join("settings.json");
+        // A folder in its place fails every read, as a lock does.
+        std::fs::create_dir_all(&path).unwrap();
+        let store = SettingsStore::load(path.clone());
+        assert_eq!(store.get().await, Settings::default());
+        // Readable again, as after the scan: still not overwritten with the defaults.
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::write(&path, "mine").unwrap();
+        assert!(store.set(Settings::default()).await.is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "mine");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

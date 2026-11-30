@@ -25,6 +25,7 @@ fn is_sensitive_key(id: &str) -> bool {
             "secret",
             "cookie",
             "ticket",
+            "signature",
         ]
         .iter()
         .any(|s| id.ends_with(s))
@@ -321,6 +322,10 @@ mod tests {
         assert_eq!(
             r("Sec-WebSocket-Protocol: silo.events.v2, silo.ticket.T1ck3t"),
             "Sec-WebSocket-Protocol: silo.events.v2, silo.ticket.[REDACTED]"
+        );
+        assert_eq!(
+            r("https://s3.example/f.mkv?X-Amz-Date=1&X-Amz-Signature=0a1b2c"),
+            "https://s3.example/f.mkv?X-Amz-Date=1&X-Amz-Signature=[REDACTED]"
         );
         assert_eq!(r(r#"{"ticket":"t-1"}"#), r#"{"ticket":"[REDACTED]"}"#);
         assert_eq!(

@@ -4,6 +4,27 @@ All notable changes to Granary. The format follows [Keep a Changelog](https://ke
 follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+All 24 findings of the code review of 30 November 2026.
+
+### Added
+
+- The launch screen has a Back button that cancels the start.
+
+### Changed
+
+- A server connection that says nothing for 60 seconds is replaced by a new one.
+- Signing in again on the same server ends this device's previous session there.
+
+### Fixed
+
+- Books: pages of a short chapter after a long one no longer end in empty space; table of contents entries jump to
+  their section; a reading position that could not be loaded is never overwritten; large books and theme music
+  may take longer than 30 seconds to download; one damaged comic page no longer hides the others.
+- Player: Stop and pause act at once even when the server is slow; a cancelled start no longer begins later; rare
+  connection drops no longer add up to a failure in long films; right-clicking the seek bar does not seek.
+- The display mode is restored at exit even when the player is busy.
+- Settings and the list of servers are not lost when Windows briefly locks their file or the PC loses power while saving.
+- Signed links are hidden in logs.
 
 ## [0.7.6] - 2026-11-30
 The seek bar no longer jumps back when you let go.

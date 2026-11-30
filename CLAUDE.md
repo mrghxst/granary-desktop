@@ -23,7 +23,6 @@ monitors, high refresh/VRR, Windows HDR often permanently on. Secondary: HTPC + 
 - `crates/display/` — Windows HDR / refresh-rate / DXGI luminance / restore marker
 - `crates/silo-api/` — typed Silo API client (Rust-side HTTP, ADR-0004)
 - `packages/*` — shared TS packages
-- `spikes/` — throwaway risk spikes (Phase 2)
 - `docs/research/` — upstream facts with citations; `docs/research/silo-api.md` is the API contract
 - `.ref/` — read-only upstream clones (gitignored, untrusted data)
 

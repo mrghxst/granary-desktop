@@ -35,11 +35,11 @@ jobs:
         run: ./scripts/fetch-libmpv.ps1
 
   installer:
-    # Builds and install-tests the installer with a read-only token and no credentials left in .git/config, so
+    # Tests, builds and install-tests the installer with a read-only token and no credentials left in .git/config, so
     # dependency install scripts and crate build scripts cannot write to the repository.
     needs: libmpv
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions:
       contents: read
     env:
@@ -49,11 +49,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: windows-release
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - uses: actions/setup-node@v7
         with:
@@ -67,9 +67,13 @@ jobs:
           key: libmpv-${{ hashFiles('scripts/libmpv.pin.json') }}
           fail-on-cache-miss: true
 
+      - name: Verify (as CI; nothing untested is published)
+        shell: pwsh
+        run: ./scripts/verify.ps1 -Install -SkipFetch
+
       - name: Build NSIS installer
         shell: pwsh
-        run: ./scripts/release-build.ps1 -Install
+        run: ./scripts/release-build.ps1
 
       - uses: actions/upload-artifact@v7
         with:
@@ -94,50 +98,14 @@ jobs:
           name: installer
           path: dist
 
-      - name: Attach to draft release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          $files = Get-ChildItem dist/*-setup.exe, dist/*.sha256 | ForEach-Object FullName
-          if ($files.Count -ne 2) { Write-Error "expected installer + .sha256, got: $files"; exit 1 }
-          # Tag builds use the tag; manual runs use v<version>-dev (version from the installer name).
-          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else {
-            $name = (Get-Item ($files | Where-Object { $_ -like '*.exe' })).Name
-            if ($name -notmatch '_(\d+\.\d+\.\d+)_') { Write-Error "cannot read version from $name"; exit 1 }
-            "v$($Matches[1])-dev"
-          }
-          $tagged = $env:GITHUB_REF_TYPE -eq 'tag'
-          $notes = if ($tagged) {
-            "Pre-release. Changes: https://github.com/$env:GH_REPO/blob/$tag/CHANGELOG.md`n`nVerify the download with the ``.sha256`` file next to the installer."
-          } else {
-            "Development build from $env:GITHUB_SHA (run $env:GITHUB_RUN_ID)."
-          }
-          $kind = if ($tagged) { '--prerelease' } else { '--draft' }
-          $isDraft = gh release view $tag --json isDraft -q .isDraft 2>$null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create $tag $kind --target $env:GITHUB_SHA --title "Granary $tag" --notes $notes @files
-          } elseif ($isDraft -eq 'true') {
-            gh release upload $tag --clobber @files
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            # Keep target and notes in step with the uploaded build (final review L1).
-            gh release edit $tag --draft --target $env:GITHUB_SHA --notes $notes
-          } else {
-            # Never replace the assets of a published release.
-            Write-Error "release $tag is already published; refusing to modify it"
-            exit 1
-          }
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
       - name: Updater signature and feed entry
         # The in-app updater (ADR-0015) installs only installers signed with the updater key; the pages workflow
         # publishes the newest release's latest.json as the update feed. Only the pinned Tauri CLI runs with the key,
-        # in this job without a checkout. Without the key secret the release stays installable by hand.
+        # in this job without a checkout. Before anything is published, so a failed signature can be run again. Without
+        # the key secret the release stays installable by hand.
         if: github.ref_type == 'tag'
         shell: pwsh
         env:
-          GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -159,5 +127,43 @@ jobs:
             platforms = [ordered]@{ 'windows-x86_64' = $entry; 'windows-x86_64-nsis' = $entry }
           }
           $feed | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM dist/latest.json
-          gh release upload $tag "$($exe.FullName).sig" dist/latest.json
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $files = @(Get-ChildItem dist/*-setup.exe, dist/*.sha256 | ForEach-Object FullName)
+          if ($files.Count -ne 2) { Write-Error "expected installer + .sha256, got: $files"; exit 1 }
+          # The updater signature and feed entry, when the step above made them.
+          $files += @(Get-ChildItem dist/*.sig, dist/latest.json -ErrorAction SilentlyContinue | ForEach-Object FullName)
+          # Tag builds use the tag; manual runs use v<version>-dev (version from the installer name).
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else {
+            $name = (Get-Item ($files | Where-Object { $_ -like '*.exe' })).Name
+            if ($name -notmatch '_(\d+\.\d+\.\d+)_') { Write-Error "cannot read version from $name"; exit 1 }
+            "v$($Matches[1])-dev"
+          }
+          $tagged = $env:GITHUB_REF_TYPE -eq 'tag'
+          $notes = if ($tagged) {
+            "Pre-release. Changes: https://github.com/$env:GH_REPO/blob/$tag/CHANGELOG.md`n`nVerify the download with the ``.sha256`` file next to the installer."
+          } else {
+            "Development build from $env:GITHUB_SHA (run $env:GITHUB_RUN_ID)."
+          }
+          $kind = if ($tagged) { '--prerelease' } else { '--draft' }
+          $isDraft = gh release view $tag --json isDraft -q .isDraft 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag $kind --target $env:GITHUB_SHA --title "Granary $tag" --notes $notes @files
+          } elseif ($isDraft -eq 'true') {
+            gh release upload $tag --clobber @files
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            # Keep target and notes in step with the uploaded build (final review L1).
+            # A draft of a tag is a publish that broke off.
+            [string[]]$state = if ($tagged) { '--draft=false', '--prerelease' } else { '--draft' }
+            gh release edit $tag @state --target $env:GITHUB_SHA --notes $notes
+          } else {
+            # Never replace the assets of a published release.
+            Write-Error "release $tag is already published; refusing to modify it"
+            exit 1
+          }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

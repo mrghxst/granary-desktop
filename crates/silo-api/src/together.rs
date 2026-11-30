@@ -2,15 +2,10 @@
 //! socket. A room proof (`room_access_token`) from create, join or select goes in `X-Room-Token` to mint a single-use
 //! socket ticket; the socket offers `silo.room.v2` and `silo.ticket.<ticket>` and lasts at most 5 minutes.
 //! Frames are JSON objects with a `type`; Granary relays them to the page, which runs the sync.
-use crate::{ApiError, Result, Secret};
-use futures_util::{SinkExt, StreamExt};
+use crate::ws::Socket;
+use crate::{Result, Secret};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
-use tokio::net::TcpStream;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-use tokio_tungstenite::tungstenite::http::HeaderValue;
-use tokio_tungstenite::tungstenite::{self, Message};
-use tokio_tungstenite::{Connector, MaybeTlsStream, WebSocketStream};
+use tokio_tungstenite::tungstenite::Message;
 
 pub const PROTOCOL: &str = "silo.room.v2";
 /// Frames the page may send (`internal/api/handlers/watch_together.go@749db96a` `handleRoomClientMessage`).
@@ -92,61 +87,22 @@ pub fn check_client_frame(frame: &serde_json::Value) -> std::result::Result<Stri
     Ok(text)
 }
 
-fn tls_connector() -> Result<Connector> {
-    use rustls_platform_verifier::ConfigVerifierExt;
-    let config = rustls::ClientConfig::with_platform_verifier().map_err(|e| ApiError::Tls {
-        kind: crate::TlsProblem::Other,
-        message: e.to_string(),
-    })?;
-    Ok(Connector::Rustls(Arc::new(config)))
-}
-
-fn ws_error(e: tungstenite::Error) -> ApiError {
-    match e {
-        tungstenite::Error::Http(r) => ApiError::Http {
-            status: r.status().as_u16(),
-            problem: None,
-            retry_after: None,
-        },
-        tungstenite::Error::Io(e) => ApiError::Unreachable(e.to_string()),
-        other => ApiError::Unreachable(other.to_string()),
-    }
-}
-
 pub struct RoomSocket {
-    ws: WebSocketStream<MaybeTlsStream<TcpStream>>,
+    ws: Socket,
 }
 
 impl RoomSocket {
     pub async fn connect(origin: &str, room_id: &str, ticket: &Secret) -> Result<Self> {
-        let url = socket_url(origin, room_id)?;
-        let mut request = url.into_client_request().map_err(ws_error)?;
-        let protocols = HeaderValue::from_str(&format!("{PROTOCOL}, silo.ticket.{}", ticket.expose()))
-            .map_err(|_| ApiError::Internal("ticket is not a valid header value".into()))?;
-        request.headers_mut().insert("sec-websocket-protocol", protocols);
-        let connector = if origin.starts_with("https:") {
-            Some(tls_connector()?)
-        } else {
-            None
-        };
-        let (ws, response) = tokio_tungstenite::connect_async_tls_with_config(request, None, true, connector)
-            .await
-            .map_err(ws_error)?;
-        let chosen = response
-            .headers()
-            .get("sec-websocket-protocol")
-            .and_then(|v| v.to_str().ok());
-        if chosen != Some(PROTOCOL) {
-            return Err(ApiError::Internal(format!("room socket chose protocol {chosen:?}")));
-        }
+        let ws = Socket::connect(socket_url(origin, room_id)?, PROTOCOL, ticket).await?;
         Ok(Self { ws })
     }
 
     pub async fn send(&mut self, text: String) -> Result<()> {
-        self.ws.send(Message::text(text)).await.map_err(ws_error)
+        self.ws.send(text).await
     }
 
-    /// The next JSON frame; `None` once the socket closed. Protocol pings are answered by the library while reading.
+    /// The next JSON frame; `None` once the socket closed. Protocol pings are answered while
+    /// reading; silence is an error.
     pub async fn next(&mut self) -> Option<Result<serde_json::Value>> {
         loop {
             match self.ws.next().await? {
@@ -159,14 +115,13 @@ impl RoomSocket {
                 }
                 Ok(Message::Close(_)) => return None,
                 Ok(_) => {}
-                Err(tungstenite::Error::ConnectionClosed | tungstenite::Error::AlreadyClosed) => return None,
-                Err(e) => return Some(Err(ws_error(e))),
+                Err(e) => return Some(Err(e)),
             }
         }
     }
 
-    pub async fn close(mut self) {
-        let _ = self.ws.close(None).await;
+    pub async fn close(self) {
+        self.ws.close().await;
     }
 }
 
@@ -174,7 +129,9 @@ impl RoomSocket {
 #[allow(clippy::unwrap_used, clippy::result_large_err)] // test code (the handshake callback signature is fixed by tungstenite)
 mod tests {
     use super::*;
+    use futures_util::{SinkExt, StreamExt};
     use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
+    use tokio_tungstenite::tungstenite::http::HeaderValue;
 
     #[test]
     fn urls_and_frames() {

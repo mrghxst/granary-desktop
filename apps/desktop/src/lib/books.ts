@@ -142,6 +142,12 @@ export function resolveHref(base: string, href: string): string | null {
   return parts.join("/");
 }
 
+/** `path` with the fragment of the link it was resolved from. */
+export function withFragment(path: string, href: string): string {
+  const fragment = href.split("#")[1];
+  return fragment ? `${path}#${fragment}` : path;
+}
+
 function parseXml(text: string, type: DOMParserSupportedType = "application/xml"): Document {
   const doc = new DOMParser().parseFromString(text, type);
   if (type !== "text/html" && doc.getElementsByTagName("parsererror").length > 0) {
@@ -155,12 +161,11 @@ const byLocal = (root: Document | Element, name: string) =>
 
 export interface EpubSpineItem {
   path: string;
-  /** Rough length, for spreading the book fraction over chapters. */
-  weight: number;
 }
 
 export interface EpubTocEntry {
   label: string;
+  /** The spine document, with the `#fragment` the entry points at. */
   path: string;
   depth: number;
 }
@@ -198,7 +203,7 @@ export function parseOpf(xml: string, opfPath: string): EpubPackage {
     .filter((r) => r.getAttribute("linear") !== "no")
     .map((r) => manifest.get(r.getAttribute("idref") ?? ""))
     .filter((m): m is { path: string; type: string; props: string } => Boolean(m))
-    .map((m) => ({ path: m.path, weight: 1 }));
+    .map((m) => ({ path: m.path }));
   const nav = [...manifest.values()].find((m) => m.props.split(/\s+/).includes("nav"));
   const tocId = byLocal(doc, "spine")[0]?.getAttribute("toc");
   const ncx =
@@ -224,7 +229,7 @@ export function parseNav(xhtml: string, navPath: string): EpubTocEntry[] {
     let depth = 0;
     for (let p = a.parentElement; p && p !== toc; p = p.parentElement) if (p.localName === "ol") depth++;
     const label = a.textContent.replace(/\s+/g, " ").trim();
-    if (path && label) out.push({ label, path, depth: Math.max(0, depth - 1) });
+    if (href && path && label) out.push({ label, path: withFragment(path, href), depth: Math.max(0, depth - 1) });
   }
   return out;
 }
@@ -239,7 +244,7 @@ export function parseNcx(xml: string, ncxPath: string): EpubTocEntry[] {
     const path = src ? resolveHref(ncxPath, src) : null;
     let depth = 0;
     for (let p = point.parentElement; p; p = p.parentElement) if (p.localName === "navPoint") depth++;
-    if (label && path) out.push({ label, path, depth });
+    if (label && src && path) out.push({ label, path: withFragment(path, src), depth });
   }
   return out;
 }

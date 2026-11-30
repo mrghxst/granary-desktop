@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   libmpv:
-    # Small job whose only work is fetching the pinned libmpv: `contents: write` lets GITHUB_TOKEN list the private
+    # Small job whose only work is fetching the pinned libmpv: `contents: write` lets GITHUB_TOKEN list the
     # draft-release mirror (ADR-0005), so CI never depends on shinchiro still hosting the pin. No third-party code
     # (pnpm/cargo deps) runs with this token. The verified archive is handed over through the actions cache.
     runs-on: windows-latest
@@ -39,7 +39,7 @@ jobs:
         run: ./scripts/fetch-libmpv.ps1
 
   verify:
-    # No installer here (private-repo minutes); release.yml builds it on tags.
+    # No installer here (it takes long); release.yml builds it on tags.
     needs: libmpv
     runs-on: windows-latest
     timeout-minutes: 45
@@ -58,11 +58,11 @@ jobs:
           rustc --version
           cargo --version
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: windows
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - uses: actions/setup-node@v7
         with:

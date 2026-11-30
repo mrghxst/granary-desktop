@@ -8,7 +8,7 @@ use granary_player::{MpvEvent, Phase, PlayerBackend, PropValue};
 use granary_silo_api::Session;
 use granary_silo_api::playback::PlaybackSource;
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
@@ -234,6 +234,31 @@ pub enum Cmd {
     Shutdown(oneshot::Sender<()>),
 }
 
+impl Cmd {
+    /// A play/pause request: `Some(None)` toggles.
+    fn pause(&self) -> Option<Option<bool>> {
+        match self {
+            Self::Pause(to) => Some(*to),
+            Self::MediaKey("play") => Some(Some(false)),
+            Self::MediaKey("pause") => Some(Some(true)),
+            _ => None,
+        }
+    }
+
+    /// May wait for the server, and is pointless once the viewer stops.
+    fn gives_way_to_stop(&self) -> bool {
+        matches!(
+            self,
+            Self::Play { .. }
+                | Self::Seek { .. }
+                | Self::Audio(_)
+                | Self::Subtitle { .. }
+                | Self::RefreshSubtitles(_)
+                | Self::Quality { .. }
+        )
+    }
+}
+
 /// How media is arriving now (mpv's demuxer cache): the buffering-quality controller tells a slow link from an outage
 /// and measures the throughput a plan received.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -257,6 +282,7 @@ pub struct AudioDevice {
 #[derive(Clone)]
 pub struct PlayerHost {
     tx: mpsc::UnboundedSender<Cmd>,
+    output: Arc<Output>,
 }
 
 struct UiSink {
@@ -316,7 +342,7 @@ impl PlayerHost {
             relay: None,
             env,
             controller: None,
-            output,
+            output: output.clone(),
             item: MediaItem::default(),
             state: UiState::default(),
             last_emit: Instant::now(),
@@ -328,7 +354,7 @@ impl PlayerHost {
             generation: 0,
         };
         tauri::async_runtime::spawn(runner.run(rx));
-        Self { tx }
+        Self { tx, output }
     }
 
     pub fn send(&self, cmd: Cmd) {
@@ -344,13 +370,14 @@ impl PlayerHost {
     }
 
     /// Stop playback (server stop included), restore the display state and wait for it, at most `timeout`. Used on
-    /// exit; a restore that does not finish in time is repaired from the marker at the next start.
+    /// exit; when the host task is busy for longer, the display is restored from here.
     pub fn shutdown_blocking(&self, timeout: Duration) {
         let (reply, rx) = oneshot::channel();
         self.send(Cmd::Shutdown(reply));
         let done = tauri::async_runtime::block_on(async { tokio::time::timeout(timeout, rx).await.is_ok() });
         if !done {
             tracing::warn!("playback did not stop in time at exit");
+            self.output.close();
         }
     }
 }
@@ -359,22 +386,96 @@ impl Runner {
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Cmd>) {
         let mut tick = tokio::time::interval(TICK);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        // Commands that arrived while another one waited for the server.
+        let mut waiting = VecDeque::new();
         loop {
-            tokio::select! {
-                cmd = rx.recv() => match cmd {
-                    Some(cmd) => self.handle(cmd).await,
-                    None => break,
+            // `None` is a tick.
+            let next = match waiting.pop_front() {
+                Some(cmd) => Some(cmd),
+                None => tokio::select! {
+                    cmd = rx.recv() => match cmd {
+                        Some(cmd) => Some(cmd),
+                        None => break,
+                    },
+                    _ = tick.tick() => None,
                 },
-                _ = tick.tick() => {
-                    if let Some(c) = self.controller.as_mut() {
-                        c.tick(Instant::now()).await;
-                    }
-                    self.after_controller();
-                    self.housekeeping(Instant::now());
-                    self.emit_state(false);
-                }
+            };
+            if let Some(stop) = self.step(next, &mut rx, &mut waiting).await {
+                self.cut_short(&mut waiting);
+                self.handle(stop).await;
             }
         }
+    }
+
+    /// Run one command (or a tick). While it waits for the server a stop ends it and is returned, and pause reaches
+    /// the player at once; everything else waits its turn.
+    async fn step(
+        &mut self,
+        cmd: Option<Cmd>,
+        rx: &mut mpsc::UnboundedReceiver<Cmd>,
+        waiting: &mut VecDeque<Cmd>,
+    ) -> Option<Cmd> {
+        if cmd.as_ref().is_some_and(|c| !c.gives_way_to_stop()) {
+            if let Some(cmd) = cmd {
+                self.handle(cmd).await;
+            }
+            return None;
+        }
+        // A title that is only starting has nothing to pause yet.
+        let player = match cmd {
+            Some(Cmd::Play { .. }) => None,
+            _ => self.active_backend(),
+        };
+        let mut paused = self.state.paused;
+        let work = async {
+            match cmd {
+                Some(cmd) => self.handle(cmd).await,
+                None => self.tick().await,
+            }
+        };
+        tokio::pin!(work);
+        loop {
+            tokio::select! {
+                biased;
+                () = &mut work => return None,
+                cmd = rx.recv() => match cmd? {
+                    stop @ (Cmd::Stop { .. } | Cmd::Shutdown(_) | Cmd::MediaKey("stop")) => return Some(stop),
+                    other => match (other.pause(), &player) {
+                        (Some(to), Some(player)) => {
+                            paused = to.unwrap_or(!paused);
+                            if let Err(e) = player.set_pause(paused) {
+                                tracing::warn!(error = %e, "pause not applied");
+                            }
+                        }
+                        _ => waiting.push_back(other),
+                    },
+                },
+            }
+        }
+    }
+
+    /// A stop ended a command that waited for the server: what was asked for before the stop is not wanted any more.
+    fn cut_short(&mut self, waiting: &mut VecDeque<Cmd>) {
+        tracing::info!("stopped while waiting for the server");
+        waiting.retain(|c| !c.gives_way_to_stop());
+        // The command may have been stopping the previous title: finish what that would have done.
+        if self.controller.as_ref().is_none_or(Controller::is_finished) {
+            if let Some(relay) = &self.relay {
+                relay.clear();
+            }
+            let notice = Notice::Stopped { outcome: None };
+            self.ui
+                .emit(EVENT_NOTICE, serde_json::to_value(&notice).unwrap_or_default());
+        }
+    }
+
+    async fn tick(&mut self) {
+        if let Some(c) = self.controller.as_mut() {
+            c.tick(Instant::now()).await;
+        }
+        self.after_controller();
+        self.housekeeping(Instant::now());
+        self.emit_state(false);
     }
 
     fn backend(&mut self) -> Result<Arc<dyn PlayerBackend>, String> {
@@ -521,7 +622,11 @@ impl Runner {
             Cmd::MediaKey(k) => match k {
                 "play" => self.handle_pause(Some(false)),
                 "pause" => self.handle_pause(Some(true)),
-                "stop" => self.stop().await,
+                "stop" => {
+                    // The page drops a start of its own that has not reached the host yet.
+                    self.ui.emit(EVENT_MEDIA_KEY, serde_json::json!("stop"));
+                    self.stop().await;
+                }
                 other => self.ui.emit(EVENT_MEDIA_KEY, serde_json::json!(other)),
             },
             Cmd::Event(ev) => self.on_event(ev).await,
@@ -585,7 +690,7 @@ impl Runner {
                     tracing::warn!(error = %e, "mpv stop failed at exit");
                 }
                 let output = self.output.clone();
-                run_blocking(move || output.release());
+                run_blocking(move || output.close());
                 self.stop().await;
                 self.idle_since = None;
                 let _ = reply.send(());
@@ -931,17 +1036,7 @@ mod tests {
             output,
         );
         let session = Arc::new(demo_session().await);
-        let args = StartArgs {
-            item_id: "m1".into(),
-            file_id: "m1-f1".into(),
-            profile_id: "1".into(),
-            start_seconds: 0.0,
-            audio_index: None,
-            subtitle_index: None,
-            quality: "auto".into(),
-            cap_kbps: None,
-            ignore_learned_limit: false,
-        };
+        let args = demo_args();
         let r = host
             .ask(|reply| Cmd::Play {
                 session,
@@ -968,6 +1063,151 @@ mod tests {
         host.ask(Cmd::Shutdown).await.unwrap();
         assert!(!ctrl.display(&ctrl.id()).unwrap().hdr_enabled, "restored at exit");
         assert!(!dir.join(granary_display::marker::FILE_NAME).exists());
+    }
+
+    fn demo_args() -> StartArgs {
+        StartArgs {
+            item_id: "m1".into(),
+            file_id: "m1-f1".into(),
+            profile_id: "1".into(),
+            start_seconds: 0.0,
+            audio_index: None,
+            subtitle_index: None,
+            quality: "auto".into(),
+            cap_kbps: None,
+            ignore_learned_limit: false,
+        }
+    }
+
+    /// Wait until `done`, for at most two seconds.
+    async fn eventually(what: &str, done: impl Fn() -> bool) {
+        for _ in 0..200 {
+            if done() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("{what}");
+    }
+
+    #[tokio::test]
+    async fn stop_and_pause_do_not_wait_for_a_slow_server() {
+        let api = Arc::new(MockSiloApi::demo());
+        let store = Arc::new(MemoryStore::default());
+        let origin = "https://media.example.test";
+        let (session, _) = Session::login(api.clone(), store, origin, "srv", "alice", &Secret::new("pw"))
+            .await
+            .unwrap();
+        session.select_profile("1", None).await.unwrap();
+        let session = Arc::new(session);
+        let backend = Arc::new(MockBackend::default());
+        let b2 = backend.clone();
+        let host = PlayerHost::start(
+            Arc::new(Recorder::default()),
+            Box::new(move |_tx| Ok(b2.clone() as Arc<dyn PlayerBackend>)),
+            Arc::new(Environment::default),
+            no_output(),
+        );
+        let slow = Duration::from_millis(800);
+        let play = |reply| Cmd::Play {
+            session: session.clone(),
+            args: demo_args(),
+            item: MediaItem::default(),
+            reply,
+        };
+
+        // Stop while the title is still starting: at once, nothing plays, and the session the server opens is ended.
+        api.set_playback_delay(slow);
+        let (reply, start) = oneshot::channel();
+        host.send(play(reply));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let asked = Instant::now();
+        host.ask(|r| Cmd::Stop { reply: Some(r) }).await.unwrap();
+        assert!(asked.elapsed() < slow / 2, "{:?}", asked.elapsed());
+        assert!(start.await.is_err(), "the start was dropped");
+        assert!(!host.ask(Cmd::State).await.unwrap().active);
+        eventually("the late session is ended", || api.playback_log().stops.len() == 1).await;
+        assert!(!backend.calls().iter().any(|c| c.starts_with("cmd loadfile")));
+
+        // Pause and stop while a quality change waits; a seek asked for before the stop is dropped.
+        api.set_playback_delay(Duration::ZERO);
+        assert!(host.ask(play).await.unwrap().is_ok());
+        host.send(Cmd::Event(MpvEvent::FileLoaded));
+        host.send(Cmd::Event(MpvEvent::PlaybackRestart));
+        host.ask(Cmd::State).await.unwrap();
+        api.set_playback_delay(slow);
+        let (reply, quality) = oneshot::channel();
+        host.send(Cmd::Quality {
+            request: super::super::controller::QualityRequest {
+                quality: "720p".into(),
+                ..Default::default()
+            },
+            reply,
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let asked = Instant::now();
+        let before = backend.calls().len();
+        host.send(Cmd::Pause(Some(true)));
+        eventually("paused", || {
+            backend.calls()[before..].iter().any(|c| c.contains("pause"))
+        })
+        .await;
+        let (reply, seek) = oneshot::channel();
+        host.send(Cmd::Seek {
+            seconds: 5.0,
+            relative: false,
+            reply,
+        });
+        host.ask(|r| Cmd::Stop { reply: Some(r) }).await.unwrap();
+        assert!(asked.elapsed() < slow / 2, "{:?}", asked.elapsed());
+        assert!(quality.await.is_err() && seek.await.is_err());
+        assert!(!host.ask(Cmd::State).await.unwrap().active);
+        assert_eq!(api.playback_log().stops.len(), 2);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_display_is_restored_at_exit_even_when_the_host_is_busy() {
+        use granary_display::mock::MockDisplayController;
+        use granary_display::{DisplayController, Rational};
+        let ctrl = Arc::new(MockDisplayController::single(false, Rational::new(60, 1)));
+        let dir = std::env::temp_dir().join(format!("granary-host-busy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut settings = crate::settings::Settings::default();
+        settings.display.hdr_mode = "always".into();
+        let output = Arc::new(Output::new(
+            Some(ctrl.clone() as super::super::output::Ctrl),
+            dir.join(granary_display::marker::FILE_NAME),
+            granary_display::session::Timing {
+                hdr_timeout: Duration::ZERO,
+                settle: Duration::ZERO,
+            },
+            Box::new(|| Some(r"\\.\DISPLAY1".to_owned())),
+            Box::new(move || settings.clone()),
+        ));
+        output.prepare(&PlaybackSource::default());
+        assert!(ctrl.display(&ctrl.id()).unwrap().hdr_enabled);
+        let host = PlayerHost::start(
+            Arc::new(Recorder::default()),
+            Box::new(|_tx| {
+                std::thread::sleep(Duration::from_millis(1500));
+                Err("busy".into())
+            }),
+            Arc::new(Environment::default),
+            output.clone(),
+        );
+        let (reply, _busy) = oneshot::channel();
+        host.send(Cmd::AudioDevices(reply));
+        std::thread::spawn(move || host.shutdown_blocking(Duration::from_millis(200)))
+            .join()
+            .unwrap();
+        assert!(!ctrl.display(&ctrl.id()).unwrap().hdr_enabled, "restored");
+        output.prepare(&PlaybackSource::default());
+        assert!(
+            !ctrl.display(&ctrl.id()).unwrap().hdr_enabled,
+            "a late start changes nothing"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1013,17 +1253,7 @@ mod tests {
             Arc::new(Environment::default),
             no_output(),
         );
-        let args = StartArgs {
-            item_id: "m1".into(),
-            file_id: "m1-f1".into(),
-            profile_id: "1".into(),
-            start_seconds: 0.0,
-            audio_index: None,
-            subtitle_index: None,
-            quality: "auto".into(),
-            cap_kbps: None,
-            ignore_learned_limit: false,
-        };
+        let args = demo_args();
         let r = host
             .ask(|reply| Cmd::Play {
                 session: Arc::new(session),

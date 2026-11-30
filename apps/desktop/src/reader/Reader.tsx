@@ -44,11 +44,13 @@ function ReaderPage({ serverId, contentId }: { serverId: string; contentId: stri
     if (!fileId) return;
     let alive = true;
     let handle: string | null = null;
-    void Promise.all([
-      books.open(serverId, contentId, fileId),
-      books.progress(serverId, contentId).catch(() => null),
-    ]).then(
-      ([book, saved]) => {
+    // The position first: without it nothing opens, or page 1 would be saved over the reader's place. Null means never
+    // read.
+    void (async () => {
+      const saved = await books.progress(serverId, contentId);
+      return { saved, book: await books.open(serverId, contentId, fileId) };
+    })().then(
+      ({ book, saved }) => {
         handle = book.handle;
         if (!alive) {
           void books.close(book.handle).catch(() => undefined);

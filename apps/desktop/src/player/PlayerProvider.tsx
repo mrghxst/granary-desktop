@@ -59,7 +59,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     settingsRef.current = settings;
   });
 
-  const startInner = useCallback(async (serverId: string, itemId: string, opts: StartOptions) => {
+  // Counts starts and stops: a start that is no longer the latest is dropped before it reaches the player.
+  const generation = useRef(0);
+  const cancelStart = useCallback(() => {
+    generation.current += 1;
+    setLaunch(null);
+  }, []);
+  const stop = useCallback(() => {
+    cancelStart();
+    return player.stop();
+  }, [cancelStart]);
+
+  const startInner = useCallback(async (serverId: string, itemId: string, opts: StartOptions, live: () => boolean) => {
     const w = opts.watch ?? (await catalog.watch(serverId, itemId));
     const base = defaultChoice(w);
     let picked = opts.fileId ? w.versions.find((v) => v.file_id === opts.fileId) : undefined;
@@ -71,6 +82,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       picked = w.versions[index];
       startAt = local;
     }
+    if (!live()) return true;
     const choice = opts.choice ?? (base && applyTrackPicks(serverId, w, picked ? { ...base, version: picked } : base));
     if (!choice) {
       setLaunch(null);
@@ -130,11 +142,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     };
     const near = neighbours(next);
     await player.subtitleStyle(appearance).catch(() => undefined);
+    if (!live()) return true;
     setSettings(s);
     autoplayCancelled.current = false;
     setCtx(next);
     setPlan(null);
     setError(null);
+    setToast(null);
     // The Streaming quality settings as last seen; refreshed for the next start without holding up this one.
     const prefs = cachedQuality(serverId);
     void quality.settings(serverId).catch(() => undefined);
@@ -153,6 +167,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const start = useCallback(
     async (serverId: string, itemId: string, opts: StartOptions = {}) => {
+      const mine = ++generation.current;
+      const live = () => generation.current === mine;
       automaticRef.current = opts.automatic ? automaticRef.current + 1 : 0;
       setAutomaticStarts(automaticRef.current);
       launchArmed.current = false;
@@ -181,8 +197,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           .catch(() => undefined);
       }
       try {
-        return await startInner(serverId, itemId, opts);
+        return await startInner(serverId, itemId, opts, live);
       } catch (e) {
+        // Stopped by the viewer, or another title was started instead.
+        if (!live()) return true;
         setLaunch(null);
         throw e;
       }
@@ -202,6 +220,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const unlisten = [
       player.onState(setState),
       player.onWindow(setWin),
+      player.onMediaKey((k) => {
+        if (k === "stop") cancelStart();
+      }),
       player.onNotice((n) => {
         switch (n.kind) {
           case "plan":
@@ -278,7 +299,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         });
       });
     };
-  }, [setSleep]);
+  }, [setSleep, cancelStart]);
 
   // The sleep timer counts down while the video plays and pauses it when it runs out.
   const sleepCounting = sleep.kind === "time" && state.active && state.phase === "playing";
@@ -357,6 +378,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       launch,
       showToast: setToast,
       start,
+      stop,
       updateCtx: (patch) => {
         setCtx((c) => (c ? { ...c, ...patch } : c));
       },
@@ -371,7 +393,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setSleep,
       stillWatchingDue: stillWatchingDue(automaticStarts, settings.player.stillWatchingAfter),
     }),
-    [state, plan, ctx, win, settings, error, toast, launch, start, sleep, setSleep, automaticStarts],
+    [state, plan, ctx, win, settings, error, toast, launch, start, stop, sleep, setSleep, automaticStarts],
   );
 
   return <PlayerContext.Provider value={api}>{children}</PlayerContext.Provider>;

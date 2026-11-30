@@ -1,8 +1,6 @@
 [workspace]
 resolver = "3"
 members = ["apps/desktop/src-tauri", "crates/player", "crates/display", "crates/silo-api"]
-# Phase 2 spike is throwaway and has its own lockfile.
-exclude = ["spikes"]
 
 [workspace.package]
 version = "0.7.6"

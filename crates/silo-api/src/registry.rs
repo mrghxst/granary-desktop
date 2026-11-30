@@ -33,6 +33,9 @@ pub struct Registry {
     pub servers: Vec<ServerRecord>,
     #[serde(default)]
     pub active: Option<String>,
+    /// The file exists but could not be read: never overwrite it with this empty registry.
+    #[serde(skip)]
+    unreadable: bool,
 }
 
 impl Default for Registry {
@@ -41,21 +44,25 @@ impl Default for Registry {
             version: 1,
             servers: Vec::new(),
             active: None,
+            unreadable: false,
         }
     }
 }
 
 impl Registry {
-    /// Load, or start empty when the file is missing. An unreadable, corrupt or newer-version file is kept as
-    /// `servers.json.bad` and replaced by an empty registry, so the app still starts and nothing is silently lost.
+    /// Load, or start empty when the file is missing. A corrupt or newer-version file is kept as `servers.json.bad`
+    /// and replaced by an empty registry, so the app still starts and nothing is silently lost. A file that cannot be
+    /// read (locked by a virus scanner) stays where it is, and [`Self::save`] refuses until the next start.
     pub fn load(path: &Path) -> Self {
-        let text = match std::fs::read_to_string(path) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Self::default(),
+        let text = match read_retrying(path) {
+            Ok(Some(t)) => t,
+            Ok(None) => return Self::default(),
             Err(e) => {
-                tracing::warn!(error = %e, "servers.json unreadable; starting with no servers");
-                let _ = std::fs::rename(path, path.with_extension("json.bad"));
-                return Self::default();
+                tracing::error!(error = %e, "servers.json cannot be read; starting with no servers, saving is off");
+                return Self {
+                    unreadable: true,
+                    ..Self::default()
+                };
             }
         };
         match serde_json::from_str::<Self>(&text) {
@@ -77,8 +84,11 @@ impl Registry {
     }
 
     pub fn save(&self, path: &Path) -> Result<()> {
+        if self.unreadable {
+            return Err(ApiError::Storage("servers.json could not be read at start".into()));
+        }
         let json = serde_json::to_vec_pretty(self).map_err(|e| ApiError::Storage(e.to_string()))?;
-        write_atomic(path, &json)
+        write_atomic(path, &json).map_err(|e| ApiError::Storage(e.to_string()))
     }
 
     pub fn get(&self, server_id: &str) -> Option<&ServerRecord> {
@@ -121,13 +131,35 @@ impl Registry {
 }
 
 /// Write via a temporary file and rename, so a crash never leaves a half-written file.
-pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| ApiError::Storage(e.to_string()))?;
+        std::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, bytes).map_err(|e| ApiError::Storage(e.to_string()))?;
-    std::fs::rename(&tmp, path).map_err(|e| ApiError::Storage(e.to_string()))
+    let mut file = std::fs::File::create(&tmp)?;
+    file.write_all(bytes)?;
+    // On disk before the rename, so a power cut cannot leave an empty file.
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(&tmp, path)
+}
+
+/// A text file; `None` when there is none. A failed read (another program holds a lock) is tried again for a second.
+/// Bytes that are not text become replacement characters, for the parser to refuse.
+pub fn read_retrying(path: &Path) -> std::io::Result<Option<String>> {
+    let mut tries = 0;
+    loop {
+        match std::fs::read(path) {
+            Ok(bytes) => return Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) if tries == 10 => return Err(e),
+            Err(_) => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -184,6 +216,21 @@ mod tests {
         let _ = std::fs::write(&path, "garbage");
         assert_eq!(Registry::load(&path), Registry::default());
         assert!(path.with_extension("json.bad").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unreadable_file_is_never_overwritten() {
+        let dir = std::env::temp_dir().join(format!("granary-reg-{}", uuid::Uuid::new_v4()));
+        let path = dir.join("servers.json");
+        // A folder in its place fails every read, as a lock does.
+        assert!(std::fs::create_dir_all(&path).is_ok());
+        let mut r = Registry::load(&path);
+        r.upsert(rec("s1", "https://a"));
+        // Readable again, as after the scan: still not overwritten.
+        assert!(std::fs::remove_dir(&path).is_ok() && std::fs::write(&path, "mine").is_ok());
+        assert!(r.save(&path).is_err());
+        assert_eq!(std::fs::read_to_string(&path).ok().as_deref(), Some("mine"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -1,6 +1,6 @@
 # Phase 2 spike: libmpv + transparent WebView2 overlay + HDR (2026-11-06)
 
-Code: `spikes/mpv-overlay/` (throwaway). Design under test: ADR-0003 **Design A**, a single Tauri window holding a
+Code: `spikes/mpv-overlay/` (throwaway, removed 2026-11-30; last in commit `a82aa56`). Design under test: ADR-0003 **Design A**, a single Tauri window holding a
 `GranaryVideo` Win32 child HWND at the bottom of the z-order, with libmpv rendering into it via `wid`
 (`vo=gpu-next`, `gpu-api=d3d11`, `hwdec=d3d11va`, `d3d11-flip=yes`). Above it sits the `WRY_WEBVIEW` container, a
 transparent WebView2 (`WEBVIEW2_DEFAULT_BACKGROUND_COLOR=00000000`, window `transparent: true`), hidden with

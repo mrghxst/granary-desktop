@@ -1,5 +1,6 @@
-//! The video surface (ADR-0003 Design A, validated in `spikes/mpv-overlay`): a `GranaryVideo` child window at the
-//! bottom of the main window's z-order, under the transparent WRY/WebView2 container. libmpv renders into it (`wid`).
+//! The video surface (ADR-0003 Design A, validated in the Phase 2 spike, docs/spikes/mpv-overlay.md): a `GranaryVideo`
+//! child window at the bottom of the main window's z-order, under the transparent WRY/WebView2 container. libmpv
+//! renders into it (`wid`).
 //!
 //! When the overlay is idle the host hides the WebView container (`SW_HIDE`), so nothing static is composited over
 //! the video, and the cursor is hidden over the video window. Mouse activity on the video window shows the overlay

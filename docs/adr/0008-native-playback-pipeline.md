@@ -80,6 +80,11 @@ The code and this record disagreed in places; this is what the code does:
 - Track menus: direct play switches `aid`/`sid` in mpv; remux/transcode plans ask the server for a
   `track_change` replan with `selected_tracks` (audio ordinal, subtitle `track_id` + `combined_index` from the
   plan inventory) and load the new plan at the current position (review M3).
+- Reconnects and reloads are limited per trouble spot, not per film: after 60 s of steady playback the counters start
+  again (review 2026-11-30, 12).
+- Commands run one at a time, but a Stop or app exit cuts a slow Play, seek, track or quality change short, and pause
+  applies at once (review 2026-11-30, 7). A server session created by a start that was cut short is ended. At exit the
+  display is restored even when the host task is still busy (5).
 
 ## Alternatives considered
 - **`http-header-fields` with the bearer token**: simplest, but leaks tokens into mpv (logs, redirects, crash dumps)

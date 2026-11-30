@@ -1,16 +1,11 @@
 //! Events socket (silo-api.md §9, `realtime-api.md@6791aac`): a single-use ticket from `POST /api/v2/events/ws-ticket`,
 //! then `GET /api/v2/events/ws` offering the subprotocols `silo.events.v2` and `silo.ticket.<ticket>` (the ticket never
 //! goes into the URL). Connections last at most 5 minutes; the caller reconnects with a new ticket.
+use crate::ws::Socket;
 use crate::{ApiError, Result, Secret};
-use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
-use tokio::net::TcpStream;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-use tokio_tungstenite::tungstenite::http::HeaderValue;
+use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
-use tokio_tungstenite::tungstenite::{self, Message};
-use tokio_tungstenite::{Connector, MaybeTlsStream, WebSocketStream};
 
 pub const PROTOCOL: &str = "silo.events.v2";
 /// Viewer channels Granary uses (`types.go` `ClientChannels`): watch-state changes and catalog metadata updates.
@@ -104,63 +99,20 @@ pub fn subscribe_frame(request_id: &str) -> String {
     serde_json::json!({"type": "subscribe", "request_id": request_id, "channels": CHANNELS}).to_string()
 }
 
-fn tls_connector() -> Result<Connector> {
-    use rustls_platform_verifier::ConfigVerifierExt;
-    // Same trust as the HTTP client: the Windows certificate store via the platform verifier (ADR-0004 L3).
-    let config = rustls::ClientConfig::with_platform_verifier().map_err(|e| ApiError::Tls {
-        kind: crate::TlsProblem::Other,
-        message: e.to_string(),
-    })?;
-    Ok(Connector::Rustls(Arc::new(config)))
-}
-
-fn ws_error(e: tungstenite::Error) -> ApiError {
-    match e {
-        tungstenite::Error::Http(r) => ApiError::Http {
-            status: r.status().as_u16(),
-            problem: None,
-            retry_after: None,
-        },
-        tungstenite::Error::Io(e) => ApiError::Unreachable(e.to_string()),
-        other => ApiError::Unreachable(other.to_string()),
-    }
-}
-
 pub struct EventsSocket {
-    ws: WebSocketStream<MaybeTlsStream<TcpStream>>,
+    ws: Socket,
 }
 
 impl EventsSocket {
     /// Connect and subscribe to [`CHANNELS`].
     pub async fn connect(origin: &str, ticket: &Secret) -> Result<Self> {
-        let url = socket_url(origin)?;
-        let mut request = url.into_client_request().map_err(ws_error)?;
-        let protocols = HeaderValue::from_str(&format!("{PROTOCOL}, silo.ticket.{}", ticket.expose()))
-            .map_err(|_| ApiError::Internal("ticket is not a valid header value".into()))?;
-        request.headers_mut().insert("sec-websocket-protocol", protocols);
-        let connector = if origin.starts_with("https:") {
-            Some(tls_connector()?)
-        } else {
-            None
-        };
-        let (mut ws, response) = tokio_tungstenite::connect_async_tls_with_config(request, None, true, connector)
-            .await
-            .map_err(ws_error)?;
-        let chosen = response
-            .headers()
-            .get("sec-websocket-protocol")
-            .and_then(|v| v.to_str().ok());
-        if chosen != Some(PROTOCOL) {
-            return Err(ApiError::Internal(format!("events socket chose protocol {chosen:?}")));
-        }
-        ws.send(Message::text(subscribe_frame(&crate::playback::mint_id())))
-            .await
-            .map_err(ws_error)?;
+        let mut ws = Socket::connect(socket_url(origin)?, PROTOCOL, ticket).await?;
+        ws.send(subscribe_frame(&crate::playback::mint_id())).await?;
         Ok(Self { ws })
     }
 
-    /// The next frame; `None` once the socket closed (normally after at most 5 minutes). Pings are answered by the
-    /// library while reading.
+    /// The next frame; `None` once the socket closed (normally after at most 5 minutes). Pings are answered while
+    /// reading; silence is an error.
     pub async fn next(&mut self) -> Option<Result<Frame>> {
         loop {
             match self.ws.next().await? {
@@ -174,14 +126,13 @@ impl EventsSocket {
                 }
                 Ok(Message::Close(_)) => return None,
                 Ok(_) => {}
-                Err(tungstenite::Error::ConnectionClosed | tungstenite::Error::AlreadyClosed) => return None,
-                Err(e) => return Some(Err(ws_error(e))),
+                Err(e) => return Some(Err(e)),
             }
         }
     }
 
-    pub async fn close(mut self) {
-        let _ = self.ws.close(None).await;
+    pub async fn close(self) {
+        self.ws.close().await;
     }
 }
 
@@ -189,12 +140,9 @@ impl EventsSocket {
 #[allow(clippy::unwrap_used, clippy::result_large_err)] // test code (the handshake callback signature is fixed by tungstenite)
 mod tests {
     use super::*;
+    use futures_util::{SinkExt, StreamExt};
     use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
-
-    #[test]
-    fn tls_connector_builds() {
-        assert!(tls_connector().is_ok());
-    }
+    use tokio_tungstenite::tungstenite::http::HeaderValue;
 
     #[test]
     fn frames_and_urls() {

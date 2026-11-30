@@ -1,7 +1,7 @@
 //! About screen, update check and the log viewer (Phase 8, ADR-0005).
 //!
 //! - Links open in the default browser through a fixed allow-list ([`Link`]); the UI never passes a URL.
-//! - The update check is the ADR-0005 decision: no updater, a "Check for updates" link to the releases page.
+//! - Updates are `update.rs` (ADR-0015); this page also links to the releases.
 //! - Log lines are already redacted when written ([`crate::redact`]); they are redacted again on the way out, so a
 //!   file written by an older build cannot leak through the viewer or the export.
 use crate::paths;

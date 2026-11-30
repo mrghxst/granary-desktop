@@ -69,7 +69,7 @@ describe("books", () => {
     );
     expect(opf).toEqual({
       title: "T",
-      spine: [{ path: "OEBPS/text/a.xhtml", weight: 1 }],
+      spine: [{ path: "OEBPS/text/a.xhtml" }],
       navPath: "OEBPS/nav.xhtml",
       ncxPath: "OEBPS/toc.ncx",
     });
@@ -80,16 +80,16 @@ describe("books", () => {
     );
     expect(nav).toEqual([
       { label: "One", path: "OEBPS/text/a.xhtml", depth: 0 },
-      { label: "One.1", path: "OEBPS/text/a.xhtml", depth: 1 },
+      { label: "One.1", path: "OEBPS/text/a.xhtml#s", depth: 1 },
     ]);
     const ncx = parseNcx(
       `<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap><navPoint><navLabel><text>One</text></navLabel><content src="a.xhtml"/>
-      <navPoint><navLabel><text>Two</text></navLabel><content src="b.xhtml"/></navPoint></navPoint></navMap></ncx>`,
+      <navPoint><navLabel><text>Two</text></navLabel><content src="b.xhtml#two"/></navPoint></navPoint></navMap></ncx>`,
       "OEBPS/toc.ncx",
     );
     expect(ncx).toEqual([
       { label: "One", path: "OEBPS/a.xhtml", depth: 0 },
-      { label: "Two", path: "OEBPS/b.xhtml", depth: 1 },
+      { label: "Two", path: "OEBPS/b.xhtml#two", depth: 1 },
     ]);
   });
 

@@ -60,11 +60,7 @@ import {
   mediaLines,
   neighbours,
   player,
-  upNextAnchorFor,
-  upNextRemaining,
-  upNextStart,
   isFinalCredits,
-  UP_NEXT_SECONDS,
   type PlayerAction,
   type PlanSubtitle,
   type SubtitleChoice,
@@ -74,6 +70,9 @@ import { usePlayer } from "./context";
 import { LaunchScreen } from "./LaunchScreen";
 import { useLocalPreview } from "./useLocalPreview";
 import { useSeekHold } from "./useSeekHold";
+import { useTranslationJob } from "./useTranslationJob";
+import { useControlsHiding } from "./useControlsHiding";
+import { useUpNext } from "./useUpNext";
 import { AmbientLetterbox } from "./AmbientLetterbox";
 import { useTogether } from "./togetherContext";
 import { AudiobookView } from "./AudiobookView";
@@ -89,16 +88,7 @@ import {
   streamLine,
 } from "../lib/quality";
 
-const HIDE_PLAYING_MS = 2500;
-/** With the pointer resting on the seek bar (waiting for a preview, reading the time) the controls stay this long. */
-const HIDE_ON_BAR_MS = 20000;
 const SPINNER_DELAY_MS = 350;
-/** How long a new skip or next-episode prompt shows by itself while the controls are hidden. */
-const PROMPT_POP_MS = 8000;
-/** OLED: static controls do not stay on a paused picture for long either. */
-const HIDE_PAUSED_MS = 30000;
-/** A paused picture dims the controls first. */
-const DIM_PAUSED_MS = 8000;
 type MenuName = "audio" | "subtitles" | "speed" | "picture" | "sleep" | "subStyle" | "subFind" | "quality";
 
 interface SubtitleOption {
@@ -232,7 +222,6 @@ const SUBTITLE_LANGUAGES = [
   "ar",
 ];
 
-const JOB_POLL_MS = 3000;
 const JOB_DONE = new Set(["completed", "failed", "cancelled"]);
 
 /**
@@ -283,26 +272,19 @@ function FindSubtitlesMenu({
       alive = false;
     };
   }, [serverId, t]);
-  // A translation runs on the server: ask how far it is until it is done.
   const jobId = job && !JOB_DONE.has(job.status) ? job.id : null;
-  useEffect(() => {
-    if (!jobId) return;
-    const id = setInterval(() => {
-      catalog
-        .subtitleAiJob(serverId, jobId)
-        .then((j) => {
-          setJob(j);
-          if (j.status === "completed" && j.result_subtitle_id) onStored(j.result_subtitle_id);
-          if (j.status === "failed") setError(j.error_message || t("player.translateFailed"));
-        })
-        .catch((e: unknown) => {
-          setError(errorMessage(t, e));
-        });
-    }, JOB_POLL_MS);
-    return () => {
-      clearInterval(id);
-    };
-  }, [jobId, serverId, onStored, t]);
+  useTranslationJob(
+    serverId,
+    jobId,
+    (j) => {
+      setJob(j);
+      if (j.status === "completed" && j.result_subtitle_id) onStored(j.result_subtitle_id);
+      if (j.status === "failed") setError(j.error_message || t("player.translateFailed"));
+    },
+    (e) => {
+      setError(errorMessage(t, e));
+    },
+  );
 
   const canSearch = features?.search.allowed === true && features.search.state === "available";
   const canTranslate = features?.translate.allowed === true && features.translate.state === "available";
@@ -749,10 +731,15 @@ function SeekBar({
           setHover(null);
         }}
         onPointerDown={(e) => {
+          if (e.button !== 0) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           setDrag(at(e.clientX));
         }}
+        onPointerCancel={() => {
+          setDrag(null);
+        }}
         onPointerUp={(e) => {
+          if (drag === null || e.button !== 0) return;
           const s = at(e.clientX);
           setDrag(null);
           hold(s, onSeek(s));
@@ -796,11 +783,8 @@ function SeekBar({
 function PlayerControls() {
   const { t, i18n } = useTranslation();
   const p = usePlayer();
-  const { state, ctx, plan, settings, window: win, setWindow, showToast } = p;
+  const { state, ctx, plan, settings, window: win, setWindow, showToast, stop } = p;
   const party = useTogether();
-  const [visible, setVisible] = useState(true);
-  const [dimmed, setDimmed] = useState(false);
-  const dimTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [menu, setMenu] = useState<MenuName | null>(null);
   const [help, setHelp] = useState(false);
   const [stats, setStats] = useState<Record<string, string> | null>(null);
@@ -818,10 +802,6 @@ function PlayerControls() {
     setPreviewEpoch((e) => e + 1);
   }, []);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
-  const [upNextCancelled, setUpNextCancelled] = useState(false);
-  const upNextFired = useRef(false);
-  const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const visibleRef = useRef(visible);
 
   const active = state.active;
   const duration = state.duration ?? ctx?.version.duration_seconds ?? 0;
@@ -930,10 +910,6 @@ function PlayerControls() {
   }, [plan, ctx, t, i18n.language]);
   const currentSub = subKey ?? (ctx?.subtitleIndex != null ? `e${String(ctx.subtitleIndex)}` : "off");
 
-  useEffect(() => {
-    visibleRef.current = visible;
-  });
-
   // Seek previews for the file (ADR-0011): the first enabled source that has them, in the user's order —
   // server trickplay, then Seekr (TMDB/IMDb id + duration), then local decoding.
   const fileKey = ctx ? `${ctx.serverId}|${ctx.watch.content_id}|${ctx.version.file_id}` : null;
@@ -966,54 +942,6 @@ function PlayerControls() {
   }, [fileKey, order, durationS > 0, previewEpoch]);
 
   const [barHover, setBarHover] = useState(false);
-  const keepVisible = menu !== null || help || contextMenu !== null || p.launch !== null;
-
-  const schedule = useCallback(() => {
-    if (hideTimer.current !== undefined) clearTimeout(hideTimer.current);
-    hideTimer.current = undefined;
-    if (dimTimer.current !== undefined) clearTimeout(dimTimer.current);
-    dimTimer.current = undefined;
-    if (keepVisible) return;
-    if (paused) {
-      dimTimer.current = setTimeout(() => {
-        setDimmed(true);
-      }, DIM_PAUSED_MS);
-    }
-    hideTimer.current = setTimeout(
-      () => {
-        setVisible(false);
-      },
-      paused ? HIDE_PAUSED_MS : barHover ? HIDE_ON_BAR_MS : HIDE_PLAYING_MS,
-    );
-  }, [keepVisible, paused, barHover]);
-
-  const poke = useCallback(() => {
-    if (!visibleRef.current) {
-      setVisible(true);
-      void player.overlay(true).catch(() => undefined);
-    }
-    setDimmed(false);
-    schedule();
-  }, [schedule]);
-
-  // The WebView overlay is hidden with the controls (independent flip for the video, ADR-0003), but stays up while
-  // the player is loading or buffering so the spinner says why the picture stopped, as in other players.
-  // It also comes back with every new file (this component remounts per file while the previous one may have hidden
-  // the overlay), so the launch screen covers the transparent window instead of showing the desktop through it.
-  // A skip or next-episode prompt that just became available pops up on its own for a few seconds (the up-next
-  // countdown for as long as it runs), even with the controls hidden, so the viewer sees that skipping is possible.
-  const launching = p.launch !== null;
-  const [expired, setExpired] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!active) return;
-    schedule();
-    return () => {
-      if (hideTimer.current !== undefined) clearTimeout(hideTimer.current);
-      if (dimTimer.current !== undefined) clearTimeout(dimTimer.current);
-    };
-  }, [active, schedule]);
-
   // Stats overlay polls the host while open.
   useEffect(() => {
     if (!statsOpen || !active) return;
@@ -1082,46 +1010,47 @@ function PlayerControls() {
     [ctx, p, fail],
   );
 
-  // Up next: from the credits marker (or 20 s before the end) a countdown in media time starts the next episode, so
-  // it pauses with the video. It always ends at least 2 s before the file does.
-  // The countdown is anchored where it was first seen while playing, so a file that starts inside the window (a
-  // resume point in the credits, a stale position right after a file switch) still gets the full countdown.
-  const upNextFrom = upNextStart(markers, duration);
-  const inWindow = position >= upNextFrom && position < duration;
-  // The sleep timer set to this episode, or "Are you still watching?" being due, holds the next episode back.
-  const holdNext = p.stillWatchingDue || p.sleep.kind === "episode";
-  const eligible =
-    near.next !== undefined &&
-    settings.player.autoplayNext &&
-    !holdNext &&
-    !upNextCancelled &&
-    duration > 60 &&
-    state.phase === "playing" &&
-    inWindow;
-  const [upNextAnchor, setUpNextAnchor] = useState<number | null>(null);
-  const anchorNow = upNextAnchorFor(upNextAnchor, eligible, position, upNextFrom);
-  if (anchorNow !== upNextAnchor) setUpNextAnchor(anchorNow);
-  const counting =
-    anchorNow !== null &&
-    settings.player.autoplayNext &&
-    !holdNext &&
-    !upNextCancelled &&
-    near.next !== undefined &&
-    inWindow;
-  const asking =
-    p.stillWatchingDue &&
-    p.sleep.kind !== "episode" &&
-    settings.player.autoplayNext &&
-    !upNextCancelled &&
-    near.next !== undefined &&
-    duration > 60 &&
-    inWindow;
-  const remaining = counting ? upNextRemaining(anchorNow, position) : UP_NEXT_SECONDS;
-  useEffect(() => {
-    if (!counting || remaining > 0 || !near.next || upNextFired.current) return;
-    upNextFired.current = true;
-    playEpisode(near.next.content_id, true);
-  }, [counting, remaining, near.next, playEpisode]);
+  const startNext = useCallback(
+    (contentId: string) => {
+      playEpisode(contentId, true);
+    },
+    [playEpisode],
+  );
+  const upNext = useUpNext({
+    nextId: near.next?.content_id,
+    markers,
+    position,
+    duration,
+    playing: state.phase === "playing",
+    autoplay: settings.player.autoplayNext,
+    stillWatchingDue: p.stillWatchingDue,
+    sleepAfterEpisode: p.sleep.kind === "episode",
+    start: startNext,
+  });
+  const { counting, asking, remaining, inWindow } = upNext;
+  const cancelUpNext = () => {
+    upNext.cancel();
+    p.cancelAutoplay();
+  };
+  const skip =
+    marker && (marker.kind === "intro" || marker.kind === "recap")
+      ? { label: t(marker.kind === "intro" ? "player.skipIntro" : "player.skipRecap"), to: marker.end_seconds }
+      : marker && marker.kind === "credits" && (!near.next || !isFinalCredits(marker, duration))
+        ? { label: t("player.skipCredits"), to: marker.end_seconds }
+        : null;
+  // Next episode by hand: during credits (also mid-episode ones with an epilogue after them, next to Skip credits) and
+  // again in the final stretch whenever the countdown is not running (autoplay off or cancelled).
+  const showNext = near.next !== undefined && !counting && !asking && (marker?.kind === "credits" || inWindow);
+  const promptKey = counting || asking ? "up-next" : skip ? `skip:${String(skip.to)}` : showNext ? "next" : null;
+  const { visible, dimmed, poke } = useControlsHiding({
+    active,
+    paused,
+    loading,
+    launching: p.launch !== null,
+    keepVisible: menu !== null || help || contextMenu !== null || p.launch !== null,
+    onBar: barHover,
+    prompt: promptKey,
+  });
 
   const set = useCallback(
     (name: string, value: string | number | boolean) => {
@@ -1253,7 +1182,7 @@ function PlayerControls() {
           else if (win.mini) toggleMini(false);
           break;
         case "stop":
-          void player.stop().catch(fail);
+          void stop().catch(fail);
           break;
         case "speed-down":
         case "speed-up": {
@@ -1341,6 +1270,7 @@ function PlayerControls() {
       near.next,
       near.previous,
       set,
+      stop,
       fail,
       toggleFullscreen,
       toggleMini,
@@ -1422,16 +1352,6 @@ function PlayerControls() {
     };
   }, []);
 
-  const skip =
-    marker && (marker.kind === "intro" || marker.kind === "recap")
-      ? { label: t(marker.kind === "intro" ? "player.skipIntro" : "player.skipRecap"), to: marker.end_seconds }
-      : marker && marker.kind === "credits" && (!near.next || !isFinalCredits(marker, duration))
-        ? { label: t("player.skipCredits"), to: marker.end_seconds }
-        : null;
-  // Next episode by hand: during credits (also mid-episode ones with an epilogue after them, next to Skip credits) and
-  // again in the final stretch whenever the countdown is not running (autoplay off or cancelled).
-  const showNext = near.next !== undefined && !counting && !asking && (marker?.kind === "credits" || inWindow);
-  const promptKey = counting || asking ? "up-next" : skip ? `skip:${String(skip.to)}` : showNext ? "next" : null;
   // Lower quality when buffering (ADR-0014): video outside a Watch Party; the pill waits while something covers it.
   const bufferingMode = ctx ? (cachedQuality(ctx.serverId).bufferingMode ?? "always") : "always";
   const bq = useBufferingQuality({
@@ -1456,21 +1376,6 @@ function PlayerControls() {
     },
     [bq, fail],
   );
-  const popped = promptKey !== null && (promptKey === "up-next" || expired !== promptKey);
-  useEffect(() => {
-    if (promptKey === null || promptKey === "up-next") return;
-    const id = setTimeout(() => {
-      setExpired(promptKey);
-    }, PROMPT_POP_MS);
-    return () => {
-      clearTimeout(id);
-    };
-  }, [promptKey]);
-  useEffect(() => {
-    if (!active) return;
-    void player.overlay(visible || loading || launching || popped).catch(() => undefined);
-  }, [active, visible, loading, launching, popped]);
-
   const contextActions: MenuAction[] = [
     {
       label: paused ? t("player.play") : t("player.pause"),
@@ -1825,14 +1730,7 @@ function PlayerControls() {
             >
               {t("player.keepWatching")}
             </button>
-            <button
-              type="button"
-              className="flex-1 rounded-lg bg-white/15 px-3 py-2 text-sm"
-              onClick={() => {
-                setUpNextCancelled(true);
-                p.cancelAutoplay();
-              }}
-            >
+            <button type="button" className="flex-1 rounded-lg bg-white/15 px-3 py-2 text-sm" onClick={cancelUpNext}>
               {t("player.notNow")}
             </button>
           </div>
@@ -1855,14 +1753,7 @@ function PlayerControls() {
             >
               {t("player.playNow")}
             </button>
-            <button
-              type="button"
-              className="flex-1 rounded-lg bg-white/15 px-3 py-2 text-sm"
-              onClick={() => {
-                setUpNextCancelled(true);
-                p.cancelAutoplay();
-              }}
-            >
+            <button type="button" className="flex-1 rounded-lg bg-white/15 px-3 py-2 text-sm" onClick={cancelUpNext}>
               {t("player.cancel")}
             </button>
           </div>
@@ -2228,7 +2119,7 @@ function writePlayerFullscreen(on: boolean) {
  */
 export function PlayerView() {
   const { t } = useTranslation();
-  const { state, ctx, error, dismissError, launch, setWindow } = usePlayer();
+  const { state, ctx, error, dismissError, launch, setWindow, stop } = usePlayer();
   const fileKey = ctx ? `${ctx.serverId}|${ctx.watch.content_id}|${ctx.version.file_id}` : "none";
 
   const wasActive = useRef(false);
@@ -2296,7 +2187,7 @@ export function PlayerView() {
           </div>
         </div>
       ) : null}
-      <LaunchScreen launch={launch} />
+      <LaunchScreen launch={launch} onCancel={() => void stop().catch(() => undefined)} />
     </>
   );
 }

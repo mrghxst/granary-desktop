@@ -59,6 +59,8 @@ export interface PlayerApi {
    * previous/next, then hand the request to the host. Resolves to false when the item has no playable file.
    */
   start: (serverId: string, itemId: string, opts?: StartOptions) => Promise<boolean>;
+  /** Stop what plays and drop a start that is still on its way. */
+  stop: () => Promise<unknown>;
   updateCtx: (patch: Partial<PlaybackContext>) => void;
   setWindow: (w: WindowState) => void;
   dismissError: () => void;

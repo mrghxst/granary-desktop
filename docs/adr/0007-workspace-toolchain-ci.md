@@ -14,7 +14,7 @@
 
 ## Decision
 - **Workspaces**: root `Cargo.toml` (resolver 3, edition 2024, shared deps/lints; members `apps/desktop/src-tauri`,
-  `crates/{player,display,silo-api}`; `spikes/` excluded) and `pnpm-workspace.yaml` (`apps/*`, `packages/*`).
+  `crates/{player,display,silo-api}`; `spikes/` excluded, removed 2026-11-30) and `pnpm-workspace.yaml` (`apps/*`, `packages/*`).
   Rust toolchain pinned to 1.99.1 in `rust-toolchain.toml` so clippy `-D warnings` cannot drift between machines.
 - **Frontend**: React 19.3.1, react-router 8.5.1 (HashRouter: no server-side routing inside Tauri), Vite 8.3.6,
   Tailwind CSS 4.3.4 (`@tailwindcss/vite`, tokens via `@theme inline`), i18next 26.7.2 / react-i18next 17.1.13 (en,

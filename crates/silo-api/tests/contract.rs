@@ -1924,3 +1924,22 @@ async fn http_client_speaks_the_ebook_reader_contract() {
     assert_eq!(file.content_type, "application/epub+zip");
     assert!(file.bytes.starts_with(b"PK"));
 }
+
+/// Run with `--ignored`: a book whose download takes longer than the API client's 20 s total limit still opens.
+#[tokio::test]
+#[ignore = "takes 22 s"]
+async fn a_slow_book_download_is_not_cut_off() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/v2/ebooks/book-one/files/12/read"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_bytes(b"PK".to_vec())
+                .set_delay(std::time::Duration::from_secs(22)),
+        )
+        .mount(&server)
+        .await;
+    let api = HttpSiloApi::new(device()).unwrap();
+    let file = api.ebook_file(&server.uri(), &auth(None), "book-one", "12").await;
+    assert!(file.is_ok());
+}

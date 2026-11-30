@@ -62,6 +62,8 @@ struct Inner {
     render_options: Vec<(String, String)>,
     /// The profile's subtitle appearance, for every file until it changes.
     subtitle: super::subtitle_style::SubtitleAppearance,
+    /// The app is exiting: the display is restored and not changed again.
+    closed: bool,
 }
 
 /// The content facts the display policy needs, from the negotiated plan.
@@ -173,6 +175,7 @@ impl Output {
                 render_summary: Vec::new(),
                 render_options: Vec::new(),
                 subtitle: super::subtitle_style::SubtitleAppearance::default(),
+                closed: false,
             }),
         }
     }
@@ -217,10 +220,20 @@ impl Output {
         Some(options)
     }
 
-    /// Restore everything changed for playback (idle grace elapsed, app exit).
+    /// Restore everything changed for playback (idle grace elapsed).
     pub fn release(&self) {
+        self.release_locked(&mut self.lock());
+    }
+
+    /// App exit: as [`Self::release`], and a playback that is still starting cannot change the display again.
+    pub fn close(&self) {
         let mut inner = self.lock();
-        Self::restore(&mut inner, self.ctrl.as_deref());
+        inner.closed = true;
+        self.release_locked(&mut inner);
+    }
+
+    fn release_locked(&self, inner: &mut Inner) {
+        Self::restore(inner, self.ctrl.as_deref());
         inner.active = None;
         inner.video = None;
         inner.render_summary.clear();
@@ -313,7 +326,7 @@ impl Output {
         content: Content,
         gdi: Option<String>,
     ) -> Vec<(String, String)> {
-        let Some(ctrl) = self.ctrl.as_deref() else {
+        let Some(ctrl) = self.ctrl.as_deref().filter(|_| !inner.closed) else {
             return neutral_display_options();
         };
         let Some(gdi) = gdi.or_else(|| (self.monitor)()) else {

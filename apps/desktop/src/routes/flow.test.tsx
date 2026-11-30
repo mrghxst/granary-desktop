@@ -457,6 +457,19 @@ describe("connect flow", () => {
     expect(host.calls.find((c) => c.cmd === "player_set")?.args).toEqual({ name: "mute", value: "yes" });
     expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
 
+    // The seek bar seeks with the left button only, and not for a release that began elsewhere.
+    const seekBar = screen.getByRole("slider", { name: "Seek" });
+    seekBar.setPointerCapture = () => undefined;
+    const seeks = () => host.calls.filter((c) => c.cmd === "player_seek").length;
+    const before = seeks();
+    fireEvent.pointerDown(seekBar, { button: 2 });
+    fireEvent.pointerUp(seekBar, { button: 2 });
+    fireEvent.pointerUp(seekBar, { button: 0 });
+    expect(seeks()).toBe(before);
+    fireEvent.pointerDown(seekBar, { button: 0 });
+    fireEvent.pointerUp(seekBar, { button: 0 });
+    expect(seeks()).toBe(before + 1);
+
     // A transcode: the top bar says so, and the notice says why.
     emit("player://notice", {
       kind: "plan",

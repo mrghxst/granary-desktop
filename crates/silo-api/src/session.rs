@@ -78,7 +78,24 @@ impl Session {
         username: &str,
         password: &Secret,
     ) -> Result<(Self, Account)> {
+        Self::login_replacing(api, store, origin, server_id, username, password, None).await
+    }
+
+    /// As [`Self::login`]; once the password is accepted, `previous` is ended and its credential forgotten, before
+    /// the new one is stored (for the same account both have the same name).
+    pub async fn login_replacing(
+        api: Arc<dyn SiloApi>,
+        store: Arc<dyn CredentialStore>,
+        origin: &str,
+        server_id: &str,
+        username: &str,
+        password: &Secret,
+        previous: Option<&Self>,
+    ) -> Result<(Self, Account)> {
         let pair = api.login(origin, username, password).await?;
+        if let Some(previous) = previous {
+            previous.logout().await;
+        }
         let account = AccountRecord {
             user_id: pair.user.id.clone(),
             username: pair.user.username.clone(),

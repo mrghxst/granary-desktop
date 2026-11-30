@@ -13,10 +13,13 @@ import {
   parseOpf,
   sanitizeChapter,
   sanitizeCss,
+  withFragment,
 } from "../lib/books";
 import { errorMessage } from "../lib/errors";
 import { type ReaderLook, THEME_COLORS } from "./look";
 
+/** The frame's smallest height. */
+const MIN_HEIGHT = 200;
 const XLINK = "http://www.w3.org/1999/xlink";
 const XHTML = "http://www.w3.org/1999/xhtml";
 
@@ -71,8 +74,7 @@ async function renderChapter(
   for (const l of res.links) {
     const href = l.el.getAttribute("href") ?? "";
     l.el.removeAttribute("href");
-    if (l.path)
-      l.el.setAttribute("data-granary-href", l.path + (href.includes("#") ? `#${href.split("#")[1] ?? ""}` : ""));
+    if (l.path) l.el.setAttribute("data-granary-href", withFragment(l.path, href));
     else if (href.startsWith("#")) l.el.setAttribute("data-granary-href", `#${href.slice(1)}`);
   }
   // Serialise with HTML rules (the frame parses `srcdoc` as HTML, where `<div/>` would not close).
@@ -116,6 +118,7 @@ export function EpubView({
   const frame = useRef<HTMLIFrameElement>(null);
   /** Share of the chapter to scroll to once it has laid out (restore, or "from the end" when going back). */
   const pendingScroll = useRef<number | null>(null);
+  /** Element to scroll to instead, kept until the reader scrolls (late images move it). */
   const anchor = useRef<string | null>(null);
   const observer = useRef<ResizeObserver | null>(null);
   useEffect(
@@ -202,6 +205,7 @@ export function EpubView({
     (to: number, from: "start" | "end" = "start") => {
       if (to < 0 || to >= count) return;
       pendingScroll.current = from === "end" ? 1 : 0;
+      anchor.current = null;
       setIndex(to);
     },
     [count],
@@ -216,11 +220,15 @@ export function EpubView({
       }
       const to = spine?.findIndex((s) => s.path === path) ?? -1;
       if (to < 0) return;
-      anchor.current = hash ?? null;
       if (to === index) {
+        pendingScroll.current = null;
+        anchor.current = hash ?? null;
         if (hash) frame.current?.contentDocument?.getElementById(hash)?.scrollIntoView();
         else scroller.current?.scrollTo({ top: 0 });
-      } else go(to);
+      } else {
+        go(to);
+        anchor.current = hash ?? null;
+      }
     },
     [spine, index, go],
   );
@@ -229,9 +237,22 @@ export function EpubView({
     const doc = frame.current?.contentDocument;
     if (!doc) return;
     const fit = () => {
-      setHeight(doc.documentElement.scrollHeight);
+      const el = frame.current;
+      const room = scroller.current;
+      if (!el || !room || el.contentDocument !== doc) return;
+      // `scrollHeight` is never below the frame's own height: measure at the smallest one, so a shorter chapter or a
+      // wider window shrinks the frame, then put everything back (React sets the new height).
+      const { scrollTop } = room;
+      const was = el.style.height;
+      el.style.height = `${String(MIN_HEIGHT)}px`;
+      const measured = doc.documentElement.scrollHeight;
+      el.style.height = was;
+      room.scrollTop = scrollTop;
+      setHeight(measured);
     };
     fit();
+    // Also when the new chapter happens to be as tall as the last one.
+    requestAnimationFrame(place);
     // Measured on the next frame: resizing the frame inside the observer callback would loop.
     const ro = new ResizeObserver(() => requestAnimationFrame(fit));
     // One observer at a time: the previous chapter's document is gone with its frame.
@@ -257,24 +278,24 @@ export function EpubView({
   /** The reader takes over the scroll position: restores and "from the end" stop re-applying. */
   const userScrolls = () => {
     pendingScroll.current = null;
+    anchor.current = null;
   };
 
   // Once the frame has its height (and again when late images change it), put the scroll where it should be;
-  // until the reader scrolls, the restored share wins over layout changes.
-  useLayoutEffect(() => {
+  // until the reader scrolls, the restored share or the anchor wins over layout changes.
+  const place = useCallback(() => {
     const el = scroller.current;
-    if (!el || height === 0) return;
-    if (anchor.current) {
-      const target = frame.current?.contentDocument?.getElementById(anchor.current);
-      if (target) {
-        el.scrollTop = target.getBoundingClientRect().top;
-        anchor.current = null;
-      }
-    } else if (pendingScroll.current !== null) {
+    if (!el) return;
+    const target = anchor.current ? frame.current?.contentDocument?.getElementById(anchor.current) : null;
+    if (target) el.scrollTop = target.getBoundingClientRect().top;
+    else if (pendingScroll.current !== null) {
       el.scrollTop = pendingScroll.current * Math.max(0, el.scrollHeight - el.clientHeight);
     }
     position();
-  }, [height, position]);
+  }, [position]);
+  useLayoutEffect(() => {
+    if (height > 0) place();
+  }, [height, place]);
 
   const onKey = (e: KeyboardEvent) => {
     const el = scroller.current;
@@ -323,7 +344,7 @@ export function EpubView({
             srcDoc={chapter.html}
             onLoad={onLoad}
             className="block w-full border-0"
-            style={{ height: Math.max(height, 200) }}
+            style={{ height: Math.max(height, MIN_HEIGHT) }}
           />
         ) : (
           <div className="mx-auto mt-24 size-10 animate-spin rounded-full border-2 border-current/20 border-t-current/80" />
@@ -381,7 +402,7 @@ export function EpubView({
                     setTocOpen(false);
                     follow(e.path);
                   }}
-                  className={`w-full rounded-lg px-3 py-1.5 text-left text-sm hover:bg-white/10 ${e.path === current ? "font-semibold text-primary" : ""}`}
+                  className={`w-full rounded-lg px-3 py-1.5 text-left text-sm hover:bg-white/10 ${e.path.split("#")[0] === current ? "font-semibold text-primary" : ""}`}
                   style={{ paddingLeft: `${String(0.75 + e.depth)}rem` }}
                 >
                   {e.label}

@@ -312,7 +312,7 @@ impl SeekrState {
         if let Some((_, img)) = self.lock().sheets.iter().find(|(u, _)| u == url) {
             return Ok(Arc::clone(img));
         }
-        let resp = self
+        let mut resp = self
             .http
             .get(url)
             .header("Accept", "image/*")
@@ -332,14 +332,18 @@ impl SeekrState {
             .and_then(|v| v.to_str().ok())
             .unwrap_or("image/jpeg")
             .to_owned();
-        let bytes = resp.bytes().await.map_err(|e| SeekrError::Other(e.to_string()))?;
-        if bytes.len() > MAX_SHEET {
-            return Err(SeekrError::Other("sheet too large".into()));
+        let mut bytes = Vec::new();
+        while let Some(chunk) = resp
+            .chunk()
+            .await
+            .map_err(|e| SeekrError::Other(e.without_url().to_string()))?
+        {
+            if bytes.len() + chunk.len() > MAX_SHEET {
+                return Err(SeekrError::Other("sheet too large".into()));
+            }
+            bytes.extend_from_slice(&chunk);
         }
-        let img = Arc::new(ImageData {
-            content_type,
-            bytes: bytes.to_vec(),
-        });
+        let img = Arc::new(ImageData { content_type, bytes });
         let mut g = self.lock();
         g.sheets.push_back((url.to_owned(), Arc::clone(&img)));
         while g.sheets.len() > SHEETS {

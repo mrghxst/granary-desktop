@@ -1,3 +1,4 @@
+import { ArrowLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { artwork } from "../lib/catalog";
@@ -10,7 +11,7 @@ const FADE_MS = 280;
  * desktop would show through. Poster, logo (or title) and a thin progress line over the drifting backdrop; fades out
  * instead of cutting to the picture.
  */
-export function LaunchScreen({ launch }: { launch: Launch | null }) {
+export function LaunchScreen({ launch, onCancel }: { launch: Launch | null; onCancel: () => void }) {
   const { t } = useTranslation();
   // Keep the last launch while fading out (state derived during render, cleared by the fade timer).
   const [shown, setShown] = useState<Launch | null>(launch);
@@ -61,6 +62,15 @@ export function LaunchScreen({ launch }: { launch: Launch | null }) {
       ) : null}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,rgba(0,0,0,0.55)_60%,#000_100%)]" />
       <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black via-black/70 to-transparent" />
+
+      <button
+        type="button"
+        aria-label={t("player.back")}
+        onClick={onCancel}
+        className="absolute top-4 left-4 rounded-full p-2.5 text-white/80 transition hover:bg-white/15 hover:text-white"
+      >
+        <ArrowLeft className="size-5" />
+      </button>
 
       <div className="absolute inset-x-0 bottom-0 flex items-end gap-8 p-10 lg:gap-10 lg:p-16">
         {poster ? (

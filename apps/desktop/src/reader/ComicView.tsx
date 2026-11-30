@@ -36,7 +36,8 @@ export function ComicView({
         cache.current.delete(i);
       }
     }
-    void Promise.all(
+    // Settled, not all: one damaged page does not hold back its neighbours.
+    void Promise.allSettled(
       want.map(async (i) => {
         const name = pages[i];
         if (cache.current.has(i) || !name) return;
@@ -44,11 +45,9 @@ export function ComicView({
         if (!alive) return;
         cache.current.set(i, URL.createObjectURL(new Blob([bytes], { type: mimeFor(name) })));
       }),
-    )
-      .catch(() => undefined)
-      .then(() => {
-        if (alive) setUrls(Object.fromEntries(cache.current));
-      });
+    ).then(() => {
+      if (alive) setUrls(Object.fromEntries(cache.current));
+    });
     return () => {
       alive = false;
     };

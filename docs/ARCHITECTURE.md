@@ -47,7 +47,6 @@ crates/display/               HDR / SDR white / refresh / DXGI luminance, policy
 crates/silo-api/              typed Silo /api/v2 client, sessions, credential store, events socket, mock server
 scripts/                      fetch-libmpv, verify, release-build, install-test, secret-scan, test media, measurements
 docs/                         ADRs, research (API contract with upstream citations), reviews, evidence, perf, security
-spikes/                       Phase 2 risk spikes (excluded from the workspace)
 ```
 
 ## Process and window model
