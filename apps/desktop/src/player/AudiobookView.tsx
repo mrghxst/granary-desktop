@@ -32,6 +32,7 @@ import { formatTime } from "../lib/play";
 import { actionFor, clampVolume, keyName, player } from "../lib/player";
 import { SLEEP_MINUTES, SLEEP_OFF, sleepCountdown } from "../lib/sleepTimer";
 import { usePlayer } from "./context";
+import { useSeekHold } from "./useSeekHold";
 
 /** Seconds the skip buttons and arrow keys move. */
 const SKIP_SECONDS = 30;
@@ -119,19 +120,19 @@ export function AudiobookView() {
     [],
   );
 
-  const seekBook = (to: number) => {
+  const seekBook = async (to: number): Promise<unknown> => {
     if (!ctx || parts.length === 0) return;
     const target = Math.max(0, Math.min(to, Math.max(0, total - 1)));
     const { index: i, local } = partAt(parts, target);
     const part = parts[i];
     if (!part) return;
-    if (i === index) {
-      void player.seek(local).catch(() => undefined);
-      return;
-    }
-    void start(serverId, contentId, { watch: ctx.watch, fileId: part.fileId, startAt: local, continuing: true }).catch(
-      () => undefined,
-    );
+    if (i === index) return player.seek(local).catch(() => undefined);
+    return start(serverId, contentId, {
+      watch: ctx.watch,
+      fileId: part.fileId,
+      startAt: local,
+      continuing: true,
+    }).catch(() => undefined);
   };
   const toggleFullscreen = (on?: boolean) => {
     void player
@@ -159,9 +160,9 @@ export function AudiobookView() {
         e.preventDefault();
         void player.pause().catch(() => undefined);
       } else if (e.key === "ArrowLeft") {
-        seekBook(where.current.at - SKIP_SECONDS);
+        void seekBook(where.current.at - SKIP_SECONDS);
       } else if (e.key === "ArrowRight") {
-        seekBook(where.current.at + SKIP_SECONDS);
+        void seekBook(where.current.at + SKIP_SECONDS);
       } else if (e.key === "f" || e.key === "F") {
         toggleFullscreen();
       } else if (actionFor(keyName(e)) === "volume-down") {
@@ -198,11 +199,11 @@ export function AudiobookView() {
     const c = chapters[current];
     // Within the first seconds of a chapter, back goes to the previous one; later, to this one's start.
     const back = c && at - c.start > 3 ? c : chapters[Math.max(0, current - 1)];
-    if (back) seekBook(back.start);
+    if (back) void seekBook(back.start);
   };
   const nextChapter = () => {
     const n = chapters[current + 1];
-    if (n) seekBook(n.start);
+    if (n) void seekBook(n.start);
   };
   const perSpeed = (s: number) => Math.max(0, s) / Math.max(0.1, speed);
 
@@ -294,6 +295,9 @@ export function AudiobookView() {
             <BookSeekBar
               position={at}
               duration={total}
+              busy={
+                state.buffering || state.phase === "loading" || state.phase === "seeking" || state.phase === "buffering"
+              }
               chapters={chapters}
               label={t("book.position")}
               onSeek={seekBook}
@@ -314,7 +318,7 @@ export function AudiobookView() {
             <TransportButton
               label={t("book.back30")}
               onClick={() => {
-                seekBook(at - SKIP_SECONDS);
+                void seekBook(at - SKIP_SECONDS);
               }}
             >
               <SkipIcon>
@@ -338,7 +342,7 @@ export function AudiobookView() {
             <TransportButton
               label={t("book.forward30")}
               onClick={() => {
-                seekBook(at + SKIP_SECONDS);
+                void seekBook(at + SKIP_SECONDS);
               }}
             >
               <SkipIcon>
@@ -448,7 +452,7 @@ export function AudiobookView() {
           <ChapterPanel
             chapters={chapters}
             current={current}
-            onPick={seekBook}
+            onPick={(s) => void seekBook(s)}
             onClose={() => {
               setShowChapters(false);
             }}
@@ -623,19 +627,23 @@ function MenuChoice({
 function BookSeekBar({
   position,
   duration,
+  busy,
   chapters,
   label,
   onSeek,
 }: {
   position: number;
   duration: number;
+  /** A seek or load is still on its way. */
+  busy: boolean;
   chapters: readonly BookChapter[];
   label: string;
-  onSeek: (seconds: number) => void;
+  onSeek: (seconds: number) => Promise<unknown>;
 }) {
   const bar = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);
   const [drag, setDrag] = useState<number | null>(null);
+  const [held, hold] = useSeekHold(position, busy);
   const at = (clientX: number) => {
     const r = bar.current?.getBoundingClientRect();
     if (!r || r.width <= 0) return 0;
@@ -643,7 +651,7 @@ function BookSeekBar({
   };
   const frac = (s: number) => (duration > 0 ? Math.min(1, Math.max(0, s / duration)) : 0);
   const pct = (s: number) => `${String(frac(s) * 100)}%`;
-  const shown = drag ?? position;
+  const shown = drag ?? held ?? position;
   const preview = drag ?? hover;
   const previewChapter = preview !== null ? chapters[chapterAt(chapters, preview)] : undefined;
   const ticks = chapters.length <= MAX_TICKS ? chapters.filter((c) => c.start > 0) : [];
@@ -684,12 +692,12 @@ function BookSeekBar({
         onPointerUp={(e) => {
           const s = at(e.clientX);
           setDrag(null);
-          onSeek(s);
+          hold(s, onSeek(s));
         }}
         onKeyDown={(e) => {
           // The arrows are handled by the view (30 s skips); Home and End jump to the ends.
-          if (e.key === "Home") onSeek(0);
-          else if (e.key === "End") onSeek(duration);
+          if (e.key === "Home") void onSeek(0);
+          else if (e.key === "End") void onSeek(duration);
         }}
       >
         <div className="absolute inset-0 overflow-hidden rounded-full">

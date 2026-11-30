@@ -73,6 +73,7 @@ import { enabledSources, providerTile, resolvePreviewProvider, seekr, type Previ
 import { usePlayer } from "./context";
 import { LaunchScreen } from "./LaunchScreen";
 import { useLocalPreview } from "./useLocalPreview";
+import { useSeekHold } from "./useSeekHold";
 import { AmbientLetterbox } from "./AmbientLetterbox";
 import { useTogether } from "./togetherContext";
 import { AudiobookView } from "./AudiobookView";
@@ -601,6 +602,7 @@ const PREVIEW_WIDTH = 240;
 function SeekBar({
   position,
   duration,
+  busy,
   onSeek,
   serverId,
   provider,
@@ -609,7 +611,9 @@ function SeekBar({
 }: {
   position: number;
   duration: number;
-  onSeek: (seconds: number) => void;
+  /** A seek or load is still on its way. */
+  busy: boolean;
+  onSeek: (seconds: number) => Promise<unknown>;
   serverId: string;
   /** Where previews come from for this file (server trickplay, Seekr, local decoding or none). */
   provider: PreviewProvider;
@@ -624,6 +628,7 @@ function SeekBar({
   const [hover, setHover] = useState<number | null>(null);
   const [barWidth, setBarWidth] = useState(0);
   const [drag, setDrag] = useState<number | null>(null);
+  const [held, hold] = useSeekHold(position, busy);
   const chapters = ctx?.version.chapters ?? [];
   const markers = ctx?.version.marker_segments ?? [];
 
@@ -634,7 +639,7 @@ function SeekBar({
     return Math.min(1, Math.max(0, (clientX - r.left) / r.width)) * duration;
   };
   const pct = (s: number) => `${String(duration > 0 ? Math.min(100, (s / duration) * 100) : 0)}%`;
-  const shown = drag ?? position;
+  const shown = drag ?? held ?? position;
   const preview = drag ?? hover;
   const tile = preview !== null ? providerTile(provider, preview) : undefined;
   // `&p=1`: server sheets stay in the host's memory, never in the artwork cache on disk.
@@ -750,7 +755,7 @@ function SeekBar({
         onPointerUp={(e) => {
           const s = at(e.clientX);
           setDrag(null);
-          onSeek(s);
+          hold(s, onSeek(s));
         }}
       >
         {/* Markers, progress and chapter ticks are clipped to the track so both ends stay equally round (an
@@ -1597,11 +1602,16 @@ function PlayerControls() {
             <SeekBar
               position={position}
               duration={duration}
+              busy={loadingNow}
               serverId={ctx?.serverId ?? ""}
               provider={previewProvider}
               onTileError={onTileError}
               onHoverChange={setBarHover}
-              onSeek={(s) => void player.seek(s).catch(fail)}
+              onSeek={(s) => {
+                const seek = player.seek(s);
+                seek.catch(fail);
+                return seek;
+              }}
             />
           ) : null}
           <div className="mt-1 flex items-center gap-1">
