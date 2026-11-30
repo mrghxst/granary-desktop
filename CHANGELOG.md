@@ -4,6 +4,8 @@ All notable changes to Granary. The format follows [Keep a Changelog](https://ke
 follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.7.7] - 2026-11-30
 All 24 findings of the code review of 30 November 2026.
 
 ### Added
@@ -19,7 +21,7 @@ All 24 findings of the code review of 30 November 2026.
 
 - Books: pages of a short chapter after a long one no longer end in empty space; table of contents entries jump to
   their section; a reading position that could not be loaded is never overwritten; large books and theme music
-  may take longer than 30 seconds to download; one damaged comic page no longer hides the others.
+  may take longer than 20 seconds to download; one damaged comic page no longer hides the others.
 - Player: Stop and pause act at once even when the server is slow; a cancelled start no longer begins later; rare
   connection drops no longer add up to a failure in long films; right-clicking the seek bar does not seek.
 - The display mode is restored at exit even when the player is busy.
