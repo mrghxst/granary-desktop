@@ -5,6 +5,14 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-11-30
+The seek bar no longer jumps back when you let go.
+
+### Fixed
+
+- After a click or drag on the seek bar (videos and audiobooks), the bar stays at the chosen spot instead of showing
+  the old position for a moment. Seeking itself is unchanged.
+
 ## [0.7.5] - 2026-11-30
 Dependency security fixes and up-to-date documentation.
 

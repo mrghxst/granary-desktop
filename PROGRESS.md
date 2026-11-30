@@ -141,6 +141,7 @@ Releases: tags are published by the workflow as public pre-releases; no drafts (
   the mock answers every plan as direct play, so a live transcode check is in MANUAL_TEST_CHECKLIST.md.
 
 ## Log (newest first, one line per completed step)
+- 2026-11-30 0.7.6: seek bars hold the released position until the player reports it (useSeekHold; measured in the mock app: 50-195 ms of the old position before, none after); tag v0.7.6 at the owner's request.
 - 2026-11-30 0.7.5: Next.js 16.4.6 on the site, url 2.5.9 and cookie 0.18.3 (RUSTSEC), current docs; tag v0.7.5 at the owner's request.
 - 2026-11-30 docs for the public beta: README, site docs (new pages: streaming quality, audiobooks and reading, watch together), landing page, new screenshots from the mock server with generated artwork (scripts/gen-mock-art.py, scripts/site-screens.mjs), bug report form. No version cut.
 - 2026-11-30 0.7.4: volume control in the audiobook player; a reused mpv core keeps its shown volume and mute (regression test); tag v0.7.4 at the owner's request.
