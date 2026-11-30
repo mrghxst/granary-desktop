@@ -412,6 +412,12 @@ impl Controller {
         if let Err(e) = c.backend.set_pause(false) {
             tracing::warn!(error = %e, "could not clear pause before loading");
         }
+        // Volume and mute are global in mpv too, and only changes are reported: a reused core's values are read here, or
+        // the UI would show 100 and unmuted.
+        if let Some(v) = c.backend.get_property("volume").and_then(|v| v.parse().ok()) {
+            c.state.volume = v;
+        }
+        c.state.muted = c.backend.get_property("mute").as_deref() == Some("yes");
         let start = c.args.start_seconds;
         c.negotiate(start).await?;
         Ok(c)
@@ -1598,6 +1604,10 @@ mod tests {
     }
 
     async fn rig(args: StartArgs) -> Rig {
+        rig_on(MockBackend::default(), args).await
+    }
+
+    async fn rig_on(backend: MockBackend, args: StartArgs) -> Rig {
         let api = Arc::new(MockSiloApi::demo());
         let (session, _) = Session::login(
             api.clone(),
@@ -1610,7 +1620,7 @@ mod tests {
         .await
         .unwrap();
         session.select_profile("1", None).await.unwrap();
-        let backend = Arc::new(MockBackend::default());
+        let backend = Arc::new(backend);
         let notices = Arc::new(Notices::default());
         let relay = Arc::new(Relay::start().await.unwrap());
         let controller = Controller::begin(
@@ -1754,6 +1764,17 @@ mod tests {
         assert!((stops[0].1.position.unwrap() - 9.96).abs() < 1e-9);
         let n = r.notices.all();
         assert!(matches!(n[n.len() - 2], Notice::Stopped { .. }) && n[n.len() - 1] == Notice::Ended);
+    }
+
+    #[tokio::test]
+    async fn a_reused_core_keeps_its_volume_and_mute() {
+        let backend = MockBackend::default();
+        backend.set_property("volume", "35.000000").unwrap();
+        backend.set_property("mute", "yes").unwrap();
+        let mut r = rig_on(backend, args()).await;
+        let c = &mut r.controller;
+        c.on_event(&MpvEvent::FileLoaded).await;
+        assert_eq!((c.state().volume, c.state().muted), (35.0, true));
     }
 
     #[tokio::test]

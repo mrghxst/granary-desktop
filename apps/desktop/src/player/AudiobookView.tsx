@@ -12,6 +12,8 @@ import {
   RotateCw,
   SkipBack,
   SkipForward,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -27,7 +29,7 @@ import {
 } from "../lib/audiobook";
 import { artwork, catalog, type CatalogItemDetail } from "../lib/catalog";
 import { formatTime } from "../lib/play";
-import { player } from "../lib/player";
+import { actionFor, clampVolume, keyName, player } from "../lib/player";
 import { SLEEP_MINUTES, SLEEP_OFF, sleepCountdown } from "../lib/sleepTimer";
 import { usePlayer } from "./context";
 
@@ -138,7 +140,15 @@ export function AudiobookView() {
       .catch(() => undefined);
   };
 
-  // Space plays and pauses, the arrows skip, F toggles full screen. Escape closes the open menu or panel first, then
+  const setVolume = (v: number) => {
+    void player.set("volume", clampVolume(v)).catch(() => undefined);
+    if (state.muted) void player.set("mute", false).catch(() => undefined);
+  };
+  const toggleMute = () => {
+    void player.set("mute", !state.muted).catch(() => undefined);
+  };
+
+  // Space plays and pauses, the arrows skip, F toggles full screen, volume has the video player's keys. Escape closes the open menu or panel first, then
   // leaves full screen, then leaves the book.
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
   useEffect(() => {
@@ -154,6 +164,12 @@ export function AudiobookView() {
         seekBook(where.current.at + SKIP_SECONDS);
       } else if (e.key === "f" || e.key === "F") {
         toggleFullscreen();
+      } else if (actionFor(keyName(e)) === "volume-down") {
+        setVolume(state.volume - 5);
+      } else if (actionFor(keyName(e)) === "volume-up") {
+        setVolume(state.volume + 5);
+      } else if (actionFor(keyName(e)) === "mute") {
+        toggleMute();
       } else if (e.key === "Escape") {
         if (menu) setMenu(null);
         else if (showChapters) setShowChapters(false);
@@ -339,6 +355,37 @@ export function AudiobookView() {
           </div>
 
           <div className="mt-7 flex flex-wrap items-center justify-center gap-2">
+            <div
+              className="flex items-center gap-2 rounded-full bg-white/[0.07] py-2 pr-4 pl-3.5 ring-1 ring-white/10 backdrop-blur-xl"
+              onWheel={(e) => {
+                setVolume(state.volume + (e.deltaY < 0 ? 5 : -5));
+              }}
+            >
+              <button
+                type="button"
+                aria-label={state.muted ? t("player.unmute") : t("player.mute")}
+                title={state.muted ? t("player.unmute") : t("player.mute")}
+                onClick={toggleMute}
+                className="rounded-full text-white/60 transition hover:text-white focus-visible:outline-2 focus-visible:outline-white/70"
+              >
+                {state.muted || state.volume === 0 ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={state.muted ? 0 : Math.min(100, state.volume)}
+                aria-label={t("player.volume")}
+                className="h-5 w-24 cursor-pointer accent-white"
+                onChange={(e) => {
+                  setVolume(Number(e.target.value));
+                }}
+                // Give the keyboard back to the player (Space, arrows) after a drag.
+                onPointerUp={(e) => {
+                  e.currentTarget.blur();
+                }}
+              />
+            </div>
             <PillMenu
               open={menu === "speed"}
               onOpenChange={(o) => {

@@ -5,6 +5,13 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The audiobook player has a volume control: mute, a slider (also with the mouse wheel over it) and the video player's
+  volume keys (9, 0, M).
+- After the first playback the volume display went back to 100 and unmuted while the sound stayed where it was set
+  (videos, and each new part of an audiobook). It now shows the real volume.
+
 ## [0.7.3] - 2026-11-28
 Blu-ray subtitles show right away after switching tracks.
 
