@@ -50,56 +50,74 @@ a receiver. Granary keeps the calm look of the server's web app and hands playba
 
 **Browse**
 
-- Home rows from the server, with a fullscreen launch screen while it loads.
-- Libraries with Recommended, Library and Collections tabs, infinite scroll, an A–Z rail, filters and sorting.
-- Optional quality tags (4K, HDR10, Dolby Vision, Atmos) on posters.
-- Detail pages: progress-aware play button, audio and subtitle languages at a glance, tags, trailers, mark watched,
-  favourite, and cast and crew that open person pages.
-- Search, series, seasons and episodes.
+- Home rows from the server, which you can hide, show and reorder for your profile.
+- Libraries with Recommended, Library and Collections tabs, an A–Z rail, filters, sorting and shuffle.
+- For You, Calendar, Requests and Notifications; Watchlist, Favorites, History and Collections.
+- Detail pages with cast and crew, box sets, extras, ratings and the language of every track.
+- Right-click menu on every card, search with type filters, optional 4K/HDR/Atmos tags on posters.
 
 </td>
 <td width="50%" valign="top">
 
 **Play**
 
-- `gpu-next` on D3D11 with d3d11va hardware decoding.
-- Direct play, remux or transcode, decided by the server.
-- Resume points and progress reporting, next episode across seasons.
-- Intro and credits skip, chapters.
+- `gpu-next` on D3D11 with hardware decoding, at a rendering quality that suits your GPU.
+- **Always clear how it plays**: a Direct Play, Direct Stream or Transcoding chip, with the reasons behind it.
+- Pick a lower quality, or let Granary lower it when a slow connection keeps buffering, with Undo.
 - **Seek-bar previews**: the server's trickplay sheets, optional [Seekr](https://seekr.tv) previews with your own
   API key, or frames decoded locally from the file, in the order you choose.
-- Language-first audio and subtitle menus, statistics, mini player, media keys.
+- Intro, recap and credits skip, chapters, next episode, sleep timer, "Are you still watching?".
+- Language-first track menus, subtitle search, translation and style, statistics, mini player, media keys.
+- **Watch Together**: start or join a Watch Party and stay in sync with the room.
 
 </td>
 </tr>
 <tr>
 <td valign="top">
 
-**Display and audio**
+**Listen and read**
 
-- Per-monitor HDR policy, peak and black level.
-- Refresh-rate matching, skipped on VRR monitors.
-- Output device, channel layout, exclusive mode, passthrough.
+- Audiobooks on one timeline across all their parts: chapters, 30-second skips, speed up to 3×, sleep timer.
+- A reader for EPUB, PDF and CBZ, with page colours, text size and right-to-left manga.
+- Your place is kept on the server and shared with your other apps.
 
 </td>
 <td valign="top">
 
+**Display and audio**
+
+- Per-monitor HDR policy, peak and black level; a Dolby Vision switch.
+- Refresh-rate matching, skipped on VRR monitors.
+- Opt-in RTX/Intel Video Super Resolution and RTX Video HDR.
+- Output device, channel layout, exclusive mode, passthrough.
+
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
+
 **Everything else**
 
 - Sign-ins in Windows Credential Manager; the UI never sees a token.
-- English and German, full keyboard control, layout-aware shortcuts.
-- Redacted logs, an offline banner with automatic reload, optional power-user `mpv.conf`.
-- No telemetry. Updates are signed, downloaded in the background and installed only when you click **Restart to update**.
+- English and German, full keyboard control, layout-aware shortcuts, a true-black theme.
+- Bounded artwork cache, an offline banner with automatic reload, redacted logs, optional power-user `mpv.conf`.
+- No telemetry. Updates are signed, downloaded in the background and installed only when you click
+  **Restart to update**.
 
 </td>
 </tr>
 </table>
 
 <div align="center">
+<img src="site/public/screens/player.webp" alt="The player: Direct Play chip, seek bar and controls over the video" width="894">
+<img src="site/public/screens/home.webp" alt="Home with a featured banner and continue watching" width="440">
 <img src="site/public/screens/library.webp" alt="Library with tabs, poster tags and an A–Z rail" width="440">
-<img src="site/public/screens/detail-audio.webp" alt="Audio and subtitle languages on a detail page" width="440">
-<img src="site/public/screens/person.webp" alt="A person page with filmography" width="440">
-<img src="site/public/screens/settings.webp" alt="Settings" width="440">
+<img src="site/public/screens/series.webp" alt="A series page with seasons and episodes" width="440">
+<img src="site/public/screens/audiobook.webp" alt="The audiobook player with its chapter list" width="440">
+<img src="site/public/screens/detail-audio.webp" alt="Choosing the audio language on a movie page" width="440">
+<img src="site/public/screens/settings.webp" alt="Streaming quality and player settings" width="440">
+<br>
+<sub>The films, books and people are made up; their artwork was generated for these screenshots.</sub>
 </div>
 
 ## Install
@@ -123,9 +141,11 @@ Versions up to 0.6.1 have no updater and need the next installer once.
 Uninstall through **Settings → Apps → Granary**; tick "Delete the application data" to remove settings, logs and the
 shader cache too.
 
-> **Status: public beta, unsigned** (Windows SmartScreen may warn on first run). Automated tests ran on a laptop with an HDR panel, synthetic clips and a
-> mock server. Dolby Vision remuxes, OLED desktop monitors, VRR, receivers and real servers still need hands-on checks:
-> see [`MANUAL_TEST_CHECKLIST.md`](MANUAL_TEST_CHECKLIST.md). Reports are welcome.
+> **Status: public beta, unsigned.** Granary is used on a real server, but not every display and receiver has been
+> tried: OLED desktop monitors, VRR, Dolby Vision remuxes and bitstream passthrough still need more hands-on checks, see
+> [`MANUAL_TEST_CHECKLIST.md`](MANUAL_TEST_CHECKLIST.md).
+> [Reports are welcome](https://github.com/mrghxst/granary-desktop/issues); attach **About → Export logs** (tokens and
+> passwords are already removed). Windows' Smart App Control, when on, blocks unsigned apps.
 
 ## Keyboard
 
@@ -140,7 +160,7 @@ mpv-like defaults; press `?` or F1 while playing for the full list.
 | N / P             | Next / previous episode | T               | Mini player                    |
 | q                 | Stop                    | Esc             | Leave fullscreen / close menus |
 
-All shortcuts are in the [docs](https://mrghxst.github.io/granary-desktop/docs/shortcuts/).
+All shortcuts, also for audiobooks and the reader, are in the [docs](https://mrghxst.github.io/granary-desktop/docs/shortcuts/).
 
 ## Build from source
 
@@ -158,7 +178,8 @@ pnpm --filter desktop tauri dev     # run the app
 ```
 
 No server at hand? Debug builds include a mock: set `GRANARY_MOCK_SERVER=1`, sign in as `alice` / `pw` (Kids PIN
-`1234`), and run `./scripts/gen-test-media.ps1` for playable clips.
+`1234`), and run `./scripts/gen-test-media.ps1` for playable clips. `scripts/site-screens.mjs` retakes the screenshots
+above from it.
 
 The website and docs live in [`site/`](site) (Next.js static export with Fumadocs):
 

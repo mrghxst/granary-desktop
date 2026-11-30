@@ -2,13 +2,17 @@
 import {
   ArrowRight,
   AudioLines,
+  BookOpen,
   Download,
+  Gauge,
   KeyRound,
   Languages,
   MonitorCheck,
   Rewind,
   ShieldCheck,
   Sparkles,
+  RefreshCw,
+  Users,
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -91,7 +95,7 @@ function Hero() {
             className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs text-white/70 backdrop-blur hover:border-white/25"
           >
             <span className="anim-pulse size-1.5 rounded-full bg-white" />
-            Windows 11 · compatible with Silo media servers
+            Public beta · Windows 11 · compatible with Silo media servers
             <ArrowRight className="size-3" />
           </a>
         </Reveal>
@@ -334,9 +338,9 @@ function Features() {
           demo={<ScrubDemo />}
           delay={80}
         >
-          Server trickplay when it exists; otherwise the MKV keyframe index,
-          one small read per frame, so previews stay fine-grained on huge
-          remote files. HDR is tone-mapped.
+          Server images or Seekr when they exist; otherwise the MKV keyframe
+          index, one small read per frame, so previews stay fine-grained on
+          huge remote files. HDR is tone-mapped.
         </Card>
         <Card
           className="md:col-span-2"
@@ -366,6 +370,40 @@ function Features() {
           WASAPI, channel layouts and normalised downmix. Off by default: the
           primary setup is a desktop.
         </Card>
+        <Card
+          className="md:col-span-3"
+          icon={<Gauge className="size-4" />}
+          title="You always know how it plays"
+        >
+          Direct Play, Direct Stream or Transcoding, with the reason. On a slow
+          connection Granary can lower the quality, and undo it.
+        </Card>
+        <Card
+          className="md:col-span-3"
+          icon={<BookOpen className="size-4" />}
+          title="Audiobooks, ebooks and manga"
+          delay={80}
+        >
+          An audiobook player with chapters, speed and sleep timer, and a reader
+          for EPUB, PDF and CBZ. Your place follows you to other apps.
+        </Card>
+        <Card
+          className="md:col-span-3"
+          icon={<Users className="size-4" />}
+          title="Watch Together"
+        >
+          Start a Watch Party or join one with a code. Play, pause and seek stay
+          in sync with everyone in the room.
+        </Card>
+        <Card
+          className="md:col-span-3"
+          icon={<RefreshCw className="size-4" />}
+          title="Restart to update"
+          delay={80}
+        >
+          Signed updates download in the background and install only when you
+          click. No telemetry, no account.
+        </Card>
       </div>
     </section>
   );
@@ -373,10 +411,15 @@ function Features() {
 
 function Screens() {
   const shots = [
+    ["player", "The player, with how the title plays in the corner"],
+    ["home", "Home rows from your server"],
     ["library", "Library with A–Z rail, filters and quality tags"],
+    ["series", "Seasons and episodes"],
+    ["audiobook", "The audiobook player"],
+    ["book", "A book's page: series, narrator and chapters"],
     ["detail-audio", "Language-first audio picker"],
     ["person", "Person pages and filmographies"],
-    ["settings", "Per-monitor display settings"],
+    ["settings", "Streaming quality and player settings"],
   ] as const;
   return (
     <section className="py-24">
@@ -400,7 +443,7 @@ function Screens() {
                 <img
                   src={asset(`/screens/${file}.webp`)}
                   alt={caption}
-                  className="block w-full"
+                  className="block aspect-[16/10] w-full bg-black object-contain"
                   loading="lazy"
                 />
               </div>
@@ -419,7 +462,7 @@ function Stats() {
   const stats = [
     ["0", "tokens in the WebView or mpv"],
     ["12", "checks before every commit"],
-    ["46", "server operations, each cited upstream"],
+    ["80+", "server operations, each cited upstream"],
     ["1", "restore marker behind every display change"],
   ] as const;
   return (
@@ -500,7 +543,8 @@ function Cta() {
         </h2>
         <p className="mx-auto mt-4 max-w-md text-white/50">
           Free and open source under the AGPL. Windows 11 x64, per-user
-          installer, no admin rights.
+          installer, no admin rights. Public beta, not code-signed yet, so
+          SmartScreen asks once.
         </p>
         <div className="mt-10 flex flex-wrap justify-center gap-3">
           <a

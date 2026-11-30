@@ -1042,8 +1042,8 @@ mod tests {
             .await
             .map(|c| c.items.len())
             .ok();
-        // 3 films, 1 series and 3 audiobooks.
-        assert_eq!((all, movies), (Some(7), Some(3)));
+        // 12 films, 1 series and 3 audiobooks.
+        assert_eq!((all, movies), (Some(16), Some(12)));
         let found = s
             .catalog_browse(&CatalogQuery {
                 q: Some("harbor".into()),

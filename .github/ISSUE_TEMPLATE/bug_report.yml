@@ -1,0 +1,29 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include the steps to make it happen again.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Granary version
+      description: Shown under About.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Windows version, GPU, monitor (and receiver, for audio problems)
+  - type: textarea
+    attributes:
+      label: Playback details
+      description: For playback problems, open Statistics (i) and paste or screenshot it.
+  - type: textarea
+    attributes:
+      label: Log
+      description: >-
+        About → Export logs. Tokens and passwords are already removed; check it for server addresses and titles you
+        would rather not share, then drag the file here.

@@ -8,29 +8,54 @@ description: The player, its controls, tracks, previews and statistics.
 Press **Play**. A full-screen launch card with the title's artwork stays up until the first frame is on screen, then
 fades away.
 
-The server decides how the file is delivered: **direct play** (the original file), **remux** or **transcode**. Direct
-play is the normal case for remuxes and gives the best quality.
+The server decides how the file is delivered: **Direct Play** (the original file), **Direct Stream** (repackaged) or
+**Transcoding**. A chip in the player always shows which one is in use; see
+[Streaming quality](/docs/streaming-quality).
 
 ## Controls
 
 Move the mouse or press a key to show the controls. They hide on their own, together with the cursor, so nothing
 static stays on an OLED panel.
 
-- **Seek bar** with chapter ticks and intro/credits ranges. Hover it for a **preview image**: the server's trickplay
-  sheets when it has them, otherwise frames decoded from the file itself (direct play only; turn off under
-  **Settings → Player → Seek-bar previews**). For MKV files Granary reads the keyframe index and fetches one keyframe
-  per preview, so previews are fine-grained and quick even for large remote files.
+- **Seek bar** with chapter ticks and intro/credits ranges. Hover it for a **preview image**; see below.
 - **Audio** and **Subtitles** menus show the language first, then codec, channels and flags such as Atmos, forced,
   SDH and default. Your picks carry over to the next episodes of the same series.
 - **Skip intro** and **Skip credits** when the server knows the ranges. Credits followed by an epilogue offer both
   Skip credits and Next episode, and the countdown waits for the real end.
 - **Next episode** with a countdown (also across seasons), previous episode. With autoplay off or the countdown
   cancelled, a Next episode button stays at the end.
-- Speed, aspect ratio, subtitle delay, picture settings and chapters.
+- **Quality**: how the title plays and why, and lower qualities.
+- **Sleep timer** (moon): pause after 15 to 120 minutes of playing, or at the end of the video.
+- **Are you still watching?** After three episodes in a row that started on their own, the next one waits for you
+  (change it in Settings).
+- Speed, aspect ratio, picture settings and chapters.
 - **Statistics** (`i`): codec, resolution, HDR format, decoder, dropped frames, display mode.
 - **Mini player** (`T`) and fullscreen (`f` or double-click).
 
 Media keys and the Windows media overlay work as you'd expect.
+
+## Subtitles
+
+- **Find subtitles** searches the server's subtitle providers in a language and adds one, or has the server translate
+  the subtitles you are watching.
+- **Style** sets size, text colour, background and position, saved on the server. Styled (ASS) subtitles keep their
+  own look.
+- Delay and on/off have [shortcuts](/docs/shortcuts).
+
+## Seek previews
+
+Sources are tried in order; reorder them or turn them off under **Settings → Player → Preview sources**:
+
+1. **Server previews**: images the server generated.
+2. **Seekr**: ready-made previews from [seekr.tv](https://seekr.tv) with your own API key.
+3. **Generate locally**: frames decoded from the file itself (Direct Play only). For MKV files Granary reads the
+   keyframe index and fetches one keyframe per preview, so previews are fine-grained and quick on large remote files.
+
+## Picture
+
+**Rendering quality** (Settings → Player) picks how much GPU work goes into scaling and HDR; Automatic is lighter on
+integrated GPUs. RTX or Intel **Video Super Resolution** and **RTX Video HDR** are opt-in and appear only on GPUs that
+have them. **Ambient letterbox** gives the black bars of wide films a soft glow while the controls show.
 
 ## Progress
 

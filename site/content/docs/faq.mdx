@@ -19,7 +19,22 @@ a receiver. Granary does all of that through mpv and puts the display back after
 
 ## Does it phone home?
 
-No. Granary talks only to the servers you add. There is no telemetry and no auto-updater.
+There is no telemetry and no account. Granary connects to:
+
+- the **servers you add**, and artwork hosts those servers point to;
+- **GitHub** (`mrghxst.github.io` and the release downloads) to look for updates. Turn the automatic check off under
+  **Settings → General**;
+- **Seekr**, only after you save your own API key and keep it as a preview source. It receives a title's TMDB or IMDb
+  id and its runtime.
+
+## Why does Windows warn about the installer?
+
+It is not code-signed yet, so SmartScreen does not know it. Compare the SHA-256 with the file on the releases page,
+then choose **More info → Run anyway**. Updates after that are verified against Granary's own signing key.
+
+## Can it play a lower quality on a slow connection?
+
+Yes. See [Streaming quality](/docs/streaming-quality).
 
 ## Is it free?
 

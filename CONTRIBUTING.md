@@ -94,4 +94,5 @@ a real server are needed, add a step to [`MANUAL_TEST_CHECKLIST.md`](MANUAL_TEST
 - Bump the version in `apps/desktop/package.json` and the workspace `Cargo.toml`. `verify.ps1` checks that they
   match.
 - Update `CHANGELOG.md`, then tag `vX.Y.Z`.
-- `release.yml` builds the installer and attaches it to a **draft** release. Publishing is a manual decision.
+- `release.yml` builds the installer, publishes it as a pre-release and feeds the in-app updater. Cutting a version is
+  the owner's decision.

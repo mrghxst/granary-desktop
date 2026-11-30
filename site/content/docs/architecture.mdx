@@ -33,11 +33,17 @@ Every significant choice is an architecture decision record in
 | 0002 | In-process libmpv via `libmpv2-sys` with a small safe layer |
 | 0003 | Video child window under a transparent WebView2 in one main window |
 | 0004 | Rust-side HTTP, tokens in Windows Credential Manager |
-| 0005 | Pinned libmpv, AGPL, NSIS per-user installer, no auto-updater |
+| 0005 | Pinned libmpv, AGPL, NSIS per-user installer |
 | 0006 | HDR and refresh policy per monitor, restore marker |
 | 0007 | Cargo/pnpm workspaces, pinned toolchain, CI |
 | 0008 | Loopback relay, one controller per playback attempt, single-task player host |
 | 0009 | Seek-bar previews: Matroska keyframe index + a headless libmpv handle |
+| 0010 | Bounded on-disk artwork cache |
+| 0011 | Seek-preview source chain with optional Seekr |
+| 0012 | Rendering quality levels, GPU video processing, Dolby Vision switch |
+| 0013 | Ebook and manga reader |
+| 0014 | Streaming quality, transcoding and lowering quality when buffering |
+| 0015 | In-app updates with "Restart to update" |
 
 ## The server contract
 

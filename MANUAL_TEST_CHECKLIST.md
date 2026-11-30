@@ -1,6 +1,6 @@
 # Manual test checklist
 
-Checks that need human eyes or hardware not available to the automated build (this machine: one HDR-capable internal
+Checks that need human eyes or hardware not available to the automated build (the build machine: one HDR-capable internal
 laptop panel, 60/120 Hz, no VRR, no second monitor, no AV receiver, no PresentMon). Fill in date/result per item.
 
 ## OLED desktop (primary target)

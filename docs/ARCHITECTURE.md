@@ -16,10 +16,17 @@ The decision records are the source of truth. This page is a map of them:
 | [0002](adr/0002-player-integration.md) | In-process libmpv via `libmpv2-sys`, own safe layer, option layering |
 | [0003](adr/0003-window-overlay-architecture.md) | Video child window under a transparent WebView2 in one main window |
 | [0004](adr/0004-http-auth-token-storage.md) | Rust-side HTTP/WebSocket, tokens in Windows Credential Manager, credential scoping |
-| [0005](adr/0005-packaging-licensing-updates.md) | Pinned libmpv, AGPL, NSIS per-user installer, no auto-updater |
+| [0005](adr/0005-packaging-licensing-updates.md) | Pinned libmpv, AGPL, NSIS per-user installer |
 | [0006](adr/0006-display-refresh-hdr-restore-policy.md) | HDR/refresh policy per monitor, restore marker |
 | [0007](adr/0007-workspace-toolchain-ci.md) | Cargo/pnpm workspaces, pinned toolchain, CI |
 | [0008](adr/0008-native-playback-pipeline.md) | Loopback relay, per-attempt controller, single-task player host |
+| [0009](adr/0009-seek-previews.md) | Seek-bar previews: Matroska keyframe index, headless libmpv handle |
+| [0010](adr/0010-artwork-cache.md) | Bounded on-disk artwork cache |
+| [0011](adr/0011-seekr-previews.md) | Seek-preview source chain with optional Seekr |
+| [0012](adr/0012-rendering-quality-and-gpu-video-processing.md) | Rendering quality, GPU video processing, Dolby Vision switch |
+| [0013](adr/0013-reader.md) | Ebook and manga reader |
+| [0014](adr/0014-streaming-quality-and-buffering.md) | Streaming quality, lowering quality when buffering |
+| [0015](adr/0015-in-app-updates.md) | In-app updates with "Restart to update" |
 
 ## Repository layout
 
@@ -191,4 +198,4 @@ atomic write).
 
 **CI** (`.github/workflows/ci.yml`, Windows):
 - The same steps as `scripts/verify.ps1`.
-- `release.yml` builds the installer for `v*` tags and attaches it to a **draft** release.
+- `release.yml` builds the installer for `v*` tags and publishes it as a pre-release.

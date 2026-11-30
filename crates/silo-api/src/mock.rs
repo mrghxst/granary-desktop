@@ -748,7 +748,7 @@ impl MockSiloApi {
     }
 }
 
-/// Synthetic catalog: three movies in library 1, one series (one season, three episodes) in library 2.
+/// Synthetic catalog: a dozen movies in library 1, one series (one season, three episodes) in library 2.
 mod demo {
     use super::*;
 
@@ -805,6 +805,96 @@ mod demo {
             minutes: 97,
             overview: "A botanist restores a ruined greenhouse and the town around it.",
             genres: &["Comedy", "Drama"],
+            position: None,
+            played: false,
+        },
+        Movie {
+            id: "m4",
+            title: "Paper Satellites",
+            year: 2025,
+            minutes: 109,
+            overview: "A retired engineer and her grandson chase a signal only amateurs can hear.",
+            genres: &["Adventure", "Drama"],
+            position: Some(2710.0),
+            played: false,
+        },
+        Movie {
+            id: "m5",
+            title: "The Tide Clock",
+            year: 2022,
+            minutes: 126,
+            overview: "An island keeps its own time until a stranger winds it forward.",
+            genres: &["Mystery", "Fantasy"],
+            position: None,
+            played: false,
+        },
+        Movie {
+            id: "m6",
+            title: "Ember Season",
+            year: 2024,
+            minutes: 113,
+            overview: "A fire lookout spends one last summer above the treeline.",
+            genres: &["Drama"],
+            position: None,
+            played: false,
+        },
+        Movie {
+            id: "m7",
+            title: "Low Orbit",
+            year: 2025,
+            minutes: 131,
+            overview: "Three salvagers wake to find their station is no longer alone.",
+            genres: &["Science Fiction", "Thriller"],
+            position: None,
+            played: false,
+        },
+        Movie {
+            id: "m8",
+            title: "Winter Static",
+            year: 2020,
+            minutes: 101,
+            overview: "A snowed-in town picks up tomorrow's radio broadcasts.",
+            genres: &["Mystery"],
+            position: None,
+            played: false,
+        },
+        Movie {
+            id: "m9",
+            title: "A Map of Rain",
+            year: 2023,
+            minutes: 98,
+            overview: "A cartographer draws a valley that has not existed for years.",
+            genres: &["Drama", "Romance"],
+            position: None,
+            played: false,
+        },
+        Movie {
+            id: "m10",
+            title: "Velvet Hour",
+            year: 2021,
+            minutes: 95,
+            overview: "One night, one jazz bar, and a trumpet that everyone wants back.",
+            genres: &["Comedy", "Music"],
+            position: None,
+            played: false,
+        },
+        Movie {
+            id: "m11",
+            title: "The Last Ferry",
+            year: 2024,
+            minutes: 117,
+            overview: "Nine passengers miss the same boat for nine different reasons.",
+            genres: &["Comedy", "Drama"],
+            position: Some(4020.0),
+            played: false,
+        },
+        Movie {
+            id: "m12",
+            title: "Copper Sky",
+            year: 2022,
+            minutes: 122,
+            overview: "A desert courier carries a letter across a planet of storms.",
+            genres: &["Adventure", "Science Fiction"],
             position: None,
             played: false,
         },
@@ -1635,9 +1725,14 @@ impl SiloApi for MockSiloApi {
             .nth(1)
             .and_then(|rest| rest.split('?').next())
             .ok_or_else(|| problem(404, "not_found"))?;
+        // `GRANARY_MOCK_ART`: a directory with `<key>.png` files (scripts/gen-mock-art.py), for the website's screenshots.
+        // The key is joined only when it is a plain name, so it cannot leave the directory.
+        let drawn = std::env::var_os("GRANARY_MOCK_ART")
+            .filter(|_| key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+            .and_then(|dir| std::fs::read(PathBuf::from(dir).join(format!("{key}.png"))).ok());
         Ok(ImageData {
             content_type: "image/png".into(),
-            bytes: demo::png(key),
+            bytes: drawn.unwrap_or_else(|| demo::png(key)),
         })
     }
 

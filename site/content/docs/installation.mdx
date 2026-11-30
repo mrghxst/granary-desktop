@@ -1,6 +1,6 @@
 ---
 title: Installation
-description: Requirements, the per-user installer and uninstalling.
+description: Requirements, the per-user installer, updates and uninstalling.
 ---
 
 ## Requirements
@@ -24,7 +24,22 @@ description: Requirements, the per-user installer and uninstalling.
    anyway**.
 5. Start Granary from the Start menu and [connect to your server](/docs/connecting).
 
-<Callout>Granary does not update itself. New versions appear on the releases page; install them over the old one.</Callout>
+<Callout type="warn" title="Smart App Control">
+  If Windows Smart App Control is on, it blocks unsigned apps such as this one. Leave it on; Granary will run there
+  once it is signed.
+</Callout>
+
+## Updates
+
+Since 0.7.0 Granary updates itself:
+
+1. It looks for a new version in the background, downloads it and checks it against Granary's signing key.
+2. **Restart to update** appears in the sidebar and under **About → Updates**. Nothing is installed before you click
+   it.
+3. Granary stops playback properly, installs the update and opens again.
+
+Turn the background download off with **Settings → General → Download updates automatically**; **About → Check for
+updates** still works. Versions up to 0.6.1 have no updater: install the current version over them once.
 
 ## Uninstall
 
@@ -39,4 +54,5 @@ description: Requirements, the per-user installer and uninstalling.
 | Settings | `%APPDATA%\Granary\settings.json` |
 | Your own mpv options (optional) | `%APPDATA%\Granary\mpv.conf` |
 | Logs | `%LOCALAPPDATA%\Granary\logs\` |
-| Sign-ins | Windows Credential Manager |
+| Artwork and shader caches | `%LOCALAPPDATA%\Granary\` |
+| Sign-ins and API keys | Windows Credential Manager |

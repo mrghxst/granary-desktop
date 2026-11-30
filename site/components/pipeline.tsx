@@ -55,7 +55,7 @@ export function Pipeline() {
 
   return (
     <div className="grid gap-12 lg:grid-cols-[1fr_1.1fr]">
-      <div className="lg:sticky lg:top-28 lg:self-start">
+      <div className="min-w-0 lg:sticky lg:top-28 lg:self-start">
         <p className="font-mono text-xs tracking-[0.25em] text-white/40 uppercase">How playback works</p>
         <h2 className="mt-4 text-4xl font-semibold tracking-tight text-white md:text-5xl">
           From Play to first frame,
