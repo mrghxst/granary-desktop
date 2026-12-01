@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.8] - 2026-12-01
+
 All 26 points of the stability, usability and design audit of 1 December 2026.
 
 ### Added
