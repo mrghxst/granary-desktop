@@ -9,13 +9,16 @@ const DEBOUNCE_MS = 300;
 
 /**
  * Result types (OAS listCatalogItems `type`, `docs/research/silo-api.md` §catalog): `video_with_episodes` searches
- * movies, series and episodes together; the others narrow it to one kind.
+ * movies, series and episodes together; the others search one kind (books are in none of the others).
  */
 const TYPES = [
   { key: "all", type: "video_with_episodes", label: "browse.searchTypeAll" },
   { key: "movies", type: "movie", label: "browse.searchTypeMovies" },
   { key: "shows", type: "series", label: "browse.searchTypeShows" },
   { key: "episodes", type: "episode", label: "browse.searchTypeEpisodes" },
+  { key: "audiobooks", type: "audiobook", label: "browse.searchTypeAudiobooks" },
+  { key: "ebooks", type: "ebook", label: "browse.searchTypeEbooks" },
+  { key: "manga", type: "manga", label: "browse.searchTypeManga" },
 ] as const;
 type TypeKey = (typeof TYPES)[number]["key"];
 
@@ -35,12 +38,14 @@ export function Search() {
     const id = window.setTimeout(() => {
       const v = text.trim();
       setQ(v);
-      setParams({ ...(v ? { q: v } : {}), ...(kind !== "all" ? { type: kind } : {}) }, { replace: true });
+      const next = new URLSearchParams({ ...(v ? { q: v } : {}), ...(kind !== "all" ? { type: kind } : {}) });
+      // Writing the same address again would count as a new page and scroll to its top.
+      if (next.toString() !== params.toString()) setParams(next, { replace: true });
     }, DEBOUNCE_MS);
     return () => {
       window.clearTimeout(id);
     };
-  }, [text, kind, setParams]);
+  }, [text, kind, params, setParams]);
 
   const type = TYPES.find((x) => x.key === kind)?.type ?? "video_with_episodes";
   const query = useMemo<CatalogQuery | null>(() => (q ? { q, type } : null), [q, type]);

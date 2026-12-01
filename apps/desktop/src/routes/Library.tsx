@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowUp, Check, ChevronDown, Layers, Search, Shuffle, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { Popover } from "../components/Popover";
 import { PosterCard } from "../components/PosterCard";
 import { Row } from "../components/Row";
@@ -45,60 +45,77 @@ export function PagedGrid({
   fetchPage,
   emptyText,
   showCount = true,
+  refresh = 0,
 }: {
   serverId: string;
   loadKey: string | null;
   fetchPage: (cursor: string | null) => Promise<Page>;
   emptyText: string;
   showCount?: boolean;
+  /** A new value reads the pages shown so far again, in place. */
+  refresh?: number;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const first = useLoad(loadKey, () => fetchPage(null));
-  // Further pages for the current key; a new key ignores pages loaded for an older one.
-  const [more, setMore] = useState<{ key: string | null; items: CatalogItem[]; cursor: string | null }>({
-    key: null,
-    items: [],
-    cursor: null,
-  });
-  const [moreError, setMoreError] = useState<unknown>(null);
-  const [loading, setLoading] = useState(false);
-  const busy = useRef(false);
+  // Further pages shown for the key, so a refresh reads as many again.
+  const shown = useRef<{ key: string | null; pages: number }>({ key: null, pages: 0 });
+  const first = useLoad<Page>(
+    loadKey,
+    async () => {
+      let page = await fetchPage(null);
+      const items = [...page.items];
+      for (let n = shown.current.key === loadKey ? shown.current.pages : 0; n > 0 && page.page?.has_more; n--) {
+        page = await fetchPage(page.page.next_cursor ?? null);
+        items.push(...page.items);
+      }
+      return { ...page, items };
+    },
+    refresh,
+  );
+  // Everything below belongs to one first load (`base`); a new key or a refresh starts over.
+  const base = first.data;
+  const [more, setMore] = useState<{ base: Page; items: CatalogItem[]; cursor: string | null } | null>(null);
+  const [moreFailed, setMoreFailed] = useState<{ base: Page; error: unknown } | null>(null);
+  const [loadingBase, setLoadingBase] = useState<Page | null>(null);
+  const busy = useRef<Page | null>(null);
   const sentinel = useRef<HTMLDivElement>(null);
-  const { play, error: playError } = usePlay(serverId);
+  const { play } = usePlay(serverId);
 
   useEffect(() => {
     if (needsReauth(first.error)) goReauth(navigate, serverId, first.error);
   }, [first.error, navigate, serverId]);
 
-  const extra = more.key === loadKey ? more : null;
-  const items = first.data ? [...first.data.items, ...(extra?.items ?? [])] : undefined;
-  const firstCursor = first.data?.page?.has_more ? (first.data.page.next_cursor ?? null) : null;
+  const extra = more !== null && more.base === base ? more : null;
+  const moreError = moreFailed !== null && moreFailed.base === base ? moreFailed.error : null;
+  const loading = loadingBase !== null && loadingBase === base;
+  const items = base ? [...base.items, ...(extra?.items ?? [])] : undefined;
+  const firstCursor = base?.page?.has_more ? (base.page.next_cursor ?? null) : null;
   const cursor = extra ? extra.cursor : firstCursor;
-  const total = first.data?.total ?? items?.length ?? 0;
+  const total = base?.total ?? items?.length ?? 0;
   const failure = first.error ?? moreError;
   const error = failure && !needsReauth(failure) ? errorMessage(t, failure) : null;
 
   const loadMore = useCallback(async () => {
-    if (!cursor || busy.current) return;
-    busy.current = true;
-    setLoading(true);
+    if (!cursor || !base || busy.current === base) return;
+    busy.current = base;
+    setLoadingBase(base);
     try {
       const page = await fetchPage(cursor);
+      shown.current = { key: loadKey, pages: (shown.current.key === loadKey ? shown.current.pages : 0) + 1 };
       setMore({
-        key: loadKey,
+        base,
         items: [...(extra?.items ?? []), ...page.items],
         cursor: page.page?.has_more ? (page.page.next_cursor ?? null) : null,
       });
-      setMoreError(null);
+      setMoreFailed(null);
     } catch (e) {
       if (needsReauth(e)) goReauth(navigate, serverId, e);
-      else setMoreError(e);
+      else setMoreFailed({ base, error: e });
     } finally {
-      busy.current = false;
-      setLoading(false);
+      if (busy.current === base) busy.current = null;
+      setLoadingBase((b) => (b === base ? null : b));
     }
-  }, [cursor, extra, fetchPage, loadKey, navigate, serverId]);
+  }, [base, cursor, extra, fetchPage, loadKey, navigate, serverId]);
 
   const observe = typeof IntersectionObserver !== "undefined";
   useEffect(() => {
@@ -131,7 +148,6 @@ export function PagedGrid({
           {error}
         </Alert>
       ) : null}
-      {playError ? <Alert>{playError}</Alert> : null}
       {items === undefined && loadKey && !error ? <GridSkeleton /> : null}
       {items?.length === 0 ? <p className="text-muted-foreground">{emptyText}</p> : null}
       {items && items.length > 0 ? (
@@ -182,12 +198,15 @@ export function ItemGrid({
   query,
   emptyText,
   nonce = 0,
+  refresh = 0,
 }: {
   serverId: string;
   query: CatalogQuery | null;
   emptyText: string;
   /** A new value reloads the same query ("random" sorts again server-side). */
   nonce?: number;
+  /** A new value reads the list again in place (live updates). */
+  refresh?: number;
 }) {
   const key = query ? `${serverId}|${String(nonce)}|${JSON.stringify(query)}` : null;
   const fetchPage = useCallback(
@@ -197,7 +216,7 @@ export function ItemGrid({
         : Promise.reject(new Error("no query")),
     [serverId, query],
   );
-  return <PagedGrid serverId={serverId} loadKey={key} fetchPage={fetchPage} emptyText={emptyText} />;
+  return <PagedGrid serverId={serverId} loadKey={key} fetchPage={fetchPage} emptyText={emptyText} refresh={refresh} />;
 }
 
 /* ---------------------------------------------------------------- tabs */
@@ -239,10 +258,13 @@ function Recommended({ serverId, libraryId }: { serverId: string; libraryId: str
 
 function Collections({ serverId, libraryId }: { serverId: string; libraryId: string }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { data, error } = useLoad(`${serverId}/${libraryId}/collections`, () =>
     catalog.libraryCollections(serverId, libraryId),
   );
-  const [open, setOpen] = useState<CollectionCard | null>(null);
+  const [params, setParams] = useSearchParams();
+  const openId = params.get("c");
+  const open = openId ? data?.find((c) => c.id === openId) : undefined;
   const fetchPage = useCallback(
     (cursor: string | null) =>
       open ? catalog.collectionItems(serverId, libraryId, open.id, cursor) : Promise.reject(new Error("none")),
@@ -255,9 +277,7 @@ function Collections({ serverId, libraryId }: { serverId: string; libraryId: str
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => {
-              setOpen(null);
-            }}
+            onClick={() => void navigate(-1)}
             aria-label={t("browse.backToCollections")}
             className="flex size-9 items-center justify-center rounded-full border border-border hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-ring"
           >
@@ -288,7 +308,8 @@ function Collections({ serverId, libraryId }: { serverId: string; libraryId: str
             serverId={serverId}
             card={c}
             onOpen={() => {
-              setOpen(c);
+              // A step of its own: Back leads to the collections again.
+              setParams({ tab: "collections", c: c.id });
             }}
           />
         </li>
@@ -491,6 +512,21 @@ function filterRules(f: Filters): FilterRule[] {
   return rules;
 }
 
+/** The filters kept in the page address (only those set). */
+function readFilters(v: string | null): Filters {
+  try {
+    const set: unknown = JSON.parse(v ?? "{}");
+    return typeof set === "object" ? { ...NO_FILTERS, ...set } : NO_FILTERS;
+  } catch {
+    return NO_FILTERS;
+  }
+}
+
+function writeFilters(f: Filters): string | null {
+  const set = Object.entries(f).filter(([k, v]) => v !== NO_FILTERS[k as keyof Filters]);
+  return set.length > 0 ? JSON.stringify(Object.fromEntries(set)) : null;
+}
+
 function activeCount(f: Filters): number {
   return (Object.keys(NO_FILTERS) as (keyof Filters)[]).filter((k) => f[k] !== NO_FILTERS[k]).length;
 }
@@ -514,9 +550,31 @@ function regionName(code: string, locale: string): string {
 
 function LibraryTab({ serverId, libraryId }: { serverId: string; libraryId: string }) {
   const { t, i18n } = useTranslation();
-  const [sort, setSort] = useState<Sort>("title");
-  const [letter, setLetter] = useState<string | null>(null);
-  const [f, setF] = useState<Filters>(NO_FILTERS);
+  // In the page address, so Back from a title finds them again.
+  const [params, setParams] = useSearchParams();
+  const put = (key: string, v: string | null) => {
+    setParams(
+      (p) => {
+        if (v === null) p.delete(key);
+        else p.set(key, v);
+        return p;
+      },
+      { replace: true },
+    );
+  };
+  const sort = SORTS.find((s) => s === params.get("sort")) ?? "title";
+  const setSort = (s: Sort) => {
+    put("sort", s === "title" ? null : s);
+  };
+  const letter = params.get("letter");
+  const setLetter = (l: string | null) => {
+    put("letter", l);
+  };
+  const rawFilters = params.get("f");
+  const f = useMemo(() => readFilters(rawFilters), [rawFilters]);
+  const setF = (v: Filters) => {
+    put("f", writeFilters(v));
+  };
   const [shuffleSeed, setShuffleSeed] = useState(0);
   const { data: facets } = useLoad(`${serverId}/${libraryId}/filters`, () => catalog.filters(serverId, libraryId));
   const query = useMemo<CatalogQuery>(() => {
@@ -535,7 +593,7 @@ function LibraryTab({ serverId, libraryId }: { serverId: string; libraryId: stri
   const set =
     <K extends keyof Filters>(key: K) =>
     (v: Filters[K]) => {
-      setF((x) => ({ ...x, [key]: v }));
+      setF({ ...f, [key]: v });
     };
   const str = (key: "contentRating" | "studio" | "network" | "language" | "country") => ({
     value: f[key],
@@ -837,21 +895,10 @@ type Tab = (typeof TABS)[number];
 export function Library() {
   const { t } = useTranslation();
   const { serverId = "", libraryId = "" } = useParams();
-  const [tabs, setTabs] = useState<{ libraryId: string; tab: Tab } | null>(null);
-  const tab: Tab = tabs?.libraryId === libraryId ? tabs.tab : "library";
-  const [name, setName] = useState("");
-  useEffect(() => {
-    let alive = true;
-    void silo
-      .librariesList(serverId)
-      .then((libs) => {
-        if (alive) setName(libs.find((l) => l.id === libraryId)?.name ?? "");
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [serverId, libraryId]);
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = TABS.find((x) => x === params.get("tab")) ?? "library";
+  const { data: libraries } = useLoad(`${serverId}/libraries`, () => silo.librariesList(serverId));
+  const name = libraries?.find((l) => l.id === libraryId)?.name;
 
   return (
     <div className="flex flex-col gap-6">
@@ -865,7 +912,15 @@ export function Library() {
               role="tab"
               aria-selected={tab === x}
               onClick={() => {
-                setTabs({ libraryId, tab: x });
+                setParams(
+                  (p) => {
+                    if (x === "library") p.delete("tab");
+                    else p.set("tab", x);
+                    p.delete("c");
+                    return p;
+                  },
+                  { replace: true },
+                );
               }}
               className={`rounded-full px-4 py-1.5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-ring ${
                 tab === x ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"

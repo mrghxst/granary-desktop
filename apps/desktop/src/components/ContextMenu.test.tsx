@@ -19,12 +19,18 @@ describe("ContextMenu", () => {
   });
 
   it("calls the latest onClose on Escape", () => {
+    const below = vi.fn();
+    window.addEventListener("keydown", below);
     const first = vi.fn();
     const latest = vi.fn();
     const { rerender } = render(<ContextMenu x={10} y={10} actions={actions} label="Menu" onClose={first} />);
     rerender(<ContextMenu x={10} y={10} actions={actions} label="Menu" onClose={latest} />);
-    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     expect(latest).toHaveBeenCalledTimes(1);
     expect(first).not.toHaveBeenCalled();
+    // The menu's keys stay in the menu (the player below would leave full screen, or change the volume).
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "ArrowDown" });
+    expect(below).not.toHaveBeenCalled();
+    window.removeEventListener("keydown", below);
   });
 });

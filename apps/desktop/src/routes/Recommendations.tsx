@@ -94,7 +94,12 @@ export function Recommendations() {
       {(data ?? []).map((row, i) => (
         <Row key={`${row.type}-${row.key ?? ""}-${String(i)}`} title={row.title} to={sectionPath(serverId, row)}>
           {row.items.map((x) => (
-            <PosterCard key={x.content_id} serverId={serverId} item={x} onPlay={(c, o) => void play(c.content_id, o)} />
+            <PosterCard
+              key={x.content_id}
+              serverId={serverId}
+              item={x}
+              onPlay={(c, o) => void play(c.play_content_id ?? c.content_id, o)}
+            />
           ))}
         </Row>
       ))}
@@ -136,7 +141,12 @@ export function RecommendationSection() {
       {data && data.items.length > 0 ? (
         <div className={GRID}>
           {data.items.map((x) => (
-            <PosterCard key={x.content_id} serverId={serverId} item={x} onPlay={(c, o) => void play(c.content_id, o)} />
+            <PosterCard
+              key={x.content_id}
+              serverId={serverId}
+              item={x}
+              onPlay={(c, o) => void play(c.play_content_id ?? c.content_id, o)}
+            />
           ))}
         </div>
       ) : null}

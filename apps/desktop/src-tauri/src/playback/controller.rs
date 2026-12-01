@@ -36,6 +36,13 @@ const STEADY: Duration = Duration::from_secs(60);
 /// How long `stop` waits for the server stop before the UI moves on; delivery continues in the background with the
 /// same stop id (phase-6 review M2).
 const STOP_WAIT: Duration = Duration::from_secs(4);
+/// What the viewer can change on the running player that mpv would carry into every later file, and its normal value.
+const ADJUSTMENTS: &[(&str, &str)] = &[
+    ("speed", "1"),
+    ("video-zoom", "0"),
+    ("video-aspect-override", "no"),
+    ("sub-visibility", "yes"),
+];
 
 /// A progress sample in flight and its result (sent from a spawned task so a slow server never blocks the host).
 type ProgressResult = (PlaybackProgressBody, Result<String, ApiError>);
@@ -58,6 +65,8 @@ pub struct StartArgs {
     pub cap_kbps: Option<i64>,
     /// `learned_limit: ignore` on every request (`playback.buffering_quality_mode` = `never`).
     pub ignore_learned_limit: bool,
+    /// The next part or an episode of the same series: speed, zoom, aspect and hidden subtitles stay as they are.
+    pub keep_adjustments: bool,
 }
 
 /// A viewer's quality pick or the buffering controller's lowering or restore (the buffering-quality design's
@@ -239,11 +248,14 @@ pub struct Controller {
     progress_inflight: Option<tokio::task::JoinHandle<ProgressResult>>,
     /// A sample was asked for while one was in flight; send it when that one finishes.
     progress_due: bool,
-    /// An audio switch paused playback for its resync seek; resume when that seek lands.
+    /// Playback is held, but not by the viewer: an audio switch until its resync seek lands, or an early end until the
+    /// reload.
     resume_after_switch: bool,
     /// After an audio switch resumed: watch A/V sync for a few seconds and resync again if audio is missing or
     /// drifting (the remedy a viewer would otherwise apply by seeking).
     sync_check: Option<SyncCheck>,
+    /// Direct play: the subtitle picked since the plan was loaded.
+    subtitle_choice: Option<SubtitleChoice>,
     /// Sidecar subtitles already handed to mpv for this load (server URL, mpv track id).
     sidecars: Vec<(String, String)>,
     /// Sidecar subtitle files, downloaded in the background as soon as the plan names them (by server URL).
@@ -392,6 +404,7 @@ impl Controller {
             last_progress: None,
             last_source_position: 0.0,
             tracks_applied: false,
+            subtitle_choice: None,
             resume_after_switch: false,
             sync_check: None,
             sidecars: Vec::new(),
@@ -423,6 +436,13 @@ impl Controller {
             c.state.volume = v;
         }
         c.state.muted = c.backend.get_property("mute").as_deref() == Some("yes");
+        // The viewer's adjustments are global in mpv as well: an unrelated title starts without them.
+        if !c.args.keep_adjustments {
+            for (name, value) in ADJUSTMENTS {
+                c.set(name, value);
+            }
+        }
+        c.set("sub-delay", "0");
         let start = c.args.start_seconds;
         c.negotiate(start).await?;
         Ok(c)
@@ -509,6 +529,10 @@ impl Controller {
     /// Start a new attempt at `start_seconds` and load it.
     async fn negotiate(&mut self, start_seconds: f64) -> Result<(), ControllerError> {
         self.attempt_id = mint_id();
+        // An answer for the old session says nothing about the new one (a late 404 would end it).
+        if let Some(h) = self.progress_inflight.take() {
+            h.abort();
+        }
         // A new attempt discards the kept estimate (the server's learned limit, if any, still applies).
         self.kept_estimate = None;
         let decision = match self.start_playback(start_seconds).await {
@@ -541,7 +565,6 @@ impl Controller {
         self.reloads = 0;
         // Until mpv reports playback, the position to resume from (and to report) is the requested start.
         self.last_source_position = start_seconds.max(0.0);
-        self.apply_output();
         self.load_plan()
     }
 
@@ -552,6 +575,10 @@ impl Controller {
         let source = self.plan.delivered();
         let options = super::output::run_blocking(move || sink.before_load(&source));
         for (name, value) in options {
+            // The viewer's subtitle size holds for the whole playback; only a new one starts with the setting.
+            if name == "sub-scale" && self.cause != "start" {
+                continue;
+            }
             if let Err(e) = self.backend.set_property(&name, &value) {
                 tracing::warn!(option = %name, value = %value, error = %e, "output option not applied");
             }
@@ -574,10 +601,7 @@ impl Controller {
         }
         self.stream_url = url;
         self.relayed = relayed;
-        self.tracks_applied = false;
-        self.resume_after_switch = false;
-        self.sync_check = None;
-        self.sidecars.clear();
+        self.subtitle_choice = None;
         self.sidecars_prefetched = false;
         self.adoption += 1;
         let info = self.plan_info(relayed);
@@ -595,7 +619,20 @@ impl Controller {
             "playback plan accepted"
         );
         self.sink.notice(Notice::Plan(Box::new(info)));
-        let start = self.plan.timeline.player_start_seconds;
+        self.apply_output();
+        self.load_stream(self.plan.timeline.player_start_seconds)
+    }
+
+    /// Load the stream into mpv; the tracks and added subtitle files of the previous load are gone.
+    fn load_stream(&mut self, start: f64) -> Result<(), ControllerError> {
+        self.tracks_applied = false;
+        self.sidecars.clear();
+        self.sync_check = None;
+        // Held for an audio switch, or paused by `keep-open` at an early end: not the viewer's pause.
+        if std::mem::take(&mut self.resume_after_switch) {
+            self.set("pause", "no");
+            self.state.paused = false;
+        }
         self.state.load_requested();
         self.backend
             .load(&self.stream_url, Some(start))
@@ -806,6 +843,14 @@ impl Controller {
             // mpv numbers audio tracks 1.. in demux order, the server's `audio_tracks` order.
             self.set("aid", &(i + 1).to_string());
         }
+        // The same stream again after a drop: what the viewer picked since it was planned.
+        if let Some(choice) = self.subtitle_choice.clone() {
+            if let Err(e) = self.show_subtitle(&choice, Duration::ZERO).await {
+                tracing::warn!(error = %e, "the chosen subtitle could not be selected again");
+                self.set("sid", "no");
+            }
+            return;
+        }
         let sub = self.plan.subtitle.clone();
         match (&sub.mode[..], &sub.embedded, &sub.artifact) {
             (_, Some(e), _) if sub.mode != "off" && sub.mode != "burn_in" => match self.mpv_sub_id(e.stream_index) {
@@ -930,6 +975,18 @@ impl Controller {
             let audio = self.plan.selected_tracks.audio.clone();
             return self.track_change(SelectedTracks { audio, subtitle }).await;
         }
+        self.show_subtitle(choice, SIDECAR_WAIT).await?;
+        // Later plans and attempts ask for this one.
+        if let Ok(identity) = self.subtitle_identity(choice) {
+            self.args.subtitle_index = identity.as_ref().and_then(|t| t.index);
+            self.plan.selected_tracks.subtitle = identity;
+        }
+        self.subtitle_choice = Some(choice.clone());
+        Ok(())
+    }
+
+    /// Select `choice` in mpv (direct play).
+    async fn show_subtitle(&mut self, choice: &SubtitleChoice, wait: Duration) -> Result<(), ControllerError> {
         match choice {
             SubtitleChoice::Off => self.set("sid", "no"),
             SubtitleChoice::Embedded { stream_index } => {
@@ -959,7 +1016,7 @@ impl Controller {
                     .find(|t| &t.track_id == track_id)
                     .and_then(|t| t.url.clone())
                     .ok_or_else(|| ControllerError::Player("no such subtitle".into()))?;
-                self.add_sidecar(&url, SIDECAR_WAIT).await?;
+                self.add_sidecar(&url, wait).await?;
             }
         }
         Ok(())
@@ -1020,6 +1077,10 @@ impl Controller {
             return Ok(());
         }
         self.args.audio_index = Some(index);
+        self.plan.selected_tracks.audio = Some(TrackIdentity {
+            id: String::new(),
+            index: Some(i64::from(index)),
+        });
         self.sync_check = None;
         if self.keep_audio_output(&aid) {
             let current = self.backend.get_property("gapless-audio");
@@ -1453,9 +1514,8 @@ impl Controller {
                 "reloading the stream"
             );
             self.started_reported = false;
-            self.state.load_requested();
             let at = self.plan.timeline.player_position(resume);
-            if let Err(e) = self.backend.load(&self.stream_url, Some(at)) {
+            if let Err(e) = self.load_stream(at) {
                 self.schedule_recovery(&e.to_string());
             }
             return;
@@ -1480,11 +1540,13 @@ impl Controller {
         // more before the source's length is a failure, not the end: retry, and after the retries report an error,
         // instead of "ended", which would start the next episode or audiobook part and cascade through all of them.
         let at = self.source_position();
-        // mpv's own length of the file first (what actually plays); the plan's source length when mpv has none.
+        // mpv's own length of the file first (what actually plays, counted from where a resumed transcode starts); the
+        // plan's source length when mpv has none.
         if let Some(length) = self
             .state
             .duration
             .filter(|d| d.is_finite() && *d > 0.0)
+            .map(|d| self.plan.timeline.source_position(d))
             .or(self.plan.source.duration_seconds)
             .filter(|d| d.is_finite() && *d > 0.0)
             && length - at > EARLY_EOF_SECONDS
@@ -1494,6 +1556,8 @@ impl Controller {
                 length = format!("{length:.1}"),
                 "stream ended early"
             );
+            // `keep-open` paused mpv here; the reload goes on playing.
+            self.resume_after_switch = true;
             self.schedule_recovery("the stream ended early");
             return;
         }
@@ -1701,6 +1765,7 @@ mod tests {
             quality: "auto".into(),
             cap_kbps: None,
             ignore_learned_limit: false,
+            keep_adjustments: false,
         }
     }
 
@@ -1842,6 +1907,153 @@ mod tests {
                 .iter()
                 .any(|n| matches!(n, Notice::Error { code, fatal: false, .. } if code == "reconnecting"))
         );
+    }
+
+    #[tokio::test]
+    async fn an_early_end_of_a_resumed_transcode_is_retried_and_goes_on_playing() {
+        let mut r = rig(args()).await;
+        let c = &mut r.controller;
+        // Resumed at 1 h of a 2 h film: mpv counts from the resume point.
+        c.plan.timeline.timeline_offset_seconds = 3600.0;
+        c.on_event(&MpvEvent::FileLoaded).await;
+        c.on_event(&prop("duration", PropValue::Double(3600.0))).await;
+        c.on_event(&MpvEvent::PlaybackRestart).await;
+        play_to(c, 600.0).await;
+        c.on_event(&prop("eof-reached", PropValue::Flag(true))).await;
+        c.on_event(&prop("pause", PropValue::Flag(true))).await; // keep-open
+        assert!(!r.notices.all().contains(&Notice::Ended));
+        let c = &mut r.controller;
+        c.tick(Instant::now() + Duration::from_secs(120)).await;
+        let calls = r.backend.calls();
+        assert!(calls.last().unwrap().ends_with("start=600.000"), "{calls:?}");
+        assert_eq!(calls[calls.len() - 2], "set pause=no");
+        assert!(!r.controller.state().paused);
+    }
+
+    #[tokio::test]
+    async fn a_pause_survives_a_quality_change() {
+        let mut r = rig(args()).await;
+        let c = &mut r.controller;
+        c.on_event(&MpvEvent::FileLoaded).await;
+        c.on_event(&MpvEvent::PlaybackRestart).await;
+        c.on_event(&prop("pause", PropValue::Flag(true))).await;
+        c.change_quality(QualityRequest {
+            quality: "720p-medium".into(),
+            ..QualityRequest::default()
+        })
+        .await
+        .unwrap();
+        // mpv does not report `pause` again.
+        c.on_event(&MpvEvent::FileLoaded).await;
+        assert!(c.state().paused);
+        // The output is decided again for the new stream, before it loads.
+        let calls = r.backend.calls();
+        let load = calls.iter().rposition(|c| c.starts_with("cmd loadfile")).unwrap();
+        let outputs = calls[..load]
+            .iter()
+            .filter(|c| c.starts_with("set target-peak="))
+            .count();
+        assert_eq!(outputs, 2, "{calls:?}");
+    }
+
+    #[tokio::test]
+    async fn the_chosen_subtitle_survives_a_reload_and_later_plans() {
+        let mut r = rig(args()).await;
+        let c = &mut r.controller;
+        c.on_event(&MpvEvent::FileLoaded).await;
+        c.on_event(&MpvEvent::PlaybackRestart).await;
+        c.settle().await;
+        c.plan.subtitle.inventory = vec![SubtitleInventoryItem {
+            track_id: "ext-1".into(),
+            source: "external".into(),
+            combined_index: 4,
+            url: Some("http://127.0.0.1:9/s.srt".into()),
+            ..SubtitleInventoryItem::default()
+        }];
+        // Downloaded already.
+        c.sub_files
+            .cell("http://127.0.0.1:9/s.srt")
+            .get_or_init(|| async { Some(Arc::from(&b"1"[..])) })
+            .await;
+        r.backend.set_property("sid", "3").unwrap();
+        let c = &mut r.controller;
+        c.select_subtitle(&SubtitleChoice::External {
+            track_id: "ext-1".into(),
+        })
+        .await
+        .unwrap();
+        assert_eq!(c.args.subtitle_index, Some(4));
+        assert_eq!(
+            c.replan_body("quality_change", 0.0)
+                .selected_tracks
+                .subtitle
+                .and_then(|t| t.index),
+            Some(4)
+        );
+        let adds = |r: &Rig| {
+            r.backend
+                .calls()
+                .iter()
+                .filter(|c| c.starts_with("cmd sub-add"))
+                .count()
+        };
+        assert_eq!(adds(&r), 1);
+        let c = &mut r.controller;
+        c.on_event(&MpvEvent::EndFile {
+            reason: EndReason::Error("network".into()),
+        })
+        .await;
+        c.tick(Instant::now() + Duration::from_secs(120)).await;
+        c.on_event(&MpvEvent::FileLoaded).await;
+        assert_eq!(adds(&r), 2, "added again to the reloaded stream");
+    }
+
+    #[tokio::test]
+    async fn a_late_answer_for_the_old_session_does_not_end_the_new_one() {
+        let mut r = rig(args()).await;
+        let c = &mut r.controller;
+        c.on_event(&MpvEvent::FileLoaded).await;
+        c.on_event(&MpvEvent::PlaybackRestart).await;
+        c.settle().await;
+        play_to(c, 42.0).await;
+        c.reloads = RELOADS_PER_SESSION;
+        let body = PlaybackProgressBody {
+            installation_id: String::new(),
+            sequence: 9,
+            position: 1.0,
+            is_paused: false,
+        };
+        c.progress_inflight = Some(tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            (
+                body,
+                Err(ApiError::Http {
+                    status: 404,
+                    retry_after: None,
+                    problem: None,
+                }),
+            )
+        }));
+        c.recover().await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        c.tick(Instant::now()).await;
+        assert!(!c.is_finished(), "{:?}", r.notices.all());
+    }
+
+    #[tokio::test]
+    async fn adjustments_are_reset_for_another_title_and_kept_within_a_series() {
+        let reset = |r: &Rig| r.backend.calls().contains(&"set speed=1".to_owned());
+        let other = rig(args()).await;
+        assert!(reset(&other));
+        let calls = other.backend.calls();
+        assert!(calls.contains(&"set sub-visibility=yes".to_owned()), "{calls:?}");
+        let same = rig(StartArgs {
+            keep_adjustments: true,
+            ..args()
+        })
+        .await;
+        assert!(!reset(&same));
+        assert!(same.backend.calls().contains(&"set sub-delay=0".to_owned()));
     }
 
     #[tokio::test]

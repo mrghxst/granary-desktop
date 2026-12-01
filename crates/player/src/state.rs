@@ -85,10 +85,12 @@ impl PlayerState {
         }
     }
 
-    /// A `loadfile` was issued by the host.
+    /// A `loadfile` was issued by the host. mpv's `pause`, volume and mute outlive the file and only changes are
+    /// reported, so they are kept.
     pub fn load_requested(&mut self) {
         *self = Self {
             phase: Phase::Loading,
+            paused: self.paused,
             volume: self.volume,
             muted: self.muted,
             ..Self::default()
@@ -229,6 +231,16 @@ mod tests {
         assert_eq!(s.phase, Phase::Loading);
         s.apply(&MpvEvent::FileLoaded);
         assert_eq!(s.phase, Phase::Paused);
+    }
+
+    #[test]
+    fn a_reload_while_paused_stays_paused() {
+        let mut s = playing();
+        s.apply(&prop("pause", PropValue::Flag(true)));
+        s.load_requested();
+        // mpv does not report `pause` again: it did not change.
+        s.apply(&MpvEvent::FileLoaded);
+        assert_eq!((s.paused, s.phase), (true, Phase::Paused));
     }
 
     #[test]

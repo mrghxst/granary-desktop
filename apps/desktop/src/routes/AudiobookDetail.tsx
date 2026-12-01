@@ -173,7 +173,7 @@ export function AudiobookDetail({
     () => catalog.watch(serverId, item.content_id),
     refresh,
   );
-  const { play, busy, error: playError } = usePlay(serverId);
+  const { play, busy } = usePlay(serverId);
   const [allChapters, setAllChapters] = useState(false);
   const [moreOverview, setMoreOverview] = useState(false);
   const book = item.audiobook;
@@ -287,7 +287,6 @@ export function AudiobookDetail({
                 </div>
               </>
             )}
-            {playError ? <Alert>{playError}</Alert> : null}
           </div>
         </div>
 

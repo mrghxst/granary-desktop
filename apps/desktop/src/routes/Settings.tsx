@@ -71,7 +71,7 @@ function Toggle({
           onChange(!checked);
         }}
         className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none ${
-          checked ? "bg-primary" : "bg-surface-raised"
+          checked ? "bg-primary" : "bg-surface-raised ring-1 ring-muted-foreground ring-inset"
         }`}
       >
         <span

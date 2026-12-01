@@ -11,6 +11,7 @@ const base = {
   keepVisible: false,
   onBar: false,
   prompt: null as string | null,
+  message: false,
 };
 const overlay = vi.spyOn(player, "overlay");
 const shown = () => overlay.mock.lastCall?.[0];
@@ -42,6 +43,14 @@ describe("useControlsHiding", () => {
     });
     expect(h.result.current.visible).toBe(true);
     expect(shown()).toBe(true);
+  });
+
+  it("keeps the overlay up while a message shows", () => {
+    const h = setup({ message: true });
+    pass(60000);
+    expect(shown()).toBe(true);
+    h.rerender({ ...base });
+    expect(shown()).toBe(false);
   });
 
   it("stays longer on the seek bar, and while a menu is open", () => {

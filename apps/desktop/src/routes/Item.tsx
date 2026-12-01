@@ -78,7 +78,7 @@ function PlayPanel({
   const [picked, setPicked] = useState<{ itemId: string; choice: PlayChoice } | null>(null);
   // A quality picked here holds for this play only; otherwise the start uses the profile's setting.
   const [qualityPick, setQualityPick] = useState<{ itemId: string; quality: string } | null>(null);
-  const { play, busy, error: playError } = usePlay(serverId);
+  const { play, busy } = usePlay(serverId);
 
   if (loadError) return <Alert onRetry={retryLoads}>{errorMessage(t, loadError)}</Alert>;
   if (!watch) return <div className="h-12 w-40 animate-pulse rounded-full bg-white/10" />;
@@ -280,7 +280,6 @@ function PlayPanel({
           )}
         </Popover>
       </div>
-      {playError ? <Alert>{playError}</Alert> : null}
     </div>
   );
 }
@@ -298,7 +297,7 @@ function SeriesPlay({
   extra?: ReactNode;
 }) {
   const { t } = useTranslation();
-  const { play, busy, error } = usePlay(serverId);
+  const { play, busy } = usePlay(serverId);
   const target = item.play_content_id;
   const inProgress = (item.user_data?.in_progress_count ?? 0) > 0;
   return (
@@ -317,7 +316,6 @@ function SeriesPlay({
         ) : null}
         {extra}
       </div>
-      {error ? <Alert>{error}</Alert> : null}
     </div>
   );
 }
@@ -1055,7 +1053,12 @@ function BoxSetRow({ serverId, itemId }: { serverId: string; itemId: string }) {
     <div className="flex flex-col gap-2">
       <Row title={t("boxSet.partOf", { title: data.title })}>
         {data.items.map((x) => (
-          <PosterCard key={x.content_id} serverId={serverId} item={x} onPlay={(i, o) => void play(i.content_id, o)} />
+          <PosterCard
+            key={x.content_id}
+            serverId={serverId}
+            item={x}
+            onPlay={(i, o) => void play(i.play_content_id ?? i.content_id, o)}
+          />
         ))}
       </Row>
       <Link
@@ -1076,7 +1079,12 @@ function MoreLikeThis({ serverId, itemId }: { serverId: string; itemId: string }
   return (
     <Row title={t("item.moreLikeThis")}>
       {data.map((x) => (
-        <PosterCard key={x.content_id} serverId={serverId} item={x} onPlay={(i, o) => void play(i.content_id, o)} />
+        <PosterCard
+          key={x.content_id}
+          serverId={serverId}
+          item={x}
+          onPlay={(i, o) => void play(i.play_content_id ?? i.content_id, o)}
+        />
       ))}
     </Row>
   );
@@ -1111,7 +1119,7 @@ function EpisodeList({
     refresh,
   );
   const episodes: Episode[] | undefined = episodesLoad.data;
-  const { play, busy, error: playError } = usePlay(serverId);
+  const { play, busy } = usePlay(serverId);
 
   const loadError = seasonsLoad.error ?? episodesLoad.error;
   if (loadError) return <Alert onRetry={retryLoads}>{errorMessage(t, loadError)}</Alert>;
@@ -1137,7 +1145,6 @@ function EpisodeList({
           </button>
         ))}
       </div>
-      {playError ? <Alert>{playError}</Alert> : null}
       {episodes === undefined ? <p className="text-sm text-muted-foreground">{t("status.loading")}</p> : null}
       <ol className="flex flex-col gap-3">
         {episodes?.map((e) => {

@@ -20,7 +20,7 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { NavigationType, NavLink, Outlet, useLocation, useNavigate, useNavigationType, useParams } from "react-router";
 import { goReauth, needsReauth } from "../lib/nav";
@@ -29,7 +29,7 @@ import { UpdateButton, UpdatedNotice } from "./UpdateButton";
 import { catalog } from "../lib/catalog";
 import { bumpRefresh, serverEvents, useRefreshTick } from "../lib/events";
 import { useLoad } from "../lib/useLoad";
-import { silo, type LibraryView } from "../lib/silo";
+import { silo } from "../lib/silo";
 
 function libraryIcon(kind: string) {
   if (kind === "movie" || kind === "movies") return <Clapperboard className="size-[18px] shrink-0" />;
@@ -96,10 +96,17 @@ export function Shell() {
   const navigate = useNavigate();
   const { serverId = "" } = useParams();
   const base = `/servers/${encodeURIComponent(serverId)}`;
-  const [libraries, setLibraries] = useState<LibraryView[]>([]);
   // Unread notifications, read again when the server reports a change or one is marked read here.
   const refreshTick = useRefreshTick();
   const { data: unread } = useLoad(`${serverId}/unread`, () => catalog.notificationsUnread(serverId), refreshTick);
+  const { data: libraries = [], error: librariesError } = useLoad(
+    `${serverId}/libraries`,
+    () => silo.librariesList(serverId),
+    refreshTick,
+  );
+  useEffect(() => {
+    if (needsReauth(librariesError)) goReauth(navigate, serverId, librariesError);
+  }, [librariesError, navigate, serverId]);
   const mainRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
@@ -150,22 +157,6 @@ export function Shell() {
     };
   }, [location.key, navType]);
 
-  useEffect(() => {
-    let alive = true;
-    silo
-      .librariesList(serverId)
-      .then((l) => {
-        if (alive) setLibraries(l);
-      })
-      .catch((err: unknown) => {
-        if (!alive) return;
-        if (needsReauth(err)) goReauth(navigate, serverId, err);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [serverId, navigate]);
-
   // Live updates (events socket, protocol silo.events.v2): user state and catalog changes reload screens in place;
   // access_changed (profile or session access revoked) sends the user back to profile selection.
   useEffect(() => {
@@ -175,7 +166,7 @@ export function Shell() {
       .on((e) => {
         if (e.serverId !== serverId) return;
         if (e.event === "access_changed") void navigate(`${base}/profiles`, { replace: true });
-        else bumpRefresh();
+        else bumpRefresh(400, 5000);
       })
       .then((u) => {
         if (alive) unlisten = u;

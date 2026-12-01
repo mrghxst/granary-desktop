@@ -5,6 +5,32 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+All 26 points of the stability, usability and design audit of 1 December 2026.
+
+### Added
+
+- Search finds audiobooks, ebooks and manga.
+
+### Changed
+
+- A library keeps its tab, sort order, filters and open collection when you come back to it.
+- Speed, subtitle delay, zoom and hidden subtitles no longer carry over to the next title.
+- Player menus take the keyboard focus; Up and Down move in them.
+- Screens reload at most once every 5 seconds while the server sends many updates.
+
+### Fixed
+
+- Player: changing the quality while paused no longer freezes playback; the sleep timer survives the next episode;
+  the chosen subtitle survives a reconnect; HDR, refresh rate and audio output are decided again after a quality
+  change; a dropped, resumed stream no longer counts as finished; a spinner shows while reconnecting; shortcuts work
+  after a click on a control; the seek bar is easier to hit; a double-click no longer pauses; Escape in the
+  right-click menu stays in full screen; F5 and Ctrl+R no longer reload the app.
+- A title that cannot be played says so everywhere.
+- Favorites, Watchlist and History keep their place while they reload; "Edit home rows" shows the editor; libraries
+  appear in the sidebar after a start without the server; Back keeps the place in search results; "Mark all read" no
+  longer hides later notifications; a loading error goes away with a new sort order.
+- The Home banner title is not repeated as a row; switched-off toggles are easier to see.
+
 ## [0.7.7] - 2026-11-30
 All 24 findings of the code review of 30 November 2026.
 

@@ -152,6 +152,9 @@ pub struct PlayRequest {
     /// `playback.buffering_quality_mode` is `never`: plan without the learned limit.
     #[serde(default)]
     pub ignore_learned_limit: bool,
+    /// The next part or an episode of the same series: the viewer's speed and picture adjustments stay.
+    #[serde(default)]
+    pub keep_adjustments: bool,
 }
 
 impl PlayRequest {
@@ -1218,6 +1221,7 @@ mod tests {
             quality: None,
             max_bitrate_kbps: None,
             ignore_learned_limit: false,
+            keep_adjustments: false,
         };
         request.validate()?;
         let poster = detail.poster_url.unwrap_or_default();
@@ -1288,6 +1292,7 @@ mod tests {
             quality: None,
             max_bitrate_kbps: None,
             ignore_learned_limit: false,
+            keep_adjustments: false,
         };
         assert!(ok.validate().is_ok());
         for bad in [Some("720p medium"), Some("")] {

@@ -218,8 +218,7 @@ function Pick({
   return (
     <button
       type="button"
-      role="menuitemradio"
-      aria-checked={selected}
+      aria-pressed={selected}
       disabled={disabled}
       onClick={onSelect}
       className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-white/70 disabled:opacity-50 ${

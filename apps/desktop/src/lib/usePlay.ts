@@ -12,32 +12,23 @@ import { goReauth, needsReauth } from "./nav";
 export function usePlay(serverId: string) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { start } = usePlayer();
+  const { start, showToast } = usePlayer();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const play = useCallback(
     async (itemId: string, opts: StartOptions = {}) => {
       setBusy(true);
-      setError(null);
       try {
-        if (!(await start(serverId, itemId, opts))) setError(t("item.noVersions"));
+        if (!(await start(serverId, itemId, opts))) showToast(t("item.noVersions"));
       } catch (e) {
         if (needsReauth(e)) goReauth(navigate, serverId, e);
-        else setError(errorMessage(t, e));
+        else showToast(errorMessage(t, e));
       } finally {
         setBusy(false);
       }
     },
-    [serverId, t, navigate, start],
+    [serverId, t, navigate, start, showToast],
   );
 
-  return {
-    play,
-    busy,
-    error,
-    clearError: () => {
-      setError(null);
-    },
-  };
+  return { play, busy };
 }

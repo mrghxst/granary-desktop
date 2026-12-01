@@ -55,7 +55,7 @@ export function PersonalList() {
           ))}
         </div>
       </div>
-      <ItemGrid serverId={serverId} query={query} emptyText={t(`lists.${list}.empty`)} nonce={refresh} />
+      <ItemGrid serverId={serverId} query={query} emptyText={t(`lists.${list}.empty`)} refresh={refresh} />
     </section>
   );
 }

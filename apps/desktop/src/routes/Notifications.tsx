@@ -90,14 +90,13 @@ export function Notifications() {
   const { data, error } = useLoad(`${serverId}/notifications`, () => catalog.notifications(serverId), refresh);
   // Entries marked read here, until the list is read again.
   const [read, setRead] = useState<ReadonlySet<string>>(new Set());
-  const [allRead, setAllRead] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
 
   useEffect(() => {
     if (needsReauth(error)) goReauth(navigate, serverId, error);
   }, [error, navigate, serverId]);
 
-  const unread = (n: NotificationItem) => !n.read_at && !allRead && !read.has(n.id);
+  const unread = (n: NotificationItem) => !n.read_at && !read.has(n.id);
   const open = (n: NotificationItem) => {
     if (unread(n)) {
       setRead((s) => new Set(s).add(n.id));
@@ -119,7 +118,8 @@ export function Notifications() {
   };
   const markAll = () => {
     if (!data?.read_cutoff) return;
-    setAllRead(true);
+    const before = read;
+    setRead(new Set(data.items.map((n) => n.id)));
     setFailure(null);
     catalog
       .notificationsReadAll(serverId, data.read_cutoff)
@@ -127,7 +127,7 @@ export function Notifications() {
         bumpRefresh(0);
       })
       .catch((e: unknown) => {
-        setAllRead(false);
+        setRead(before);
         setFailure(e);
       });
   };

@@ -28,17 +28,27 @@ export const serverEvents = {
  */
 let tick = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
+let due = 0;
+let last = 0;
 const subscribers = new Set<() => void>();
 
-export function bumpRefresh(delayMs = 400): void {
-  if (timer !== undefined) clearTimeout(timer);
+/**
+ * Refresh `delayMs` from now, and not within `minGapMs` of the last refresh (a library scan sends events all the time).
+ * A refresh already due earlier takes this one along, so steady bumps never hold it off.
+ */
+export function bumpRefresh(delayMs = 400, minGapMs = 0): void {
+  const at = Math.max(Date.now() + delayMs, last + minGapMs);
+  if (timer !== undefined && due <= at) return;
+  clearTimeout(timer);
+  due = at;
   timer = setTimeout(() => {
     timer = undefined;
+    last = Date.now();
     tick += 1;
     subscribers.forEach((f) => {
       f();
     });
-  }, delayMs);
+  }, at - Date.now());
 }
 
 function subscribe(f: () => void): () => void {

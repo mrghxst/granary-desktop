@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
@@ -34,6 +34,26 @@ afterEach(() => {
 });
 
 describe("ServerHome", () => {
+  it("shows the featured title once, and scrolls the page to the rows editor", async () => {
+    vi.spyOn(catalog, "artworkKeep").mockResolvedValue(null);
+    vi.spyOn(catalog, "homeSections").mockResolvedValue([
+      { ...section("Featured"), featured: true },
+      { ...section("Fresh"), id: "s2" },
+    ]);
+    const main = document.createElement("main");
+    main.id = "main";
+    const scrollTo = vi.fn();
+    main.scrollTo = scrollTo;
+    document.body.append(main);
+    mount();
+    expect(await screen.findByRole("heading", { level: 1, name: "Featured film" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Featured" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Fresh" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edit home rows" }));
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
+    main.remove();
+  });
+
   it("draws the rows loaded before at once and reloads them behind", async () => {
     let answer: (s: Section[]) => void = () => undefined;
     const load = vi.spyOn(catalog, "homeSections").mockImplementation(

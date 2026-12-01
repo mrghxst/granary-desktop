@@ -89,6 +89,11 @@ import {
 } from "../lib/quality";
 
 const SPINNER_DELAY_MS = 350;
+/** A second click within this time makes a double-click; only then does the first one not pause. */
+const DOUBLE_CLICK_MS = 220;
+/** How long a message stays. */
+const TOAST_MS = 5000;
+
 type MenuName = "audio" | "subtitles" | "speed" | "picture" | "sleep" | "subStyle" | "subFind" | "quality";
 
 interface SubtitleOption {
@@ -160,11 +165,36 @@ function IconButton({
 
 function Popover({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const { t } = useTranslation();
+  const ref = useRef<HTMLDivElement>(null);
+  // The keyboard goes to the open menu (its current choice) and back to where it was.
+  useEffect(() => {
+    const before = document.activeElement;
+    const menu = ref.current;
+    (menu?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? menu)?.focus();
+    // Up and down move in the menu instead of changing the volume.
+    const onKey = (e: KeyboardEvent) => {
+      if (!menu || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const items = [...menu.querySelectorAll<HTMLElement>("button:not(:disabled), select, input")];
+      const i = items.indexOf(e.target as HTMLElement);
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      items[(i < 0 && step < 0 ? items.length - 1 : i + step + items.length) % items.length]?.focus();
+    };
+    menu?.addEventListener("keydown", onKey);
+    return () => {
+      menu?.removeEventListener("keydown", onKey);
+      if (before instanceof HTMLElement && before !== document.body) before.focus();
+    };
+  }, []);
   return (
     <div
+      ref={ref}
       role="dialog"
+      tabIndex={-1}
       aria-label={title}
-      className="absolute right-4 bottom-24 z-10 flex max-h-[min(70vh,38rem)] w-[26rem] max-w-[calc(100vw-2rem)] origin-bottom-right animate-[menu-in_160ms_cubic-bezier(0.2,0.8,0.2,1)] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0d0d10]/85 text-sm text-white shadow-[0_30px_80px_-24px_rgba(0,0,0,0.95)] backdrop-blur-2xl"
+      className="absolute right-4 bottom-24 z-10 flex max-h-[min(70vh,38rem)] w-[26rem] max-w-[calc(100vw-2rem)] origin-bottom-right animate-[menu-in_160ms_cubic-bezier(0.2,0.8,0.2,1)] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0d0d10]/85 outline-none text-sm text-white shadow-[0_30px_80px_-24px_rgba(0,0,0,0.95)] backdrop-blur-2xl"
     >
       <div className="flex shrink-0 items-center justify-between py-3 pr-3 pl-5">
         <span className="text-[15px] font-semibold tracking-tight">{title}</span>
@@ -186,8 +216,7 @@ function Choice({ selected, onSelect, children }: { selected: boolean; onSelect:
   return (
     <button
       type="button"
-      role="menuitemradio"
-      aria-checked={selected}
+      aria-pressed={selected}
       onClick={onSelect}
       className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium transition-colors focus-visible:outline-2 focus-visible:outline-white/70 ${
         selected ? "bg-white/[0.12] text-white" : "text-white/85 hover:bg-white/[0.07] hover:text-white"
@@ -658,7 +687,33 @@ function SeekBar({
   }, [onBar, onHoverChange]);
 
   return (
-    <div className="group relative py-2">
+    // The whole 22 px row takes the pointer, not just the thin line.
+    <div
+      role="presentation"
+      className="group relative cursor-pointer py-2"
+      onPointerMove={(e) => {
+        const s = at(e.clientX);
+        setHover(s);
+        if (drag !== null) setDrag(s);
+      }}
+      onPointerLeave={() => {
+        setHover(null);
+      }}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setDrag(at(e.clientX));
+      }}
+      onPointerCancel={() => {
+        setDrag(null);
+      }}
+      onPointerUp={(e) => {
+        if (drag === null || e.button !== 0) return;
+        const s = at(e.clientX);
+        setDrag(null);
+        hold(s, onSeek(s));
+      }}
+    >
       {preview !== null ? (
         <div
           className={`pointer-events-none absolute bottom-6 flex flex-col items-center gap-1 ${
@@ -721,29 +776,7 @@ function SeekBar({
         aria-valuemax={Math.round(duration)}
         aria-valuenow={Math.round(shown)}
         aria-valuetext={`${formatTime(shown)} / ${formatTime(duration)}`}
-        className="relative h-1.5 cursor-pointer rounded-full bg-white/25 transition-[height] group-hover:h-2.5"
-        onPointerMove={(e) => {
-          const s = at(e.clientX);
-          setHover(s);
-          if (drag !== null) setDrag(s);
-        }}
-        onPointerLeave={() => {
-          setHover(null);
-        }}
-        onPointerDown={(e) => {
-          if (e.button !== 0) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          setDrag(at(e.clientX));
-        }}
-        onPointerCancel={() => {
-          setDrag(null);
-        }}
-        onPointerUp={(e) => {
-          if (drag === null || e.button !== 0) return;
-          const s = at(e.clientX);
-          setDrag(null);
-          hold(s, onSeek(s));
-        }}
+        className="relative h-1.5 rounded-full bg-white/25 transition-[height] group-hover:h-2.5"
       >
         {/* Markers, progress and chapter ticks are clipped to the track so both ends stay equally round (an
             end-credits marker used to square off the right end); the thumb sits outside the clip. */}
@@ -789,7 +822,6 @@ function PlayerControls() {
   const [help, setHelp] = useState(false);
   const [stats, setStats] = useState<Record<string, string> | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
-  const [subVisible, setSubVisible] = useState(true);
   const [subKey, setSubKey] = useState<string | null>(null);
   const [previewProvider, setPreviewProvider] = useState<PreviewProvider>({ kind: "none" });
   const [previewEpoch, setPreviewEpoch] = useState(0);
@@ -810,6 +842,7 @@ function PlayerControls() {
   const props = state.props;
   const speed = num(props.speed, 1);
   const subDelay = num(props["sub-delay"], 0);
+  const subVisible = props["sub-visibility"] !== false;
   const subScale = num(props["sub-scale"], settings.subtitles.scale);
   const rawAspect = typeof props["video-aspect-override"] === "string" ? props["video-aspect-override"] : "no";
   // mpv reports its automatic aspect as a negative number (`-1`, `-2.000000`); the menus know it as `no`.
@@ -822,8 +855,13 @@ function PlayerControls() {
   const markers = useMemo(() => ctx?.version.marker_segments ?? [], [ctx]);
   const marker = activeMarker(markers, position);
   const lines = ctx ? mediaLines(ctx.watch) : null;
+  // "error": the stream dropped and is being reconnected (a fatal error ends the playback).
   const loadingNow =
-    state.buffering || state.phase === "loading" || state.phase === "seeking" || state.phase === "buffering";
+    state.buffering ||
+    state.phase === "loading" ||
+    state.phase === "seeking" ||
+    state.phase === "buffering" ||
+    state.phase === "error";
   // Shown after a short delay so quick seeks do not flash a spinner (or the overlay) over the picture.
   const [delayed, setDelayed] = useState(false);
   useEffect(() => {
@@ -985,16 +1023,6 @@ function PlayerControls() {
     }
   }, [plan, showToast, t]);
 
-  useEffect(() => {
-    if (!p.toast) return;
-    const id = setTimeout(() => {
-      showToast(null);
-    }, 5000);
-    return () => {
-      clearTimeout(id);
-    };
-  }, [p.toast, showToast]);
-
   const fail = useCallback(
     (e: unknown) => {
       showToast(errorMessage(t, e));
@@ -1050,6 +1078,7 @@ function PlayerControls() {
     keepVisible: menu !== null || help || contextMenu !== null || p.launch !== null,
     onBar: barHover,
     prompt: promptKey,
+    message: p.toast !== null,
   });
 
   const set = useCallback(
@@ -1062,16 +1091,14 @@ function PlayerControls() {
   const selectSubtitle = useCallback(
     (o: SubtitleOption) => {
       setSubKey(o.key);
-      if (o.choice.kind !== "off") {
-        setSubVisible(true);
-      }
+      if (o.choice.kind !== "off" && !subVisible) set("sub-visibility", true);
       const subtitleIndex = o.choice.kind === "embedded" ? o.choice.stream_index : null;
       p.updateCtx({ subtitleIndex });
       // An external file has no stable description to match on the next episode: only embedded and off carry over.
       if (ctx && o.choice.kind !== "external") rememberTracks(ctx.serverId, ctx.watch, ctx.version, { subtitleIndex });
       void player.subtitle(o.choice).catch(fail);
     },
-    [p, ctx, fail],
+    [p, ctx, fail, set, subVisible],
   );
 
   // A subtitle just stored on the server (download, translation): refresh the plan's list and switch to it.
@@ -1203,7 +1230,6 @@ function PlayerControls() {
           break;
         case "sub-toggle":
           set("sub-visibility", !subVisible);
-          setSubVisible(!subVisible);
           break;
         case "sub-cycle": {
           if (subtitleOptions.length === 0) break;
@@ -1284,6 +1310,13 @@ function PlayerControls() {
 
   const runRef = useRef(run);
   const pokeRef = useRef(poke);
+  const clickTimer = useRef<number | undefined>(undefined);
+  useEffect(
+    () => () => {
+      window.clearTimeout(clickTimer.current);
+    },
+    [],
+  );
   useEffect(() => {
     runRef.current = run;
     pokeRef.current = poke;
@@ -1294,7 +1327,11 @@ function PlayerControls() {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+      // A slider only keeps the keys that move it.
+      const slider = target instanceof HTMLInputElement && target.type === "range";
+      if (slider && /^(Arrow|Page|Home|End)/.test(e.key)) return;
+      if (!slider && target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)))
+        return;
       if (target?.tagName === "BUTTON" && (e.key === " " || e.key === "Enter")) return;
       const action = actionFor(keyName(e));
       if (!action) return;
@@ -1419,7 +1456,12 @@ function PlayerControls() {
     <div
       className={`fixed inset-0 z-40 flex flex-col text-white select-none ${visible ? "" : "cursor-none"}`}
       data-testid="player-view"
+      role="presentation"
       onMouseMove={poke}
+      // A clicked button does not take the keyboard: Space goes on pausing instead of pressing it again.
+      onMouseDown={(e) => {
+        if ((e.target as Element).closest("button")) e.preventDefault();
+      }}
       onContextMenu={(e) => {
         e.preventDefault();
         setContextMenu({ x: e.clientX, y: e.clientY });
@@ -1430,11 +1472,22 @@ function PlayerControls() {
       <div
         aria-hidden="true"
         className="absolute inset-0"
-        onClick={() => {
-          if (menu) setMenu(null);
-          else run("toggle-pause");
+        onClick={(e) => {
+          if (menu) {
+            setMenu(null);
+            return;
+          }
+          if (e.detail > 1) return;
+          clickTimer.current = window.setTimeout(() => {
+            clickTimer.current = undefined;
+            runRef.current("toggle-pause");
+          }, DOUBLE_CLICK_MS);
         }}
         onDoubleClick={() => {
+          // The first click has not paused yet; when it has (a slow double-click), that is taken back.
+          if (clickTimer.current === undefined) run("toggle-pause");
+          else window.clearTimeout(clickTimer.current);
+          clickTimer.current = undefined;
           run("fullscreen");
         }}
         onWheel={(e) => {
@@ -1567,6 +1620,9 @@ function PlayerControls() {
                   className="w-24 accent-[var(--primary)]"
                   onChange={(e) => {
                     set("volume", clampVolume(Number(e.target.value)));
+                  }}
+                  onPointerUp={(e) => {
+                    e.currentTarget.blur();
                   }}
                 />
                 <span className="ml-3 text-sm tabular-nums text-white/85">
@@ -2068,15 +2124,6 @@ function PlayerControls() {
         </div>
       ) : null}
 
-      {p.toast ? (
-        <div
-          role="status"
-          className="absolute top-6 left-1/2 max-w-lg -translate-x-1/2 rounded-lg bg-black/85 px-4 py-2 text-sm text-white shadow-lg"
-        >
-          {p.toast}
-        </div>
-      ) : null}
-
       {contextMenu ? (
         <ContextMenu
           x={contextMenu.x}
@@ -2119,7 +2166,7 @@ function writePlayerFullscreen(on: boolean) {
  */
 export function PlayerView() {
   const { t } = useTranslation();
-  const { state, ctx, error, dismissError, launch, setWindow, stop } = usePlayer();
+  const { state, ctx, error, dismissError, launch, setWindow, stop, toast, showToast } = usePlayer();
   const fileKey = ctx ? `${ctx.serverId}|${ctx.watch.content_id}|${ctx.version.file_id}` : "none";
 
   const wasActive = useRef(false);
@@ -2166,8 +2213,26 @@ export function PlayerView() {
     if (launching) void player.overlay(true).catch(() => undefined);
   }, [launching]);
 
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => {
+      showToast(null);
+    }, TOAST_MS);
+    return () => {
+      clearTimeout(id);
+    };
+  }, [toast, showToast]);
+
   return (
     <>
+      {toast ? (
+        <div
+          role="status"
+          className="pointer-events-none fixed top-6 left-1/2 z-[60] max-w-lg -translate-x-1/2 rounded-lg bg-black/85 px-4 py-2 text-sm text-white shadow-lg ring-1 ring-white/10"
+        >
+          {toast}
+        </div>
+      ) : null}
       {state.active && ctx?.watch.type === "audiobook" ? (
         <AudiobookView key={ctx.watch.content_id} />
       ) : state.active ? (

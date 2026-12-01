@@ -52,7 +52,7 @@ type Menu = "speed" | "sleep" | null;
  */
 export function AudiobookView() {
   const { t } = useTranslation();
-  const { state, ctx, start, stop, toast, sleep, setSleep, window: win, setWindow } = usePlayer();
+  const { state, ctx, start, stop, sleep, setSleep, window: win, setWindow } = usePlayer();
   const [detail, setDetail] = useState<CatalogItemDetail | null>(null);
   const [showChapters, setShowChapters] = useState(false);
   const [menu, setMenu] = useState<Menu>(null);
@@ -211,6 +211,11 @@ export function AudiobookView() {
     <div
       className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-[#08080a] text-white select-none"
       data-testid="audiobook-view"
+      role="presentation"
+      // A clicked button does not take the keyboard (see `PlayerControls`).
+      onMouseDown={(e) => {
+        if ((e.target as Element).closest("button")) e.preventDefault();
+      }}
     >
       {/* Ambient backdrop: the cover, blurred and darkened, so every book gets its own colour. */}
       {poster ? (
@@ -459,15 +464,6 @@ export function AudiobookView() {
           />
         ) : null}
       </main>
-
-      {toast ? (
-        <div
-          role="status"
-          className="absolute inset-x-0 bottom-6 mx-auto w-fit rounded-full bg-black/70 px-4 py-2 text-sm shadow-lg ring-1 ring-white/10 backdrop-blur-xl"
-        >
-          {toast}
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -657,7 +653,33 @@ function BookSeekBar({
   const ticks = chapters.length <= MAX_TICKS ? chapters.filter((c) => c.start > 0) : [];
 
   return (
-    <div className="group relative py-2.5">
+    // The whole row takes the pointer, not just the thin line.
+    <div
+      role="presentation"
+      className="group relative cursor-pointer py-2.5"
+      onPointerMove={(e) => {
+        const s = at(e.clientX);
+        setHover(s);
+        if (drag !== null) setDrag(s);
+      }}
+      onPointerLeave={() => {
+        setHover(null);
+      }}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setDrag(at(e.clientX));
+      }}
+      onPointerCancel={() => {
+        setDrag(null);
+      }}
+      onPointerUp={(e) => {
+        if (drag === null || e.button !== 0) return;
+        const s = at(e.clientX);
+        setDrag(null);
+        hold(s, onSeek(s));
+      }}
+    >
       {preview !== null ? (
         <div
           className="pointer-events-none absolute bottom-7 max-w-64 -translate-x-1/2 truncate rounded-lg bg-black/85 px-2.5 py-1 text-xs whitespace-nowrap shadow-lg ring-1 ring-white/10 tabular-nums"
@@ -676,24 +698,7 @@ function BookSeekBar({
         aria-valuemax={Math.round(duration)}
         aria-valuenow={Math.round(shown)}
         aria-valuetext={`${formatTime(shown)} / ${formatTime(duration)}`}
-        className="relative h-1.5 cursor-pointer rounded-full bg-white/20 transition-[height] group-hover:h-2 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white/70"
-        onPointerMove={(e) => {
-          const s = at(e.clientX);
-          setHover(s);
-          if (drag !== null) setDrag(s);
-        }}
-        onPointerLeave={() => {
-          setHover(null);
-        }}
-        onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId);
-          setDrag(at(e.clientX));
-        }}
-        onPointerUp={(e) => {
-          const s = at(e.clientX);
-          setDrag(null);
-          hold(s, onSeek(s));
-        }}
+        className="relative h-1.5 rounded-full bg-white/20 transition-[height] group-hover:h-2 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white/70"
         onKeyDown={(e) => {
           // The arrows are handled by the view (30 s skips); Home and End jump to the ends.
           if (e.key === "Home") void onSeek(0);

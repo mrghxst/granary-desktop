@@ -73,7 +73,7 @@ export function ServerHome() {
   useEffect(() => {
     if (sections !== null || error !== null) signalReady();
   }, [sections, error]);
-  const { play, error: playError } = usePlay(serverId);
+  const { play } = usePlay(serverId);
   const refresh = useRefreshTick();
   const retry = useRetryTick();
   const [editing, setEditing] = useState(false);
@@ -119,7 +119,6 @@ export function ServerHome() {
   return (
     <div className="flex flex-col gap-10">
       {error ? <Alert onRetry={retryLoads}>{error}</Alert> : null}
-      {playError ? <Alert>{playError}</Alert> : null}
       {editing ? (
         <HomeRowsEditor
           serverId={serverId}
@@ -140,27 +139,32 @@ export function ServerHome() {
         />
       ) : null}
       {sections?.length === 0 ? <p className="text-muted-foreground">{t("browse.emptyHome")}</p> : null}
-      {sections?.map((s) => (
-        <Row key={s.id} title={s.title}>
-          {s.items.map((item) => (
-            <PosterCard
-              key={item.content_id}
-              serverId={serverId}
-              item={item}
-              wide={WIDE_SECTIONS.has(s.section_type)}
-              surface={SURFACES[s.section_type]}
-              onPlay={onPlay}
-            />
-          ))}
-        </Row>
-      ))}
+      {sections?.map((s) => {
+        // The title in the banner is not shown again below it.
+        const items = s.featured ? s.items.filter((i) => i !== featured) : s.items;
+        if (items.length === 0) return null;
+        return (
+          <Row key={s.id} title={s.title}>
+            {items.map((item) => (
+              <PosterCard
+                key={item.content_id}
+                serverId={serverId}
+                item={item}
+                wide={WIDE_SECTIONS.has(s.section_type)}
+                surface={SURFACES[s.section_type]}
+                onPlay={onPlay}
+              />
+            ))}
+          </Row>
+        );
+      })}
       {sections !== null && !editing ? (
         <Button
           variant="ghost"
           className="inline-flex items-center gap-2 self-start"
           onClick={() => {
             setEditing(true);
-            window.scrollTo({ top: 0 });
+            document.getElementById("main")?.scrollTo({ top: 0 });
           }}
         >
           <SlidersHorizontal className="size-4" />

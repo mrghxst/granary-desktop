@@ -1,9 +1,9 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 import { catalog, type WatchDetail } from "../lib/catalog";
-import { player } from "../lib/player";
+import { player, type PlayerNotice } from "../lib/player";
 import { type PlayerApi, usePlayer } from "./context";
 import { LaunchScreen } from "./LaunchScreen";
 import { PlayerProvider } from "./PlayerProvider";
@@ -54,6 +54,93 @@ afterEach(() => {
 });
 
 const settle = () => act(() => new Promise((r) => setTimeout(r, 20)));
+
+describe("the sleep timer and adjustments from one episode to the next", () => {
+  let notice: (n: PlayerNotice) => void;
+  const onNotice = vi.spyOn(player, "onNotice");
+  const episodes = ["e1", "e2"].map((id) => ({ content_id: id })) as never;
+
+  async function playing(type = "episode") {
+    cleanup();
+    onNotice.mockImplementation((f) => {
+      notice = f;
+      return Promise.resolve(() => undefined);
+    });
+    vi.spyOn(catalog, "watch").mockImplementation((_, id) =>
+      Promise.resolve({
+        ...watch(id),
+        type,
+        series_id: "s",
+        season_number: 1,
+        episode_number: 1,
+        versions: ["f1", "f2"].map((f) => ({ ...watch(id).versions[0], file_id: f })),
+      } as unknown as WatchDetail),
+    );
+    vi.spyOn(catalog, "seasons").mockResolvedValue([]);
+    vi.spyOn(catalog, "episodes").mockResolvedValue(episodes);
+    render(
+      <PlayerProvider>
+        <Probe />
+      </PlayerProvider>,
+    );
+    await act(async () => {
+      await api.start("srv", "e1", { fileId: "f1" });
+    });
+    await settle();
+  }
+  /** The file ended: the host says both, in this order. */
+  const end = async () => {
+    act(() => {
+      notice({ kind: "stopped", outcome: null });
+      notice({ kind: "ended" });
+    });
+    await settle();
+  };
+
+  it("stops after this episode, once", async () => {
+    await playing();
+    act(() => {
+      api.setSleep({ kind: "episode" });
+    });
+    await end();
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(api.sleep.kind).toBe("off");
+  });
+
+  it("runs on into the next episode, with the viewer's adjustments", async () => {
+    await playing();
+    act(() => {
+      api.setSleep({ kind: "time", remainingMs: 3_600_000 });
+    });
+    await end();
+    expect(play).toHaveBeenCalledTimes(2);
+    expect(play.mock.calls.map((c) => c[0].keepAdjustments)).toEqual([false, true]);
+    expect(api.sleep.kind).toBe("time");
+    await act(async () => {
+      await api.stop();
+    });
+    expect(api.sleep.kind).toBe("off");
+  });
+
+  it("runs on into an audiobook's next part", async () => {
+    await playing("audiobook");
+    act(() => {
+      api.setSleep({ kind: "time", remainingMs: 3_600_000 });
+    });
+    await end();
+    expect(play.mock.calls[1]?.[0]).toMatchObject({ fileId: "f2", keepAdjustments: true });
+    expect(api.sleep.kind).toBe("time");
+    await end();
+    expect(api.sleep.kind).toBe("off");
+  });
+
+  it("says when the next episode could not start", async () => {
+    await playing();
+    play.mockRejectedValue(Object.assign(new Error("gone"), { code: "unreachable", message: "gone" }));
+    await end();
+    expect(api.toast).toBeTruthy();
+  });
+});
 
 describe("starting playback", () => {
   it("plays when nothing stops it", async () => {

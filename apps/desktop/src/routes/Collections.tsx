@@ -162,7 +162,12 @@ export function BoxSetPage() {
       </section>
       <div className={GRID}>
         {data.items.map((x) => (
-          <PosterCard key={x.content_id} serverId={serverId} item={x} onPlay={(i, o) => void play(i.content_id, o)} />
+          <PosterCard
+            key={x.content_id}
+            serverId={serverId}
+            item={x}
+            onPlay={(i, o) => void play(i.play_content_id ?? i.content_id, o)}
+          />
         ))}
       </div>
     </article>

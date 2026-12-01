@@ -737,6 +737,8 @@ export interface PlayRequest {
   maxBitrateKbps?: number | null;
   /** `playback.buffering_quality_mode` is `never`. */
   ignoreLearnedLimit?: boolean;
+  /** The next part or an episode of the same series: speed, zoom, aspect and hidden subtitles stay. */
+  keepAdjustments?: boolean;
 }
 
 const noHost = (): Error & CommandError => Object.assign(new Error("not running inside Granary"), { code: "no_host" });

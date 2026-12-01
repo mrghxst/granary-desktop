@@ -34,6 +34,7 @@ pub const UI_PROPERTIES: &[(&str, granary_player::state::ObserveFormat)] = {
         ("current-vo", Str),
         ("sub-delay", Double),
         ("sub-scale", Double),
+        ("sub-visibility", Flag),
         ("aid", Str),
         ("sid", Str),
         ("video-aspect-override", Str),
@@ -1076,6 +1077,7 @@ mod tests {
             quality: "auto".into(),
             cap_kbps: None,
             ignore_learned_limit: false,
+            keep_adjustments: false,
         }
     }
 

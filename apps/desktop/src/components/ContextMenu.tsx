@@ -43,12 +43,15 @@ export function ContextMenu({
       closeRef.current();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
+      if (e.key !== "Escape") return;
+      // Only the menu: the player below would leave full screen as well.
+      e.stopPropagation();
+      close();
     };
     const onDown = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) close();
     };
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     window.addEventListener("mousedown", onDown);
     window.addEventListener("blur", close);
     window.addEventListener("wheel", close, { passive: true });
@@ -56,7 +59,7 @@ export function ContextMenu({
     return () => {
       window.removeEventListener("wheel", close);
       window.removeEventListener("resize", close);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("mousedown", onDown);
       window.removeEventListener("blur", close);
     };
@@ -80,6 +83,7 @@ export function ContextMenu({
       onKeyDown={(e) => {
         if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
         e.preventDefault();
+        e.stopPropagation();
         const items = [...(ref.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
         const i = items.indexOf(document.activeElement as HTMLButtonElement);
         const next = e.key === "ArrowDown" ? (i + 1) % items.length : (i - 1 + items.length) % items.length;

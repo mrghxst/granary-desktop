@@ -27,6 +27,7 @@ export function useControlsHiding({
   keepVisible,
   onBar,
   prompt,
+  message,
 }: {
   active: boolean;
   paused: boolean;
@@ -38,6 +39,8 @@ export function useControlsHiding({
   onBar: boolean;
   /** The prompt on screen, if any; `up-next` stays for as long as it runs. */
   prompt: string | null;
+  /** A message is on screen. */
+  message: boolean;
 }) {
   const [visible, setVisible] = useState(true);
   const [dimmed, setDimmed] = useState(false);
@@ -99,8 +102,8 @@ export function useControlsHiding({
   }, [prompt]);
   useEffect(() => {
     if (!active) return;
-    void player.overlay(visible || loading || launching || popped).catch(() => undefined);
-  }, [active, visible, loading, launching, popped]);
+    void player.overlay(visible || loading || launching || popped || message).catch(() => undefined);
+  }, [active, visible, loading, launching, popped, message]);
 
   return { visible, dimmed, poke };
 }

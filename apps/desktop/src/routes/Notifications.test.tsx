@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 import { catalog, type NotificationItem } from "../lib/catalog";
+import { retryLoads } from "../lib/events";
 import { Notifications } from "./Notifications";
 
 function mount() {
@@ -78,6 +79,20 @@ describe("Notifications", () => {
     expect(all).toHaveBeenCalledWith("srv", "cut");
     expect(screen.queryByRole("button", { name: /^Unread:/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Mark all read" })).toBeNull();
+  });
+
+  it("shows an entry that came after everything was marked read as unread", async () => {
+    const list = vi.spyOn(catalog, "notifications").mockResolvedValue(inbox);
+    vi.spyOn(catalog, "notificationsReadAll").mockResolvedValue(null);
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Mark all read" }));
+    const later = item({ id: "n9", type: "request.approved", reason_flags: { title: "Alien" } });
+    list.mockResolvedValue({ ...inbox, items: [later, ...inbox.items] });
+    act(() => {
+      retryLoads();
+    });
+    expect(await screen.findByRole("button", { name: "Unread: Alien" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Unread: Heat" })).toBeNull();
   });
 
   it("says so when the inbox is empty", async () => {

@@ -6,7 +6,9 @@ import { cardActions, cardDismissal, type CardAction } from "../lib/cardActions"
 import { artwork, catalog, type CatalogItem, type HomeSurface } from "../lib/catalog";
 import { bumpRefresh } from "../lib/events";
 import { qualityTags, runtimeLabel } from "../lib/format";
+import { errorMessage } from "../lib/errors";
 import { itemPath } from "../lib/nav";
+import { usePlayer } from "../player/context";
 import { ContextMenu } from "./ContextMenu";
 
 export interface CardProps {
@@ -44,6 +46,7 @@ function subtitle(item: CatalogItem): string {
 export function PosterCard({ serverId, item, wide = false, onPlay, surface }: CardProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { showToast } = usePlayer();
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [failed, setFailed] = useState(false);
   // Optimistic watched state until the rows reload.
@@ -74,8 +77,9 @@ export function PosterCard({ serverId, item, wide = false, onPlay, surface }: Ca
       .then(() => {
         bumpRefresh(0);
       })
-      .catch(() => {
+      .catch((e: unknown) => {
         setPlayedLocal(null);
+        showToast(errorMessage(t, e));
       });
   };
   const dismissal = cardDismissal(item, surface);
@@ -87,8 +91,9 @@ export function PosterCard({ serverId, item, wide = false, onPlay, surface }: Ca
       .then(() => {
         bumpRefresh(0);
       })
-      .catch(() => {
+      .catch((e: unknown) => {
         setHidden(false);
+        showToast(errorMessage(t, e));
       });
   };
   if (hidden) return null;

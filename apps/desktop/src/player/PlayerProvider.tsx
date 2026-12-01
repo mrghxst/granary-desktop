@@ -43,6 +43,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // and a moving position is the sign it does.
   const firstPlaying = useRef<number | null>(null);
   const ctxRef = useRef(ctx);
+  const activeRef = useRef(false);
   const autoplayCancelled = useRef(false);
   // Automatic next episodes in a row since the viewer last started something.
   const [automaticStarts, setAutomaticStarts] = useState(0);
@@ -56,6 +57,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const settingsRef = useRef(settings);
   useEffect(() => {
     ctxRef.current = ctx;
+    activeRef.current = state.active;
     settingsRef.current = settings;
   });
 
@@ -67,8 +69,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, []);
   const stop = useCallback(() => {
     cancelStart();
+    setSleep(SLEEP_OFF);
     return player.stop();
-  }, [cancelStart]);
+  }, [cancelStart, setSleep]);
 
   const startInner = useCallback(async (serverId: string, itemId: string, opts: StartOptions, live: () => boolean) => {
     const w = opts.watch ?? (await catalog.watch(serverId, itemId));
@@ -143,6 +146,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const near = neighbours(next);
     await player.subtitleStyle(appearance).catch(() => undefined);
     if (!live()) return true;
+    const before = ctxRef.current;
+    const keepAdjustments =
+      before?.serverId === serverId &&
+      (before.watch.content_id === w.content_id || (seriesId != null && before.watch.series_id === seriesId));
     setSettings(s);
     autoplayCancelled.current = false;
     setCtx(next);
@@ -161,6 +168,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       ...mediaLines(w),
       hasPrevious: near.previous !== undefined,
       hasNext: near.next !== undefined,
+      keepAdjustments,
     });
     return true;
   }, []);
@@ -171,6 +179,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const live = () => generation.current === mine;
       automaticRef.current = opts.automatic ? automaticRef.current + 1 : 0;
       setAutomaticStarts(automaticRef.current);
+      // The timer runs on from one title to the next; "this episode" is over when the viewer picks something else.
+      const picked = !opts.automatic && !opts.continuing;
+      if (picked && (!activeRef.current || sleepRef.current.kind === "episode")) setSleep(SLEEP_OFF);
       launchArmed.current = false;
       firstPlaying.current = null;
       if (!opts.continuing) {
@@ -205,7 +216,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         throw e;
       }
     },
-    [startInner],
+    [startInner, setSleep],
   );
 
   const startRef = useRef(start);
@@ -217,11 +228,24 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   });
 
   useEffect(() => {
+    // Nobody pressed Play here: a failure is told, not thrown.
+    const goOn = (serverId: string, itemId: string, opts: StartOptions) => {
+      void startRef.current(serverId, itemId, opts).then(
+        (ok) => {
+          if (!ok) setToast(tRef.current("item.noVersions"));
+        },
+        (e: unknown) => {
+          setToast(errorMessage(tRef.current, e));
+        },
+      );
+    };
     const unlisten = [
       player.onState(setState),
       player.onWindow(setWin),
       player.onMediaKey((k) => {
-        if (k === "stop") cancelStart();
+        if (k !== "stop") return;
+        cancelStart();
+        setSleep(SLEEP_OFF);
       }),
       player.onNotice((n) => {
         switch (n.kind) {
@@ -232,6 +256,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             if (n.fatal) {
               setError({ code: n.code, message: n.message });
               setLaunch(null);
+              setSleep(SLEEP_OFF);
             } else setToast(errorMessage(tRef.current, n));
             break;
           case "ended": {
@@ -243,22 +268,19 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
               const i = versions.findIndex((v) => v.file_id === c.version.file_id);
               const next = i >= 0 ? versions[i + 1] : undefined;
               if (next) {
-                void startRef
-                  .current(c.serverId, c.watch.content_id, {
-                    watch: c.watch,
-                    fileId: next.file_id,
-                    startAt: 0,
-                    continuing: true,
-                  })
-                  .catch(() => undefined);
-              }
+                goOn(c.serverId, c.watch.content_id, {
+                  watch: c.watch,
+                  fileId: next.file_id,
+                  startAt: 0,
+                  continuing: true,
+                });
+              } else setSleep(SLEEP_OFF);
               bumpRefresh();
               break;
             }
             const nextEp = neighbours(c).next;
             // The sleep timer set to this episode, or "Are you still watching?" being due, ends the run here.
             const sleepNow = sleepRef.current.kind === "episode";
-            if (sleepNow) setSleep(SLEEP_OFF);
             const asking = stillWatchingDue(automaticRef.current, settingsRef.current.player.stillWatchingAfter);
             if (
               c &&
@@ -269,14 +291,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
               !asking &&
               !inWatchParty()
             ) {
-              void startRef.current(c.serverId, nextEp.content_id, { automatic: true }).catch(() => undefined);
-            }
+              goOn(c.serverId, nextEp.content_id, { automatic: true });
+            } else setSleep(SLEEP_OFF);
             bumpRefresh();
             break;
           }
           case "stopped":
+            // The sleep timer stays: this comes before "ended" too, and between two episodes.
             setLaunch(null);
-            setSleep(SLEEP_OFF);
             bumpRefresh();
             break;
           case "progress":

@@ -389,6 +389,7 @@ describe("connect flow", () => {
         quality: "auto",
         maxBitrateKbps: null,
         ignoreLearnedLimit: false,
+        keepAdjustments: false,
       },
     });
     expect(document.querySelector("video")).toBeNull();
@@ -458,7 +459,8 @@ describe("connect flow", () => {
     expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
 
     // The seek bar seeks with the left button only, and not for a release that began elsewhere.
-    const seekBar = screen.getByRole("slider", { name: "Seek" });
+    // The row around the thin line takes the pointer.
+    const seekBar = screen.getByRole("slider", { name: "Seek" }).parentElement as HTMLElement;
     seekBar.setPointerCapture = () => undefined;
     const seeks = () => host.calls.filter((c) => c.cmd === "player_seek").length;
     const before = seeks();
@@ -504,6 +506,23 @@ describe("connect flow", () => {
       ),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Transcoding · 1080p · 6 Mbps\./ })).toBeTruthy();
+
+    // The stream dropped and is being reconnected: the spinner says so.
+    expect(screen.queryByLabelText("Loading")).toBeNull();
+    emit("player://state", {
+      active: true,
+      itemId: "m1",
+      fileId: "m1-f1",
+      phase: "error",
+      position: 1530,
+      duration: 7080,
+      paused: false,
+      buffering: false,
+      volume: 100,
+      muted: false,
+      props: {},
+    });
+    expect(await screen.findByLabelText("Loading")).toBeTruthy();
 
     // A fatal end: the overlay goes, the library is back with the error card.
     emit("player://notice", { kind: "error", code: "stream_failed", message: "relay 503", fatal: true });

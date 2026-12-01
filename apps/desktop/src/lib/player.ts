@@ -27,7 +27,7 @@ export interface PlayerState {
   active: boolean;
   itemId?: string | null;
   fileId?: string | null;
-  phase?: "idle" | "loading" | "playing" | "paused" | "buffering" | "seeking" | "ended" | null;
+  phase?: "idle" | "loading" | "playing" | "paused" | "buffering" | "seeking" | "ended" | "error" | null;
   position: number;
   duration?: number | null;
   paused: boolean;
