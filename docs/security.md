@@ -180,7 +180,7 @@ Dev dependency: `minimatch` 10.2.6, GHSA-g3hv-75wg-m249 (ReDoS through glob patt
 
 | Risk | Why it is accepted for 0.1 |
 | --- | --- |
-| Unsigned installer (SmartScreen warning) | Private test release; signing is planned in `docs/signing.md` |
+| Unsigned installer (SmartScreen warning) | Not code-signed (too expensive, `docs/signing.md`); check the SHA-256, updates are checked with the updater key |
 | Plain `http://` servers can be added | Common on home LANs; the user is warned explicitly before adding one |
 | DNS names that resolve to private addresses pass the artwork host check | Blind, credential-less, image-only GET (section 3) |
 | `style-src 'unsafe-inline'` | Needed by React inline style attributes; script stays `'self'` only |

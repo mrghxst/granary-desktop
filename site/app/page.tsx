@@ -522,7 +522,7 @@ function Cta() {
         <p className="mx-auto mt-4 max-w-md text-white/50">
           Free and open source under the AGPL, for Windows 11 x64. It installs
           for your user without admin rights. It is a public beta and not
-          code-signed yet, so Windows SmartScreen warns you once.
+          code-signed, so Windows SmartScreen warns you once.
         </p>
         <div className="mt-10 flex flex-wrap justify-center gap-3">
           <a

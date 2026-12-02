@@ -1,7 +1,8 @@
 # Code signing (Windows Authenticode)
 
-**Status: not configured.** Installers are unsigned. Nothing in the repository holds a certificate, key or signing
-secret. This page is the owner's checklist for turning signing on. Last checked 2026-11-18; prices and eligibility
+**Status: not planned** (owner, 2026-12-02). A certificate costs too much for a hobby project, and the free
+programs are meant for much larger projects. Installers stay unsigned. Nothing in the repository holds a
+certificate, key or signing secret. The notes below stay in case this changes. Last checked 2026-11-18; prices and eligibility
 rules change, so confirm them on the provider's page before paying or applying.
 
 Authenticode signing is separate from the **updater signature** (ADR-0015): the updater key only proves to an

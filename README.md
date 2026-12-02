@@ -111,7 +111,7 @@ WebView2 runtime. WebView2 comes with Windows 11, and the installer downloads it
    Get-FileHash -Algorithm SHA256 .\Granary_<version>_x64-setup.exe
    ```
 2. Run the installer. It installs for your user only and needs no administrator rights. The build is not code-signed
-   yet ([`docs/signing.md`](docs/signing.md)), so SmartScreen warns you: choose More info, then Run anyway.
+   ([`docs/signing.md`](docs/signing.md)), so SmartScreen warns you: choose More info, then Run anyway.
 3. Start Granary, add your server address and sign in.
 
 After that, Granary updates itself. New versions download in the background, are checked against Granary's signing
@@ -219,7 +219,7 @@ Each step had to pass `scripts/verify.ps1` before it was committed. The
 - [`MANUAL_TEST_CHECKLIST.md`](MANUAL_TEST_CHECKLIST.md): checks that need a person, real displays or a real server.
 - [`docs/security.md`](docs/security.md): the security review, remaining risks and dependency audits.
 - [`docs/perf.md`](docs/perf.md): start time, memory use and time to the first frame.
-- [`docs/signing.md`](docs/signing.md): the plan for code signing.
+- [`docs/signing.md`](docs/signing.md): why the installer is unsigned, and notes on signing options.
 
 ## License
 

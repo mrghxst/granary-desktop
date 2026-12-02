@@ -71,7 +71,7 @@ Releases: tags are published by the workflow as public pre-releases; no drafts (
 
 ## Blocked / needs human
 - In-app updates (ADR-0015): secrets set 2026-11-18; the owner keeps a backup of `.secrets/updater.key` and its password.
-- Code signing: owner applies to the SignPath Foundation (docs/signing.md); nothing configured yet.
+- Code signing: not planned (owner, 2026-12-02: too expensive, and free programs want much larger projects). Installers stay unsigned; SHA-256 files and the updater key check releases.
 - No `.env.local` present: no live Silo server credentials, no TEST_MEDIA_DIR, no DISPLAY_NOTES. Live tests will be
   skipped/mocked; synthetic ffmpeg fixtures used instead. Gate 4 live login/library listing is therefore recorded as
   blocked, with mocked coverage (contract tests against the OAS subset, wiremock HTTP tests, MockSiloApi session and
