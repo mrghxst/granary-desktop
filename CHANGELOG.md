@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-02
+
 ### Changed
 
 - The README, the website and the docs are rewritten in plainer English.
