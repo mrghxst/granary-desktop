@@ -5,6 +5,14 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- After a crash with a monitor unplugged, a display that was already restored is no longer changed again at every
+  start.
+- "Edit markers" and "Watch together" follow the signed-in account and profile, not the first one of the app run.
+- The live-update and Watch Together connections wait before reconnecting when a server or proxy closes them at once.
+- Servers or accounts with ids that cannot be stored safely are refused.
+
 ## [0.7.8] - 2026-12-01
 
 All 26 points of the stability, usability and design audit of 1 December 2026.

@@ -37,14 +37,18 @@ fn restore_displays_now() {
     use granary_display::marker::{self, RestoreMarker};
     use granary_display::win::WindowsDisplayController;
     let path = paths::local_dir().join(marker::FILE_NAME);
-    if let Ok(Some(m)) = RestoreMarker::load(&path) {
+    if let Ok(Some(mut m)) = RestoreMarker::load(&path) {
         let report = marker::restore(&WindowsDisplayController, &m, std::time::Duration::from_secs(3));
         if report.all_ok() {
-            let _ = RestoreMarker::remove(&path);
             tracing::warn!("display state restored after a panic");
         } else {
-            tracing::error!(?report, "display state not fully restored after a panic; marker kept");
+            tracing::error!(
+                ?report,
+                "display state not fully restored after a panic; failed displays kept"
+            );
         }
+        m.keep_failed(&report);
+        let _ = m.save_or_remove(&path);
     }
 }
 

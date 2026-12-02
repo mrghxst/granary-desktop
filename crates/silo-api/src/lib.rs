@@ -87,6 +87,9 @@ pub async fn probe(api: &dyn SiloApi, input: &str) -> Result<ProbeResult> {
         });
     }
     let identity = api.server_identity(&origin).await?;
+    if !credentials::valid_server_id(&identity.server_id) {
+        return Err(ApiError::Decode("unusable server id".into()));
+    }
     let reported_origin = info.request_origin.clone().filter(|r| !r.is_empty() && *r != origin);
     Ok(ProbeResult {
         insecure: origin.starts_with("http://"),

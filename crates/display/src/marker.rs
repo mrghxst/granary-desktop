@@ -86,6 +86,21 @@ impl RestoreMarker {
         }
     }
 
+    /// Keep only the entries `report` did not restore, so a retry never touches a display that is already back.
+    pub fn keep_failed(&mut self, report: &RestoreReport) {
+        let failed: Vec<&DisplayId> = report.outcomes.iter().filter(|o| !o.ok()).map(|o| &o.id).collect();
+        self.entries.retain(|e| failed.contains(&&e.id));
+    }
+
+    /// Save, or remove the file when there is nothing left to restore.
+    pub fn save_or_remove(&self, path: &Path) -> Result<(), DisplayError> {
+        if self.entries.is_empty() {
+            Self::remove(path)
+        } else {
+            self.save(path)
+        }
+    }
+
     /// Record an intended change. The first recorded original state of a display wins, so repeated changes
     /// (e.g. HDR now, refresh later) always restore to the state before Granary touched it.
     pub fn record(&mut self, entry: MarkerEntry) {
@@ -236,13 +251,18 @@ pub fn repair_at_startup_with(
         );
         return Ok(None);
     }
+    let mut marker = marker;
     let report = restore(ctrl, &marker, timeout);
     if report.all_ok() {
-        RestoreMarker::remove(path)?;
         tracing::warn!(entries = marker.entries.len(), "display state repaired");
     } else {
-        tracing::error!(?report, "display state repair incomplete; marker kept");
+        tracing::error!(
+            ?report,
+            "display state repair incomplete; failed displays kept in the marker"
+        );
     }
+    marker.keep_failed(&report);
+    marker.save_or_remove(path)?;
     Ok(Some(report))
 }
 
@@ -320,6 +340,30 @@ mod tests {
         let report = repair_at_startup(&mock, &p, Duration::from_millis(10))?;
         assert!(report.is_some_and(|r| r.all_ok()));
         assert!(RestoreMarker::load(&p)?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn repair_keeps_only_the_displays_that_failed() -> Result<(), DisplayError> {
+        let p = tmp_path("repair-partial");
+        let mock = MockDisplayController::single(false, Rational::new(60, 1));
+        let mut m = RestoreMarker::default();
+        m.record(mock.entry(true, false));
+        let mut gone = mock.entry(true, false);
+        gone.id.adapter_luid_low = 0xbeef;
+        gone.monitor_path = "unplugged".into();
+        m.record(gone.clone());
+        mock.set_hdr(&mock.id(), true)?;
+        m.save(&p)?;
+        let report = repair_at_startup(&mock, &p, Duration::from_millis(10))?;
+        assert!(report.is_some_and(|r| !r.all_ok()));
+        assert!(!mock.displays()?[0].hdr_enabled);
+        let left = RestoreMarker::load(&p)?.map(|m| m.entries);
+        assert_eq!(left, Some(vec![gone]), "the restored display must leave the marker");
+        // The viewer turns HDR on later: the next start must not turn it off again.
+        mock.set_hdr(&mock.id(), true)?;
+        let _ = repair_at_startup(&mock, &p, Duration::from_millis(10))?;
+        assert!(mock.displays()?[0].hdr_enabled);
         Ok(())
     }
 

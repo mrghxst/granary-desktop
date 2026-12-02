@@ -123,11 +123,7 @@ impl DisplaySession {
                 m.entries.push(l.clone());
             }
         }
-        if m.entries.is_empty() {
-            RestoreMarker::remove(&self.marker_path)
-        } else {
-            m.save(&self.marker_path)
-        }
+        m.save_or_remove(&self.marker_path)
     }
 
     fn record(&mut self, d: &DisplayInfo, hdr: bool, refresh: bool) -> Result<(), DisplayError> {
@@ -280,14 +276,7 @@ impl DisplaySession {
             }
         } else {
             tracing::warn!("display restore incomplete; marker kept for startup repair");
-            // Keep only the entries that failed, so a retry does not touch restored displays again.
-            let failed: Vec<_> = report
-                .outcomes
-                .iter()
-                .filter(|o| !o.ok())
-                .map(|o| o.id.clone())
-                .collect();
-            self.marker.entries.retain(|e| failed.contains(&e.id));
+            self.marker.keep_failed(&report);
             let _ = self.persist();
         }
         Some(report)

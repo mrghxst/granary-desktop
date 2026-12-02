@@ -2,13 +2,12 @@
 //! gets the snapshot and every socket frame as `together://event` and sends frames back through `together_send`.
 //! The socket closes after at most 5 minutes and is reopened with a fresh ticket; a closed room, a refused ticket or
 //! this profile joining on another device ends the link.
-use crate::playback::events::backoff;
+use crate::playback::events::{backoff, reconnect_wait};
 use crate::silo::{CmdResult, CommandError, SiloState};
 use granary_silo_api::together::{RoomGrant, RoomSelection, TogetherCapabilities, check_client_frame, frame_type};
 use granary_silo_api::{ApiError, Secret, Session};
 use serde::Serialize;
 use std::sync::Arc;
-use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::{Mutex, mpsc};
 
@@ -84,7 +83,7 @@ async fn run(
         match session.open_room(&room_id, &token).await {
             Ok(mut socket) => {
                 tracing::info!("room socket connected");
-                failures = 0;
+                let opened = std::time::Instant::now();
                 status(&app, "connected", None);
                 loop {
                     tokio::select! {
@@ -123,8 +122,12 @@ async fn run(
                         },
                     }
                 }
-                tracing::debug!("room socket closed; reconnecting with a new ticket");
-                tokio::time::sleep(Duration::from_millis(250)).await;
+                let wait = reconnect_wait(&mut failures, opened.elapsed());
+                tracing::debug!(
+                    wait_ms = wait.as_millis(),
+                    "room socket closed; reconnecting with a new ticket"
+                );
+                tokio::time::sleep(wait).await;
             }
             Err(e) => {
                 if let Some(reason) = terminal(&e) {

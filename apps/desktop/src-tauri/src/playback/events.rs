@@ -27,9 +27,24 @@ pub struct ServerEventView {
     pub data: serde_json::Value,
 }
 
-/// Backoff after a failed connection: 2, 4, 8 ... 60 s.
+/// Backoff after a failed connection: 4, 8, 16, 32, then 60 s.
 pub fn backoff(failures: u32) -> Duration {
     Duration::from_secs((2u64 << failures.min(5)).min(60))
+}
+
+/// A socket open at least this long was healthy. A shorter one counts as a failure, so a server or proxy that closes
+/// right after the handshake is not asked for a new ticket every 250 ms.
+const HEALTHY: Duration = Duration::from_secs(30);
+
+/// The wait before reconnecting a socket that closed after being open for `open_for`; updates `failures`.
+pub fn reconnect_wait(failures: &mut u32, open_for: Duration) -> Duration {
+    if open_for >= HEALTHY {
+        *failures = 0;
+        Duration::from_millis(250)
+    } else {
+        *failures += 1;
+        backoff(*failures)
+    }
 }
 
 async fn run(app: AppHandle, server_id: String, session: Arc<Session>) {
@@ -38,7 +53,7 @@ async fn run(app: AppHandle, server_id: String, session: Arc<Session>) {
         match session.open_events().await {
             Ok(mut socket) => {
                 tracing::info!("events socket connected");
-                failures = 0;
+                let opened = std::time::Instant::now();
                 while let Some(frame) = socket.next().await {
                     let view = match frame {
                         Ok(Frame::Event(e)) => ServerEventView {
@@ -69,7 +84,12 @@ async fn run(app: AppHandle, server_id: String, session: Arc<Session>) {
                         break;
                     }
                 }
-                tracing::debug!("events socket closed; reconnecting with a new ticket");
+                let wait = reconnect_wait(&mut failures, opened.elapsed());
+                tracing::debug!(
+                    wait_ms = wait.as_millis(),
+                    "events socket closed; reconnecting with a new ticket"
+                );
+                tokio::time::sleep(wait).await;
             }
             Err(e @ (ApiError::SignedOut | ApiError::NotSignedIn | ApiError::ProfileRequired)) => {
                 tracing::info!(code = e.code(), "events socket stopped");
@@ -80,10 +100,8 @@ async fn run(app: AppHandle, server_id: String, session: Arc<Session>) {
                 let wait = backoff(failures);
                 tracing::warn!(code = e.code(), wait_s = wait.as_secs(), "events socket unavailable");
                 tokio::time::sleep(wait).await;
-                continue;
             }
         }
-        tokio::time::sleep(Duration::from_millis(250)).await;
     }
 }
 
@@ -119,7 +137,7 @@ pub async fn events_disconnect(state: State<'_, EventsState>) -> CmdResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::backoff;
+    use super::{backoff, reconnect_wait};
     use std::time::Duration;
 
     #[test]
@@ -127,5 +145,24 @@ mod tests {
         assert_eq!(backoff(1), Duration::from_secs(4));
         assert_eq!(backoff(3), Duration::from_secs(16));
         assert_eq!(backoff(9), Duration::from_secs(60));
+    }
+
+    #[test]
+    fn a_socket_that_closes_at_once_backs_off() {
+        let mut failures = 0;
+        assert_eq!(
+            reconnect_wait(&mut failures, Duration::from_secs(1)),
+            Duration::from_secs(4)
+        );
+        assert_eq!(
+            reconnect_wait(&mut failures, Duration::from_secs(1)),
+            Duration::from_secs(8)
+        );
+        // A healthy connection (the server's 5-minute close) reconnects at once and resets the count.
+        assert_eq!(
+            reconnect_wait(&mut failures, Duration::from_secs(300)),
+            Duration::from_millis(250)
+        );
+        assert_eq!(failures, 0);
     }
 }

@@ -8,9 +8,24 @@ use std::sync::Mutex;
 /// Credential Manager "service" part of every entry.
 pub const SERVICE: &str = "Granary";
 
-/// Key of a stored refresh token: `<server_id>/<user_id>`.
+/// Key of a stored refresh token: `<server_id>/<user_id>`. Both ids come from the server, so they are checked with
+/// [`valid_server_id`] and [`valid_user_id`] first.
 pub fn account_key(server_id: &str, user_id: &str) -> String {
     format!("{server_id}/{user_id}")
+}
+
+/// First parts of the keys the app stores for itself (`seekr/api-key`): no server may use these ids.
+const RESERVED_SERVER_IDS: &[&str] = &["seekr"];
+
+/// An id that can be one part of a credential key: not empty, not long, no `/` (two accounts never share a key) and
+/// no control characters.
+pub fn valid_user_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 128 && !id.chars().any(|c| c == '/' || c.is_control())
+}
+
+/// As [`valid_user_id`], and not the first part of one of the app's own keys.
+pub fn valid_server_id(id: &str) -> bool {
+    valid_user_id(id) && !RESERVED_SERVER_IDS.contains(&id)
 }
 
 pub trait CredentialStore: Send + Sync {
@@ -101,6 +116,22 @@ impl CredentialStore for WindowsCredentialStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ids_from_the_server_cannot_reach_other_keys() {
+        assert!(valid_server_id("3f2a9d5e-6b1c-4c7e-9a0d-2f4b8c1e7a35") && valid_user_id("42"));
+        // `seekr` + `api-key` would be the Seekr key's slot.
+        assert!(!valid_server_id("seekr"));
+        for bad in [
+            "",
+            "a/b",
+            "x
+",
+            &"a".repeat(129),
+        ] {
+            assert!(!valid_server_id(bad) && !valid_user_id(bad), "{bad:?}");
+        }
+    }
 
     fn round_trip(store: &dyn CredentialStore, key: &str) {
         assert!(matches!(store.get(key), Ok(None)));

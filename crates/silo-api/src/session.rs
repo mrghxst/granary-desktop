@@ -93,6 +93,9 @@ impl Session {
         previous: Option<&Self>,
     ) -> Result<(Self, Account)> {
         let pair = api.login(origin, username, password).await?;
+        if !crate::credentials::valid_user_id(&pair.user.id) {
+            return Err(ApiError::Decode("unusable user id".into()));
+        }
         if let Some(previous) = previous {
             previous.logout().await;
         }

@@ -24,6 +24,7 @@ import {
   type UserFlag,
 } from "../lib/catalog";
 import { errorMessage } from "../lib/errors";
+import { homeCache } from "../lib/homeCache";
 import { qualityTags, runtimeLabel } from "../lib/format";
 import { retryLoads, useRefreshTick } from "../lib/events";
 import { openTrailer } from "../lib/host";
@@ -395,54 +396,25 @@ function Stars({
   );
 }
 
-/** Whether Watch Together is offered on this server, asked once per server for the session. */
-const togetherOffered = new Map<string, Promise<boolean>>();
-function useTogetherOffered(serverId: string): boolean {
-  const [known, setKnown] = useState<{ serverId: string; value: boolean } | null>(null);
-  useEffect(() => {
-    let alive = true;
-    let ask = togetherOffered.get(serverId);
-    if (!ask) {
-      ask = together
-        .capabilities(serverId)
-        .then((c) => c.state === "available" && c.allowed)
-        .catch(() => {
-          togetherOffered.delete(serverId);
-          return false;
-        });
-      togetherOffered.set(serverId, ask);
-    }
-    void ask.then((value) => {
-      if (alive) setKnown({ serverId, value });
-    });
-    return () => {
-      alive = false;
-    };
-  }, [serverId]);
-  return known?.serverId === serverId && known.value;
-}
+const askTogether = (serverId: string) =>
+  together.capabilities(serverId).then((c) => c.state === "available" && c.allowed);
+const askMarkersEditable = (serverId: string) => catalog.markersEditable(serverId);
 
-/** Whether this account may edit markers here, asked once per server for the session (the server checks each save). */
-const markersEditable = new Map<string, Promise<boolean>>();
-function useMarkersEditable(serverId: string): boolean {
+/**
+ * A yes/no about what this account may do on the server (Watch Together offered, markers editable), asked once per
+ * server and session (the server still checks each action).
+ */
+function useServerAnswer(kind: string, serverId: string, ask: (serverId: string) => Promise<boolean>): boolean {
   const [known, setKnown] = useState<{ serverId: string; value: boolean } | null>(null);
   useEffect(() => {
     let alive = true;
-    let ask = markersEditable.get(serverId);
-    if (!ask) {
-      ask = catalog.markersEditable(serverId).catch(() => {
-        markersEditable.delete(serverId);
-        return false;
-      });
-      markersEditable.set(serverId, ask);
-    }
-    void ask.then((value) => {
+    void homeCache.askOnce(kind, serverId, ask).then((value) => {
       if (alive) setKnown({ serverId, value });
     });
     return () => {
       alive = false;
     };
-  }, [serverId]);
+  }, [kind, serverId, ask]);
   return known?.serverId === serverId && known.value;
 }
 
@@ -455,10 +427,11 @@ function UserActions({ serverId, item }: { serverId: string; item: CatalogItemDe
   const cur = local?.id === item.content_id ? local : { state: server, rating: item.user_rating ?? null };
   const [editingMarkers, setEditingMarkers] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const editable = useMarkersEditable(serverId);
+  const editable = useServerAnswer("markers", serverId, askMarkersEditable);
   const canEditMarkers = editable && (item.type === "movie" || item.type === "episode");
   const party = useTogether();
-  const partyOffered = useTogetherOffered(serverId) && (item.type === "movie" || item.type === "episode");
+  const partyOffered =
+    useServerAnswer("together", serverId, askTogether) && (item.type === "movie" || item.type === "episode");
   const startParty = () => {
     setError(null);
     party.start(serverId, item.content_id, null).catch((e: unknown) => {
