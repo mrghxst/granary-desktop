@@ -5,64 +5,66 @@ description: The player, its controls, tracks, previews and statistics.
 
 ## Starting
 
-Press **Play**. A full-screen launch card with the title's artwork stays up until the first frame is on screen, then
-fades away.
+Press **Play**. A full-screen card with the title's artwork stays up until the first frame is on screen, then fades
+away.
 
-The server decides how the file is delivered: **Direct Play** (the original file), **Direct Stream** (repackaged) or
-**Transcoding**. A chip in the player always shows which one is in use; see
-[Streaming quality](/docs/streaming-quality).
+The server decides how the file is delivered: Direct Play (the original file), Direct Stream (repackaged) or
+Transcoding. A chip in the player shows which one is in use; see [Streaming quality](/docs/streaming-quality).
 
 ## Controls
 
-Move the mouse or press a key to show the controls. They hide on their own, together with the cursor, so nothing
-static stays on an OLED panel.
+Move the mouse or press a key to show the controls. They hide by themselves, together with the cursor, so nothing
+static stays on an OLED screen.
 
-- **Seek bar** with chapter ticks and intro/credits ranges. Hover it for a **preview image**; see below.
-- **Audio** and **Subtitles** menus show the language first, then codec, channels and flags such as Atmos, forced,
-  SDH and default. Your picks carry over to the next episodes of the same series.
-- **Skip intro** and **Skip credits** when the server knows the ranges. Credits followed by an epilogue offer both
-  Skip credits and Next episode, and the countdown waits for the real end.
-- **Next episode** with a countdown (also across seasons), previous episode. With autoplay off or the countdown
-  cancelled, a Next episode button stays at the end.
-- **Quality**: how the title plays and why, and lower qualities.
-- **Sleep timer** (moon): pause after 15 to 120 minutes of playing, or at the end of the video.
-- **Are you still watching?** After three episodes in a row that started on their own, the next one waits for you
-  (change it in Settings).
-- Speed, aspect ratio, picture settings and chapters.
-- **Statistics** (`i`): codec, resolution, HDR format, decoder, dropped frames, display mode.
-- **Mini player** (`T`) and fullscreen (`f` or double-click).
+- The seek bar shows chapter ticks and the intro and credits ranges. Hover it for a preview image (see below).
+- The Audio and Subtitles menus show the language first, then codec, channels and flags such as Atmos, forced, SDH
+  and default. Your choices carry over to the next episodes of the same series.
+- **Skip intro** and **Skip credits** appear when the server knows the ranges. If an epilogue follows the credits,
+  you get both Skip credits and Next episode, and the countdown waits for the real end.
+- **Next episode** comes with a countdown, also across seasons, and there is a previous episode button. If autoplay
+  is off or you cancel the countdown, a Next episode button stays at the end.
+- The Quality menu shows how the title plays and why, and offers lower qualities.
+- The sleep timer (moon icon) pauses after 15 to 120 minutes of playing, or at the end of the video.
+- After three episodes in a row that started by themselves, the next one waits and asks "Are you still watching?".
+  You can change this in Settings.
+- There are also speed, aspect ratio, picture settings and chapters.
+- Statistics (`i`) show the codec, resolution, HDR format, decoder, dropped frames and display mode.
+- The mini player is on `T`, fullscreen on `f` or a double-click.
 
-Media keys and the Windows media overlay work as you'd expect.
+Media keys and the Windows media overlay work too.
 
 ## Subtitles
 
-- **Find subtitles** searches the server's subtitle providers in a language and adds one, or has the server translate
-  the subtitles you are watching.
-- **Style** sets size, text colour, background and position, saved on the server. Styled (ASS) subtitles keep their
-  own look.
+- **Find subtitles** searches the server's subtitle providers in a language and adds one. It can also have the server
+  translate the subtitles you are watching.
+- **Style** sets size, text colour, background and position, and saves them on the server. Styled (ASS) subtitles
+  keep their own look.
 - Delay and on/off have [shortcuts](/docs/shortcuts).
 
 ## Seek previews
 
-Sources are tried in order; reorder them or turn them off under **Settings → Player → Preview sources**:
+Granary tries these sources in order. You can reorder them or turn them off under **Settings → Player → Preview
+sources**.
 
-1. **Server previews**: images the server generated.
-2. **Seekr**: ready-made previews from [seekr.tv](https://seekr.tv) with your own API key.
-3. **Generate locally**: frames decoded from the file itself (Direct Play only). For MKV files Granary reads the
-   keyframe index and fetches one keyframe per preview, so previews are fine-grained and quick on large remote files.
+1. Server previews: images the server made.
+2. Seekr: ready-made previews from [seekr.tv](https://seekr.tv), with your own API key.
+3. Generate locally: frames decoded from the file itself (Direct Play only). For MKV files, Granary reads the
+   keyframe index and fetches one keyframe per preview, so previews are detailed and quick even on large remote
+   files.
 
 ## Picture
 
-**Rendering quality** (Settings → Player) picks how much GPU work goes into scaling and HDR; Automatic is lighter on
-integrated GPUs. RTX or Intel **Video Super Resolution** and **RTX Video HDR** are opt-in and appear only on GPUs that
-have them. **Ambient letterbox** gives the black bars of wide films a soft glow while the controls show.
+Rendering quality (**Settings → Player**) sets how much GPU work goes into scaling and HDR; Automatic is lighter on
+integrated GPUs. RTX or Intel Video Super Resolution and RTX Video HDR are off by default and only appear on GPUs
+that have them. Ambient letterbox gives the black bars of wide films a soft glow while the controls are visible.
 
 ## Progress
 
-Granary reports your position to the server while playing and when you stop, so resume points and "continue
-watching" stay in sync with your other devices.
+Granary reports your position to the server while you watch and when you stop, so resume points and continue
+watching match your other devices.
 
 ## Advanced: your own mpv options
 
-Granary ships tuned defaults. Power users can add `%APPDATA%\Granary\mpv.conf`; it is layered on top of the defaults.
-Options that would break the integration (the window, scripts, config loading) are always forced back.
+Granary comes with tuned defaults. If you want to change mpv options yourself, create
+`%APPDATA%\Granary\mpv.conf`; it is applied on top of the defaults. Options that would break the integration (the
+window, scripts, config loading) are always set back.

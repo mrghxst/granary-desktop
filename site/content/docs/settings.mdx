@@ -8,11 +8,11 @@ description: Every setting and its default.
 | Setting | Default | Notes |
 | --- | --- | --- |
 | Language | System | English or German. |
-| Theme | Midnight cinema | **True black** turns the background fully off on OLED. |
+| Theme | Midnight cinema | True black turns the background fully off on OLED. |
 | Quality tags on posters | Off | 4K, HDR and audio badges on poster cards. |
 | Theme music | Off | A title's theme tune, played quietly on its page; can repeat. |
-| Artwork cache | Up to 300 MB | Posters and backgrounds kept for faster browsing; **Clear** empties it. |
-| Download updates automatically | On | Installing waits for **Restart to update**. |
+| Artwork cache | Up to 300 MB | Posters and backgrounds kept for faster browsing; Clear empties it. |
+| Download updates automatically | On | Nothing is installed until you click Restart to update. |
 
 ## Streaming quality
 
@@ -22,8 +22,8 @@ Per profile and computer. See [Streaming quality](/docs/streaming-quality).
 | --- | --- | --- |
 | Quality | Auto | The original when the connection allows it. |
 | Maximum bitrate | No limit | Files above it are converted by the server. |
-| Lower quality when buffering | Automatically | Or **Ask first**, or **Never**. |
-| This connection | — | The limit learned after buffering, with **Reset**. |
+| Lower quality when buffering | Automatically | Or Ask first, or Never. |
+| This connection | None | The limit learned after buffering, with Reset. |
 
 ## Player
 
@@ -47,7 +47,7 @@ Per profile and computer. See [Streaming quality](/docs/streaming-quality).
 | --- | --- | --- |
 | Switch Windows HDR on | HDR videos only | See [HDR and displays](/docs/hdr-and-displays). |
 | Refresh rate | Automatic | |
-| Monitors | — | Per monitor: VRR, peak and black level, refresh strategy. |
+| Monitors | None | Per monitor: VRR, peak and black level, refresh strategy. |
 
 ## Audio
 
@@ -66,5 +66,5 @@ Per profile and computer. See [Streaming quality](/docs/streaming-quality).
 | Subtitle size | 1.0× |
 | Prefer subtitles for the hard of hearing | Off |
 
-Settings live in `%APPDATA%\Granary\settings.json`. Values are clamped on load, so a hand-edited file can never put
-the player into an invalid state.
+Settings are stored in `%APPDATA%\Granary\settings.json`. Out-of-range values are corrected when the file is
+loaded, so a hand-edited file cannot put the player into an invalid state.

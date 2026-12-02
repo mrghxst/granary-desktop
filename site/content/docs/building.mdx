@@ -26,8 +26,8 @@ pnpm --filter desktop tauri dev     # run the app
 
 ## Without a server
 
-Debug builds include a mock server. Set `GRANARY_MOCK_SERVER=1`, sign in as `alice` / `pw`, and use the Kids PIN
-`1234`. For real playback against the mock, generate the test clips first with `./scripts/gen-test-media.ps1`.
+Debug builds include a mock server. Set `GRANARY_MOCK_SERVER=1`, sign in as `alice` / `pw`, and use `1234` as the
+Kids PIN. To play video from the mock, first make the test clips with `./scripts/gen-test-media.ps1`.
 
 ## The website
 
@@ -40,5 +40,5 @@ pnpm build      # static export in site/out
 
 The `pages` workflow builds and deploys it to GitHub Pages on every push to `main` that touches `site/`.
 
-See [`CONTRIBUTING.md`](https://github.com/mrghxst/granary-desktop/blob/main/CONTRIBUTING.md) for the workflow and
-rules.
+[`CONTRIBUTING.md`](https://github.com/mrghxst/granary-desktop/blob/main/CONTRIBUTING.md) describes the workflow
+and rules.

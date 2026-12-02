@@ -5,50 +5,51 @@ description: Common problems and how to collect logs.
 
 ## SmartScreen blocks the installer
 
-The build is not code-signed yet. Choose **More info → Run anyway**, after checking the SHA-256 against the
-`.sha256` file from the releases page.
+The build is not code-signed yet. Check the SHA-256 against the `.sha256` file from the releases page, then choose
+**More info** and **Run anyway**.
 
 ## Windows says Smart App Control blocked it
 
-Smart App Control blocks unsigned apps and has no per-app exception. Leave it on; Granary will run there once it is
-signed.
+Smart App Control blocks unsigned apps and has no exception for single apps. Leave it on; Granary will run there once
+it is signed.
 
 ## An update does not work
 
 **About → Check for updates** shows the reason. You can always install the newest version from the
-[releases page](https://github.com/mrghxst/granary-desktop/releases) over the old one; settings and sign-ins stay.
+[releases page](https://github.com/mrghxst/granary-desktop/releases) over the old one; your settings and sign-ins
+stay.
 
 ## "Can't reach the server"
 
-- Check the address in a browser on the same PC.
-- Certificate warnings mean the server's TLS certificate does not match its name or is self-signed; fix it on the
-  server, Granary does not skip the check.
-- When the connection drops, Granary shows an offline banner and reloads on its own when the server is back.
+- Open the address in a browser on the same PC.
+- A certificate warning means the server's TLS certificate does not match its name, or is self-signed. Fix it on the
+  server; Granary does not skip the check.
+- When the connection drops, Granary shows an offline banner and reloads by itself once the server is back.
 
 ## The picture looks washed out or too dark
 
-- Open **Statistics** (`i`) and check the HDR format and the display mode.
+- Open Statistics (`i`) and check the HDR format and the display mode.
 - Set the real peak and black level for your monitor under **Settings → Display → Monitors**.
-- If Windows HDR is off and you chose **Never**, HDR video is tone-mapped to SDR on purpose.
+- If Windows HDR is off and you chose Never, HDR video is tone-mapped to SDR on purpose.
 
 ## It buffers, or plays in a lower quality than it should
 
-Open the quality chip in the player: it says how the title plays and why. A limit Granary learned from earlier
-buffering can be cleared with **Settings → Streaming quality → This connection → Reset**.
+Open the quality chip in the player. It says how the title plays and why. If Granary learned a limit from earlier
+buffering, clear it with **Settings → Streaming quality → This connection → Reset**.
 
 ## Stutter
 
-- Statistics shows dropped and delayed frames.
+- Statistics show dropped and delayed frames.
 - On a VRR monitor, tick **Uses VRR** so Granary never switches the refresh rate.
 - Try **Hardware decoding → Automatic (copy-back)** to rule out a driver problem.
 
 ## The display stayed in HDR or another refresh rate
 
-That should never happen; the restore marker is repaired at the next start. Start Granary once. If it persists,
-please open an issue with your logs.
+This should not happen: the restore marker is applied at the next start, so start Granary once. If the display is
+still wrong after that, please open an issue and attach your logs.
 
 ## Logs
 
-**About → Logs** shows the recent log, exports a copy and opens the log folder. Tokens, PINs, passwords and stream signatures are always
-redacted from the logs; check the export for server addresses you would rather not share before attaching it to an
+**About → Logs** shows the recent log, exports a copy and opens the log folder. Tokens, PINs, passwords and stream
+signatures are always removed from the logs. Server addresses are not, so check the export before you attach it to an
 issue. The files are in `%LOCALAPPDATA%\Granary\logs\`.

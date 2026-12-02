@@ -141,6 +141,7 @@ Releases: tags are published by the workflow as public pre-releases; no drafts (
   the mock answers every plan as direct play, so a live transcode check is in MANUAL_TEST_CHECKLIST.md.
 
 ## Log (newest first, one line per completed step)
+- 2026-12-02 Docs: the other 16 site docs pages rewritten in plain English (bold lead-ins and closers removed, bold kept for UI names; search types corrected to include audiobooks, ebooks and manga). Site typecheck and build pass.
 - 2026-12-02 Texts: README, website home page, site metadata, pipeline steps and docs introduction rewritten in plain English (slogans, bold lead-ins and the stats strip removed); AI-built, beta, unsigned and trademark notes kept. Site typecheck and build pass.
 - 2026-12-02 Review fixes: all 5 findings of docs/reviews/2026-12-02-review.md (status table there): display marker keeps only failed displays everywhere, per-account answers forgotten on session change, socket reconnect backoff, credential-key id checks, merged hooks. Not checked: real server, real crash with an unplugged monitor. No version cut.
 - 2026-12-01 Audit fixes: all 20 findings and 6 smaller points of docs/reviews/2026-12-01-audit.md (status table there): player state, sleep timer, tracks and output after a stream change, library address, lists, seek bar, shortcuts, messages; 24 deliberate breaks, each caught by a test; most UI fixes tried in mock mode. Not checked: real server, HDR screen. Released as 0.7.8 (tag v0.7.8 at the owner's request).

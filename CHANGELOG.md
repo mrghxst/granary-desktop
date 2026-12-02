@@ -7,7 +7,7 @@ follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- The README and the website are rewritten in plainer English.
+- The README, the website and the docs are rewritten in plainer English.
 
 ### Fixed
 

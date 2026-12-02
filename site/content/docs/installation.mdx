@@ -5,9 +5,9 @@ description: Requirements, the per-user installer, updates and uninstalling.
 
 ## Requirements
 
-- Windows 11 x64 with a CPU that supports AVX2 (x86-64-v3): Intel Haswell (2013) or AMD Excavator/Zen and later.
+- Windows 11 x64 with a CPU that supports AVX2 (x86-64-v3): Intel Haswell (2013), AMD Excavator or Zen, or later.
 - A GPU with Direct3D 11 video decoding.
-- The WebView2 runtime. It ships with Windows 11; the installer downloads it if it is missing.
+- The WebView2 runtime. It comes with Windows 11, and the installer downloads it if it is missing.
 
 ## Install
 
@@ -19,33 +19,33 @@ description: Requirements, the per-user installer, updates and uninstalling.
    Get-FileHash -Algorithm SHA256 .\Granary_0.7.8_x64-setup.exe
    ```
 
-3. Run the installer. It installs **per user**, so no administrator rights are needed.
-4. The build is not code-signed yet, so SmartScreen shows "Windows protected your PC". Choose **More info → Run
-   anyway**.
+3. Run the installer. It installs for your user only, so you need no administrator rights.
+4. The build is not code-signed yet, so SmartScreen shows "Windows protected your PC". Choose **More info**, then
+   **Run anyway**.
 5. Start Granary from the Start menu and [connect to your server](/docs/connecting).
 
 <Callout type="warn" title="Smart App Control">
-  If Windows Smart App Control is on, it blocks unsigned apps such as this one. Leave it on; Granary will run there
-  once it is signed.
+  If Windows Smart App Control is on, it blocks unsigned apps like this one. Leave it on; Granary will run there once
+  it is signed.
 </Callout>
 
 ## Updates
 
-Since 0.7.0 Granary updates itself:
+Granary updates itself since version 0.7.0:
 
 1. It looks for a new version in the background, downloads it and checks it against Granary's signing key.
-2. **Restart to update** appears in the sidebar and under **About → Updates**. Nothing is installed before you click
-   it.
+2. **Restart to update** then appears in the sidebar and under **About → Updates**. Nothing is installed until you
+   click it.
 3. Granary stops playback properly, installs the update and opens again.
 
-Turn the background download off with **Settings → General → Download updates automatically**; **About → Check for
-updates** still works. Versions up to 0.6.1 have no updater: install the current version over them once.
+To stop the background download, turn off **Settings → General → Download updates automatically**. **About → Check
+for updates** still works. Versions up to 0.6.1 have no updater, so install the current version over them once.
 
 ## Uninstall
 
-- Use **Settings → Apps → Granary**.
-- Tick **Delete the application data** to also remove settings, logs and the shader cache.
-- Saved sign-ins are removed with **Remove** on Granary's start screen (they live in Windows Credential Manager).
+Use **Settings → Apps → Granary** in Windows. Tick **Delete the application data** to also remove settings, logs and
+the shader cache. Saved sign-ins are in Windows Credential Manager; remove them with **Remove** on Granary's start
+screen.
 
 ## Where things are
 

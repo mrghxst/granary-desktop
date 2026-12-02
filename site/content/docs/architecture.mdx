@@ -3,10 +3,8 @@ title: Architecture
 description: A Rust host, a React overlay and libmpv in an app-owned window.
 ---
 
-Granary has two halves:
-
-- a **Tauri 2 Rust host** that owns everything touching the network, the display or the player;
-- a **React/TypeScript UI** in WebView2 that only renders and sends typed commands.
+Granary has two parts: a Tauri 2 Rust host that handles everything that touches the network, the display or the
+player, and a React and TypeScript UI in WebView2 that only draws the screens and sends typed commands to the host.
 
 ```
 ┌──────────────────── Granary main window (Tauri 2) ────────────────────┐
@@ -24,7 +22,7 @@ Granary has two halves:
 
 ## Decisions
 
-Every significant choice is an architecture decision record in
+Each larger choice is written down as an architecture decision record in
 [`docs/adr/`](https://github.com/mrghxst/granary-desktop/tree/main/docs/adr):
 
 | ADR | Decision |
@@ -47,9 +45,9 @@ Every significant choice is an architecture decision record in
 
 ## The server contract
 
-Granary never guesses an endpoint. Every operation it uses is listed in
+Every server operation Granary uses is listed in
 [`docs/research/silo-api.md`](https://github.com/mrghxst/granary-desktop/blob/main/docs/research/silo-api.md) with
-the upstream file and commit it was read from, and contract tests check the client against recorded fixtures.
+the upstream file and commit it was read from. Contract tests check the client against recorded server responses.
 
 ## Repository layout
 
