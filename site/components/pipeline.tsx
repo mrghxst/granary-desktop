@@ -11,7 +11,7 @@ const STEPS = [
   {
     k: "02",
     title: "Relay",
-    body: "A loopback relay on 127.0.0.1 forwards the stream with your session. mpv never sees a token; the UI never does either.",
+    body: "A local relay on 127.0.0.1 passes the stream through with your session, so neither mpv nor the UI ever sees a token.",
     code: "http://127.0.0.1:51855/r/<128-bit route>/stream",
   },
   {
@@ -23,13 +23,13 @@ const STEPS = [
   {
     k: "04",
     title: "Display",
-    body: "HDR switches on only when it should, the refresh rate follows the content or stays put on VRR, per monitor.",
+    body: "HDR switches on when the video and your settings call for it. The refresh rate follows the video, or stays as it is on a VRR monitor. Each monitor has its own settings.",
     code: "refresh: VRR → fits → exact multiple → display-resample",
   },
   {
     k: "05",
     title: "Restore",
-    body: "Every display change is written to a restore marker first. Stop, crash or power loss: the next start puts your desktop back.",
+    body: "Each display change is written to a restore marker first. After a stop, a crash or a power loss, the next start puts your desktop back.",
     code: "marker.json → restore(hdr, refresh) → ok=true",
   },
 ] as const;

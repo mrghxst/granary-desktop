@@ -1,11 +1,11 @@
 ---
 title: Introduction
-description: A native Windows client for your self-hosted media server, built around mpv.
+description: A Windows desktop app for your self-hosted media server, with playback through mpv.
 ---
 
-Granary is a Windows 11 desktop client **compatible with [Silo](https://github.com/Silo-Server/silo-server) media
-servers**. It browses your libraries in a calm, minimal interface and plays everything through **libmpv** with
-**libplacebo** (`gpu-next` on Direct3D 11) instead of a browser video element.
+Granary is a Windows 11 desktop app compatible with [Silo](https://github.com/Silo-Server/silo-server) media servers.
+You browse your libraries in an interface close to the server's web app, and video plays through libmpv with
+libplacebo (`gpu-next` on Direct3D 11) instead of the browser's video player.
 
 <Cards>
   <Card title="Install" href="/docs/installation" description="Download, verify and run the per-user installer." />
@@ -16,26 +16,27 @@ servers**. It browses your libraries in a calm, minimal interface and plays ever
 
 ## Why a native client
 
-- **Direct play** of 4K HDR10 and Dolby Vision remuxes with hardware decoding: no browser codec limits.
-- **Correct HDR on OLED desktop monitors**, also when Windows HDR is always on. Tone mapping targets the real peak
+In a browser, video is limited to the codecs and HDR support the browser has. Granary does not have that limit:
+
+- 4K HDR10 and Dolby Vision remuxes play directly, with hardware decoding.
+- HDR looks right on OLED desktop monitors, also when Windows HDR is always on. Tone mapping uses the real peak
   brightness of the monitor the player is on.
-- **Smooth motion** at high refresh rates and with VRR; the refresh rate is only changed when that helps.
-- **Everything is restored.** Every HDR or refresh change is recorded before it happens and undone afterwards, even
-  after a crash.
-- **Opt-in receiver features**: bitstream passthrough, exclusive audio, channel layouts.
+- Playback works at high refresh rates and with VRR. The refresh rate is only changed when that helps.
+- Every HDR or refresh-rate change is recorded before it happens and undone afterwards, even after a crash.
+- Receiver features are there if you want them: bitstream passthrough, exclusive audio and channel layouts.
 
 ## What else it does
 
 - [Audiobooks and books](/docs/audiobooks-and-reading): an audiobook player and a reader for EPUB, PDF and CBZ.
 - [Watch Together](/docs/watch-together): play in sync with friends, whichever app they use.
-- [Streaming quality](/docs/streaming-quality): always see whether a title plays directly or is transcoded, and why.
+- [Streaming quality](/docs/streaming-quality): see whether a title plays directly or is transcoded, and why.
 - Requests, calendar, recommendations, lists and collections from your server.
 
 <Callout title="Status">
-  Granary is a public beta and not code-signed yet. It is used on a real server, but OLED desktop monitors, VRR,
-  Dolby Vision remuxes and receivers still need more hands-on checks: see the
-  [manual test checklist](https://github.com/mrghxst/granary-desktop/blob/main/MANUAL_TEST_CHECKLIST.md) and
-  [open an issue](https://github.com/mrghxst/granary-desktop/issues) with what you find.
+  Granary is a public beta and not code-signed yet. It is used with a real server, but OLED desktop monitors, VRR,
+  Dolby Vision remuxes and receivers still need more hands-on testing. The
+  [manual test checklist](https://github.com/mrghxst/granary-desktop/blob/main/MANUAL_TEST_CHECKLIST.md) lists what is
+  open; please [open an issue](https://github.com/mrghxst/granary-desktop/issues) with what you find.
 </Callout>
 
 <Callout type="warn" title="Trademark">

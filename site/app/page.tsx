@@ -101,14 +101,14 @@ function Hero() {
         </Reveal>
         <Reveal delay={80}>
           <h1 className="text-shine mx-auto mt-8 max-w-4xl text-5xl font-semibold tracking-[-0.04em] md:text-7xl">
-            Your library, played the way it was mastered.
+            Your media server, played through mpv on Windows.
           </h1>
         </Reveal>
         <Reveal delay={160}>
           <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-white/55">
-            Granary is a native desktop client for your self-hosted media
-            server. mpv and libplacebo do the playback, HDR lands correctly on
-            OLED monitors, and every display change is put back when you stop.
+            Granary is a desktop app for your self-hosted media server. It plays
+            video through mpv and libplacebo, tone-maps HDR to your monitor, and
+            puts every display setting it changes back when you stop.
           </p>
         </Reveal>
         <Reveal
@@ -298,85 +298,87 @@ function Features() {
           Features
         </p>
         <h2 className="mt-4 max-w-3xl text-4xl font-semibold tracking-tight text-white md:text-5xl">
-          Minimal on the outside.{" "}
-          <span className="text-white/45">Obsessive underneath.</span>
+          What it does
         </h2>
       </Reveal>
       <div className="mt-14 grid gap-4 md:grid-cols-6">
         <Card
           className="md:col-span-4"
           icon={<MonitorCheck className="size-4" />}
-          title="HDR that respects your panel"
+          title="HDR tuned to your monitor"
           demo={<HdrDemo />}
         >
-          Tone mapping targets the real peak brightness Windows reports for the
-          monitor the player is on, with per-monitor overrides. Windows HDR
-          always on? Fine: video goes out in HDR without any switching.
+          Tone mapping uses the peak brightness Windows reports for the monitor
+          the player is on, and you can override it per monitor. If Windows HDR
+          is always on, video plays in HDR without switching anything.
         </Card>
         <Card
           className="md:col-span-2"
           icon={<ShieldCheck className="size-4" />}
-          title="Always restored"
+          title="Display changes are undone"
           delay={80}
         >
-          HDR and refresh-rate changes are written to a restore marker before
-          they happen and repaired on the next start, even after a crash.
+          Before Granary changes HDR or the refresh rate, it writes the old
+          settings to a file. They are put back when you stop, or at the next
+          start if the app crashed.
         </Card>
         <Card
           className="md:col-span-2"
           icon={<Sparkles className="size-4" />}
-          title="A launch screen, not a void"
+          title="Launch screen"
           demo={<LaunchDemo />}
         >
-          From Play to the first frame you see the title, its artwork and a
-          quiet loading line.
+          Between pressing Play and the first frame, you see the title, its
+          artwork and a loading line.
         </Card>
         <Card
           className="md:col-span-2"
           icon={<Rewind className="size-4" />}
-          title="Seek previews everywhere"
+          title="Seek previews"
           demo={<ScrubDemo />}
           delay={80}
         >
-          Server images or Seekr when they exist; otherwise the MKV keyframe
-          index, one small read per frame, so previews stay fine-grained on
-          huge remote files. HDR is tone-mapped.
+          From the server's images or Seekr when they exist. Otherwise Granary
+          uses the MKV keyframe index and reads one small piece per frame, so
+          previews work on large remote files too. HDR frames are tone-mapped.
         </Card>
         <Card
           className="md:col-span-2"
           icon={<Languages className="size-4" />}
-          title="Language first"
+          title="Tracks by language"
           demo={<TracksDemo />}
           delay={160}
         >
-          Audio and subtitle pickers lead with the language, then codec,
+          Audio and subtitle menus show the language first, then codec,
           channels, Atmos, forced and SDH.
         </Card>
         <Card
           className="md:col-span-3"
           icon={<KeyRound className="size-4" />}
-          title="Tokens never reach the UI"
+          title="Sign-ins stay in the host"
         >
-          Sign-ins live in Windows Credential Manager. The Rust host makes every
-          request; the WebView and mpv only ever see loopback URLs.
+          Sign-ins are stored in Windows Credential Manager. The Rust host makes
+          every server request; the UI and mpv only get local 127.0.0.1
+          addresses.
         </Card>
         <Card
           className="md:col-span-3"
           icon={<AudioLines className="size-4" />}
-          title="Receiver ready, opt-in"
+          title="Receiver support, optional"
           delay={80}
         >
           Passthrough for AC-3, E-AC-3, TrueHD, DTS and DTS-HD, exclusive
-          WASAPI, channel layouts and normalised downmix. Off by default: the
-          primary setup is a desktop.
+          WASAPI, channel layouts and normalised downmix. It is off by default,
+          because the main target is a desktop PC.
         </Card>
         <Card
           className="md:col-span-3"
           icon={<Gauge className="size-4" />}
-          title="You always know how it plays"
+          title="How a title plays"
         >
-          Direct Play, Direct Stream or Transcoding, with the reason. On a slow
-          connection Granary can lower the quality, and undo it.
+          A chip shows Direct Play, Direct Stream or Transcoding, with the
+          reason. On a slow connection Granary can lower the quality, and you
+          can undo it.
         </Card>
         <Card
           className="md:col-span-3"
@@ -384,8 +386,9 @@ function Features() {
           title="Audiobooks, ebooks and manga"
           delay={80}
         >
-          An audiobook player with chapters, speed and sleep timer, and a reader
-          for EPUB, PDF and CBZ. Your place follows you to other apps.
+          An audiobook player with chapters, speed and a sleep timer, and a
+          reader for EPUB, PDF and CBZ. Your place is saved on the server, so
+          your other apps pick it up.
         </Card>
         <Card
           className="md:col-span-3"
@@ -393,16 +396,17 @@ function Features() {
           title="Watch Together"
         >
           Start a Watch Party or join one with a code. Play, pause and seek stay
-          in sync with everyone in the room.
+          in sync for everyone in the room.
         </Card>
         <Card
           className="md:col-span-3"
           icon={<RefreshCw className="size-4" />}
-          title="Restart to update"
+          title="Updates"
           delay={80}
         >
           Signed updates download in the background and install only when you
-          click. No telemetry, no account.
+          click Restart to update. No telemetry, and no account besides the one
+          on your server.
         </Card>
       </div>
     </section>
@@ -411,13 +415,13 @@ function Features() {
 
 function Screens() {
   const shots = [
-    ["player", "The player, with how the title plays in the corner"],
+    ["player", "The player, with the playback method in the corner"],
     ["home", "Home rows from your server"],
-    ["library", "Library with A–Z rail, filters and quality tags"],
+    ["library", "Library with an A to Z rail, filters and quality tags"],
     ["series", "Seasons and episodes"],
     ["audiobook", "The audiobook player"],
     ["book", "A book's page: series, narrator and chapters"],
-    ["detail-audio", "Language-first audio picker"],
+    ["detail-audio", "Picking the audio language"],
     ["person", "Person pages and filmographies"],
     ["settings", "Streaming quality and player settings"],
   ] as const;
@@ -428,7 +432,7 @@ function Screens() {
           Tour
         </p>
         <h2 className="mt-4 text-4xl font-semibold tracking-tight text-white md:text-5xl">
-          The whole library, calm.
+          Screenshots
         </h2>
       </Reveal>
       <div className="mt-12 flex snap-x snap-mandatory gap-5 overflow-x-auto px-4 pb-6 md:px-[max(1.5rem,calc((100vw-72rem)/2+1.5rem))]">
@@ -458,50 +462,24 @@ function Screens() {
   );
 }
 
-function Stats() {
-  const stats = [
-    ["0", "tokens in the WebView or mpv"],
-    ["12", "checks before every commit"],
-    ["80+", "server operations, each cited upstream"],
-    ["1", "restore marker behind every display change"],
-  ] as const;
-  return (
-    <section className="border-y border-white/[0.06]">
-      <div className="mx-auto grid max-w-6xl grid-cols-2 md:grid-cols-4">
-        {stats.map(([n, label], i) => (
-          <Reveal
-            key={label}
-            delay={i * 80}
-            className={`px-6 py-12 ${i > 0 ? "md:border-l" : ""} ${i % 2 === 1 ? "border-l" : ""} border-white/[0.06]`}
-          >
-            <p className="text-4xl font-semibold tracking-tight text-white">
-              {n}
-            </p>
-            <p className="mt-2 text-sm text-white/45">{label}</p>
-          </Reveal>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 function BuiltWith() {
   return (
     <section className="mx-auto max-w-6xl px-4 py-32 md:px-6">
       <Reveal>
         <Spotlight className="overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-transparent p-8 md:p-14">
           <p className="font-mono text-xs tracking-[0.25em] text-white/40 uppercase">
-            Built in the open
+            How it was built
           </p>
           <h2 className="mt-4 max-w-2xl text-3xl font-semibold tracking-tight text-white md:text-4xl">
-            Written with Claude Code, checked like production software.
+            Written with Claude Code
           </h2>
           <p className="mt-5 max-w-2xl leading-relaxed text-white/55">
-            Granary was built by an AI coding agent working from a written
-            specification, with every step gated on a green local check suite
-            and every decision recorded. The working files stay in the
-            repository: the agent instructions, the progress log, the
-            architecture decisions and the reviews.
+            Almost all of Granary's code was written by Claude Code, an AI
+            coding tool, working from a written specification under a human's
+            supervision. Each step had to pass the full local check suite before
+            it was committed, and each decision was written down. The working
+            files are in the repository: the agent's instructions, the progress
+            log, the architecture decisions and the reviews.
           </p>
           <div className="mt-8 flex flex-wrap gap-2 font-mono text-xs">
             {[
@@ -539,12 +517,12 @@ function Cta() {
           className="mx-auto"
         />
         <h2 className="text-shine mx-auto mt-8 max-w-2xl text-4xl font-semibold tracking-tight md:text-6xl">
-          Press play.
+          Download Granary
         </h2>
         <p className="mx-auto mt-4 max-w-md text-white/50">
-          Free and open source under the AGPL. Windows 11 x64, per-user
-          installer, no admin rights. Public beta, not code-signed yet, so
-          SmartScreen asks once.
+          Free and open source under the AGPL, for Windows 11 x64. It installs
+          for your user without admin rights. It is a public beta and not
+          code-signed yet, so Windows SmartScreen warns you once.
         </p>
         <div className="mt-10 flex flex-wrap justify-center gap-3">
           <a
@@ -601,7 +579,6 @@ export default function Home() {
         <Pipeline />
       </section>
       <Screens />
-      <Stats />
       <BuiltWith />
       <Cta />
       <Footer />

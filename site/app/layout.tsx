@@ -8,9 +8,9 @@ import "./global.css";
 const sans = Geist({ subsets: ["latin"], variable: "--font-sans" });
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
-const title = "Granary · native playback for your self-hosted library";
+const title = "Granary · a Windows player for your self-hosted media server";
 const description =
-  "Granary is a native Windows 11 client compatible with Silo media servers: libmpv and libplacebo playback, real HDR on OLED monitors, every display change restored.";
+  "Granary is a Windows 11 desktop app compatible with Silo media servers. It plays video through libmpv and libplacebo, shows HDR correctly on OLED monitors, and undoes every display change it makes.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://mrghxst.github.io"),

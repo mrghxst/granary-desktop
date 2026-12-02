@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The README and the website are rewritten in plainer English.
+
 ### Fixed
 
 - After a crash with a monitor unplugged, a display that was already restored is no longer changed again at every
