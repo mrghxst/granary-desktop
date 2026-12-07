@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-07
+
 ### Changed
 
 - Switching to another built-in text subtitle (SRT, ASS) no longer throws the buffered video away and downloads it
