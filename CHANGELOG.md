@@ -5,6 +5,17 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Switching to another built-in text subtitle (SRT, ASS) no longer throws the buffered video away and downloads it
+  again: the player keeps the lines of every text track as the film streams, so the new language shows at once, in
+  sync, with no skip and no wait. Picture subtitles (Blu-ray PGS, DVD) still switch the old way.
+
+### Fixed
+
+- The calendar's weekday names, the player menu headings and some website labels are easier to read; the
+  third-party notices on the About page can be scrolled with the keyboard.
+
 ## [0.8.0] - 2026-12-02
 
 ### Changed

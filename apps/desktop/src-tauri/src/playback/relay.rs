@@ -37,6 +37,29 @@ impl MediaSource for Arc<Session> {
     }
 }
 
+/// The playing stream's source, with every response also read by the subtitle collector
+/// ([`granary_player::subtap`]): the text lines of all embedded tracks are kept as mpv streams the file, so a switch
+/// to another one needs no download.
+pub struct Tapped {
+    pub inner: Arc<dyn MediaSource>,
+    pub tap: Arc<granary_player::subtap::SubTap>,
+}
+
+impl MediaSource for Tapped {
+    fn fetch(&self, url: String, head: bool, headers: Vec<(String, String)>) -> FetchFuture {
+        let fetch = self.inner.fetch(url, head, headers);
+        let tap = Arc::clone(&self.tap);
+        Box::pin(async move {
+            let mut media = fetch.await?;
+            if !head && matches!(media.status, 200 | 206) {
+                let mut reader = tap.reader();
+                media.body = Box::pin(media.body.inspect_ok(move |chunk| reader.feed(chunk)));
+            }
+            Ok(media)
+        })
+    }
+}
+
 #[derive(Clone)]
 struct Route {
     /// The registered absolute URL (served as-is for its own name).
@@ -222,6 +245,37 @@ fn respond(media: MediaResponse) -> Response<Body> {
     builder.body(body).unwrap_or_else(|_| empty(StatusCode::BAD_GATEWAY))
 }
 
+/// A tiny Matroska file with SRT track 3: one cluster per `(cluster ms, line ms in it, text)`, each line 1.5 s.
+#[cfg(test)]
+pub(crate) fn test_mkv(lines: &[(u8, i16, &str)]) -> Vec<u8> {
+    fn el(id: &[u8], payload: &[u8]) -> Vec<u8> {
+        let mut v = id.to_vec();
+        v.push(0x01);
+        v.extend_from_slice(&(payload.len() as u64).to_be_bytes()[1..]);
+        v.extend_from_slice(payload);
+        v
+    }
+    let entry = el(
+        &[0xAE],
+        &[el(&[0xD7], &[3]), el(&[0x83], &[0x11]), el(&[0x86], b"S_TEXT/UTF8")].concat(),
+    );
+    let mut segment = el(&[0x16, 0x54, 0xAE, 0x6B], &entry);
+    for (cluster_s, rel, text) in lines {
+        let block = [&[0x83][..], &rel.to_be_bytes(), &[0x80], text.as_bytes()].concat();
+        let group = el(&[0xA0], &[el(&[0xA1], &block), el(&[0x9B], &[0x05, 0xDC])].concat());
+        let ts = u32::from(*cluster_s) * 1000;
+        segment.extend(el(
+            &[0x1F, 0x43, 0xB6, 0x75],
+            &[el(&[0xE7], &ts.to_be_bytes()), group].concat(),
+        ));
+    }
+    [
+        el(&[0x1A, 0x45, 0xDF, 0xA3], &[]),
+        el(&[0x18, 0x53, 0x80, 0x67], &segment),
+    ]
+    .concat()
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)] // test code
 mod tests {
@@ -229,6 +283,43 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     type Seen = (String, bool, Vec<(String, String)>);
+
+    /// Serves a Matroska file in small chunks.
+    struct Mkv(Vec<u8>);
+
+    impl MediaSource for Mkv {
+        fn fetch(&self, _: String, head: bool, _: Vec<(String, String)>) -> FetchFuture {
+            let chunks: Vec<std::io::Result<Bytes>> = self.0.chunks(7).map(|c| Ok(Bytes::copy_from_slice(c))).collect();
+            Box::pin(async move {
+                Ok(MediaResponse {
+                    status: if head { 200 } else { 206 },
+                    headers: Vec::new(),
+                    body: Box::pin(futures_util::stream::iter(chunks)),
+                })
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn the_playing_stream_feeds_the_subtitle_collector() {
+        let tap = granary_player::subtap::SubTap::new();
+        let source = Tapped {
+            inner: Arc::new(Mkv(test_mkv(&[(0, 500, "Hello")]))),
+            tap: Arc::clone(&tap),
+        };
+        let head = source.fetch("u".into(), true, Vec::new()).await.unwrap();
+        let _ = head.body.try_collect::<Vec<_>>().await.unwrap();
+        assert!(tap.file(3, 100).is_none(), "a HEAD response is not read");
+        let media = source.fetch("u".into(), false, Vec::new()).await.unwrap();
+        let bytes: Vec<Bytes> = media.body.try_collect().await.unwrap();
+        assert_eq!(
+            bytes.concat(),
+            test_mkv(&[(0, 500, "Hello")]),
+            "mpv gets the bytes unchanged"
+        );
+        let file = tap.file(3, 100).unwrap();
+        assert_eq!(file.bytes, b"1\r\n00:00:00,500 --> 00:00:02,000\r\nHello\r\n\r\n");
+    }
 
     /// Serves `bytes` for every URL and records what was asked.
     #[derive(Default)]

@@ -59,6 +59,7 @@ Releases: tags are published by the workflow as public pre-releases; no drafts (
 - [ADR-0012](docs/adr/0012-rendering-quality-and-gpu-video-processing.md) Per-title rendering options: quality levels (auto = balanced on UMA GPUs, high = mpv as configured, max = high-quality profile), opt-in d3d11vpp RTX/Intel VSR and RTX HDR for SDR, Dolby Vision switch (P7/P8 base layer).
 - [ADR-0013](docs/adr/0013-reader.md) Ebook and manga reader.
 - [ADR-0015](docs/adr/0015-in-app-updates.md) In-app updates: tauri-plugin-updater, minisign key outside the repo, feed on GitHub Pages from the newest release's latest.json, Restart to update.
+- [ADR-0016](docs/adr/0016-collected-text-subtitles.md) Embedded text subtitles collected from the relayed stream and shown from memory on a switch; mpv's read-ahead is kept.
 - [ADR-0014](docs/adr/0014-streaming-quality-and-buffering.md) Streaming quality: play-method chip and explained quality menu, settings at `profile_device`, buffering controller in the UI (66 conformance vectors), host keeps the step-down estimate.
 - pnpm 12.18.0 via corepack shim installed to `%APPDATA%\npm` (corepack enable into Program Files needs admin).
 - Toolchain (Phase 0): git 2.53.0, node v24.18.0, pnpm 12.18.0, rustc 1.99.1 (host x86_64-pc-windows-msvc),
@@ -141,6 +142,7 @@ Releases: tags are published by the workflow as public pre-releases; no drafts (
   the mock answers every plan as direct play, so a live transcode check is in MANUAL_TEST_CHECKLIST.md.
 
 ## Log (newest first, one line per completed step)
+- 2026-12-07 Subtitles: embedded text subtitles (SRT, ASS/SSA) are collected from the relayed Matroska stream and shown from memory on a switch, so mpv no longer drops and re-downloads its read-ahead (ADR-0016); parser, relay, controller and real-libmpv tests. Rams findings of 2026-12-02: 5 fixed, 1 false alarm. Not checked: real server with segmnt, PGS (unchanged).
 - 2026-12-02 Docs: the other 16 site docs pages rewritten in plain English (bold lead-ins and closers removed, bold kept for UI names; search types corrected to include audiobooks, ebooks and manga). Site typecheck and build pass.
 - 2026-12-02 Texts: README, website home page, site metadata, pipeline steps and docs introduction rewritten in plain English (slogans, bold lead-ins and the stats strip removed); AI-built, beta, unsigned and trademark notes kept. Site typecheck and build pass.
 - 2026-12-02 Review fixes: all 5 findings of docs/reviews/2026-12-02-review.md (status table there): display marker keeps only failed displays everywhere, per-account answers forgotten on session change, socket reconnect backoff, credential-key id checks, merged hooks. Not checked: real server, real crash with an unplugged monitor. Released as 0.8.0 (tag v0.8.0 at the owner's request).

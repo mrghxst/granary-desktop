@@ -8,6 +8,7 @@ pub mod mkv;
 pub mod options;
 pub mod range;
 pub mod state;
+pub mod subtap;
 
 #[cfg(windows)]
 pub mod mpv;

@@ -13,7 +13,8 @@
 //! - stop is sent once with a UUID `stop_id` minted once and the final sample, retried on transient failures with the
 //!   same id (a replay answers `replayed`).
 use super::mint_id;
-use super::relay::{MediaSource, Relay};
+use super::relay::{MediaSource, Relay, Tapped};
+use granary_player::subtap::SubTap;
 use granary_player::{EndReason, MpvEvent, Phase, PlayerBackend, PlayerState};
 use granary_silo_api::caps::{HardwareDecoders, OutputFacts, client_capabilities, client_features, playback_context};
 use granary_silo_api::media::{MediaTarget, resolve_media_url};
@@ -258,6 +259,12 @@ pub struct Controller {
     subtitle_choice: Option<SubtitleChoice>,
     /// Sidecar subtitles already handed to mpv for this load (server URL, mpv track id).
     sidecars: Vec<(String, String)>,
+    /// Text subtitle lines of the playing file, collected from the relayed stream as mpv reads it.
+    sub_tap: Arc<SubTap>,
+    /// The server stream URL `sub_tap` belongs to (a reload of the same file keeps what was collected).
+    sub_tap_for: String,
+    /// An embedded text track shown from the collected lines instead of being selected in mpv.
+    tapped: Option<TappedSub>,
     /// Sidecar subtitle files, downloaded in the background as soon as the plan names them (by server URL).
     sub_files: SubFiles,
     /// Whether this load's sidecars were queued for download (after the first frame, so startup has the line).
@@ -272,6 +279,28 @@ pub struct Controller {
     /// Why the next plan is loaded ([`PlanInfo::cause`]).
     cause: &'static str,
 }
+
+/// A collected subtitle track handed to mpv ([`Controller::show_tapped`]).
+#[derive(Debug)]
+struct TappedSub {
+    /// The embedded track it stands for (`SubtitleChoice::Embedded`).
+    stream_index: i64,
+    /// Its Matroska track number.
+    number: u64,
+    /// mpv's id of the added track.
+    sid: String,
+    generation: u64,
+    /// Stream time read around the playback position when it was handed over, in ms.
+    from_ms: i64,
+    until_ms: i64,
+    at: Instant,
+}
+
+/// A collected track is renewed when playback comes this close to the end of the stream read when it was handed
+/// over (the read-ahead is normally far longer).
+const TAP_LEAD_MS: i64 = 30_000;
+/// At most one renewal this often (each makes mpv parse the track again).
+const TAP_REFRESH_GAP: Duration = Duration::from_secs(2);
 
 /// How long selecting a sidecar subtitle waits for its background download before mpv is given the URL instead.
 const SIDECAR_WAIT: Duration = Duration::from_secs(5);
@@ -408,6 +437,9 @@ impl Controller {
             resume_after_switch: false,
             sync_check: None,
             sidecars: Vec::new(),
+            sub_tap: SubTap::new(),
+            sub_tap_for: String::new(),
+            tapped: None,
             sub_files: SubFiles::default(),
             sidecars_prefetched: false,
             gapless_restore: None,
@@ -594,7 +626,11 @@ impl Controller {
     /// The log shows the plan URL's path and query *names* only (evidence of direct play without signatures).
     fn load_plan(&mut self) -> Result<(), ControllerError> {
         let server_url = self.plan.stream.url.clone();
-        let (url, relayed) = self.media_url(&server_url)?;
+        if self.sub_tap_for != server_url {
+            self.sub_tap = SubTap::new();
+            self.sub_tap_for.clone_from(&server_url);
+        }
+        let (url, relayed) = self.register(&server_url, true)?;
         if !self.plan.stream.headers.is_empty() {
             // Upstream always sends an empty map today (plan_v3.go@6791aac); nothing else would forward them.
             tracing::warn!(count = self.plan.stream.headers.len(), "plan stream headers ignored");
@@ -627,6 +663,7 @@ impl Controller {
     fn load_stream(&mut self, start: f64) -> Result<(), ControllerError> {
         self.tracks_applied = false;
         self.sidecars.clear();
+        self.tapped = None;
         self.sync_check = None;
         // Held for an audio switch, or paused by `keep-open` at an early end: not the viewer's pause.
         if std::mem::take(&mut self.resume_after_switch) {
@@ -640,9 +677,20 @@ impl Controller {
     }
 
     fn media_url(&self, raw: &str) -> Result<(String, bool), ControllerError> {
+        self.register(raw, false)
+    }
+
+    /// [`Self::media_url`]; `tap` passes the responses through the subtitle collector (the playing stream).
+    fn register(&self, raw: &str, tap: bool) -> Result<(String, bool), ControllerError> {
         match resolve_media_url(self.session.origin(), raw)? {
             MediaTarget::Server(u) => {
-                let source: Arc<dyn MediaSource> = Arc::new(Arc::clone(&self.session));
+                let mut source: Arc<dyn MediaSource> = Arc::new(Arc::clone(&self.session));
+                if tap {
+                    source = Arc::new(Tapped {
+                        inner: source,
+                        tap: Arc::clone(&self.sub_tap),
+                    });
+                }
                 Ok((self.relay.register(source, &u)?, true))
             }
             MediaTarget::Foreign(u) => Ok((u, false)),
@@ -809,6 +857,7 @@ impl Controller {
         }
         self.forgive_drops(now);
         self.check_sync(now);
+        self.refresh_tapped(now);
         let interval = match self.state.phase {
             Phase::Playing | Phase::Buffering => PROGRESS_INTERVAL,
             Phase::Paused => PAUSED_HEARTBEAT,
@@ -988,11 +1037,26 @@ impl Controller {
     /// Select `choice` in mpv (direct play).
     async fn show_subtitle(&mut self, choice: &SubtitleChoice, wait: Duration) -> Result<(), ControllerError> {
         match choice {
-            SubtitleChoice::Off => self.set("sid", "no"),
+            SubtitleChoice::Off => {
+                self.set("sid", "no");
+                self.drop_tapped();
+            }
             SubtitleChoice::Embedded { stream_index } => {
+                if self.tapped.as_ref().is_some_and(|t| t.stream_index == *stream_index) {
+                    return Ok(());
+                }
                 let sid = self
                     .mpv_sub_id(*stream_index)
                     .ok_or_else(|| ControllerError::Player("subtitle track not in this stream".into()))?;
+                // A text track whose lines passed through the relay: shown from them, with no refill and no seek.
+                let number = self.sub_field(&sid, "src-id").and_then(|n| n.parse::<u64>().ok());
+                if number.is_some_and(|n| self.show_tapped(*stream_index, n)) {
+                    return Ok(());
+                }
+                tracing::info!(
+                    stream_index,
+                    "embedded subtitle selected in the player (its lines were not collected)"
+                );
                 // Re-selecting the current track would make mpv refill it from the stream for nothing.
                 if self.backend.get_property("sid").as_deref() != Some(sid.as_str()) {
                     self.set("sid", &sid);
@@ -1006,6 +1070,7 @@ impl Controller {
                         self.seek_in_place();
                     }
                 }
+                self.drop_tapped();
             }
             SubtitleChoice::External { track_id } => {
                 let url = self
@@ -1017,9 +1082,102 @@ impl Controller {
                     .and_then(|t| t.url.clone())
                     .ok_or_else(|| ControllerError::Player("no such subtitle".into()))?;
                 self.add_sidecar(&url, wait).await?;
+                self.drop_tapped();
             }
         }
         Ok(())
+    }
+
+    /// mpv's playback position in ms.
+    fn position_ms(&self) -> Option<i64> {
+        let p: f64 = self.backend.get_property("time-pos")?.parse().ok()?;
+        p.is_finite().then_some((p * 1000.0) as i64)
+    }
+
+    /// Field `key` of mpv subtitle track `sid` in the track list.
+    fn sub_field(&self, sid: &str, key: &str) -> Option<String> {
+        let count: usize = self.backend.get_property("track-list/count")?.parse().ok()?;
+        (0..count).find_map(|n| {
+            let get = |k: &str| self.backend.get_property(&format!("track-list/{n}/{k}"));
+            (get("type").as_deref() == Some("sub") && get("id").as_deref() == Some(sid))
+                .then(|| get(key))
+                .flatten()
+        })
+    }
+
+    /// Show embedded text track `number` (Matroska track number) from the lines collected so far, when the stream
+    /// around the playback position was read. Replaces an earlier collected track.
+    fn show_tapped(&mut self, stream_index: i64, number: u64) -> bool {
+        let Some(at) = self.position_ms() else { return false };
+        let Some(file) = self.sub_tap.file(number, at) else {
+            return false;
+        };
+        if let Err(e) = self
+            .backend
+            .command(&["sub-add", &format!("hex://{}", hex(&file.bytes)), "select"])
+        {
+            tracing::warn!(error = %e, "collected subtitle could not be added");
+            return false;
+        }
+        let Some(sid) = self.backend.get_property("sid").filter(|s| s != "no") else {
+            return false;
+        };
+        let first = self.tapped.is_none();
+        self.drop_tapped();
+        if first {
+            tracing::info!(
+                stream_index,
+                bytes = file.bytes.len(),
+                read_until = file.until_ms / 1000,
+                "embedded subtitle shown from the collected lines"
+            );
+        }
+        self.tapped = Some(TappedSub {
+            stream_index,
+            number,
+            sid,
+            generation: file.generation,
+            from_ms: file.from_ms,
+            until_ms: file.until_ms,
+            at: Instant::now(),
+        });
+        true
+    }
+
+    /// Remove the collected track from mpv (another subtitle was chosen).
+    fn drop_tapped(&mut self) {
+        if let Some(t) = self.tapped.take()
+            && let Err(e) = self.backend.command(&["sub-remove", &t.sid])
+        {
+            tracing::debug!(error = %e, "collected subtitle track already gone");
+        }
+    }
+
+    /// Keep a collected track ahead of playback: hand mpv the lines read since, once playback comes within
+    /// [`TAP_LEAD_MS`] of the end of what it has or leaves it (a seek), at most every [`TAP_REFRESH_GAP`].
+    fn refresh_tapped(&mut self, now: Instant) {
+        let Some(t) = &self.tapped else { return };
+        if now.duration_since(t.at) < TAP_REFRESH_GAP
+            || !matches!(self.state.phase, Phase::Playing | Phase::Paused | Phase::Buffering)
+        {
+            return;
+        }
+        let Some(at) = self.position_ms() else { return };
+        if at >= t.from_ms && at.saturating_add(TAP_LEAD_MS) <= t.until_ms {
+            return;
+        }
+        let Some((generation, from, until)) = self.sub_tap.coverage(t.number, at) else {
+            return;
+        };
+        let (stream_index, number, unchanged) = (t.stream_index, t.number, generation == t.generation);
+        if unchanged {
+            // No new lines: mpv already has everything; only the covered span grew.
+            if let Some(t) = self.tapped.as_mut() {
+                (t.from_ms, t.until_ms, t.at) = (from, until, now);
+            }
+            return;
+        }
+        self.show_tapped(stream_index, number);
     }
 
     /// A subtitle was added on the server (a download, a translation): ask for the plan again with the same tracks, so
@@ -2293,6 +2451,84 @@ mod tests {
         }
         assert_eq!(seeks(&r.backend), 2);
         assert!(c.sync_check.is_none(), "watchdog window closed");
+    }
+
+    #[tokio::test]
+    async fn embedded_text_subtitle_switch_uses_the_collected_lines() {
+        use super::super::relay::test_mkv;
+        let r = rig(args()).await;
+        for (k, v) in [
+            ("track-list/count", "2"),
+            ("track-list/0/type", "sub"),
+            ("track-list/0/ff-index", "2"),
+            ("track-list/0/id", "1"),
+            ("track-list/0/src-id", "3"),
+            ("track-list/1/type", "sub"),
+            ("track-list/1/ff-index", "3"),
+            ("track-list/1/id", "2"),
+            ("track-list/1/src-id", "4"),
+        ] {
+            r.backend.set_property(k, v).unwrap();
+        }
+        let mut c = r.controller;
+        c.on_event(&MpvEvent::FileLoaded).await;
+        c.on_event(&MpvEvent::PlaybackRestart).await;
+        r.backend.set_property("time-pos", "0.400").unwrap();
+        play_to(&mut c, 0.4).await;
+        // mpv streamed the first cluster through the relay.
+        c.sub_tap.reader().feed(&test_mkv(&[(0, 500, "Hello")]));
+        // The id mpv gives the next added track (the mock adds none itself).
+        r.backend.set_property("sid", "5").unwrap();
+        let since = |n: usize| r.backend.calls()[n..].to_vec();
+        let n = r.backend.calls().len();
+        c.select_subtitle(&SubtitleChoice::Embedded { stream_index: 2 })
+            .await
+            .unwrap();
+        let first = hex(b"1\r\n00:00:00,500 --> 00:00:02,000\r\nHello\r\n\r\n");
+        assert_eq!(
+            since(n),
+            [format!("cmd sub-add hex://{first} select")],
+            "no track change in mpv, no seek"
+        );
+        c.select_subtitle(&SubtitleChoice::Embedded { stream_index: 2 })
+            .await
+            .unwrap();
+        assert_eq!(since(n).len(), 1, "the same track again: nothing to do");
+
+        // Nothing new read: the shown track stays.
+        let t0 = Instant::now();
+        r.backend.set_property("time-pos", "0.450").unwrap();
+        c.tick(t0 + Duration::from_secs(3)).await;
+        let subs = |n: usize| {
+            since(n)
+                .into_iter()
+                .filter(|c| c.starts_with("cmd sub-"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(subs(n).len(), 1);
+        // mpv read on (a later line): the track is renewed with it, then the old copy removed.
+        c.sub_tap
+            .reader()
+            .feed(&test_mkv(&[(0, 500, "Hello"), (20, 0, "Later")]));
+        r.backend.set_property("sid", "6").unwrap();
+        c.tick(t0 + Duration::from_secs(6)).await;
+        let both = hex(
+            b"1\r\n00:00:00,500 --> 00:00:02,000\r\nHello\r\n\r\n2\r\n00:00:20,000 --> 00:00:21,500\r\nLater\r\n\r\n",
+        );
+        assert_eq!(
+            subs(n)[1..],
+            [
+                format!("cmd sub-add hex://{both} select"),
+                "cmd sub-remove 5".to_owned()
+            ]
+        );
+
+        // Track 4 was never collected (a picture track, say): mpv selects it itself, and the collected copy goes.
+        let n = r.backend.calls().len();
+        c.select_subtitle(&SubtitleChoice::Embedded { stream_index: 3 })
+            .await
+            .unwrap();
+        assert_eq!(since(n), ["set sid=2", "cmd seek 0.450 absolute", "cmd sub-remove 6"]);
     }
 
     #[tokio::test]

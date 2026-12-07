@@ -8,22 +8,22 @@
 //! one `Cluster` child at a time. Anything unexpected is an error and the caller falls back to plain seeking.
 use std::io;
 
-const EBML: u32 = 0x1A45_DFA3;
-const SEGMENT: u32 = 0x1853_8067;
-const SEEK_HEAD: u32 = 0x114D_9B74;
+pub(crate) const EBML: u32 = 0x1A45_DFA3;
+pub(crate) const SEGMENT: u32 = 0x1853_8067;
+pub(crate) const SEEK_HEAD: u32 = 0x114D_9B74;
 const SEEK: u32 = 0x4DBB;
 const SEEK_ID: u32 = 0x53AB;
 const SEEK_POSITION: u32 = 0x53AC;
-const INFO: u32 = 0x1549_A966;
-const TIMESTAMP_SCALE: u32 = 0x2A_D7B1;
-const TRACKS: u32 = 0x1654_AE6B;
-const TRACK_ENTRY: u32 = 0xAE;
-const TRACK_NUMBER: u32 = 0xD7;
-const TRACK_TYPE: u32 = 0x83;
+pub(crate) const INFO: u32 = 0x1549_A966;
+pub(crate) const TIMESTAMP_SCALE: u32 = 0x2A_D7B1;
+pub(crate) const TRACKS: u32 = 0x1654_AE6B;
+pub(crate) const TRACK_ENTRY: u32 = 0xAE;
+pub(crate) const TRACK_NUMBER: u32 = 0xD7;
+pub(crate) const TRACK_TYPE: u32 = 0x83;
 const VIDEO: u32 = 0xE0;
-const CODEC_ID: u32 = 0x86;
-const CODEC_PRIVATE: u32 = 0x63A2;
-const CONTENT_ENCODINGS: u32 = 0x6D80;
+pub(crate) const CODEC_ID: u32 = 0x86;
+pub(crate) const CODEC_PRIVATE: u32 = 0x63A2;
+pub(crate) const CONTENT_ENCODINGS: u32 = 0x6D80;
 const PIXEL_WIDTH: u32 = 0xB0;
 const PIXEL_HEIGHT: u32 = 0xBA;
 const DISPLAY_WIDTH: u32 = 0x54B0;
@@ -33,18 +33,18 @@ const DISPLAY_UNIT: u32 = 0x54B2;
 const PIXEL_CROPS: [u32; 4] = [0x54AA, 0x54BB, 0x54CC, 0x54DD];
 const COLOUR: u32 = 0x55B0;
 const TRANSFER: u32 = 0x55BA;
-const CUES: u32 = 0x1C53_BB6B;
+pub(crate) const CUES: u32 = 0x1C53_BB6B;
 const CUE_POINT: u32 = 0xBB;
 const CUE_TIME: u32 = 0xB3;
 const CUE_TRACK_POSITIONS: u32 = 0xB7;
 const CUE_TRACK: u32 = 0xF7;
 const CUE_CLUSTER_POSITION: u32 = 0xF1;
 const CUE_RELATIVE_POSITION: u32 = 0xF0;
-const CLUSTER: u32 = 0x1F43_B675;
-const CLUSTER_TIMESTAMP: u32 = 0xE7;
-const SIMPLE_BLOCK: u32 = 0xA3;
-const BLOCK_GROUP: u32 = 0xA0;
-const BLOCK: u32 = 0xA1;
+pub(crate) const CLUSTER: u32 = 0x1F43_B675;
+pub(crate) const CLUSTER_TIMESTAMP: u32 = 0xE7;
+pub(crate) const SIMPLE_BLOCK: u32 = 0xA3;
+pub(crate) const BLOCK_GROUP: u32 = 0xA0;
+pub(crate) const BLOCK: u32 = 0xA1;
 
 /// Bytes read per range request when scanning (headers, a cluster's first children).
 const CHUNK: u64 = 256 * 1024;
@@ -75,13 +75,13 @@ fn bad(what: &str) -> io::Error {
 
 /// An element header: id (with its length marker), payload size (`None` = unknown) and header length.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Header {
-    id: u32,
-    size: Option<u64>,
-    len: usize,
+pub(crate) struct Header {
+    pub(crate) id: u32,
+    pub(crate) size: Option<u64>,
+    pub(crate) len: usize,
 }
 
-fn read_id(b: &[u8]) -> Option<(u32, usize)> {
+pub(crate) fn read_id(b: &[u8]) -> Option<(u32, usize)> {
     let first = *b.first()?;
     let n = first.leading_zeros() as usize + 1;
     if n > 4 || b.len() < n {
@@ -91,7 +91,7 @@ fn read_id(b: &[u8]) -> Option<(u32, usize)> {
 }
 
 /// A variable-size integer (marker removed); `None` value = all ones (unknown size).
-fn read_vint(b: &[u8]) -> Option<(Option<u64>, usize)> {
+pub(crate) fn read_vint(b: &[u8]) -> Option<(Option<u64>, usize)> {
     let first = *b.first()?;
     let n = first.leading_zeros() as usize + 1;
     if n > 8 || b.len() < n {
@@ -107,18 +107,18 @@ fn read_vint(b: &[u8]) -> Option<(Option<u64>, usize)> {
     Some((if all_ones { None } else { Some(v) }, n))
 }
 
-fn header(b: &[u8]) -> Option<Header> {
+pub(crate) fn header(b: &[u8]) -> Option<Header> {
     let (id, a) = read_id(b)?;
     let (size, c) = read_vint(&b[a..])?;
     Some(Header { id, size, len: a + c })
 }
 
-fn uint(b: &[u8]) -> u64 {
+pub(crate) fn uint(b: &[u8]) -> u64 {
     b.iter().take(8).fold(0u64, |a, &x| (a << 8) | u64::from(x))
 }
 
 /// Children of a fully read master element's payload: (id, payload slice, whole element slice).
-fn children(mut b: &[u8]) -> impl Iterator<Item = (u32, &[u8], &[u8])> {
+pub(crate) fn children(mut b: &[u8]) -> impl Iterator<Item = (u32, &[u8], &[u8])> {
     std::iter::from_fn(move || {
         let h = header(b)?;
         let size = usize::try_from(h.size?).ok()?;
@@ -614,14 +614,14 @@ pub struct FrameFile {
     pub reads: u32,
 }
 
-fn put_id(out: &mut Vec<u8>, id: u32) {
+pub(crate) fn put_id(out: &mut Vec<u8>, id: u32) {
     let bytes = id.to_be_bytes();
     let skip = bytes.iter().take_while(|&&b| b == 0).count().min(3);
     out.extend_from_slice(&bytes[skip..]);
 }
 
 /// Element with an 8-byte size field (simple and always valid).
-fn element(id: u32, payload: &[u8]) -> Vec<u8> {
+pub(crate) fn element(id: u32, payload: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(payload.len() + 12);
     put_id(&mut out, id);
     out.push(0x01);
@@ -630,7 +630,7 @@ fn element(id: u32, payload: &[u8]) -> Vec<u8> {
     out
 }
 
-fn uint_element(id: u32, v: u64) -> Vec<u8> {
+pub(crate) fn uint_element(id: u32, v: u64) -> Vec<u8> {
     let bytes = v.to_be_bytes();
     let skip = bytes.iter().take_while(|&&b| b == 0).count().min(7);
     element(id, &bytes[skip..])

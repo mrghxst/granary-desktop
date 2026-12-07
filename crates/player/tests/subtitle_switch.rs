@@ -251,3 +251,78 @@ fn an_external_subtitle_from_memory_shows_the_current_line() {
     assert!(sid.parse::<u32>().is_ok(), "the added track is selected: {sid}");
     mpv.quit();
 }
+
+/// The engine path for a switch to another embedded text track: its lines are collected from the stream bytes as
+/// they pass ([`granary_player::subtap`]) and handed to mpv as a file, so the line on screen shows at once and mpv
+/// never refills its read-ahead. The collected file must match what the muxed track says.
+#[test]
+fn a_collected_embedded_track_shows_the_current_line() {
+    if !libmpv_available() {
+        return;
+    }
+    let media = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../test-media");
+    let file = media.join("sdr_h264_1080p.mkv");
+    if !file.is_file() {
+        eprintln!("skipped: run scripts/gen-test-media.ps1");
+        return;
+    }
+    let tap = granary_player::subtap::SubTap::new();
+    let mut reader = tap.reader();
+    for chunk in std::fs::read(&file).unwrap().chunks(64 * 1024) {
+        reader.feed(chunk);
+    }
+    drop(reader);
+    let opts: Vec<(String, String)> = [
+        ("vo", "null"),
+        ("ao", "null"),
+        ("idle", "yes"),
+        ("config", "no"),
+        ("sid", "no"),
+    ]
+    .iter()
+    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+    .collect();
+    let mpv = Mpv::new(&opts).unwrap();
+    mpv.command(&["loadfile", file.to_str().unwrap()]).unwrap();
+    wait_for(
+        &mpv,
+        "playback to reach 3.8 s",
+        |m| pos(m) >= 3.8,
+        Duration::from_secs(20),
+    );
+    // The embedded subtitle track's Matroska number, as the player finds it (`src-id`).
+    let count: usize = mpv.get_property("track-list/count").unwrap().parse().unwrap();
+    let number: u64 = (0..count)
+        .find(|n| mpv.get_property(&format!("track-list/{n}/type")).as_deref() == Some("sub"))
+        .and_then(|n| mpv.get_property(&format!("track-list/{n}/src-id")))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let collected = tap.file(number, 3800).expect("the track was collected");
+    let text = String::from_utf8(collected.bytes.clone()).unwrap();
+    assert!(
+        text.contains(r"Dialogue: 0,0:00:03.50,0:00:06.00,Default,,0,0,0,,{\i1}Italic line two{\i0}"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Style: Sign,Arial,48"),
+        "the script header carries over: {text}"
+    );
+    let hex: String = collected.bytes.iter().map(|b| format!("{b:02x}")).collect();
+    let started = Instant::now();
+    mpv.command(&["sub-add", &format!("hex://{hex}"), "select"]).unwrap();
+    wait_for(
+        &mpv,
+        "the current collected subtitle line",
+        |m| {
+            m.get_property("sub-text")
+                .is_some_and(|t| t.contains("Italic line two"))
+        },
+        Duration::from_millis(1500),
+    );
+    eprintln!(
+        "collected subtitle shown {} ms after adding it",
+        started.elapsed().as_millis()
+    );
+    mpv.quit();
+}
