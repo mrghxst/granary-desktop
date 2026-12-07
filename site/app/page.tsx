@@ -222,7 +222,7 @@ function HdrDemo() {
           />
         </div>
       ))}
-      <span className="absolute top-4 right-5 font-mono text-[11px] text-white/40">
+      <span className="absolute top-4 right-5 font-mono text-xs text-white/40">
         peak 1015 nits · DXGI
       </span>
     </div>
@@ -280,7 +280,7 @@ function TracksDemo() {
           }`}
         >
           <span className="font-medium">{lang}</span>
-          <span className="font-mono text-[11px] text-white/45">{info}</span>
+          <span className="font-mono text-xs text-white/45">{info}</span>
         </div>
       ))}
     </div>

@@ -459,7 +459,7 @@ function FindSubtitlesMenu({
 }
 
 function MenuHeading({ children }: { children: ReactNode }) {
-  return <div className="px-3 pt-2 pb-1 text-xs text-white/60 uppercase">{children}</div>;
+  return <div className="px-3 pt-2 pb-1 text-xs tracking-wide text-white/60 uppercase">{children}</div>;
 }
 
 /**
@@ -2021,7 +2021,7 @@ function PlayerControls() {
             setMenu(null);
           }}
         >
-          <div className="px-3 pt-1 pb-1 text-xs text-white/60 uppercase">{t("player.aspect")}</div>
+          <div className="px-3 pt-1 pb-1 text-xs tracking-wide text-white/60 uppercase">{t("player.aspect")}</div>
           {ASPECTS.map((a) => (
             <Choice
               key={a}

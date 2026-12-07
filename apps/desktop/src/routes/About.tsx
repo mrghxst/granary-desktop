@@ -157,7 +157,13 @@ export function About() {
         <Card className="flex flex-col gap-3">
           <details>
             <summary className="cursor-pointer text-lg font-semibold">{t("about.notices")}</summary>
-            <pre className="mt-3 max-h-96 overflow-auto font-mono text-xs leading-relaxed whitespace-pre-wrap">
+            <pre
+              className="mt-3 max-h-96 overflow-auto font-mono text-xs leading-relaxed whitespace-pre-wrap"
+              role="region"
+              aria-label={t("about.notices")}
+              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+              tabIndex={0}
+            >
               {about.notices}
             </pre>
           </details>

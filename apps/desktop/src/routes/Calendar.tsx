@@ -273,7 +273,7 @@ export function Calendar() {
                         : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
                   }`}
                 >
-                  <span className="text-[0.6875rem] font-medium tracking-wide uppercase">
+                  <span className="text-xs font-medium tracking-wide uppercase">
                     {d.toLocaleDateString(i18n.language, { weekday: "short" })}
                   </span>
                   <span className={`text-base font-bold tabular-nums ${on ? "" : "text-foreground"}`}>

@@ -71,8 +71,8 @@ export function Pipeline() {
             {STEPS.map((s, i) => (
               <div
                 key={s.k}
-                className={`flex gap-3 py-1 transition-all duration-500 ${
-                  i === active ? "text-white" : i < active ? "text-white/45" : "text-white/15"
+                className={`flex gap-3 py-1 transition-colors duration-500 ${
+                  i === active ? "text-white" : i < active ? "text-white/60" : "text-white/45"
                 }`}
               >
                 <span className="text-white/30">{s.k}</span>
