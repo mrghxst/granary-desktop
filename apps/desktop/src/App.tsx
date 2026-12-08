@@ -4,6 +4,7 @@ import { goSignIn } from "./lib/nav";
 import { onRevoked } from "./lib/silo";
 import { About } from "./routes/About";
 import { OfflineBanner } from "./components/OfflineBanner";
+import { BackButton } from "./components/ui";
 import { AddServer } from "./routes/AddServer";
 import { Home } from "./routes/Home";
 import { Shell } from "./components/Shell";
@@ -94,17 +95,17 @@ export function AppRoutes() {
             <Route
               path="/settings"
               element={
-                <main className="mx-auto w-full max-w-3xl p-6">
+                <ServerlessPage>
                   <Settings />
-                </main>
+                </ServerlessPage>
               }
             />
             <Route
               path="/about"
               element={
-                <main className="mx-auto w-full max-w-3xl p-6">
+                <ServerlessPage>
                   <About />
-                </main>
+                </ServerlessPage>
               }
             />
             <Route path="*" element={<Home />} />
@@ -112,6 +113,16 @@ export function AppRoutes() {
         </HiddenWhilePlaying>
       </TogetherProvider>
     </PlayerProvider>
+  );
+}
+
+/** Settings or About opened before a server is chosen: a Back pill returns to the server list, as on other pages. */
+function ServerlessPage({ children }: { children: ReactNode }) {
+  return (
+    <main className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6">
+      <BackButton fallback="/" />
+      {children}
+    </main>
   );
 }
 

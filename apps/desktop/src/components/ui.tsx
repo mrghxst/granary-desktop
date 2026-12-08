@@ -118,7 +118,7 @@ export function BackButton({ fallback }: { fallback: string }) {
         if (idx > 0) void navigate(-1);
         else void navigate(fallback);
       }}
-      className="flex h-9 items-center gap-1.5 self-start rounded-full border border-border bg-black/20 pr-4 pl-3 text-sm font-medium text-muted-foreground backdrop-blur transition hover:border-foreground/40 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+      className="flex h-9 items-center gap-1.5 self-start rounded-full border border-border bg-black/20 pr-4 pl-3 text-sm font-medium text-muted-foreground backdrop-blur transition motion-reduce:transition-none hover:border-foreground/40 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
     >
       <ArrowLeft className="size-4" />
       {t("item.back")}
