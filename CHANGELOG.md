@@ -5,6 +5,14 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-09
+
+### Fixed
+
+- Settings and About opened from the server list now have a Back button at the top, like other pages, so you can
+  return to the server list.
+- The Back button no longer animates its hover colours when Windows asks for reduced motion.
+
 ## [0.8.1] - 2026-12-07
 
 ### Changed
