@@ -5,6 +5,19 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-13
+
+### Fixed
+
+- Quality tags (2160p, DV, HDR10) stay locked to their posters while you scroll. Posters no longer lift and zoom one
+  after another as they slide under a resting mouse.
+
+### Changed
+
+- Granary behaves more like an app and less like a web page: no browser right-click menu (text fields keep
+  cut/copy/paste), no selecting interface text by dragging across it, no dragging posters or links out of the window,
+  and browser shortcuts such as Ctrl+F (find), Ctrl+P (print) and F12 do nothing.
+
 ## [0.8.2] - 2026-12-09
 
 ### Fixed
