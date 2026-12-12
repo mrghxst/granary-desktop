@@ -39,6 +39,21 @@ body {
   color: var(--foreground);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
+  /* An app, not a page: dragging across the interface does not select its labels. Fields, codes and licence text
+     stay selectable; the EPUB reader is its own document and keeps selection. */
+  user-select: none;
+}
+input,
+textarea,
+[contenteditable],
+pre,
+.font-mono {
+  user-select: text;
+}
+/* Pictures and links cannot be dragged out of the window as files or URLs. */
+img,
+a {
+  -webkit-user-drag: none;
 }
 
 /* The same focus ring everywhere a component does not set its own (zero specificity: utilities win). */
@@ -233,6 +248,11 @@ html[data-poster-tags="true"] .poster-tags {
 .dragging a,
 .dragging button,
 .dragging .media-card {
+  pointer-events: none;
+}
+/* While the page scrolls, cards gliding under a still mouse do not lift and zoom one after another (main.tsx). */
+html.scrolling .media-card,
+html.scrolling .media-row {
   pointer-events: none;
 }
 

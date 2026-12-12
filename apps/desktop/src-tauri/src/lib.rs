@@ -172,7 +172,7 @@ fn setup(app: &mut tauri::App, libmpv: LibmpvStatus) -> Result<(), Box<dyn std::
         .cloned()
         .ok_or("window `main` missing from tauri.conf.json")?;
     let dev_url = app.config().build.dev_url.clone();
-    tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?
+    let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?
         // Only the app itself may be the top-level document: never the artwork scheme, the IPC origin or a remote
         // page, all of which would otherwise run with the main window's capability (phase-5 review M3).
         .on_navigation(move |url| {
@@ -183,6 +183,11 @@ fn setup(app: &mut tauri::App, libmpv: LibmpvStatus) -> Result<(), Box<dyn std::
             allowed
         })
         .build()?;
+    // Development builds keep F12 and F5 for working on the UI.
+    #[cfg(windows)]
+    if !cfg!(debug_assertions) {
+        disable_browser_keys(&window);
+    }
     let hwdec = tauri::async_runtime::block_on(app.state::<settings::SettingsStore>().get())
         .player
         .hwdec;
@@ -191,6 +196,33 @@ fn setup(app: &mut tauri::App, libmpv: LibmpvStatus) -> Result<(), Box<dyn std::
         tracing::error!(error = %e, "player host could not be installed");
     }
     Ok(())
+}
+
+/// Turns off WebView2's browser shortcuts (F5 and Ctrl+R reload, Ctrl+F find, Ctrl+P print, F12 developer tools,
+/// browser zoom). Keys still reach the page, so the app's own shortcuts are unaffected. Tauri does not expose this
+/// setting, so it is set on the WebView2 settings object directly.
+#[cfg(windows)]
+fn disable_browser_keys(window: &tauri::WebviewWindow) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
+    use windows::core::Interface;
+    let result = window.with_webview(|webview| {
+        // SAFETY: COM calls on the live WebView2 controller Tauri hands to this closure on the UI thread; every
+        // returned interface is owned and released by its smart pointer.
+        let set = unsafe {
+            webview
+                .controller()
+                .CoreWebView2()
+                .and_then(|core| core.Settings())
+                .and_then(|settings| settings.cast::<ICoreWebView2Settings3>())
+                .and_then(|settings| settings.SetAreBrowserAcceleratorKeysEnabled(false))
+        };
+        if let Err(e) = set {
+            tracing::warn!(error = %e, "browser shortcuts could not be turned off");
+        }
+    });
+    if let Err(e) = result {
+        tracing::warn!(error = %e, "browser shortcuts could not be turned off");
+    }
 }
 
 /// The app's own origin: `tauri://localhost` / `http(s)://tauri.localhost` for bundled assets, plus the dev server

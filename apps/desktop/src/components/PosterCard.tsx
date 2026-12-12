@@ -193,7 +193,9 @@ export function PosterCard({ serverId, item, wide = false, onPlay, surface }: Ca
             {tags.map((x) => (
               <span
                 key={x}
-                className="rounded-[4px] bg-black/70 px-1.5 py-px text-[9px] font-bold tracking-wide text-white uppercase backdrop-blur"
+                // No backdrop blur: each blurred tag is a compositor layer of its own that trails the poster by a
+                // frame while the page scrolls.
+                className="rounded-[4px] bg-black/75 px-1.5 py-px text-[9px] font-bold tracking-wide text-white uppercase"
               >
                 {x}
               </span>
