@@ -113,7 +113,7 @@ component Stars inherits HorizontalLayout {
             }
         }
         Icon {
-            source: Icons.star;
+            source: n < root.shown ? Icons.star-filled : Icons.star;
             size: 18px;
             tint: n < root.shown ? Theme.foreground : Theme.foreground.with-alpha(0.35);
         }
@@ -358,7 +358,7 @@ component Hero inherits Rectangle {
                         spacing: 4px;
                         Icon {
                             y: (parent.height - self.height) / 2;
-                            source: Icons.star;
+                            source: Icons.star-filled;
                             size: 14px;
                             tint: Theme.rating;
                         }
@@ -413,11 +413,12 @@ component Hero inherits Rectangle {
                     icon: Icons.check;
                     label: Item.watched ? @tr("Mark as unwatched") : @tr("Mark as watched");
                     active: Item.watched;
+                    tint: Item.watched ? Theme.primary-foreground : Theme.foreground;
                     accessible-checked: Item.watched;
                     clicked => { Item.toggle-watched(); }
                 }
                 RoundAction {
-                    icon: Icons.heart;
+                    icon: Item.favorite ? Icons.heart-filled : Icons.heart;
                     label: Item.favorite ? @tr("Remove from favorites") : @tr("Add to favorites");
                     active: Item.favorite;
                     tint: Item.favorite ? Theme.favorite : Theme.foreground;

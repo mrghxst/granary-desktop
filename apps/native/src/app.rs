@@ -381,6 +381,12 @@ pub fn run(version: String, libmpv: crate::commands::LibmpvStatus) -> Result<(),
     crate::pages::wire(&win);
     win.show()?;
 
+    // Closing the main window ends the app; the hidden player controls window must not keep it running.
+    win.window().on_close_requested(|| {
+        let _ = slint::quit_event_loop();
+        slint::CloseRequestResponse::HideWindow
+    });
+
     // winit creates the native window once the event loop runs: attach to it from there.
     let player = std::rc::Rc::new(std::cell::RefCell::new(None));
     let keep_timer;
@@ -444,6 +450,20 @@ fn attach(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let main = hwnd_of(win.window()).ok_or("main window handle")?;
     crate::window::attach_main(main);
+    {
+        // Seen now and then: the UI keeps the size from before the frame change (a white strip at the edge).
+        let weak = win.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(600), move || {
+            let Some(w) = weak.upgrade() else { return };
+            let s = w.window().size();
+            let client = crate::window::client_size();
+            if (s.width as i32, s.height as i32) != client {
+                tracing::warn!(?client, slint = ?(s.width, s.height), "window size out of step; resizing again");
+                crate::window::nudge();
+            }
+            w.window().request_redraw();
+        });
+    }
     ctx()
         .scale
         .store(win.window().scale_factor().to_bits(), Ordering::Relaxed);

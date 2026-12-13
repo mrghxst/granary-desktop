@@ -25,6 +25,8 @@ export global Player {
     in property <string> error;
     // The bars are shown; hidden ones take no focus.
     in-out property <bool> bars: true;
+    // Controls under the pointer; the bars stay while one is.
+    in-out property <int> hovered: 0;
     // Words Rust puts into menus and toasts.
     out property <string> word-off: @tr("Off");
     out property <string> word-forced: @tr("Forced");
@@ -51,6 +53,7 @@ component Round inherits Pressable {
     width: size;
     height: size;
     enabled: Player.bars;
+    changed hovered => { Player.hovered += self.hovered ? 1 : -1; }
     Rectangle {
         border-radius: root.size / 2;
         background: root.hovered ? white.with-alpha(0.16) : transparent;
@@ -190,6 +193,7 @@ component SeekBar inherits Rectangle {
     }
     drag := TouchArea {
         mouse-cursor: pointer;
+        changed has-hover => { Player.hovered += self.has-hover ? 1 : -1; }
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) {
                 root.drag-value = clamp(self.mouse-x / root.width, 0, 1);
@@ -224,7 +228,7 @@ export component PlayerWindow inherits Window {
         interval: 3s;
         running: true;
         triggered => {
-            if (!Player.paused && !Player.loading) {
+            if (!Player.paused && !Player.loading && Player.hovered <= 0) {
                 Player.bars = false;
             }
             self.running = false;
@@ -251,10 +255,9 @@ export component PlayerWindow inherits Window {
 
         TouchArea {
             mouse-cursor: Player.bars ? default : none;
-            moved => { root.activity(); }
-            pointer-event(e) => {
-                if (e.kind == PointerEventKind.move) { root.activity(); }
-            }
+            // Pointer moves over the video (`moved` only fires while a button is held).
+            changed mouse-x => { root.activity(); }
+            changed mouse-y => { root.activity(); }
             clicked => {
                 keys.focus();
                 Player.toggle-pause();
@@ -371,7 +374,7 @@ export component PlayerWindow inherits Window {
                         clicked => { Player.skip(-10); }
                     }
                     Round {
-                        icon: Player.paused ? Icons.play : Icons.pause;
+                        icon: Player.paused ? Icons.play-filled : Icons.pause-filled;
                         size: 52px;
                         icon-size: 28px;
                         label: Player.paused ? @tr("Play") : @tr("Pause");

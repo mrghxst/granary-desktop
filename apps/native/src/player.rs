@@ -217,6 +217,7 @@ fn start(id: String, opts: Start) {
         let p = w.global::<PlayerGlobal>();
         p.set_loading(true);
         p.set_error(SharedString::default());
+        p.set_hovered(0);
     });
     crate::shim::async_runtime::spawn(async move {
         let result = prepare_and_play(&server, &id, &opts, mine).await;

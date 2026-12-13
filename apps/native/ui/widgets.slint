@@ -125,12 +125,13 @@ export component IconButton inherits Pressable {
     height: size;
     Rectangle {
         border-radius: self.height / 2;
-        background: root.filled ? (root.hovered ? Theme.surface-raised : Theme.surface-hover) : root.active || root.hovered ? Theme.surface-hover : transparent;
+        background: root.filled && root.active ? (root.hovered ? Theme.primary.darker(8%) : Theme.primary) : root.filled ? (root.hovered ? Theme.surface-raised : Theme.surface-hover) : root.active || root.hovered ? Theme.surface-hover : transparent;
         animate background { duration: Theme.pace; }
         Icon {
             source: root.icon;
             size: root.icon-size;
-            tint: root.active || root.hovered ? Theme.foreground : root.tint;
+            // An explicit colour (a favourite heart) wins; otherwise active and hovered read brighter.
+            tint: root.tint != Theme.muted-foreground ? root.tint : root.active || root.hovered ? Theme.foreground : root.tint;
             opacity: root.enabled ? 1 : 0.4;
         }
     }

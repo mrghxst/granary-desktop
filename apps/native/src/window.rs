@@ -139,16 +139,8 @@ pub fn attach_main(main: isize) {
             0,
             SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
         );
-        // The client area grew to the whole window, but the UI toolkit is not told reliably: a real 1 px resize and
-        // back makes Windows send WM_SIZE both times.
-        let mut r = RECT::default();
-        if !IsZoomed(h).as_bool() && GetWindowRect(h, &mut r).is_ok() {
-            let (w, ht) = (r.right - r.left, r.bottom - r.top);
-            let flags = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE;
-            let _ = SetWindowPos(h, None, 0, 0, w + 1, ht, flags);
-            let _ = SetWindowPos(h, None, 0, 0, w, ht, flags);
-        }
     }
+    nudge();
 }
 
 pub fn is_maximized() -> bool {
@@ -374,6 +366,32 @@ fn hit_test(h: HWND, lp: LPARAM) -> u32 {
 }
 
 /// Keep the controls window exactly over the main window's client area.
+/// The client area grew to the whole window, but the UI toolkit is not told reliably: a real 1 px resize and back
+/// makes Windows send WM_SIZE both times. A maximised window too (it keeps its maximised state).
+pub fn nudge() {
+    let h = main_hwnd();
+    let mut r = RECT::default();
+    // SAFETY: our own top-level window, on its UI thread.
+    unsafe {
+        if GetWindowRect(h, &mut r).is_ok() {
+            let (w, ht) = (r.right - r.left, r.bottom - r.top);
+            let flags = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE;
+            let _ = SetWindowPos(h, None, 0, 0, w + 1, ht, flags);
+            let _ = SetWindowPos(h, None, 0, 0, w, ht, flags);
+        }
+    }
+}
+
+/// The main window's client size in physical pixels.
+pub fn client_size() -> (i32, i32) {
+    let mut rc = RECT::default();
+    // SAFETY: read-only query on our own window.
+    unsafe {
+        let _ = GetClientRect(main_hwnd(), &mut rc);
+    }
+    (rc.right, rc.bottom)
+}
+
 pub fn fit_overlay() {
     let (main, o) = (main_hwnd(), overlay_hwnd());
     if main.is_invalid() || o.is_invalid() {
