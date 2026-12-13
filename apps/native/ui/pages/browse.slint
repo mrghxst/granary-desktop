@@ -1,0 +1,259 @@
+// A poster grid page: a full row ("explore all"), a library's grid with sort and filters, a personal list, a
+// collection or search results. The header stays put; the grid below is virtualised and loads more near its end.
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Card, GridLine, Choice } from "../data.slint";
+import { GridRow } from "../cards.slint";
+import { Chip, Select, Spinner, Alert, Heading, Muted, Pressable, FocusRing, Icon, Button } from "../widgets.slint";
+
+// One filter control: a choice list ("genre") or an on/off chip ("4k").
+export struct FilterControl {
+    id: string,
+    label: string,
+    // The choice made, shown on the chip; empty when unset.
+    value-label: string,
+    toggle: bool,
+    on: bool,
+    choices: [Choice],
+}
+
+// Labels Rust needs (sort and filter names), translated here like every other UI string.
+export global Strings {
+    public pure function label(key: string) -> string {
+        if (key == "title") { return @tr("Title"); }
+        if (key == "-added_at") { return @tr("Recently added"); }
+        if (key == "-release_date") { return @tr("Release date"); }
+        if (key == "-year") { return @tr("Year"); }
+        if (key == "-rating") { return @tr("Rating"); }
+        if (key == "runtime") { return @tr("Runtime"); }
+        if (key == "random") { return @tr("Random"); }
+        if (key == "watch") { return @tr("Watch state"); }
+        if (key == "watch:all") { return @tr("All"); }
+        if (key == "watch:unwatched") { return @tr("Unwatched"); }
+        if (key == "watch:in_progress") { return @tr("In progress"); }
+        if (key == "watch:watched") { return @tr("Watched"); }
+        if (key == "fourK") { return "4K"; }
+        if (key == "hdr") { return "HDR"; }
+        if (key == "dolbyVision") { return "Dolby Vision"; }
+        if (key == "genre") { return @tr("Genre"); }
+        if (key == "decade") { return @tr("Decade"); }
+        if (key == "minRating") { return @tr("IMDb rating"); }
+        if (key == "addedDays") { return @tr("Added"); }
+        if (key == "contentRating") { return @tr("Age rating"); }
+        if (key == "language") { return @tr("Original language"); }
+        if (key == "country") { return @tr("Country"); }
+        if (key == "studio") { return @tr("Studio"); }
+        if (key == "network") { return @tr("Network"); }
+        if (key == "any") { return @tr("Any"); }
+        if (key == "favorites") { return @tr("Favorites"); }
+        if (key == "watchlist") { return @tr("Watchlist"); }
+        if (key == "history") { return @tr("History"); }
+        if (key == "emptyLibrary") { return @tr("This library is empty."); }
+        if (key == "emptyCollection") { return @tr("This collection is empty."); }
+        if (key == "emptyList") { return @tr("Nothing here yet."); }
+        return key;
+    }
+    public pure function items(n: int) -> string {
+        return @tr("{n} item" | "{n} items" % n);
+    }
+    public pure function decade(year: int) -> string {
+        return @tr("{}s", year);
+    }
+    public pure function min-rating(n: int) -> string {
+        return @tr("{}+", n);
+    }
+    public pure function added-within(days: int) -> string {
+        return @tr("Last {} days", days);
+    }
+    public pure function no-results(q: string) -> string {
+        return @tr("Nothing found for “{}”.", q);
+    }
+}
+
+export global Browse {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <bool> loading;
+    in property <bool> loading-more;
+    in property <string> error;
+    in property <string> empty-text;
+    in property <[GridLine]> lines;
+    // Header controls (library grid only).
+    in property <bool> has-sort;
+    in property <string> sort-label;
+    in property <[Choice]> sorts;
+    in property <bool> has-filters;
+    in property <[FilterControl]> filters;
+    in property <int> active-filters;
+    in-out property <bool> filters-open;
+    in property <bool> has-letters;
+    in property <string> letter;
+    in property <bool> has-shuffle;
+    // Cards per line, set by the page from its width; Rust lays out the lines.
+    in-out property <int> columns: 0;
+    in-out property <length> card-width: 160px;
+    callback relayout(int);
+    callback more();
+    callback retry();
+    callback sort(string);
+    callback filter(string /* id */, string /* value; "" clears */);
+    callback clear-filters();
+    callback jump(string /* letter; "" clears */);
+    callback shuffle();
+}
+
+component LetterRail inherits Rectangle {
+    property <[string]> letters: ["#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"];
+    // Placed by hand: a layout here would size the rail from its letters and the letters from the rail.
+    property <length> step: min(22px, (self.height - 8px) / 27);
+    width: 26px;
+    accessible-role: list;
+    accessible-label: @tr("Jump to letter");
+    for l[i] in letters: Pressable {
+        x: 0;
+        width: root.width;
+        y: (root.height - 27 * root.step) / 2 + i * root.step;
+        height: root.step;
+        label: l;
+        accessible-checked: Browse.letter == l;
+        clicked => { Browse.jump(Browse.letter == l ? "" : l); }
+        Text {
+            text: l;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            font-size: Theme.text-xs;
+            font-weight: Browse.letter == l ? 800 : 600;
+            color: Browse.letter == l ? Theme.foreground : parent.hovered ? Theme.foreground : Theme.muted-foreground;
+        }
+        FocusRing {
+            target-width: parent.width;
+            target-height: parent.height;
+            shown: parent.has-focus;
+        }
+    }
+}
+
+export component BrowsePage inherits Rectangle {
+    // The page's side padding, as the scrolling pages use.
+    property <length> pad: self.width >= 1280px ? 48px : self.width >= 1024px ? 40px : 24px;
+    property <length> grid-width: min(1600px, self.width - 2 * pad - (Browse.has-letters ? 34px : 0));
+    property <int> fit: max(2, floor((grid-width + 16px) / (Browse.card-width + 16px)));
+    changed fit => { Browse.columns = self.fit; Browse.relayout(self.fit); }
+    init => { Browse.columns = self.fit; Browse.relayout(self.fit); }
+
+    VerticalLayout {
+        padding-left: root.pad;
+        padding-right: root.pad;
+        padding-top: 20px;
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Heading {
+                    text: Browse.title;
+                    overflow: elide;
+                }
+                if Browse.subtitle != "": Muted {
+                    text: Browse.subtitle;
+                }
+            }
+            if Browse.has-shuffle: Button {
+                y: (parent.height - self.height) / 2;
+                variant: "secondary";
+                text: @tr("Shuffle");
+                icon: Icons.shuffle;
+                has-icon: true;
+                clicked => { Browse.shuffle(); }
+            }
+        }
+        if Browse.has-sort || Browse.has-filters: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            if Browse.has-sort: Select {
+                text: Browse.sort-label;
+                icon: Icons.arrow-up-down;
+                has-icon: true;
+                choices: Browse.sorts;
+                chosen(v) => { Browse.sort(v); }
+            }
+            if Browse.has-filters: Chip {
+                text: Browse.active-filters > 0 ? @tr("Filters ({})", Browse.active-filters) : @tr("Filters");
+                icon: Icons.sliders-horizontal;
+                has-icon: true;
+                selected: Browse.filters-open;
+                clicked => { Browse.filters-open = !Browse.filters-open; }
+            }
+            if Browse.active-filters > 0: Chip {
+                text: @tr("Clear");
+                icon: Icons.x;
+                has-icon: true;
+                clicked => { Browse.clear-filters(); }
+            }
+        }
+        if Browse.has-filters && Browse.filters-open: Flickable {
+            height: 40px;
+            content-width: chips.preferred-width;
+            chips := HorizontalLayout {
+                spacing: 8px;
+                for f in Browse.filters: Rectangle {
+                    width: f.toggle ? t.preferred-width : s.preferred-width;
+                    t := Chip {
+                        visible: f.toggle;
+                        text: f.label;
+                        selected: f.on;
+                        clicked => { Browse.filter(f.id, f.on ? "" : "1"); }
+                    }
+                    s := Select {
+                        visible: !f.toggle;
+                        text: f.value-label != "" ? f.label + ": " + f.value-label : f.label;
+                        selected: f.value-label != "";
+                        choices: f.choices;
+                        chosen(v) => { Browse.filter(f.id, v); }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 8px;
+            Rectangle {
+                horizontal-stretch: 1;
+                if Browse.loading && Browse.lines.length == 0: Spinner {
+                    y: 40px;
+                    size: 28px;
+                }
+                if Browse.error != "": Alert {
+                    y: 0;
+                    height: self.preferred-height;
+                    text: Browse.error;
+                    retried => { Browse.retry(); }
+                }
+                if !Browse.loading && Browse.error == "" && Browse.lines.length == 0: Muted {
+                    y: 24px;
+                    text: Browse.empty-text != "" ? Browse.empty-text : @tr("Nothing here yet.");
+                }
+                list := ListView {
+                    // shortcut: "near the end" is the last 1.5 screens; enough for a 60-card page at 4K.
+                    changed content-y => {
+                        if (-self.content-y + self.visible-height * 2.5 > self.content-height) {
+                            Browse.more();
+                        }
+                    }
+                    for line in Browse.lines: GridRow {
+                        line: line;
+                        card-width: Browse.card-width;
+                    }
+                }
+                if Browse.loading-more: Spinner {
+                    x: (parent.width - self.width) / 2;
+                    y: parent.height - 36px;
+                    size: 22px;
+                }
+            }
+            if Browse.has-letters: LetterRail { }
+        }
+    }
+}

@@ -17,8 +17,14 @@ Last updated: 2026-11-08 | Current phase: done | Last commit: 6a14e97 before the
 ## Current step
 Native UI (ADR-0017, 2026-12-13, owner's request): rebuilding every screen in Slint in `apps/native`, next to the
 Tauri app until parity. Done: shell (title bar, fixed-bottom sidebar), servers, add server, sign-in, profiles, home
-with rows; row titles open "explore all" (`source=section`). Next: explore, library grid with filters, search,
-item page, player controls, then the other pages, settings, about; then packaging and removing `apps/desktop`.
+with rows; row titles open "explore all" (`source=section`); explore, library grid (sort, filters, A–Z, shuffle),
+lists and search; title page (hero, track/version/quality choices, flags, rating, episodes, cast, box set, similar);
+player controls window (seek, skip, volume, audio/subtitle menus, fullscreen, previous/next, autoplay next episode).
+Next: person, collections, calendar, requests, notifications, recommendations, watch party, settings, about,
+audiobooks/reader; then packaging and removing `apps/desktop`. Not yet ported (were in the WebView player/title page,
+must come back before parity): seek previews, quality menu and buffering prompt in the player, subtitle search/
+appearance/translation, sleep timer and "Are you still watching?", up-next card, ambient letterbox, Watch Together,
+markers editor, trailers/extras, theme music, per-series track memory, launch screen artwork.
 0.5.0 (2026-11-17): feature roadmap R1 to R10 done and released as a public pre-release. Next: whatever the owner picks from the open items below.
 Unreleased (2026-11-18): streaming quality and transcoding made visible (play-method chip, quality menu with reasons, per-computer Settings → Streaming quality, item-page quality choice, lowering quality when buffering per the server's design; ADR-0014), and audiobook covers and book page in the web's layout. Not cut as a version.
 0.2 web-app parity round (user list of 8 items): detail page + player, library tabs/infinite scroll/A–Z rail/monochrome icon/poster tags, seek previews done; next for files without trickplay, README + Pages site.
@@ -147,6 +153,7 @@ Releases: tags are published by the workflow as public pre-releases; no drafts (
   the mock answers every plan as direct play, so a live transcode check is in MANUAL_TEST_CHECKLIST.md.
 
 ## Log (newest first, one line per completed step)
+- 2026-12-13 Native UI step 2 (ADR-0017): grid pages (explore all, library with sort/filters/A–Z/shuffle, lists, search), title page, player controls window over the video, play-start rules ported to Rust (`play.rs`, 9 tests) and episode neighbours for previous/next/autoplay; artwork arriving from a background task now repaints. Rams: hidden player bars take no focus, resume text contrast, favourite and rating colours as theme tokens; letter rail kept at 22px (mouse-first, as the web app). verify.ps1 exit 0, 151 native tests. Checked in mock mode: home and profile flow; not checked: title page and playback in the running app (test window was in front, input paused), the owner's server.
 - 2026-12-13 Native UI step 1 (ADR-0017): `apps/native` Slint app with the Tauri host modules behind a shim; custom title bar (wordmark, Back, search, Snap Layouts), sidebar with fixed bottom group, servers, add server, sign-in, profiles, home rows with "explore all" links (`source=section`, `section_id`, `scope` added to the catalog query). Checked in mock mode: start, sign-in flow, profile pick, home rows and artwork; verify.ps1 exit 0, 139 native tests. Rams: wordmark contrast kept (owner's grey-on-grey), badge and tag sizes and the close-button colour fixed. Not checked: the owner's server, playback in the new window.
 - 2026-12-07 Subtitles: embedded text subtitles (SRT, ASS/SSA) are collected from the relayed Matroska stream and shown from memory on a switch, so mpv no longer drops and re-downloads its read-ahead (ADR-0016); parser, relay, controller and real-libmpv tests. Rams findings of 2026-12-02: 5 fixed, 1 false alarm. Not checked: real server with segmnt, PGS (unchanged). Released as 0.8.1 (tag v0.8.1 at the owner's request).
 - 2026-12-13 Research: native UI test (spikes/native-ui, docs/research/native-ui.md) at the owner's request. Slint 1.19 and egui 0.38 against today's WebView2 UI on the Arc 140V laptop: first screen 565 ms -> ~300 ms (GPU) / 140 ms (Slint software), private memory 443 MB in 7 processes -> 214-259 MB / 63 MB in 1; both hold 60 fps scrolling; HDR film (PQ/BT.2020) with see-through controls works in both (egui only with glow). No rewrite decided.

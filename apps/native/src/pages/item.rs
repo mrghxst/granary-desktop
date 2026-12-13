@@ -1,0 +1,866 @@
+//! A title's page (the WebView build's `routes/Item.tsx`): hero, play with track choices, the user's flags, a
+//! series' episodes, cast, box set and similar titles.
+use crate::app::{ctx, on_ui, spawn_page, toast_error};
+use crate::cards;
+use crate::nav::Route;
+use crate::play::{self, track_label};
+use crate::{AppWindow, Choice, EpisodeRow, Fact, Item, ItemText, Person};
+use granary_silo_api::api::UserFlag;
+use granary_silo_api::catalog::{CatalogItemDetail, Episode, FileVersion, WatchDetail};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// What the page shows, for the track menus and optimistic flags.
+#[derive(Default)]
+struct Page {
+    generation: u64,
+    detail: Option<CatalogItemDetail>,
+    watch: Option<WatchDetail>,
+    choice: Option<play::Choice>,
+    quality: Option<String>,
+    default_quality: String,
+    series: Option<String>,
+    season: Option<i64>,
+    cast: Option<Rc<VecModel<Person>>>,
+    episodes: Option<Rc<VecModel<EpisodeRow>>>,
+    /// The box set's id and library, for its own page.
+    box_set: Option<(String, String)>,
+}
+
+thread_local! {
+    static PAGE: RefCell<Page> = RefCell::new(Page::default());
+}
+
+const PLAYABLE: &[&str] = &["movie", "episode"];
+const WRITER_JOBS: &[&str] = &[
+    "Screenplay",
+    "Writer",
+    "Story",
+    "Novel",
+    "Teleplay",
+    "Author",
+    "Characters",
+];
+
+pub fn load(w: &AppWindow, id: &str) {
+    let p = w.global::<Item>();
+    let same = PAGE.with(|pg| pg.borrow().detail.as_ref().is_some_and(|d| d.content_id == id));
+    if !same {
+        clear(w);
+    }
+    p.set_loading(true);
+    p.set_error(SharedString::default());
+    let generation = ctx().page_gen();
+    PAGE.with(|pg| pg.borrow_mut().generation = generation);
+    let server = ctx().server();
+    let id = id.to_owned();
+    spawn_page(
+        crate::catalog::catalog_item(ctx().state(), server.clone(), id.clone()),
+        move |w, r| {
+            let p = w.global::<Item>();
+            p.set_loading(false);
+            match r {
+                Ok(d) => show(w, d, !same),
+                Err(e) if crate::app::reauth(&e) => {}
+                Err(e) => p.set_error(
+                    w.global::<crate::Errors>()
+                        .invoke_message(e.code.clone().into(), crate::app::error_detail(&e).into()),
+                ),
+            }
+        },
+    );
+}
+
+fn clear(w: &AppWindow) {
+    let p = w.global::<Item>();
+    p.set_title(SharedString::default());
+    p.set_has_logo(false);
+    p.set_has_poster(false);
+    p.set_backdrop(slint::Image::default());
+    p.set_seasons(ModelRc::default());
+    p.set_episodes(ModelRc::default());
+    p.set_cast(ModelRc::default());
+    p.set_has_box_set(false);
+    p.set_has_similar(false);
+    p.set_track_choices(false);
+    p.set_can_play(false);
+    p.set_credits(ModelRc::default());
+    p.set_tags(ModelRc::default());
+    PAGE.with(|pg| {
+        let generation = pg.borrow().generation;
+        *pg.borrow_mut() = Page {
+            generation,
+            ..Page::default()
+        };
+    });
+}
+
+fn show(w: &AppWindow, d: CatalogItemDetail, first: bool) {
+    let p = w.global::<Item>();
+    let t = w.global::<ItemText>();
+    let episode = d.kind == "episode";
+    p.set_title(d.title.clone().into());
+    p.set_series_title(d.series_title.clone().unwrap_or_default().into());
+    let where_line: Vec<String> = [
+        d.season_number.map(|n| t.invoke_season(n as i32).to_string()),
+        d.episode_number.map(|n| t.invoke_episode(n as i32).to_string()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    p.set_where_line(
+        if episode {
+            where_line.join(" · ")
+        } else {
+            String::new()
+        }
+        .into(),
+    );
+    let mut facts: Vec<String> = Vec::new();
+    facts.extend(d.year.map(|y| y.to_string()));
+    facts.extend(d.runtime.and_then(cards::runtime_label));
+    if d.kind == "series"
+        && let Some(n) = d.season_count.filter(|n| *n > 0)
+    {
+        facts.push(t.invoke_seasons(n as i32).to_string());
+    }
+    facts.extend(d.genres.iter().take(3).cloned());
+    p.set_facts(facts.join(" · ").into());
+    p.set_content_rating(d.content_rating.clone().unwrap_or_default().into());
+    let rating = d.ratings.iter().find(|r| r.source == "tmdb").or(d.ratings.first());
+    p.set_rating(rating.map(|r| r.display.clone()).unwrap_or_default().into());
+    let tags: Vec<SharedString> = cards::quality_tags(d.overlay_summary.as_ref())
+        .into_iter()
+        .map(Into::into)
+        .collect();
+    p.set_tags(ModelRc::new(VecModel::from(tags)));
+    p.set_overview(
+        d.overview
+            .clone()
+            .filter(|o| !o.is_empty())
+            .or_else(|| d.tagline.clone())
+            .unwrap_or_default()
+            .into(),
+    );
+    let names = |jobs: &[&str]| {
+        let mut out: Vec<String> = Vec::new();
+        for c in d.crew.iter().filter(|c| jobs.contains(&c.job.as_str())) {
+            if !out.contains(&c.name) {
+                out.push(c.name.clone());
+            }
+        }
+        out.join(", ")
+    };
+    let credits: Vec<Fact> = [
+        (t.invoke_word("directed".into()), names(&["Director"])),
+        (t.invoke_word("created".into()), names(&["Creator"])),
+        (t.invoke_word("written".into()), names(WRITER_JOBS)),
+    ]
+    .into_iter()
+    .filter(|(_, v)| !v.is_empty())
+    .map(|(label, value)| Fact {
+        label,
+        value: value.into(),
+    })
+    .collect();
+    p.set_credits(ModelRc::new(VecModel::from(credits)));
+    flags(w, &d);
+
+    let playable = PLAYABLE.contains(&d.kind.as_str());
+    p.set_track_choices(false);
+    p.set_can_play(playable || d.play_content_id.is_some());
+    p.set_continue(!playable && d.user_data.as_ref().is_some_and(|u| u.in_progress_count > 0));
+    if !playable {
+        p.set_progress(0.0);
+    }
+
+    let series = match d.kind.as_str() {
+        "series" => Some(d.content_id.clone()),
+        "season" => d.series_id.clone(),
+        _ => None,
+    };
+    let season = if d.kind == "season" {
+        d.season_number
+    } else {
+        d.play_season_number
+    };
+    let generation = ctx().page_gen();
+    PAGE.with(|pg| {
+        let mut pg = pg.borrow_mut();
+        pg.detail = Some(d.clone());
+        pg.series = series.clone();
+    });
+
+    if first {
+        artwork(&d, generation);
+        cast(w, &d, generation);
+        if playable {
+            load_watch(&d.content_id);
+        }
+        if let Some(series) = series {
+            load_seasons(series, season);
+        }
+        if d.kind == "movie" {
+            box_set(&d.content_id);
+        }
+        if d.kind == "movie" || d.kind == "series" {
+            similar(w, &d.content_id);
+        }
+    } else if playable {
+        load_watch(&d.content_id);
+    }
+}
+
+fn flags(w: &AppWindow, d: &CatalogItemDetail) {
+    let p = w.global::<Item>();
+    let s = d.user_state.clone().unwrap_or_default();
+    p.set_watched(s.played || d.user_data.as_ref().is_some_and(|u| u.played));
+    p.set_favorite(s.is_favorite);
+    p.set_watchlist(s.in_watchlist);
+    p.set_not_interested(s.not_interested);
+    p.set_stars(d.user_rating.unwrap_or(0) as i32);
+}
+
+fn artwork(d: &CatalogItemDetail, generation: u64) {
+    let scale = ctx().scale();
+    let px = |v: f32| (v * scale) as u32;
+    let backdrop = d.backdrop_url.clone();
+    // No backdrop: the poster (an episode's still) fills the frame, blurred when it is a portrait poster.
+    let blurred = backdrop.is_none() && d.kind != "episode";
+    let background = backdrop.or_else(|| d.poster_url.clone());
+    let poster = if d.kind == "episode" {
+        None
+    } else {
+        d.poster_url.clone()
+    };
+    let jobs: [(Option<String>, u32, u32, u8); 3] = [
+        (background, px(1600.0), px(900.0), 0),
+        (poster, px(200.0), px(300.0), 1),
+        (d.logo_url.clone(), px(416.0), px(104.0), 2),
+    ];
+    for (reference, w, h, slot) in jobs {
+        let Some(reference) = reference else { continue };
+        let server = ctx().server();
+        let app = ctx().app.clone();
+        crate::shim::async_runtime::spawn(async move {
+            let Some(pixels) = crate::art::load(&app, &server, &reference, w, h).await else {
+                return;
+            };
+            on_ui(move |w| {
+                if ctx().page_gen() != generation {
+                    return;
+                }
+                let p = w.global::<Item>();
+                let image = slint::Image::from_rgba8(pixels);
+                match slot {
+                    0 => {
+                        p.set_blurred(blurred);
+                        p.set_backdrop(image);
+                    }
+                    1 => {
+                        p.set_poster(image);
+                        p.set_has_poster(true);
+                    }
+                    _ => {
+                        p.set_logo(image);
+                        p.set_has_logo(true);
+                    }
+                }
+            });
+        });
+    }
+}
+
+fn cast(w: &AppWindow, d: &CatalogItemDetail, generation: u64) {
+    let mut people: Vec<(Person, Option<String>)> = d
+        .cast
+        .iter()
+        .take(20)
+        .map(|c| {
+            (
+                Person {
+                    id: c.person_id.clone().unwrap_or_default().into(),
+                    name: c.name.clone().into(),
+                    role: c.character.clone().into(),
+                    ..Person::default()
+                },
+                c.photo_url.clone(),
+            )
+        })
+        .collect();
+    for c in d.crew.iter().filter(|c| c.job == "Director" || c.job == "Creator") {
+        if !people.iter().any(|(p, _)| p.name == c.name.as_str()) {
+            people.push((
+                Person {
+                    id: c.person_id.clone().unwrap_or_default().into(),
+                    name: c.name.clone().into(),
+                    role: c.job.clone().into(),
+                    ..Person::default()
+                },
+                c.photo_url.clone(),
+            ));
+        }
+    }
+    let (rows, refs): (Vec<Person>, Vec<Option<String>>) = people.into_iter().unzip();
+    let model = Rc::new(VecModel::from(rows));
+    w.global::<Item>().set_cast(ModelRc::from(model.clone()));
+    PAGE.with(|pg| pg.borrow_mut().cast = Some(model));
+    let size = (112.0 * ctx().scale()) as u32;
+    for (i, r) in refs.into_iter().enumerate() {
+        let Some(reference) = r else { continue };
+        fill(reference, size, size, move |pg, image| {
+            if pg.generation != generation {
+                return;
+            }
+            if let Some(m) = &pg.cast
+                && let Some(mut row) = m.row_data(i)
+            {
+                row.image = image;
+                row.has_image = true;
+                m.set_row_data(i, row);
+            }
+        });
+    }
+}
+
+/// Load one picture and hand it to `apply` with the page state on the UI thread.
+fn fill(reference: String, w: u32, h: u32, apply: impl FnOnce(&Page, slint::Image) + Send + 'static) {
+    let server = ctx().server();
+    let app = ctx().app.clone();
+    crate::shim::async_runtime::spawn(async move {
+        let Some(pixels) = crate::art::load(&app, &server, &reference, w, h).await else {
+            return;
+        };
+        on_ui(move |_| PAGE.with(|pg| apply(&pg.borrow(), slint::Image::from_rgba8(pixels))));
+    });
+}
+
+fn load_watch(id: &str) {
+    let server = ctx().server();
+    let silo = ctx().state();
+    let id = id.to_owned();
+    spawn_page(
+        async move {
+            let watch = crate::catalog::watch_state(silo, server.clone(), id).await;
+            let quality = crate::quality::quality_settings(silo, server).await.ok();
+            (watch, quality)
+        },
+        |w, (watch, quality)| match watch {
+            Ok(watch) => {
+                PAGE.with(|pg| {
+                    let mut pg = pg.borrow_mut();
+                    // A reload keeps the tracks picked here.
+                    let kept = pg
+                        .choice
+                        .clone()
+                        .filter(|c| watch.versions.iter().any(|v| v.file_id == c.file_id));
+                    pg.choice = kept.or_else(|| play::default_choice(&watch));
+                    pg.default_quality = quality.map(|q| q.preferred_quality).unwrap_or_else(|| "auto".into());
+                    pg.watch = Some(watch);
+                });
+                tracks(w);
+            }
+            Err(e) if crate::app::reauth(&e) => {}
+            Err(e) => toast_error(&e),
+        },
+    );
+}
+
+/// "2160p", "1080p", ... up to the file's own resolution.
+fn resolution_choices(resolution: &str) -> Vec<&'static str> {
+    let r = resolution.to_lowercase();
+    let leading: String = r.trim_start().chars().take_while(char::is_ascii_digit).collect();
+    let height = if r.contains("4k") || r.contains("2160") || r.contains("uhd") {
+        2160
+    } else {
+        leading.parse::<i64>().ok().filter(|h| *h > 0).unwrap_or(2160)
+    };
+    ["2160p", "1080p", "720p", "480p"]
+        .into_iter()
+        .filter(|q| q.trim_end_matches('p').parse::<i64>().unwrap_or(0) <= height.max(480))
+        .collect()
+}
+
+fn audio_extras(t: &granary_silo_api::catalog::AudioTrack) -> [String; 2] {
+    let layout = t.layout.clone().unwrap_or_default().to_lowercase();
+    let channels = if layout.contains("7.1") || t.channels == Some(8) {
+        "7.1"
+    } else if layout.contains("5.1") || t.channels == Some(6) {
+        "5.1"
+    } else if layout == "stereo" || t.channels == Some(2) {
+        "Stereo"
+    } else if layout == "mono" || t.channels == Some(1) {
+        "Mono"
+    } else {
+        ""
+    };
+    [
+        cards::codec_name(t.codec.as_deref().unwrap_or_default()),
+        channels.to_owned(),
+    ]
+}
+
+/// Fill the play button and the version, audio, quality and subtitle menus from the watch state and the picks.
+fn tracks(w: &AppWindow) {
+    let p = w.global::<Item>();
+    let t = w.global::<ItemText>();
+    PAGE.with(|pg| {
+        let pg = pg.borrow();
+        let (Some(watch), Some(choice)) = (&pg.watch, &pg.choice) else {
+            p.set_track_choices(false);
+            return;
+        };
+        let Some(v) = watch.versions.iter().find(|v| v.file_id == choice.file_id) else {
+            return;
+        };
+        p.set_track_choices(true);
+        let resume = play::resume_position(watch);
+        let duration = if v.duration_seconds > 0 {
+            v.duration_seconds as f64
+        } else {
+            watch.user_data.as_ref().and_then(|u| u.duration_seconds).unwrap_or(0.0)
+        };
+        let progress = if resume > 0.0 && duration > 0.0 {
+            (resume / duration).min(1.0)
+        } else {
+            0.0
+        };
+        p.set_progress(progress as f32);
+        let left = ((duration - resume) / 60.0).round() as i64;
+        p.set_resume_left(
+            cards::runtime_label(left)
+                .map(|l| t.invoke_left(l.into()))
+                .unwrap_or_else(|| play::format_time(resume).into()),
+        );
+
+        let version_name = |x: &FileVersion| {
+            let mut parts: Vec<String> = Vec::new();
+            parts.extend(x.edition_raw.clone().or_else(|| x.edition_key.clone()));
+            parts.push(x.resolution.clone());
+            if x.hdr {
+                parts.push("HDR".into());
+            }
+            parts.join(" · ")
+        };
+        let versions: Vec<Choice> = watch
+            .versions
+            .iter()
+            .map(|x| Choice {
+                value: x.file_id.clone().into(),
+                label: version_name(x).into(),
+                selected: x.file_id == v.file_id,
+            })
+            .collect();
+        p.set_version_text(version_name(v).into());
+        p.set_versions(ModelRc::new(VecModel::from(versions)));
+
+        let audio: Vec<Choice> = v
+            .audio_tracks
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let [codec, channels] = audio_extras(a);
+                Choice {
+                    value: i.to_string().into(),
+                    label: track_label(a.language.as_deref(), a.title.as_deref(), &[&codec, &channels]).into(),
+                    selected: choice.audio_index == Some(i as u32),
+                }
+            })
+            .collect();
+        let audio_text = choice
+            .audio_index
+            .and_then(|i| v.audio_tracks.get(i as usize))
+            .map(|a| {
+                let [codec, channels] = audio_extras(a);
+                track_label(a.language.as_deref(), None, &[&codec, &channels])
+            })
+            .unwrap_or_else(|| "—".into());
+        p.set_audio_text(audio_text.into());
+        p.set_audio(ModelRc::new(VecModel::from(audio)));
+
+        let (forced, sdh) = (
+            t.invoke_word("forced".into()).to_string(),
+            t.invoke_word("sdh".into()).to_string(),
+        );
+        let off = t.invoke_word("off".into());
+        let mut subs = vec![Choice {
+            value: "off".into(),
+            label: off.clone(),
+            selected: choice.subtitle_index.is_none(),
+        }];
+        let mut sub_text = off;
+        for s in v.subtitle_tracks.iter().filter(|s| s.index.is_some()) {
+            let label = track_label(
+                s.language.as_deref(),
+                s.title.as_deref(),
+                &[
+                    if s.forced { &forced } else { "" },
+                    if s.hearing_impaired { &sdh } else { "" },
+                ],
+            );
+            let selected = s.index == choice.subtitle_index;
+            if selected {
+                sub_text = track_label(s.language.as_deref(), None, &[if s.forced { &forced } else { "" }]).into();
+            }
+            subs.push(Choice {
+                value: s.index.unwrap_or_default().to_string().into(),
+                label: label.into(),
+                selected,
+            });
+        }
+        p.set_subtitle_text(sub_text);
+        p.set_subtitles(ModelRc::new(VecModel::from(subs)));
+
+        let auto = t.invoke_word("auto".into());
+        let name = |q: &str| -> SharedString {
+            match q {
+                "auto" | "original" | "" => auto.clone(),
+                "2160p" => "4K".into(),
+                q => q.into(),
+            }
+        };
+        let current = pg.quality.clone().unwrap_or_else(|| pg.default_quality.clone());
+        let qualities: Vec<Choice> = std::iter::once("auto")
+            .chain(resolution_choices(&v.resolution))
+            .map(|q| Choice {
+                value: q.into(),
+                label: name(q),
+                selected: name(q) == name(&current),
+            })
+            .collect();
+        p.set_quality_text(name(&current));
+        p.set_qualities(ModelRc::new(VecModel::from(qualities)));
+    });
+}
+
+fn load_seasons(series: String, initial: Option<i64>) {
+    let server = ctx().server();
+    let silo = ctx().state();
+    let id = series.clone();
+    spawn_page(crate::catalog::series_seasons(silo, server, id), move |w, r| {
+        let seasons = match r {
+            Ok(s) => s,
+            Err(e) => return toast_error(&e),
+        };
+        let pick = initial
+            .filter(|n| seasons.iter().any(|s| s.season_number == *n))
+            .or_else(|| {
+                seasons
+                    .iter()
+                    .find(|s| s.is_specials != Some(true))
+                    .map(|s| s.season_number)
+            })
+            .or_else(|| seasons.first().map(|s| s.season_number));
+        let choices: Vec<Choice> = seasons
+            .iter()
+            .map(|s| Choice {
+                value: s.season_number.to_string().into(),
+                label: s.title.clone().into(),
+                selected: Some(s.season_number) == pick,
+            })
+            .collect();
+        w.global::<Item>().set_seasons(ModelRc::new(VecModel::from(choices)));
+        if let Some(n) = pick {
+            load_episodes(w, series, n);
+        }
+    });
+}
+
+fn load_episodes(w: &AppWindow, series: String, season: i64) {
+    let p = w.global::<Item>();
+    p.set_episodes_loading(true);
+    PAGE.with(|pg| pg.borrow_mut().season = Some(season));
+    let server = ctx().server();
+    spawn_page(
+        crate::catalog::season_episodes(ctx().state(), server, series, season),
+        move |w, r| {
+            let p = w.global::<Item>();
+            p.set_episodes_loading(false);
+            if PAGE.with(|pg| pg.borrow().season) != Some(season) {
+                return;
+            }
+            match r {
+                Ok(e) => episodes(w, &e),
+                Err(e) => toast_error(&e),
+            }
+        },
+    );
+}
+
+fn episodes(w: &AppWindow, list: &[Episode]) {
+    let generation = ctx().page_gen();
+    let (rows, refs): (Vec<EpisodeRow>, Vec<Option<String>>) = list
+        .iter()
+        .map(|e| {
+            let position = e.user_data.as_ref().and_then(|u| u.position_seconds).unwrap_or(0.0);
+            let progress = if position > 0.0 && e.runtime > 0 {
+                (position / (e.runtime as f64 * 60.0)).min(1.0)
+            } else {
+                0.0
+            };
+            let meta: Vec<String> = cards::runtime_label(e.runtime)
+                .into_iter()
+                .chain(e.air_date.clone())
+                .collect();
+            (
+                EpisodeRow {
+                    id: e.content_id.clone().into(),
+                    title: format!("{}. {}", e.episode_number, e.title).into(),
+                    meta: meta.join(" · ").into(),
+                    overview: e.overview.clone().unwrap_or_default().into(),
+                    progress: progress as f32,
+                    played: e.user_data.as_ref().is_some_and(|u| u.played),
+                    ..EpisodeRow::default()
+                },
+                e.still_url.clone(),
+            )
+        })
+        .unzip();
+    let model = Rc::new(VecModel::from(rows));
+    w.global::<Item>().set_episodes(ModelRc::from(model.clone()));
+    PAGE.with(|pg| pg.borrow_mut().episodes = Some(model));
+    let scale = ctx().scale();
+    let (pw, ph) = ((176.0 * scale) as u32, (99.0 * scale) as u32);
+    for (i, r) in refs.into_iter().enumerate() {
+        let Some(reference) = r else { continue };
+        fill(reference, pw, ph, move |pg, image| {
+            if pg.generation != generation {
+                return;
+            }
+            if let Some(m) = &pg.episodes
+                && let Some(mut row) = m.row_data(i)
+            {
+                row.image = image;
+                row.has_image = true;
+                m.set_row_data(i, row);
+            }
+        });
+    }
+}
+
+fn box_set(id: &str) {
+    let server = ctx().server();
+    spawn_page(
+        crate::catalog::item_box_set(ctx().state(), server, id.to_owned()),
+        |w, r| {
+            let Ok(Some(b)) = r else { return };
+            if b.items.len() < 2 {
+                return;
+            }
+            let p = w.global::<Item>();
+            let title = w.global::<ItemText>().invoke_part_of(b.title.clone().into());
+            let model = cards::new_model(&b.items, false, "");
+            p.set_box_set(cards::section(&b.id, &title, false, true, &model));
+            p.set_has_box_set(true);
+            PAGE.with(|pg| pg.borrow_mut().box_set = Some((b.id.clone(), b.library_id.clone())));
+        },
+    );
+}
+
+fn similar(w: &AppWindow, id: &str) {
+    let title = w.global::<ItemText>().invoke_word("similar".into()).to_string();
+    let server = ctx().server();
+    spawn_page(
+        crate::catalog::catalog_similar(ctx().state(), server, id.to_owned()),
+        move |w, r| {
+            let Ok(items) = r else { return };
+            if items.is_empty() {
+                return;
+            }
+            let p = w.global::<Item>();
+            let model = cards::new_model(&items, false, "");
+            p.set_similar(cards::section("similar", &title, false, false, &model));
+            p.set_has_similar(true);
+        },
+    );
+}
+
+/// Set a flag optimistically; a failure puts it back.
+fn set_flag(w: &AppWindow, flag: UserFlag, on: bool) {
+    let Some(id) = PAGE.with(|pg| pg.borrow().detail.as_ref().map(|d| d.content_id.clone())) else {
+        return;
+    };
+    let apply = move |w: &AppWindow, on: bool| {
+        let p = w.global::<Item>();
+        match flag {
+            UserFlag::Watched => p.set_watched(on),
+            UserFlag::Favorite => p.set_favorite(on),
+            UserFlag::Watchlist => p.set_watchlist(on),
+            UserFlag::NotInterested => p.set_not_interested(on),
+        }
+    };
+    apply(w, on);
+    let server = ctx().server();
+    crate::app::spawn(
+        crate::catalog::catalog_set_flag(ctx().state(), server, id, flag, on),
+        move |w, r| {
+            if let Err(e) = r {
+                apply(w, !on);
+                toast_error(&e);
+            } else if flag == UserFlag::Watched {
+                crate::events::refresh_soon(std::time::Duration::from_millis(300), std::time::Duration::from_secs(2));
+            }
+        },
+    );
+}
+
+pub fn wire(w: &AppWindow) {
+    let p = w.global::<Item>();
+    p.on_retry(crate::app::reload);
+    p.on_play(|from_start| {
+        let picked = PAGE.with(|pg| {
+            let pg = pg.borrow();
+            let d = pg.detail.as_ref()?;
+            if PLAYABLE.contains(&d.kind.as_str()) {
+                Some((d.content_id.clone(), pg.choice.clone(), pg.quality.clone()))
+            } else {
+                d.play_content_id.clone().map(|id| (id, None, None))
+            }
+        });
+        match picked {
+            Some((id, Some(choice), quality)) => crate::player::play_choice(id, from_start, choice, quality),
+            Some((id, None, _)) => crate::player::play(id, from_start),
+            None => {}
+        }
+    });
+    let weak = w.as_weak();
+    let pick = move |f: &dyn Fn(&WatchDetail, &mut play::Choice)| {
+        PAGE.with(|pg| {
+            let mut pg = pg.borrow_mut();
+            let pg = &mut *pg;
+            if let (Some(watch), Some(choice)) = (&pg.watch, pg.choice.as_mut()) {
+                f(watch, choice);
+            }
+        });
+        if let Some(w) = weak.upgrade() {
+            tracks(&w);
+        }
+    };
+    let pick = Rc::new(pick);
+    let pk = pick.clone();
+    p.on_choose_version(move |id| {
+        pk(&|watch, choice| {
+            if let Some(v) = watch.versions.iter().find(|v| v.file_id == id.as_str()) {
+                let audio = play::default_audio(v);
+                *choice = play::Choice {
+                    file_id: v.file_id.clone(),
+                    audio_index: audio,
+                    subtitle_index: play::default_subtitle(watch, v, audio),
+                };
+            }
+        });
+    });
+    let pk = pick.clone();
+    p.on_choose_audio(move |i| {
+        let Ok(i) = i.parse::<u32>() else { return };
+        pk(&|watch, choice| {
+            let Some(v) = watch.versions.iter().find(|v| v.file_id == choice.file_id) else {
+                return;
+            };
+            // Forced subtitles follow the audio language; a subtitle picked by hand stays.
+            let automatic = choice.subtitle_index == play::default_subtitle(watch, v, choice.audio_index);
+            if automatic {
+                choice.subtitle_index = play::default_subtitle(watch, v, Some(i));
+            }
+            choice.audio_index = Some(i);
+        });
+    });
+    let pk = pick.clone();
+    p.on_choose_subtitle(move |v| {
+        let index = v.parse::<i64>().ok();
+        pk(&|_, choice| choice.subtitle_index = index);
+    });
+    let weak = w.as_weak();
+    p.on_choose_quality(move |q| {
+        PAGE.with(|pg| {
+            let mut pg = pg.borrow_mut();
+            pg.quality = (q.as_str() != pg.default_quality).then(|| q.to_string());
+        });
+        if let Some(w) = weak.upgrade() {
+            tracks(&w);
+        }
+    });
+    let weak = w.as_weak();
+    let flag_cb = move |flag: UserFlag, now: fn(&Item) -> bool| {
+        let weak = weak.clone();
+        move || {
+            if let Some(w) = weak.upgrade() {
+                let on = !now(&w.global::<Item>());
+                set_flag(&w, flag, on);
+            }
+        }
+    };
+    p.on_toggle_watched(flag_cb(UserFlag::Watched, |p| p.get_watched()));
+    p.on_toggle_favorite(flag_cb(UserFlag::Favorite, |p| p.get_favorite()));
+    p.on_toggle_watchlist(flag_cb(UserFlag::Watchlist, |p| p.get_watchlist()));
+    p.on_toggle_not_interested(flag_cb(UserFlag::NotInterested, |p| p.get_not_interested()));
+    let weak = w.as_weak();
+    p.on_rate(move |stars| {
+        let Some(w) = weak.upgrade() else { return };
+        let Some(id) = PAGE.with(|pg| pg.borrow().detail.as_ref().map(|d| d.content_id.clone())) else {
+            return;
+        };
+        let before = w.global::<Item>().get_stars();
+        w.global::<Item>().set_stars(stars);
+        let rating = (stars > 0).then_some(i64::from(stars));
+        crate::app::spawn(
+            crate::catalog::catalog_set_rating(ctx().state(), ctx().server(), id, rating),
+            move |w, r| {
+                if let Err(e) = r {
+                    w.global::<Item>().set_stars(before);
+                    toast_error(&e);
+                }
+            },
+        );
+    });
+    p.on_open_series(|| {
+        if let Some(id) = PAGE.with(|pg| pg.borrow().detail.as_ref().and_then(|d| d.series_id.clone())) {
+            crate::app::navigate(Route::Item { id });
+        }
+    });
+    let weak = w.as_weak();
+    p.on_choose_season(move |n| {
+        let (Some(w), Ok(n)) = (weak.upgrade(), n.parse::<i64>()) else {
+            return;
+        };
+        let Some(series) = PAGE.with(|pg| pg.borrow().series.clone()) else {
+            return;
+        };
+        let p = w.global::<Item>();
+        let seasons = p.get_seasons();
+        for i in 0..seasons.row_count() {
+            if let Some(mut c) = seasons.row_data(i) {
+                c.selected = c.value == n.to_string().as_str();
+                seasons.set_row_data(i, c);
+            }
+        }
+        p.set_episodes(ModelRc::default());
+        load_episodes(&w, series, n);
+    });
+    p.on_play_episode(|id| crate::player::play(id.to_string(), false));
+    p.on_open_episode(|id| crate::app::navigate(Route::Item { id: id.to_string() }));
+    p.on_open_person(|id| {
+        if !id.is_empty() {
+            crate::app::navigate(Route::Person { id: id.to_string() });
+        }
+    });
+    p.on_open_box_set(|| {
+        if let Some((id, library)) = PAGE.with(|pg| pg.borrow().box_set.clone()) {
+            crate::app::navigate(Route::BoxSet { id, library });
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn qualities_stop_at_the_files_resolution() {
+        assert_eq!(resolution_choices("1080p"), ["1080p", "720p", "480p"]);
+        assert_eq!(resolution_choices("4K"), ["2160p", "1080p", "720p", "480p"]);
+        assert_eq!(resolution_choices("SD"), ["2160p", "1080p", "720p", "480p"]);
+        assert_eq!(resolution_choices("576p"), ["480p"]);
+    }
+}

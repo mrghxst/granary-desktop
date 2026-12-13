@@ -1,0 +1,448 @@
+// The player controls: a see-through window over the video (owned by the main window). Bars fade out after a few
+// seconds without input; any mouse move or key brings them back.
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Choice } from "data.slint";
+import { Icon, Pressable, FocusRing, Spinner } from "widgets.slint";
+
+export global Player {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <float> position;
+    in property <float> duration;
+    in property <bool> paused;
+    in property <bool> loading;
+    in property <bool> buffering;
+    in property <float> volume: 100;
+    in property <bool> muted;
+    in property <bool> has-previous;
+    in property <bool> has-next;
+    in property <bool> fullscreen;
+    in property <string> position-text;
+    in property <string> remaining-text;
+    in property <[Choice]> audio;
+    in property <[Choice]> subtitles;
+    in property <string> error;
+    // The bars are shown; hidden ones take no focus.
+    in-out property <bool> bars: true;
+    // Words Rust puts into menus and toasts.
+    out property <string> word-off: @tr("Off");
+    out property <string> word-forced: @tr("Forced");
+    out property <string> word-sdh: @tr("SDH");
+    out property <string> no-versions: @tr("This title has no playable file.");
+    callback toggle-pause();
+    callback seek(float /* seconds */);
+    callback skip(float /* seconds, relative */);
+    callback previous();
+    callback next();
+    callback stop();
+    callback set-volume(float);
+    callback toggle-mute();
+    callback toggle-fullscreen();
+    callback choose-audio(string);
+    callback choose-subtitle(string);
+    pure callback time-text(float) -> string;
+}
+
+component Round inherits Pressable {
+    in property <image> icon;
+    in property <length> size: 44px;
+    in property <length> icon-size: 22px;
+    width: size;
+    height: size;
+    enabled: Player.bars;
+    Rectangle {
+        border-radius: root.size / 2;
+        background: root.hovered ? white.with-alpha(0.16) : transparent;
+        animate background { duration: Theme.pace; }
+        Icon {
+            source: root.icon;
+            size: root.icon-size;
+            tint: root.enabled ? white : white.with-alpha(0.35);
+        }
+    }
+    FocusRing {
+        target-width: parent.width;
+        target-height: parent.height;
+        shown: root.has-focus;
+        radius: root.size / 2;
+    }
+}
+
+// A round button that opens a list of choices above it (audio, subtitles).
+component Picker inherits Round {
+    in property <[Choice]> choices;
+    in property <string> heading;
+    callback chosen(string);
+    clicked => { menu.show(); }
+    menu := PopupWindow {
+        x: root.width - self.width;
+        y: -self.height - 10px;
+        width: 280px;
+        height: min(list.preferred-height, 420px);
+        close-policy: close-on-click-outside;
+        Rectangle {
+            border-radius: Theme.radius-sm;
+            background: #0c0c0ef0;
+            border-width: 1px;
+            border-color: white.with-alpha(0.1);
+            clip: true;
+            Flickable {
+                content-height: list.preferred-height;
+                list := VerticalLayout {
+                    padding: 6px;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        Text {
+                            text: root.heading;
+                            height: 30px;
+                            vertical-alignment: center;
+                            font-size: Theme.text-xs;
+                            font-weight: 700;
+                            color: white.with-alpha(0.6);
+                        }
+                    }
+                    for c in root.choices: Pressable {
+                        height: 36px;
+                        label: c.label;
+                        accessible-role: list-item;
+                        accessible-checked: c.selected;
+                        clicked => {
+                            root.chosen(c.value);
+                            menu.close();
+                        }
+                        Rectangle {
+                            border-radius: 6px;
+                            background: parent.hovered || parent.has-focus ? white.with-alpha(0.1) : transparent;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 8px;
+                                Text {
+                                    text: c.label;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                    font-size: Theme.text-sm;
+                                    color: white;
+                                    font-weight: c.selected ? 700 : 400;
+                                }
+                                if c.selected: Icon {
+                                    y: (parent.height - self.height) / 2;
+                                    source: Icons.check;
+                                    size: 15px;
+                                    tint: white;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component SeekBar inherits Rectangle {
+    property <float> shown: drag.pressed ? drag-value : (Player.duration > 0 ? Player.position / Player.duration : 0);
+    property <float> drag-value;
+    height: 24px;
+    accessible-role: slider;
+    accessible-label: @tr("Position");
+    accessible-value: Player.position-text;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: Player.duration;
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: drag.has-hover || drag.pressed ? 6px : 4px;
+        border-radius: 3px;
+        background: white.with-alpha(0.25);
+        animate height { duration: Theme.pace; }
+        Rectangle {
+            x: 0;
+            width: parent.width * clamp(root.shown, 0, 1);
+            border-radius: 3px;
+            background: Theme.primary;
+        }
+    }
+    Rectangle {
+        x: parent.width * clamp(root.shown, 0, 1) - self.width / 2;
+        y: (parent.height - self.height) / 2;
+        width: drag.has-hover || drag.pressed ? 14px : 0;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: white;
+        animate width { duration: Theme.pace; }
+    }
+    if drag.has-hover || drag.pressed: Rectangle {
+        property <float> at: clamp(drag.mouse-x / root.width, 0, 1);
+        x: clamp(root.width * at - self.width / 2, 0, root.width - self.width);
+        y: -self.height - 8px;
+        width: hint.preferred-width + 16px;
+        height: 26px;
+        border-radius: 6px;
+        background: #0c0c0ee6;
+        hint := Text {
+            text: Player.time-text(at * Player.duration);
+            color: white;
+            font-size: Theme.text-xs;
+            font-weight: 600;
+        }
+    }
+    drag := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                root.drag-value = clamp(self.mouse-x / root.width, 0, 1);
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.drag-value = clamp(self.mouse-x / root.width, 0, 1);
+            }
+        }
+        clicked => {
+            Player.seek(clamp(self.mouse-x / root.width, 0, 1) * Player.duration);
+        }
+    }
+}
+
+export component PlayerWindow inherits Window {
+    title: "Granary controls";
+    no-frame: true;
+    background: transparent;
+    default-font-family: Theme.font;
+    // Restarted by every input; hides the bars while playing.
+    property <int> nudge: 0;
+    callback activity();
+    activity => {
+        Player.bars = true;
+        self.nudge += 1;
+        idle.running = false;
+        idle.running = true;
+    }
+    idle := Timer {
+        interval: 3s;
+        running: true;
+        triggered => {
+            if (!Player.paused && !Player.loading) {
+                Player.bars = false;
+            }
+            self.running = false;
+        }
+    }
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            root.activity();
+            if (e.text == " " || e.text == "k") { Player.toggle-pause(); return accept; }
+            if (e.text == Key.LeftArrow) { Player.skip(-10); return accept; }
+            if (e.text == Key.RightArrow) { Player.skip(10); return accept; }
+            if (e.text == Key.UpArrow) { Player.set-volume(min(100, Player.volume + 5)); return accept; }
+            if (e.text == Key.DownArrow) { Player.set-volume(max(0, Player.volume - 5)); return accept; }
+            if (e.text == "f") { Player.toggle-fullscreen(); return accept; }
+            if (e.text == "m") { Player.toggle-mute(); return accept; }
+            if (e.text == "n" && Player.has-next) { Player.next(); return accept; }
+            if (e.text == Key.Escape) {
+                if (Player.fullscreen) { Player.toggle-fullscreen(); } else { Player.stop(); }
+                return accept;
+            }
+            reject
+        }
+
+        TouchArea {
+            mouse-cursor: Player.bars ? default : none;
+            moved => { root.activity(); }
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.move) { root.activity(); }
+            }
+            clicked => {
+                keys.focus();
+                Player.toggle-pause();
+                root.activity();
+            }
+            double-clicked => { Player.toggle-fullscreen(); }
+        }
+
+        if Player.loading || Player.buffering: Spinner {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            size: 44px;
+        }
+
+        if Player.error != "": Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(520px, parent.width - 48px);
+            height: err.preferred-height + 32px;
+            border-radius: Theme.radius;
+            background: #0c0c0ee6;
+            err := Text {
+                width: parent.width - 32px;
+                text: Player.error;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+                color: white;
+                font-size: Theme.text-sm;
+            }
+        }
+
+        // Top bar: back and the title.
+        Rectangle {
+            y: 0;
+            height: 96px;
+            opacity: Player.bars ? 1 : 0;
+            animate opacity { duration: 220ms; }
+            background: @linear-gradient(180deg, black.with-alpha(0.7) 0%, transparent 100%);
+            HorizontalLayout {
+                padding: 20px;
+                padding-top: 16px;
+                spacing: 12px;
+                alignment: start;
+                Round {
+                    icon: Icons.arrow-left;
+                    label: @tr("Back");
+                    clicked => { Player.stop(); }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Text {
+                        text: Player.title;
+                        color: white;
+                        font-size: Theme.text-lg;
+                        font-weight: 700;
+                        overflow: elide;
+                    }
+                    if Player.subtitle != "": Text {
+                        text: Player.subtitle;
+                        color: white.with-alpha(0.75);
+                        font-size: Theme.text-sm;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+
+        // Bottom bar: seek bar, then the controls.
+        Rectangle {
+            y: parent.height - self.height;
+            height: 150px;
+            opacity: Player.bars ? 1 : 0;
+            animate opacity { duration: 220ms; }
+            background: @linear-gradient(0deg, black.with-alpha(0.8) 0%, transparent 100%);
+            VerticalLayout {
+                padding-left: 28px;
+                padding-right: 28px;
+                padding-bottom: 18px;
+                alignment: end;
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 14px;
+                    Text {
+                        text: Player.position-text;
+                        color: white;
+                        font-size: Theme.text-xs;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        min-width: 52px;
+                    }
+                    SeekBar {
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        text: Player.remaining-text;
+                        color: white.with-alpha(0.8);
+                        font-size: Theme.text-xs;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-alignment: right;
+                        min-width: 52px;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    if Player.has-previous: Round {
+                        icon: Icons.skip-back;
+                        label: @tr("Previous episode");
+                        clicked => { Player.previous(); }
+                    }
+                    Round {
+                        icon: Icons.rotate-ccw;
+                        label: @tr("Back 10 seconds");
+                        clicked => { Player.skip(-10); }
+                    }
+                    Round {
+                        icon: Player.paused ? Icons.play : Icons.pause;
+                        size: 52px;
+                        icon-size: 28px;
+                        label: Player.paused ? @tr("Play") : @tr("Pause");
+                        clicked => { Player.toggle-pause(); }
+                    }
+                    Round {
+                        icon: Icons.rotate-cw;
+                        label: @tr("Forward 10 seconds");
+                        clicked => { Player.skip(10); }
+                    }
+                    if Player.has-next: Round {
+                        icon: Icons.skip-forward;
+                        label: @tr("Next episode");
+                        clicked => { Player.next(); }
+                    }
+                    Round {
+                        icon: Player.muted || Player.volume <= 0 ? Icons.volume-x : Icons.volume-2;
+                        label: Player.muted ? @tr("Unmute") : @tr("Mute");
+                        clicked => { Player.toggle-mute(); }
+                    }
+                    Rectangle {
+                        width: 110px;
+                        accessible-role: slider;
+                        accessible-label: @tr("Volume");
+                        accessible-value: round(Player.volume);
+                        Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            height: 4px;
+                            border-radius: 2px;
+                            background: white.with-alpha(0.25);
+                            Rectangle {
+                                x: 0;
+                                width: parent.width * (Player.muted ? 0 : clamp(Player.volume / 100, 0, 1));
+                                border-radius: 2px;
+                                background: white;
+                            }
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { Player.set-volume(clamp(self.mouse-x / parent.width, 0, 1) * 100); }
+                            moved => {
+                                if (self.pressed) {
+                                    Player.set-volume(clamp(self.mouse-x / parent.width, 0, 1) * 100);
+                                }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+                    if Player.audio.length > 1: Picker {
+                        icon: Icons.audio-lines;
+                        label: @tr("Audio");
+                        heading: @tr("Audio");
+                        choices: Player.audio;
+                        chosen(v) => { Player.choose-audio(v); }
+                    }
+                    if Player.subtitles.length > 1: Picker {
+                        icon: Icons.subtitles;
+                        label: @tr("Subtitles");
+                        heading: @tr("Subtitles");
+                        choices: Player.subtitles;
+                        chosen(v) => { Player.choose-subtitle(v); }
+                    }
+                    Round {
+                        icon: Player.fullscreen ? Icons.minimize : Icons.maximize;
+                        label: Player.fullscreen ? @tr("Exit full screen") : @tr("Full screen");
+                        clicked => { Player.toggle-fullscreen(); }
+                    }
+                }
+            }
+        }
+    }
+}

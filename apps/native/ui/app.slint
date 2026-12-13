@@ -4,14 +4,17 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Errors } from "errors.slint";
-import { Card, Section, GridLine, NavEntry, Choice, Person, Fact } from "data.slint";
+import { Card, Section, GridLine, NavEntry, Choice, Person, Fact, EpisodeRow } from "data.slint";
 import { Icon, Button, IconButton, Spinner } from "widgets.slint";
 import { CardActions } from "cards.slint";
 import { Nav, TitleBar, Sidebar } from "shell.slint";
 import { HomePage, Home } from "pages/home.slint";
+import { Browse, BrowsePage, FilterControl, Strings } from "pages/browse.slint";
+import { Player, PlayerWindow } from "player.slint";
+import { Item, ItemText, ItemView } from "pages/item.slint";
 import { Connect, ServersPage, AddServerPage, LoginPage, ProfilesPage, ServerRow, ProfileRow } from "pages/connect.slint";
 
-export { Theme, Errors, Card, Section, GridLine, NavEntry, Choice, Person, Fact, CardActions, Nav, HomePage, Connect, ServerRow, ProfileRow }
+export { Theme, Errors, Card, Section, GridLine, NavEntry, Choice, Person, Fact, CardActions, Nav, HomePage, Connect, ServerRow, ProfileRow, Browse, FilterControl, Strings, Player, PlayerWindow, Item, ItemText, EpisodeRow }
 
 // The scroll position of the page on screen; the Rust side keeps one per history entry (Back returns to it).
 export global PageScroll {
@@ -91,6 +94,10 @@ export component AppWindow inherits Window {
                 if Nav.page == "home": Scroller {
                     Home { }
                 }
+                if Nav.page == "item": Scroller {
+                    ItemView { }
+                }
+                if Nav.page == "explore" || Nav.page == "list" || Nav.page == "search" || Nav.page == "library-grid": BrowsePage { }
             }
             TitleBar {
                 y: 0;

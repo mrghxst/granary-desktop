@@ -67,3 +67,15 @@ export struct Fact {
     label: string,
     value: string,
 }
+
+// One episode in a season's list.
+export struct EpisodeRow {
+    id: string,
+    title: string,
+    meta: string,
+    overview: string,
+    image: image,
+    has-image: bool,
+    progress: float,
+    played: bool,
+}

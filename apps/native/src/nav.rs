@@ -75,7 +75,7 @@ impl Route {
             Self::Login { .. } => "login",
             Self::Profiles { .. } => "profiles",
             Self::Home => "home",
-            Self::Library { .. } => "library",
+            Self::Library { .. } => "library-grid",
             Self::Explore { .. } => "explore",
             Self::Search { .. } => "search",
             Self::Item { .. } => "item",

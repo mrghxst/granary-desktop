@@ -19,6 +19,7 @@ pub mod logging;
 pub mod nav;
 pub mod pages;
 pub mod paths;
+pub mod play;
 pub mod playback;
 pub mod player;
 pub mod quality;

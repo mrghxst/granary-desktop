@@ -1,7 +1,9 @@
 //! Page controllers: each loads its page's data into the page's Slint global and handles its callbacks.
+pub mod browse;
 pub mod connect;
 pub mod home;
 pub mod home_rows;
+pub mod item;
 pub mod library;
 pub mod settings;
 pub mod shell;
@@ -25,6 +27,10 @@ pub fn load(w: &AppWindow, route: &Route) {
         }
         Route::Profiles { server, auto } => connect::load_profiles(w, server, *auto),
         Route::Home => home::load(w),
+        Route::Item { id } => item::load(w, id),
+        Route::Explore { .. } | Route::List { .. } | Route::Search { .. } | Route::Library { .. } => {
+            browse::load(w, route)
+        }
         _ => {}
     }
     title_zones(w);
@@ -52,10 +58,28 @@ pub fn start(w: &AppWindow) {
     connect::start(w);
 }
 
+thread_local! {
+    static SEARCH: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+fn search(q: String) {
+    match crate::app::current() {
+        Some(Route::Search { .. }) if !q.trim().is_empty() => {
+            crate::app::amend(Route::Search { q });
+            crate::app::reload();
+        }
+        Some(Route::Search { .. }) => crate::app::back(),
+        _ if !q.trim().is_empty() => crate::app::navigate(Route::Search { q }),
+        _ => {}
+    }
+}
+
 /// Wire every page's callbacks once at startup.
 pub fn wire(w: &AppWindow) {
+    browse::wire(w);
     connect::wire(w);
     home::wire(w);
+    item::wire(w);
     library::wire(w);
     settings::wire(w);
 
@@ -93,16 +117,16 @@ pub fn wire(w: &AppWindow) {
         });
     });
     nav.on_search(|q| {
-        let q = q.to_string();
-        match crate::app::current() {
-            Some(Route::Search { .. }) if !q.trim().is_empty() => {
-                crate::app::amend(Route::Search { q: q.clone() });
-                crate::app::reload();
+        // Search once typing pauses (250 ms), as the WebView build did.
+        let n = SEARCH.with(|c| {
+            c.set(c.get() + 1);
+            c.get()
+        });
+        slint::Timer::single_shot(std::time::Duration::from_millis(250), move || {
+            if SEARCH.with(|c| c.get()) == n {
+                search(q.to_string());
             }
-            Some(Route::Search { .. }) => crate::app::back(),
-            _ if !q.trim().is_empty() => crate::app::navigate(Route::Search { q }),
-            _ => {}
-        }
+        });
     });
     nav.on_install_update(|| {
         let app = ctx().app.clone();

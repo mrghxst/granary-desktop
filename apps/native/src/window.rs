@@ -139,16 +139,14 @@ pub fn attach_main(main: isize) {
             0,
             SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
         );
-        // The client area grew to the whole window, but a frame change sends no WM_SIZE: tell the UI toolkit.
+        // The client area grew to the whole window, but the UI toolkit is not told reliably: a real 1 px resize and
+        // back makes Windows send WM_SIZE both times.
         let mut r = RECT::default();
-        if GetClientRect(h, &mut r).is_ok() {
-            let size = ((r.bottom as u32 & 0xffff) << 16) | (r.right as u32 & 0xffff);
-            let kind = if IsZoomed(h).as_bool() {
-                SIZE_MAXIMIZED
-            } else {
-                SIZE_RESTORED
-            };
-            let _ = SendMessageW(h, WM_SIZE, Some(WPARAM(kind as usize)), Some(LPARAM(size as isize)));
+        if !IsZoomed(h).as_bool() && GetWindowRect(h, &mut r).is_ok() {
+            let (w, ht) = (r.right - r.left, r.bottom - r.top);
+            let flags = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE;
+            let _ = SetWindowPos(h, None, 0, 0, w + 1, ht, flags);
+            let _ = SetWindowPos(h, None, 0, 0, w, ht, flags);
         }
     }
 }

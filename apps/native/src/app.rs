@@ -62,6 +62,8 @@ pub fn on_ui(f: impl FnOnce(&AppWindow) + Send + 'static) {
     let _ = slint::invoke_from_event_loop(move || {
         if let Some(w) = win.upgrade() {
             f(&w);
+            // A change made outside an input event does not always repaint by itself (seen with artwork arriving).
+            w.window().request_redraw();
         }
     });
 }
@@ -300,7 +302,7 @@ fn silo_state(version: &str) -> Result<crate::silo::SiloState, Box<dyn std::erro
     Ok(crate::silo::SiloState::new(api, store, registry))
 }
 
-fn hwnd_of(w: &slint::Window) -> Option<isize> {
+pub fn hwnd_of(w: &slint::Window) -> Option<isize> {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     match w.window_handle().window_handle().ok()?.as_raw() {
         RawWindowHandle::Win32(h) => Some(h.hwnd.get()),
@@ -310,15 +312,28 @@ fn hwnd_of(w: &slint::Window) -> Option<isize> {
 
 pub fn run(version: String, libmpv: crate::commands::LibmpvStatus) -> Result<(), Box<dyn std::error::Error>> {
     // GPU renderer first (4K high-refresh target); the software renderer when no GPU context can be made.
+    // The player controls window is see-through over the video and has no taskbar button.
+    fn attributes(
+        a: slint::winit_030::winit::window::WindowAttributes,
+    ) -> slint::winit_030::winit::window::WindowAttributes {
+        use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
+        if a.title == crate::player::TITLE {
+            a.with_transparent(true).with_skip_taskbar(true)
+        } else {
+            a
+        }
+    }
     let backend = slint::BackendSelector::new()
         .backend_name("winit".into())
         .renderer_name("skia-opengl".into())
+        .with_winit_window_attributes_hook(attributes)
         .select();
     if let Err(e) = backend {
         tracing::warn!(error = %e, "GPU renderer unavailable; using the software renderer");
         slint::BackendSelector::new()
             .backend_name("winit".into())
             .renderer_name("software".into())
+            .with_winit_window_attributes_hook(attributes)
             .select()?;
     }
 

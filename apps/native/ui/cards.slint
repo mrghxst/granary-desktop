@@ -154,6 +154,7 @@ export component PosterCard inherits Rectangle {
             caption := VerticalLayout {
                 y: art.y + art.height + 8px;
                 width: root.card-width;
+                height: self.preferred-height;
                 padding-left: 2px;
                 padding-right: 2px;
                 spacing: 1px;

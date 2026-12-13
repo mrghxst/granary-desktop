@@ -2,6 +2,7 @@
 // role and label, and follows the theme's single pace for hover and fades.
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
+import { Choice } from "data.slint";
 
 export component Icon inherits Image {
     in property <color> tint: Theme.foreground;
@@ -420,5 +421,69 @@ export component Bar inherits Rectangle {
         width: parent.width * clamp(root.value, 0, 1);
         background: root.fill;
         border-radius: 2px;
+    }
+}
+
+// A chip that opens a list of choices below it. `text` is what the chip shows (the choice made, or the filter's name).
+export component Select inherits Chip {
+    in property <[Choice]> choices;
+    callback chosen(string /* value */);
+    caret: true;
+    clicked => { menu.show(); }
+    menu := PopupWindow {
+        x: 0;
+        y: root.height + 6px;
+        width: max(200px, root.width);
+        height: min(list.preferred-height, 360px);
+        close-policy: close-on-click-outside;
+        Rectangle {
+            border-radius: Theme.radius-sm;
+            background: Theme.popover;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 24px;
+            drop-shadow-color: black.with-alpha(0.5);
+            clip: true;
+            Flickable {
+                content-height: list.preferred-height;
+                list := VerticalLayout {
+                    padding: 4px;
+                    for c in root.choices: Pressable {
+                        height: 34px;
+                        label: c.label;
+                        accessible-role: list-item;
+                        accessible-checked: c.selected;
+                        clicked => {
+                            root.chosen(c.value);
+                            menu.close();
+                        }
+                        Rectangle {
+                            border-radius: 6px;
+                            background: parent.hovered || parent.has-focus ? Theme.surface-hover : transparent;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 8px;
+                                Text {
+                                    text: c.label;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                    font-size: Theme.text-sm;
+                                    color: Theme.foreground;
+                                    font-weight: c.selected ? 600 : 400;
+                                }
+                                if c.selected: Icon {
+                                    y: (parent.height - self.height) / 2;
+                                    source: Icons.check;
+                                    size: 15px;
+                                    tint: Theme.foreground;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

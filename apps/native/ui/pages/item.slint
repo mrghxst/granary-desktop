@@ -1,0 +1,705 @@
+// A title's page: the hero (artwork, facts, play and track choices, the user's flags), a series' episodes, the cast,
+// the box set and similar titles.
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Choice, Person, Fact, Section, EpisodeRow } from "../data.slint";
+import { Icon, Pressable, FocusRing, Button, IconButton, Select, Chip, Alert, Muted, Spinner, Bar } from "../widgets.slint";
+import { MediaRow } from "../cards.slint";
+
+export global Item {
+    in property <bool> loading;
+    in property <string> error;
+    in property <string> title;
+    in property <string> series-title;
+    in property <string> where-line;
+    in property <string> facts;
+    in property <string> content-rating;
+    in property <string> rating;
+    in property <[string]> tags;
+    in property <string> overview;
+    in property <[Fact]> credits;
+    in property <image> backdrop;
+    in property <bool> blurred;
+    in property <image> poster;
+    in property <bool> has-poster;
+    in property <image> logo;
+    in property <bool> has-logo;
+    // Play: a movie or an episode has track choices; a series or season plays the episode the server names.
+    in property <bool> can-play;
+    in property <bool> track-choices;
+    in property <string> resume-left;
+    in property <float> progress;
+    in property <bool> continue;
+    in property <[Choice]> versions;
+    in property <[Choice]> audio;
+    in property <[Choice]> subtitles;
+    in property <[Choice]> qualities;
+    in property <string> version-text;
+    in property <string> audio-text;
+    in property <string> subtitle-text;
+    in property <string> quality-text;
+    // The user's flags.
+    in property <bool> watched;
+    in property <bool> favorite;
+    in property <bool> watchlist;
+    in property <bool> not-interested;
+    in property <int> stars;
+    // Seasons and episodes.
+    in property <[Choice]> seasons;
+    in property <bool> episodes-loading;
+    in property <[EpisodeRow]> episodes;
+    in property <[Person]> cast;
+    in property <bool> has-box-set;
+    in property <Section> box-set;
+    in property <bool> has-similar;
+    in property <Section> similar;
+    callback retry();
+    callback play(bool /* from start */);
+    callback choose-version(string);
+    callback choose-audio(string);
+    callback choose-subtitle(string);
+    callback choose-quality(string);
+    callback toggle-watched();
+    callback toggle-favorite();
+    callback toggle-watchlist();
+    callback toggle-not-interested();
+    callback rate(int);
+    callback open-series();
+    callback choose-season(string);
+    callback play-episode(string);
+    callback open-episode(string);
+    callback open-person(string);
+    callback open-box-set();
+}
+
+// Words the Rust side puts together (facts, credits, track names).
+export global ItemText {
+    public pure function seasons(n: int) -> string { return @tr("{n} season" | "{n} seasons" % n); }
+    public pure function season(n: int) -> string { return @tr("Season {}", n); }
+    public pure function episode(n: int) -> string { return @tr("Episode {}", n); }
+    public pure function left(time: string) -> string { return @tr("{} left", time); }
+    public pure function part-of(title: string) -> string { return @tr("Part of {}", title); }
+    public pure function word(key: string) -> string {
+        if (key == "directed") { return @tr("Directed by"); }
+        if (key == "created") { return @tr("Created by"); }
+        if (key == "written") { return @tr("Written by"); }
+        if (key == "off") { return @tr("Off"); }
+        if (key == "auto") { return @tr("Auto"); }
+        if (key == "forced") { return @tr("Forced"); }
+        if (key == "sdh") { return @tr("SDH"); }
+        if (key == "similar") { return @tr("More like this"); }
+        if (key == "specials") { return @tr("Specials"); }
+        return key;
+    }
+}
+
+component Stars inherits HorizontalLayout {
+    property <int> hover: 0;
+    property <int> shown: hover > 0 ? hover : Item.stars;
+    spacing: 0;
+    accessible-role: groupbox;
+    accessible-label: @tr("Your rating");
+    for n in 5: Pressable {
+        width: 30px;
+        height: 44px;
+        label: @tr("{} of 5 stars", n + 1);
+        accessible-checked: Item.stars == n + 1;
+        clicked => { Item.rate(Item.stars == n + 1 ? 0 : n + 1); }
+        changed hovered => {
+            if (self.hovered) {
+                root.hover = n + 1;
+            } else if (root.hover == n + 1) {
+                root.hover = 0;
+            }
+        }
+        Icon {
+            source: Icons.star;
+            size: 18px;
+            tint: n < root.shown ? Theme.foreground : Theme.foreground.with-alpha(0.35);
+        }
+        FocusRing {
+            target-width: 26px;
+            target-height: 26px;
+            shown: parent.has-focus;
+            radius: 13px;
+        }
+    }
+}
+
+component RoundAction inherits IconButton {
+    size: 44px;
+    icon-size: 20px;
+    filled: true;
+    tint: Theme.foreground;
+}
+
+component More inherits RoundAction {
+    icon: Icons.ellipsis;
+    label: @tr("More");
+    clicked => { menu.show(); }
+    menu := PopupWindow {
+        x: 0;
+        y: root.height + 6px;
+        width: 240px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            border-radius: Theme.radius-sm;
+            background: Theme.popover;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 24px;
+            drop-shadow-color: black.with-alpha(0.5);
+            VerticalLayout {
+                padding: 4px;
+                for entry[i] in [
+                    Item.watchlist ? @tr("Remove from watchlist") : @tr("Add to watchlist"),
+                    Item.not-interested ? @tr("Undo not interested") : @tr("Not interested"),
+                ]: Pressable {
+                    height: 36px;
+                    label: entry;
+                    accessible-role: list-item;
+                    clicked => {
+                        if (i == 0) {
+                            Item.toggle-watchlist();
+                        } else {
+                            Item.toggle-not-interested();
+                        }
+                        menu.close();
+                    }
+                    Rectangle {
+                        border-radius: 6px;
+                        background: parent.hovered || parent.has-focus ? Theme.surface-hover : transparent;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            Text {
+                                text: entry;
+                                vertical-alignment: center;
+                                font-size: Theme.text-sm;
+                                color: Theme.foreground;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component PlayButton inherits Pressable {
+    label: Item.continue ? @tr("Continue") : Item.progress > 0 ? @tr("Resume, {}", Item.resume-left) : @tr("Play");
+    height: 48px;
+    min-width: row.preferred-width + 44px;
+    horizontal-stretch: 0;
+    clicked => { Item.play(false); }
+    Rectangle {
+        border-radius: self.height / 2;
+        background: root.pressed ? Theme.primary.darker(15%) : root.hovered ? Theme.primary.darker(8%) : Theme.primary;
+        clip: true;
+        animate background { duration: Theme.pace; }
+        if Item.progress > 0: Rectangle {
+            x: 0;
+            width: parent.width * clamp(Item.progress, 0, 1);
+            background: black.with-alpha(0.12);
+        }
+        row := HorizontalLayout {
+            alignment: center;
+            spacing: 10px;
+            Icon {
+                y: (parent.height - self.height) / 2;
+                source: Icons.play;
+                size: 20px;
+                tint: Theme.primary-foreground;
+            }
+            VerticalLayout {
+                alignment: center;
+                Text {
+                    text: Item.continue ? @tr("Continue") : Item.progress > 0 ? @tr("Resume") : @tr("Play");
+                    font-size: Theme.text-base;
+                    font-weight: 700;
+                    color: Theme.primary-foreground;
+                }
+                if Item.progress > 0 && Item.resume-left != "": Text {
+                    text: Item.resume-left;
+                    font-size: Theme.text-xs;
+                    font-weight: 600;
+                    color: Theme.primary-foreground;
+                }
+            }
+        }
+    }
+    FocusRing {
+        target-width: parent.width;
+        target-height: parent.height;
+        shown: root.has-focus;
+        radius: root.height / 2;
+    }
+}
+
+component Badge inherits Rectangle {
+    in property <string> text;
+    in property <bool> strong;
+    height: 22px;
+    width: t.preferred-width + 14px;
+    border-radius: 5px;
+    background: strong ? transparent : white.with-alpha(0.08);
+    border-width: strong ? 1px : 0;
+    border-color: Theme.foreground.with-alpha(0.5);
+    t := Text {
+        text: root.text;
+        font-size: Theme.text-xs;
+        font-weight: 600;
+        color: Theme.foreground;
+    }
+}
+
+component Hero inherits Rectangle {
+    border-radius: 16px;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.border.with-alpha(0.6);
+    min-height: max(448px, body.preferred-height);
+    // Artwork clipped to the box; the track menus are not.
+    Rectangle {
+        border-radius: 16px;
+        clip: true;
+        Image {
+            x: Item.blurred ? 0 : parent.width * 0.2;
+            width: Item.blurred ? parent.width : parent.width * 0.8;
+            height: parent.height;
+            source: Item.backdrop;
+            image-fit: cover;
+            opacity: Item.blurred ? 0.35 : 1;
+        }
+        Rectangle {
+            background: @linear-gradient(90deg, Theme.card 20%, Theme.card.with-alpha(0.8) 50%, Theme.card.with-alpha(0) 100%);
+        }
+        Rectangle {
+            background: @linear-gradient(0deg, Theme.card 0%, Theme.card.with-alpha(0.2) 45%, transparent 100%);
+        }
+    }
+    body := HorizontalLayout {
+        padding: root.width >= 900px ? 40px : 24px;
+        spacing: 40px;
+        alignment: start;
+        if Item.has-poster && root.width >= 900px: VerticalLayout {
+            alignment: end;
+            Rectangle {
+                width: 200px;
+                height: 300px;
+                border-radius: Theme.radius;
+                background: Theme.surface-raised;
+                clip: true;
+                drop-shadow-blur: 30px;
+                drop-shadow-color: black.with-alpha(0.5);
+                Image {
+                    source: Item.poster;
+                    width: parent.width;
+                    height: parent.height;
+                    image-fit: cover;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: end;
+            spacing: 20px;
+            horizontal-stretch: 1;
+            VerticalLayout {
+                spacing: 14px;
+                if Item.series-title != "": Pressable {
+                    label: Item.series-title;
+                    height: 22px;
+                    horizontal-stretch: 0;
+                    min-width: series.preferred-width;
+                    clicked => { Item.open-series(); }
+                    series := Text {
+                        x: 0;
+                        text: Item.where-line != "" ? Item.series-title + "  ·  " + Item.where-line : Item.series-title;
+                        font-size: Theme.text-sm;
+                        font-weight: 700;
+                        color: parent.hovered ? Theme.foreground : Theme.muted-foreground;
+                        vertical-alignment: center;
+                    }
+                }
+                if Item.has-logo: HorizontalLayout {
+                    alignment: start;
+                    Image {
+                        source: Item.logo;
+                        height: min(104px, self.source.height * 1px);
+                        max-width: 416px;
+                        image-fit: contain;
+                        horizontal-alignment: left;
+                        accessible-role: text;
+                        accessible-label: Item.title;
+                    }
+                }
+                if !Item.has-logo: Text {
+                    text: Item.title;
+                    font-size: root.width >= 900px ? Theme.text-5xl : Theme.text-3xl;
+                    font-weight: 800;
+                    color: Theme.foreground;
+                    wrap: word-wrap;
+                    accessible-role: AccessibleRole.text;
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    height: 22px;
+                    if Item.facts != "": Text {
+                        text: Item.facts;
+                        font-size: Theme.text-sm;
+                        color: Theme.foreground.with-alpha(0.85);
+                        vertical-alignment: center;
+                    }
+                    if Item.content-rating != "": Badge {
+                        text: Item.content-rating;
+                        strong: true;
+                    }
+                    if Item.rating != "": HorizontalLayout {
+                        spacing: 4px;
+                        Icon {
+                            y: (parent.height - self.height) / 2;
+                            source: Icons.star;
+                            size: 14px;
+                            tint: Theme.rating;
+                        }
+                        Text {
+                            text: Item.rating;
+                            font-size: Theme.text-sm;
+                            font-weight: 700;
+                            color: Theme.foreground;
+                            vertical-alignment: center;
+                        }
+                    }
+                    for t in Item.tags: Badge {
+                        text: t;
+                    }
+                }
+                if Item.overview != "": Text {
+                    text: Item.overview;
+                    max-width: 640px;
+                    height: min(self.preferred-height, 66px);
+                    wrap: word-wrap;
+                    overflow: elide;
+                    font-size: Theme.text-base;
+                    color: Theme.foreground.with-alpha(0.9);
+                }
+                for c in Item.credits: HorizontalLayout {
+                    spacing: 16px;
+                    alignment: start;
+                    Text {
+                        text: c.label;
+                        width: 92px;
+                        font-size: Theme.text-sm;
+                        color: Theme.muted-foreground;
+                    }
+                    Text {
+                        text: c.value;
+                        font-size: Theme.text-sm;
+                        color: Theme.foreground;
+                        overflow: elide;
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                if Item.can-play: PlayButton { }
+                if Item.track-choices && Item.progress > 0: RoundAction {
+                    icon: Icons.rotate-ccw;
+                    label: @tr("Play from the beginning");
+                    clicked => { Item.play(true); }
+                }
+                RoundAction {
+                    icon: Icons.check;
+                    label: Item.watched ? @tr("Mark as unwatched") : @tr("Mark as watched");
+                    active: Item.watched;
+                    accessible-checked: Item.watched;
+                    clicked => { Item.toggle-watched(); }
+                }
+                RoundAction {
+                    icon: Icons.heart;
+                    label: Item.favorite ? @tr("Remove from favorites") : @tr("Add to favorites");
+                    active: Item.favorite;
+                    tint: Item.favorite ? Theme.favorite : Theme.foreground;
+                    accessible-checked: Item.favorite;
+                    clicked => { Item.toggle-favorite(); }
+                }
+                Stars { }
+                More { }
+            }
+            if Item.track-choices: HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                if Item.versions.length > 1: Select {
+                    text: Item.version-text;
+                    label: @tr("Version: {}", Item.version-text);
+                    choices: Item.versions;
+                    chosen(v) => { Item.choose-version(v); }
+                }
+                if Item.audio.length > 0: Select {
+                    text: Item.audio-text;
+                    label: @tr("Audio: {}", Item.audio-text);
+                    has-icon: true;
+                    icon: Icons.audio-lines;
+                    choices: Item.audio;
+                    chosen(v) => { Item.choose-audio(v); }
+                }
+                Select {
+                    text: Item.quality-text;
+                    label: @tr("Quality: {}", Item.quality-text);
+                    has-icon: true;
+                    icon: Icons.gauge;
+                    choices: Item.qualities;
+                    chosen(v) => { Item.choose-quality(v); }
+                }
+                Select {
+                    text: Item.subtitle-text;
+                    label: @tr("Subtitles: {}", Item.subtitle-text);
+                    has-icon: true;
+                    icon: Icons.subtitles;
+                    choices: Item.subtitles;
+                    chosen(v) => { Item.choose-subtitle(v); }
+                }
+            }
+        }
+    }
+}
+
+component EpisodeLine inherits Rectangle {
+    in property <EpisodeRow> e;
+    height: max(row.preferred-height, 100px);
+    border-radius: Theme.radius;
+    background: open.hovered ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.pace; }
+    open := Pressable {
+        label: e.title;
+        clicked => { Item.open-episode(e.id); }
+    }
+    row := HorizontalLayout {
+        padding: 8px;
+        spacing: 18px;
+        play := Pressable {
+            width: 176px;
+            height: 99px;
+            label: @tr("Play {}", e.title);
+            clicked => { Item.play-episode(e.id); }
+            Rectangle {
+                border-radius: Theme.radius-sm;
+                background: Theme.surface-raised;
+                clip: true;
+                if e.has-image: Image {
+                    source: e.image;
+                    width: parent.width;
+                    height: parent.height;
+                    image-fit: cover;
+                }
+                if play.hovered: Rectangle {
+                    background: black.with-alpha(0.35);
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 20px;
+                        background: white.with-alpha(0.9);
+                        Icon {
+                            source: Icons.play;
+                            size: 18px;
+                            tint: black;
+                        }
+                    }
+                }
+                if e.progress > 0: Bar {
+                    x: 8px;
+                    y: parent.height - 12px;
+                    width: parent.width - 16px;
+                    value: e.progress;
+                }
+            }
+            FocusRing {
+                target-width: parent.width;
+                target-height: parent.height;
+                shown: parent.has-focus;
+                radius: Theme.radius-sm;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Text {
+                    text: e.title;
+                    font-size: Theme.text-base;
+                    font-weight: 700;
+                    color: Theme.foreground;
+                    overflow: elide;
+                }
+                if e.played: Icon {
+                    y: (parent.height - self.height) / 2;
+                    source: Icons.check;
+                    size: 15px;
+                    tint: Theme.muted-foreground;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: @tr("Watched");
+                }
+            }
+            if e.meta != "": Text {
+                text: e.meta;
+                font-size: Theme.text-xs;
+                color: Theme.muted-foreground;
+            }
+            if e.overview != "": Text {
+                text: e.overview;
+                wrap: word-wrap;
+                overflow: elide;
+                height: min(self.preferred-height, 40px);
+                font-size: Theme.text-sm;
+                color: Theme.muted-foreground;
+            }
+        }
+    }
+}
+
+component PersonTile inherits Pressable {
+    in property <Person> person;
+    width: 112px;
+    height: col.preferred-height;
+    label: person.role != "" ? person.name + ", " + person.role : person.name;
+    enabled: person.id != "";
+    cursor: person.id != "" ? MouseCursor.pointer : MouseCursor.default;
+    clicked => { Item.open-person(person.id); }
+    col := VerticalLayout {
+        spacing: 8px;
+        Rectangle {
+            width: 112px;
+            height: 112px;
+            border-radius: 56px;
+            background: Theme.surface-raised;
+            clip: true;
+            if person.has-image: Image {
+                source: person.image;
+                width: parent.width;
+                height: parent.height;
+                image-fit: cover;
+            }
+            if !person.has-image: Icon {
+                source: Icons.user-round;
+                size: 36px;
+                tint: Theme.muted-foreground;
+            }
+        }
+        Text {
+            text: person.name;
+            horizontal-alignment: center;
+            font-size: Theme.text-sm;
+            font-weight: 600;
+            color: root.hovered ? Theme.foreground : Theme.foreground.with-alpha(0.9);
+            overflow: elide;
+        }
+        if person.role != "": Text {
+            text: person.role;
+            horizontal-alignment: center;
+            font-size: Theme.text-xs;
+            color: Theme.muted-foreground;
+            overflow: elide;
+        }
+    }
+    FocusRing {
+        target-width: 112px;
+        target-height: 112px;
+        shown: root.has-focus;
+        radius: 56px;
+    }
+}
+
+export component ItemView inherits VerticalLayout {
+    spacing: 40px;
+    if Item.error != "": Alert {
+        text: Item.error;
+        retried => { Item.retry(); }
+    }
+    if Item.loading && Item.title == "": Rectangle {
+        height: 448px;
+        border-radius: 16px;
+        background: Theme.card;
+        Spinner { }
+    }
+    if Item.title != "": Hero { }
+    if Item.seasons.length > 0: VerticalLayout {
+        spacing: 16px;
+        accessible-role: list;
+        accessible-label: @tr("Episodes");
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            accessible-role: tab-list;
+            for s in Item.seasons: Chip {
+                text: s.label;
+                selected: s.selected;
+                accessible-role: tab;
+                clicked => { Item.choose-season(s.value); }
+            }
+        }
+        if Item.episodes-loading && Item.episodes.length == 0: HorizontalLayout {
+            alignment: start;
+            Spinner { }
+        }
+        for e in Item.episodes: EpisodeLine {
+            e: e;
+        }
+    }
+    if Item.cast.length > 0: VerticalLayout {
+        spacing: 14px;
+        accessible-role: list;
+        accessible-label: @tr("Cast & crew");
+        HorizontalLayout {
+            height: 32px;
+            spacing: 4px;
+            Text {
+                text: @tr("Cast & crew");
+                font-size: Theme.text-lg;
+                font-weight: 700;
+                color: Theme.foreground;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            IconButton {
+                icon: Icons.chevron-left;
+                size: 32px;
+                label: @tr("Scroll left");
+                enabled: people-flick.content-x < 0;
+                clicked => { people-flick.content-x = min(0px, people-flick.content-x + people-flick.width * 0.85); }
+            }
+            IconButton {
+                icon: Icons.chevron-right;
+                size: 32px;
+                label: @tr("Scroll right");
+                enabled: people-flick.content-x > people-flick.width - people-flick.content-width;
+                clicked => {
+                    people-flick.content-x = max(people-flick.width - people-flick.content-width, people-flick.content-x - people-flick.width * 0.85);
+                }
+            }
+        }
+        people-flick := Flickable {
+            height: people.preferred-height;
+            content-width: people.preferred-width;
+            animate content-x { duration: Theme.reduce-motion ? 0ms : 280ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+            people := HorizontalLayout {
+                y: 0;
+                spacing: 20px;
+                for p in Item.cast: PersonTile {
+                    person: p;
+                }
+            }
+        }
+    }
+    if Item.has-box-set: MediaRow {
+        section: Item.box-set;
+        open-all(x) => { Item.open-box-set(); }
+    }
+    if Item.has-similar: MediaRow {
+        section: Item.similar;
+    }
+}
