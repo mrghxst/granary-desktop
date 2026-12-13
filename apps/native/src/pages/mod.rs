@@ -44,6 +44,7 @@ pub fn load(w: &AppWindow, route: &Route) {
         Route::Notifications => notifications::load(w),
         Route::Requests => requests::load(w),
         Route::Calendar => calendar::load(w),
+        Route::WatchParty => crate::party::load(w),
         Route::Settings => settings::load(w, false),
         Route::About => settings::load(w, true),
         Route::Recommendations => rows::load_recommendations(w),
@@ -100,6 +101,7 @@ pub fn wire(w: &AppWindow) {
     rows::wire(w);
     notifications::wire(w);
     requests::wire(w);
+    crate::party::wire(w);
     calendar::wire(w);
     settings::wire(w);
 

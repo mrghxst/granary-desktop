@@ -43,6 +43,8 @@ export global Item {
     in property <bool> favorite;
     in property <bool> watchlist;
     in property <bool> not-interested;
+    // Watch Together is offered here (a movie or episode, on a server that allows it).
+    in property <bool> party;
     in property <int> stars;
     // Seasons and episodes.
     in property <[Choice]> seasons;
@@ -63,6 +65,7 @@ export global Item {
     callback toggle-favorite();
     callback toggle-watchlist();
     callback toggle-not-interested();
+    callback watch-together();
     callback rate(int);
     callback open-series();
     callback choose-season(string);
@@ -154,15 +157,19 @@ component More inherits RoundAction {
                 for entry[i] in [
                     Item.watchlist ? @tr("Remove from watchlist") : @tr("Add to watchlist"),
                     Item.not-interested ? @tr("Undo not interested") : @tr("Not interested"),
+                    Item.party ? @tr("Watch together") : "",
                 ]: Pressable {
+                    visible: entry != "";
                     height: 36px;
                     label: entry;
                     accessible-role: list-item;
                     clicked => {
                         if (i == 0) {
                             Item.toggle-watchlist();
-                        } else {
+                        } else if (i == 1) {
                             Item.toggle-not-interested();
+                        } else {
+                            Item.watch-together();
                         }
                         menu.close();
                     }

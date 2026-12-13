@@ -19,6 +19,7 @@ pub mod events;
 pub mod logging;
 pub mod nav;
 pub mod pages;
+pub mod party;
 pub mod paths;
 pub mod play;
 pub mod playback;

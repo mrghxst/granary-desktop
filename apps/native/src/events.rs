@@ -20,7 +20,8 @@ pub fn dispatch(event: &str, payload: serde_json::Value) {
         }
         crate::update::EVENT_UPDATE => update_status(&payload),
         crate::playback::events::EVENT_SERVER => server_event(&payload),
-        e if e.starts_with("player://") || e.starts_with("together://") => crate::player::on_event(e, payload),
+        e if e.starts_with("together://") => crate::party::on_event(payload),
+        e if e.starts_with("player://") => crate::player::on_event(e, payload),
         _ => tracing::debug!(event, "host event without a listener"),
     }
 }

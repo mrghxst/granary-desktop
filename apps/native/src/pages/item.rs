@@ -220,6 +220,14 @@ fn flags(w: &AppWindow, d: &CatalogItemDetail) {
     p.set_watchlist(s.in_watchlist);
     p.set_not_interested(s.not_interested);
     p.set_stars(d.user_rating.unwrap_or(0) as i32);
+    p.set_party(false);
+    if PLAYABLE.contains(&d.kind.as_str()) {
+        let id = d.content_id.clone();
+        crate::party::offered(move |w, yes| {
+            let same = PAGE.with(|p| p.borrow().detail.as_ref().is_some_and(|d| d.content_id == id));
+            w.global::<Item>().set_party(yes && same);
+        });
+    }
 }
 
 fn artwork(d: &CatalogItemDetail, generation: u64) {
@@ -795,6 +803,11 @@ pub fn wire(w: &AppWindow) {
     p.on_toggle_favorite(flag_cb(UserFlag::Favorite, |p| p.get_favorite()));
     p.on_toggle_watchlist(flag_cb(UserFlag::Watchlist, |p| p.get_watchlist()));
     p.on_toggle_not_interested(flag_cb(UserFlag::NotInterested, |p| p.get_not_interested()));
+    p.on_watch_together(|| {
+        if let Some(id) = PAGE.with(|p| p.borrow().detail.as_ref().map(|d| d.content_id.clone())) {
+            crate::party::start(id);
+        }
+    });
     let weak = w.as_weak();
     p.on_rate(move |stars| {
         let Some(w) = weak.upgrade() else { return };

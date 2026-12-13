@@ -1,0 +1,175 @@
+// Watch together: join a party by its code, or see the one this profile is in. Parties start from a title's
+// More menu; the room then plays here in sync with the others, whichever app they use.
+import { Theme } from "../theme.slint";
+import { Alert, Muted, Spinner, Button, Field } from "../widgets.slint";
+
+export struct PartyMember {
+    name: string,
+    host: bool,
+    connected: bool,
+}
+
+export global Party {
+    in property <bool> loading;
+    // Watch together is offered on this server for this profile.
+    in property <bool> offered;
+    in property <string> error;
+    in property <bool> in-room;
+    in property <string> code;
+    in property <int> count;
+    in property <bool> host;
+    // "connecting", "connected" or "closed".
+    in property <string> link;
+    in property <bool> lobby;
+    in property <[PartyMember]> members;
+    in property <bool> busy;
+    callback join(string);
+    callback leave();
+
+    // Words the Rust side shows as toasts.
+    public pure function word(key: string) -> string {
+        if (key == "hostControls") { return @tr("Only the host controls playback in this Watch Party."); }
+        if (key == "endedByHost") { return @tr("The Watch Party has ended."); }
+        if (key == "replaced") { return @tr("This profile joined the Watch Party on another device."); }
+        if (key == "lost") { return @tr("The Watch Party connection was lost."); }
+        if (key == "startFailed") { return @tr("The Watch Party's title could not be played here."); }
+        return key;
+    }
+
+    pure function link-word() -> string {
+        if (link == "connected") { return @tr("connected"); }
+        if (link == "connecting") { return @tr("connecting"); }
+        return @tr("disconnected");
+    }
+
+    public pure function summary() -> string {
+        return @tr("{n} viewer" | "{n} viewers" % count) + " · " + (host ? @tr("you host") : @tr("you are a guest"))
+            + " · " + link-word();
+    }
+}
+
+component Card inherits Rectangle {
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.card;
+    height: body.preferred-height;
+    body := VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        @children
+    }
+}
+
+component MemberPill inherits Rectangle {
+    in property <PartyMember> member;
+    height: 30px;
+    width: words.preferred-width + 24px;
+    border-radius: 15px;
+    border-width: 1px;
+    border-color: Theme.border;
+    opacity: member.connected ? 1 : 0.5;
+    accessible-role: text;
+    accessible-label: member.connected ? words.text : words.text + ", " + @tr("disconnected");
+    words := Text {
+        text: member.host ? member.name + " · " + @tr("host") : member.name;
+        font-size: Theme.text-sm;
+        color: Theme.foreground;
+        vertical-alignment: center;
+    }
+}
+
+export component PartyPage inherits VerticalLayout {
+    spacing: 24px;
+    alignment: start;
+    Text {
+        text: @tr("Watch Party");
+        font-size: Theme.text-3xl;
+        font-weight: 700;
+        color: Theme.foreground;
+    }
+    if Party.error != "": Alert {
+        text: Party.error;
+    }
+    if Party.loading && !Party.in-room: HorizontalLayout {
+        alignment: start;
+        Spinner { }
+    }
+    if !Party.loading && !Party.offered && !Party.in-room: Muted {
+        text: @tr("Watch Together is not available on this server for this profile.");
+        wrap: word-wrap;
+    }
+    if Party.in-room: Card {
+        max-width: 640px;
+        accessible-role: groupbox;
+        accessible-label: @tr("Watch Party");
+        Muted {
+            text: @tr("You are in a Watch Party. Share this code:");
+            wrap: word-wrap;
+        }
+        Text {
+            text: Party.code;
+            font-family: "Consolas";
+            font-size: 32px;
+            letter-spacing: 2px;
+            color: Theme.foreground;
+            accessible-role: text;
+            accessible-label: @tr("Room code") + " " + Party.code;
+        }
+        Text {
+            text: Party.summary();
+            font-size: Theme.text-sm;
+            color: Theme.foreground;
+        }
+        if Party.members.length > 0: HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            for m in Party.members: MemberPill {
+                member: m;
+            }
+        }
+        if Party.lobby: Muted {
+            text: @tr("Waiting for the host to pick something to watch.");
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: Party.host ? @tr("End party") : @tr("Leave party");
+                clicked => { Party.leave(); }
+            }
+        }
+    }
+    if Party.offered && !Party.in-room: Card {
+        max-width: 640px;
+        accessible-role: groupbox;
+        accessible-label: @tr("Join");
+        Muted {
+            text: @tr("Enter the code a friend shares to watch in sync with them.");
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            code := Field {
+                horizontal-stretch: 1;
+                label: @tr("Room code");
+                placeholder: @tr("Code");
+                accepted(t) => {
+                    if (t != "" && !Party.busy) { Party.join(t); }
+                }
+            }
+            Button {
+                variant: "primary";
+                text: @tr("Join");
+                busy: Party.busy;
+                enabled: code.text != "" && !Party.busy;
+                clicked => { Party.join(code.text); }
+            }
+        }
+        Muted {
+            text: @tr("To start a party, open a movie or episode and choose More → Watch together. Friends can join from any app with the code.");
+            wrap: word-wrap;
+            font-size: Theme.text-xs;
+        }
+    }
+}

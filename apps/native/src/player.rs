@@ -2,6 +2,7 @@
 //! `PlayerView`, reduced to what the controls show).
 use crate::app::{ctx, toast, toast_error};
 use crate::catalog::{self, PlayRequest};
+use crate::party;
 use crate::play::{self, format_time, track_label};
 use crate::playback::controller::SubtitleChoice;
 use crate::playback::host::PlayerHost;
@@ -91,10 +92,25 @@ pub fn create(_main: &AppWindow) -> Result<Player, Box<dyn std::error::Error>> {
 fn wire(w: &PlayerWindow) {
     let p = w.global::<PlayerGlobal>();
     p.on_time_text(|s| format_time(f64::from(s)).into());
-    p.on_toggle_pause(|| crate::playback::commands::player_pause(host(), None));
-    p.on_seek(|s| run(async move { crate::playback::commands::player_seek(host(), f64::from(s), false).await }));
-    p.on_skip(|s| run(async move { crate::playback::commands::player_seek(host(), f64::from(s), true).await }));
-    p.on_stop(|| run(async move { crate::playback::commands::player_stop(host()).await }));
+    p.on_toggle_pause(|| {
+        if !party::gate(party::Request::TogglePause) {
+            crate::playback::commands::player_pause(host(), None);
+        }
+    });
+    p.on_seek(|s| {
+        if !party::gate(party::Request::Seek(f64::from(s))) {
+            room_seek(f64::from(s));
+        }
+    });
+    p.on_skip(|s| {
+        if !party::gate(party::Request::Skip(f64::from(s))) {
+            run(async move { crate::playback::commands::player_seek(host(), f64::from(s), true).await });
+        }
+    });
+    p.on_stop(|| {
+        party::left_player();
+        room_stop();
+    });
     p.on_set_volume(|v| {
         set("volume", format!("{:.0}", v.clamp(0.0, 100.0)));
         set("mute", "no".into());
@@ -181,6 +197,9 @@ struct Start {
     choice: Option<play::Choice>,
     /// A quality picked on the title page for this play only.
     quality: Option<String>,
+    /// A Watch Party's selection: its file and where the room is.
+    file: Option<String>,
+    at: Option<f64>,
 }
 
 /// Play or resume an item (a card's or the detail page's Play button).
@@ -192,6 +211,61 @@ pub fn play(id: String, from_start: bool) {
             ..Start::default()
         },
     );
+}
+
+/// Play a Watch Party's selection from where the room is.
+pub fn play_room(server: String, id: String, file: Option<String>, at: f64) {
+    if server != ctx().server() {
+        return;
+    }
+    start(
+        id,
+        Start {
+            file,
+            at: Some(at),
+            automatic: true,
+            ..Start::default()
+        },
+    );
+}
+
+/// The title playing now (any title opened since start; a party checks it against its live session).
+pub fn playing_id() -> Option<String> {
+    NOW.with(|n| n.borrow().as_ref().map(|n| n.watch.content_id.clone()))
+}
+
+/// Where the player is, for the room.
+pub struct Reading {
+    pub position: f64,
+    pub paused: bool,
+    /// Loading, seeking or buffering.
+    pub settling: bool,
+}
+
+pub fn reading() -> Option<Reading> {
+    let mut out = None;
+    with_window(|w| {
+        let p = w.global::<PlayerGlobal>();
+        out = Some(Reading {
+            position: f64::from(p.get_position()),
+            paused: p.get_paused(),
+            settling: p.get_loading() || p.get_buffering(),
+        });
+    });
+    out
+}
+
+/// Transport the room asks for (never gated).
+pub fn room_seek(seconds: f64) {
+    run(async move { crate::playback::commands::player_seek(host(), seconds, false).await });
+}
+
+pub fn room_pause(paused: bool) {
+    crate::playback::commands::player_pause(host(), Some(paused));
+}
+
+pub fn room_stop() {
+    run(async move { crate::playback::commands::player_stop(host()).await });
 }
 
 /// Play with the version and tracks picked on the title page.
@@ -241,6 +315,20 @@ async fn prepare_and_play(server: &str, id: &str, opts: &Start, mine: u64) -> Re
         .choice
         .clone()
         .filter(|c| w.versions.iter().any(|v| v.file_id == c.file_id));
+    let room_file = opts
+        .file
+        .as_ref()
+        .and_then(|f| w.versions.iter().find(|v| &v.file_id == f));
+    let picked = picked.or_else(|| {
+        room_file.map(|v| {
+            let audio = play::default_audio(v);
+            play::Choice {
+                file_id: v.file_id.clone(),
+                audio_index: audio,
+                subtitle_index: play::default_subtitle(&w, v, audio),
+            }
+        })
+    });
     let Some(choice) = picked.or_else(|| play::default_choice(&w)) else {
         return Ok(false);
     };
@@ -274,7 +362,9 @@ async fn prepare_and_play(server: &str, id: &str, opts: &Start, mine: u64) -> Re
         server_id: server.to_owned(),
         item_id: w.content_id.clone(),
         file_id: choice.file_id.clone(),
-        start_seconds: if opts.from_start {
+        start_seconds: if let Some(at) = opts.at {
+            at
+        } else if opts.from_start {
             0.0
         } else {
             play::resume_position(&w)
@@ -510,6 +600,7 @@ fn notice(p: serde_json::Value) {
                 .cloned()
                 .and_then(|v| serde_json::from_value(v).ok())
                 .unwrap_or_default();
+            let session = p.get("session_id").and_then(|v| v.as_str()).map(str::to_owned);
             let _ = slint::invoke_from_event_loop(move || {
                 NOW.with(|n| {
                     if let Some(n) = n.borrow_mut().as_mut() {
@@ -517,6 +608,7 @@ fn notice(p: serde_json::Value) {
                     }
                 });
                 menus();
+                party::on_session(session);
             });
         }
         "error" => {
@@ -542,6 +634,7 @@ fn notice(p: serde_json::Value) {
             crate::events::refresh_soon(std::time::Duration::from_secs(1), std::time::Duration::from_secs(5));
         }
         "stopped" => {
+            let _ = slint::invoke_from_event_loop(|| party::on_session(None));
             crate::events::refresh_soon(std::time::Duration::from_secs(1), std::time::Duration::from_secs(5));
         }
         _ => {}
@@ -562,7 +655,10 @@ fn ended() {
         n.episodes.get(i + 1).map(|e| e.content_id.clone())
     });
     // shortcut: no "Are you still watching?" prompt or sleep timer yet; autoplay runs on until the season ends.
-    if autoplay && let Some(id) = next {
+    if autoplay
+        && !party::active()
+        && let Some(id) = next
+    {
         start(
             id,
             Start {
