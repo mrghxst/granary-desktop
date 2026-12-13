@@ -112,6 +112,8 @@ impl From<CatalogQueryArgs> for CatalogQuery {
             source: clean(a.source).filter(|s| SOURCES.contains(&s.as_str())),
             person_id: clean(a.person_id),
             collection_id: clean(a.collection_id),
+            section_id: None,
+            scope: None,
             name_prefix: clean(a.name_prefix).filter(|p| p.chars().count() == 1),
             genre: clean(a.genre),
             year_min: a.year_min.filter(|y| (1800..=3000).contains(y)),

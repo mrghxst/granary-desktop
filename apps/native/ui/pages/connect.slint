@@ -1,0 +1,511 @@
+// Before the library: the server list, adding a server, signing in and choosing a profile.
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Errors } from "../errors.slint";
+import { Button, Field, Alert, Muted, Heading, Spinner, Icon, Pressable, FocusRing } from "../widgets.slint";
+
+export struct ServerRow {
+    id: string,
+    origin: string,
+    signed-in: bool,
+    username: string,
+    untested: bool,
+    insecure: bool,
+}
+
+export struct ProfileRow {
+    id: string,
+    name: string,
+    initial: string,
+    kids: bool,
+    locked: bool,
+    avatar: image,
+    has-avatar: bool,
+}
+
+export global Connect {
+    // Server list
+    in property <bool> loading: true;
+    in property <[ServerRow]> servers;
+    in property <string> error-code;
+    in property <string> error-detail;
+    in property <string> status;
+    in-out property <string> confirm-remove;
+    callback open(ServerRow);
+    callback sign-out(ServerRow);
+    callback remove(ServerRow);
+    callback add();
+    callback settings();
+    callback about();
+
+    // Add server
+    in-out property <string> url;
+    in property <bool> probing;
+    in property <bool> probed;
+    in property <string> probe-version;
+    in property <bool> probe-insecure;
+    in property <bool> probe-untested;
+    in property <string> probe-reported-origin;
+    in property <bool> probe-known;
+    callback check(string);
+    callback confirm-add();
+    callback cancel();
+
+    // Sign in
+    in property <string> login-server;
+    in property <bool> login-revoked;
+    in property <bool> login-busy;
+    in property <bool> password-change;
+    in-out property <string> username;
+    callback sign-in(string /* username */, string /* password */);
+
+    // Profiles
+    in property <bool> profiles-loading;
+    in property <[ProfileRow]> profiles;
+    in property <string> pin-for;
+    in property <string> pin-name;
+    in property <bool> profile-busy;
+    callback pick(ProfileRow);
+    callback unlock(string /* pin */);
+    callback back-to-servers();
+}
+
+component Panel inherits Rectangle {
+    border-radius: 16px;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.border;
+    VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+        @children
+    }
+}
+
+component Centered inherits Rectangle {
+    in property <length> column-width: 560px;
+    Flickable {
+        content-height: max(self.height, col.preferred-height + 96px);
+        col := VerticalLayout {
+            x: (parent.width - self.width) / 2;
+            y: max(48px, (parent.height - self.preferred-height) / 2);
+            width: min(root.column-width, parent.width - 48px);
+            height: self.preferred-height;
+            spacing: 20px;
+            @children
+        }
+    }
+}
+
+export component ServersPage inherits Centered {
+    Heading {
+        text: @tr("Welcome to Granary");
+        font-size: Theme.text-3xl;
+        horizontal-alignment: center;
+    }
+    Panel {
+        if Connect.loading: HorizontalLayout {
+            alignment: center;
+            Spinner { }
+        }
+        if !Connect.loading && Connect.servers.length > 0: VerticalLayout {
+            spacing: 12px;
+            Text {
+                text: @tr("Servers");
+                font-size: Theme.text-lg;
+                font-weight: 700;
+                color: Theme.foreground;
+            }
+            for s in Connect.servers: Rectangle {
+                border-radius: Theme.radius-sm;
+                background: Theme.background;
+                border-width: 1px;
+                border-color: Theme.border;
+                HorizontalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: s.origin;
+                            overflow: elide;
+                            font-weight: 600;
+                            font-size: Theme.text-sm;
+                            color: Theme.foreground;
+                        }
+                        Text {
+                            text: (s.signed-in ? @tr("Signed in as {}", s.username) : @tr("Not signed in"))
+                                + (s.untested ? " · " + @tr("Untested server version") : "")
+                                + (s.insecure ? " · " + @tr("Unencrypted (http)") : "");
+                            overflow: elide;
+                            font-size: Theme.text-xs;
+                            color: Theme.muted-foreground;
+                        }
+                    }
+                    Button {
+                        text: s.signed-in ? @tr("Open") : @tr("Sign in");
+                        variant: "primary";
+                        clicked => { Connect.open(s); }
+                    }
+                    if s.signed-in && Connect.confirm-remove != s.id: Button {
+                        text: @tr("Sign out");
+                        variant: "ghost";
+                        clicked => { Connect.sign-out(s); }
+                    }
+                    if Connect.confirm-remove != s.id: Button {
+                        text: @tr("Remove");
+                        variant: "ghost";
+                        clicked => { Connect.confirm-remove = s.id; }
+                    }
+                    if Connect.confirm-remove == s.id: Button {
+                        text: @tr("Remove and forget sign-in");
+                        variant: "destructive";
+                        clicked => {
+                            Connect.confirm-remove = "";
+                            Connect.remove(s);
+                        }
+                    }
+                    if Connect.confirm-remove == s.id: Button {
+                        text: @tr("Cancel");
+                        variant: "ghost";
+                        clicked => { Connect.confirm-remove = ""; }
+                    }
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: @tr("Add server");
+                    has-icon: true;
+                    icon: Icons.plus;
+                    clicked => { Connect.add(); }
+                }
+            }
+        }
+        if !Connect.loading && Connect.servers.length == 0: VerticalLayout {
+            spacing: 10px;
+            Text {
+                text: @tr("Welcome to Granary");
+                font-size: Theme.text-lg;
+                font-weight: 700;
+                color: Theme.foreground;
+            }
+            Muted {
+                text: "1. " + @tr("Add your Silo server by its address (for example https://media.example.com).");
+            }
+            Muted {
+                text: "2. " + @tr("Sign in and pick your profile.");
+            }
+            Muted {
+                text: "3. " + @tr("Browse your libraries and play: video runs in the native player with HDR and refresh-rate matching for your monitor.");
+            }
+            Muted {
+                text: @tr("Your password is never stored; Granary keeps only the server's session token in Windows Credential Manager.");
+                font-size: Theme.text-xs;
+            }
+            Button {
+                text: @tr("Connect to a server");
+                variant: "primary";
+                clicked => { Connect.add(); }
+            }
+        }
+        if Connect.error-code != "": Alert {
+            text: Errors.message(Connect.error-code, Connect.error-detail);
+            retry: false;
+        }
+    }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        Button {
+            text: @tr("Settings");
+            variant: "ghost";
+            clicked => { Connect.settings(); }
+        }
+        Button {
+            text: @tr("About");
+            variant: "ghost";
+            clicked => { Connect.about(); }
+        }
+    }
+    Muted {
+        text: Connect.status;
+        horizontal-alignment: center;
+        font-size: Theme.text-xs;
+    }
+}
+
+export component AddServerPage inherits Centered {
+    Heading {
+        text: @tr("Add a server");
+    }
+    Panel {
+        Text {
+            text: @tr("Server address");
+            font-size: Theme.text-sm;
+            font-weight: 600;
+            color: Theme.foreground;
+        }
+        url := Field {
+            placeholder: "https://media.example.com";
+            label: @tr("Server address");
+            type: InputType.text;
+            text <=> Connect.url;
+            accepted(t) => { if (t != "" && !Connect.probing) { Connect.check(t); } }
+            init => { self.focus-input(); }
+        }
+        Muted {
+            text: @tr("The address you use for the Silo web app. Without a scheme, https:// is assumed.");
+            font-size: Theme.text-xs;
+        }
+        if Connect.error-code != "": Alert {
+            text: Errors.message(Connect.error-code, Connect.error-detail);
+            retry: false;
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button {
+                text: @tr("Cancel");
+                variant: "ghost";
+                clicked => { Connect.cancel(); }
+            }
+            Button {
+                text: Connect.probing ? @tr("Checking…") : @tr("Check");
+                variant: Connect.probed ? "secondary" : "primary";
+                busy: Connect.probing;
+                enabled: !Connect.probing && Connect.url != "";
+                clicked => { Connect.check(Connect.url); }
+            }
+        }
+    }
+    if Connect.probed: Panel {
+        VerticalLayout {
+            spacing: 4px;
+            Text {
+                text: @tr("Found a Silo server");
+                font-weight: 600;
+                font-size: Theme.text-base;
+                color: Theme.foreground;
+            }
+            Muted {
+                text: Connect.probe-version;
+            }
+        }
+        if Connect.probe-insecure: Alert {
+            retry: false;
+            text: @tr("This address uses plain http. Your password and everything you watch travel unencrypted. Use https if the server offers it.");
+        }
+        if Connect.probe-untested: Alert {
+            retry: false;
+            text: @tr("Granary has not been tested with this server version. Most things should work; report anything that does not.");
+        }
+        if Connect.probe-reported-origin != "": Muted {
+            text: @tr("The server reports that it was reached as {}. If that is unexpected, a proxy or redirect sits in between.", Connect.probe-reported-origin);
+        }
+        if Connect.probe-known: Muted {
+            text: @tr("This server is already saved; adding it again updates its address.");
+        }
+        HorizontalLayout {
+            alignment: end;
+            Button {
+                text: Connect.probe-known ? @tr("Update address") : @tr("Add server");
+                variant: "primary";
+                enabled: !Connect.probing;
+                clicked => { Connect.confirm-add(); }
+            }
+        }
+    }
+}
+
+export component LoginPage inherits Centered {
+    Heading {
+        text: @tr("Sign in to {}", Connect.login-server);
+    }
+    Panel {
+        if Connect.login-revoked && Connect.error-code == "": Muted {
+            text: @tr("Your session ended. Please sign in again.");
+        }
+        Text {
+            text: @tr("Username");
+            font-size: Theme.text-sm;
+            font-weight: 600;
+            color: Theme.foreground;
+        }
+        user := Field {
+            label: @tr("Username");
+            text <=> Connect.username;
+            accepted => { pass.focus-input(); }
+            init => { self.focus-input(); }
+        }
+        Text {
+            text: @tr("Password");
+            font-size: Theme.text-sm;
+            font-weight: 600;
+            color: Theme.foreground;
+        }
+        pass := Field {
+            label: @tr("Password");
+            password: true;
+            accepted(p) => {
+                if (Connect.username != "" && p != "" && !Connect.login-busy) {
+                    Connect.sign-in(Connect.username, p);
+                    self.text = "";
+                }
+            }
+        }
+        if Connect.error-code != "": Alert {
+            text: Errors.message(Connect.error-code, Connect.error-detail);
+            retry: false;
+        }
+        if Connect.password-change: Alert {
+            retry: false;
+            text: @tr("This account has a temporary password. Change it in the Silo web app, then sign in here again.");
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button {
+                text: @tr("Cancel");
+                variant: "ghost";
+                clicked => { Connect.cancel(); }
+            }
+            Button {
+                text: Connect.login-busy ? @tr("Signing in…") : @tr("Sign in");
+                variant: "primary";
+                busy: Connect.login-busy;
+                enabled: !Connect.login-busy && Connect.username != "" && pass.text != "";
+                clicked => {
+                    Connect.sign-in(Connect.username, pass.text);
+                    pass.text = "";
+                }
+            }
+        }
+    }
+}
+
+component ProfileTile inherits Pressable {
+    in property <ProfileRow> p;
+    in property <bool> chosen;
+    label: p.name;
+    width: 150px;
+    height: 180px;
+    accessible-checked: chosen;
+    Rectangle {
+        border-radius: Theme.radius;
+        background: root.hovered ? Theme.surface-hover : Theme.card;
+        border-width: 1px;
+        border-color: root.chosen ? Theme.ring : Theme.border;
+        animate background { duration: Theme.pace; }
+        VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+            alignment: center;
+            Rectangle {
+                width: 80px;
+                height: 80px;
+                border-radius: 40px;
+                background: Theme.surface-raised;
+                clip: true;
+                if root.p.has-avatar: Image {
+                    source: root.p.avatar;
+                    image-fit: cover;
+                    width: parent.width;
+                    height: parent.height;
+                }
+                if !root.p.has-avatar: Text {
+                    text: root.p.initial;
+                    font-size: 32px;
+                    font-weight: 700;
+                    color: Theme.foreground;
+                }
+            }
+            Text {
+                text: root.p.name;
+                horizontal-alignment: center;
+                overflow: elide;
+                font-weight: 600;
+                font-size: Theme.text-sm;
+                color: Theme.foreground;
+            }
+            Text {
+                text: (root.p.kids ? @tr("Kids") : "") + (root.p.kids && root.p.locked ? " · " : "") + (root.p.locked ? @tr("PIN") : "");
+                horizontal-alignment: center;
+                font-size: Theme.text-xs;
+                color: Theme.muted-foreground;
+            }
+        }
+    }
+    FocusRing {
+        target-width: parent.width;
+        target-height: parent.height;
+        shown: root.has-focus;
+        radius: Theme.radius;
+    }
+}
+
+export component ProfilesPage inherits Centered {
+    column-width: 820px;
+    HorizontalLayout {
+        alignment: start;
+        Button {
+            text: @tr("Servers");
+            variant: "ghost";
+            has-icon: true;
+            icon: Icons.arrow-left;
+            clicked => { Connect.back-to-servers(); }
+        }
+    }
+    Heading {
+        text: @tr("Who is watching?");
+        font-size: Theme.text-3xl;
+        horizontal-alignment: center;
+    }
+    if Connect.profiles-loading: HorizontalLayout {
+        alignment: center;
+        Spinner { }
+    }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 16px;
+        for p in Connect.profiles: ProfileTile {
+            p: p;
+            chosen: Connect.pin-for == p.id;
+            enabled: !Connect.profile-busy;
+            clicked => { Connect.pick(p); }
+        }
+    }
+    if Connect.pin-for != "": HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        pin := Field {
+            width: 220px;
+            label: @tr("PIN for {}", Connect.pin-name);
+            placeholder: @tr("PIN for {}", Connect.pin-name);
+            password: true;
+            type: InputType.number;
+            accepted(t) => {
+                if (t != "") {
+                    Connect.unlock(t);
+                    self.text = "";
+                }
+            }
+            init => { self.focus-input(); }
+        }
+        Button {
+            text: @tr("Unlock");
+            variant: "primary";
+            enabled: !Connect.profile-busy && pin.text != "";
+            clicked => {
+                Connect.unlock(pin.text);
+                pin.text = "";
+            }
+        }
+    }
+    if Connect.error-code != "": Alert {
+        text: Errors.message(Connect.error-code, Connect.error-detail);
+        retry: false;
+    }
+}

@@ -1,0 +1,149 @@
+//! Artwork for the UI: fetched through the same path the WebView used (`catalog::serve_image`: the bounded disk
+//! cache, stale-while-revalidate, credential-free fetch, raster types only), decoded and scaled down to the size it
+//! is drawn at on a worker thread, and kept in a small in-memory cache of decoded pictures.
+use crate::shim::{AppHandle, async_runtime};
+use slint::{Rgba8Pixel, SharedPixelBuffer};
+use std::collections::{HashMap, VecDeque};
+use std::sync::Mutex;
+
+pub type Pixels = SharedPixelBuffer<Rgba8Pixel>;
+
+/// Decoded pictures kept in memory (least recently used dropped first).
+const MEM_BYTES: usize = 160 * 1024 * 1024;
+
+#[derive(Default)]
+struct Mem {
+    map: HashMap<String, Pixels>,
+    order: VecDeque<String>,
+    bytes: usize,
+}
+
+static MEM: Mutex<Option<Mem>> = Mutex::new(None);
+
+fn mem_get(key: &str) -> Option<Pixels> {
+    let mut g = MEM.lock().unwrap_or_else(|e| e.into_inner());
+    let m = g.get_or_insert_with(Mem::default);
+    let hit = m.map.get(key).cloned()?;
+    if let Some(pos) = m.order.iter().position(|k| k == key) {
+        m.order.remove(pos);
+    }
+    m.order.push_back(key.to_owned());
+    Some(hit)
+}
+
+fn mem_put(key: String, px: Pixels) {
+    let size = px.as_bytes().len();
+    let mut g = MEM.lock().unwrap_or_else(|e| e.into_inner());
+    let m = g.get_or_insert_with(Mem::default);
+    if m.map.insert(key.clone(), px).is_none() {
+        m.bytes += size;
+        m.order.push_back(key);
+    }
+    while m.bytes > MEM_BYTES {
+        let Some(old) = m.order.pop_front() else { break };
+        if let Some(p) = m.map.remove(&old) {
+            m.bytes = m.bytes.saturating_sub(p.as_bytes().len());
+        }
+    }
+}
+
+/// Drop every decoded picture (artwork cache cleared in Settings).
+pub fn clear_memory() {
+    *MEM.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+/// The URI `catalog::serve_image` understands (`http://granary-img.localhost/<serverId>?u=<reference>`).
+pub fn uri(server_id: &str, reference: &str) -> String {
+    let mut u = url::Url::parse("http://granary-img.localhost/").unwrap_or_else(|_| unreachable_url());
+    if let Ok(mut seg) = u.path_segments_mut() {
+        seg.clear().push(server_id);
+    }
+    u.query_pairs_mut().append_pair("u", reference);
+    u.into()
+}
+
+fn unreachable_url() -> url::Url {
+    // The literal above always parses; this keeps the code free of unwrap.
+    url::Url::parse("http://localhost/").unwrap_or_else(|_| std::process::abort())
+}
+
+/// Fetch, decode and scale one picture so it covers `w`×`h` physical pixels (aspect kept). `None` when it is missing
+/// or not an image.
+pub async fn load(app: &AppHandle, server_id: &str, reference: &str, w: u32, h: u32) -> Option<Pixels> {
+    if reference.is_empty() || server_id.is_empty() {
+        return None;
+    }
+    let key = format!("{server_id}|{reference}|{w}x{h}");
+    if let Some(hit) = mem_get(&key) {
+        return Some(hit);
+    }
+    let resp = crate::catalog::serve_image(app, &uri(server_id, reference)).await;
+    if resp.status() != crate::shim::http::StatusCode::OK {
+        tracing::debug!(status = ?resp.status(), "artwork unavailable");
+        return None;
+    }
+    let bytes = resp.body;
+    let Some(px) = async_runtime::spawn_blocking(move || decode(&bytes, w, h))
+        .await
+        .ok()
+        .flatten()
+    else {
+        tracing::debug!("artwork could not be decoded");
+        return None;
+    };
+    mem_put(key, px.clone());
+    Some(px)
+}
+
+/// Decode and scale to cover `w`×`h` (never up). Exposed for tests.
+pub fn decode(bytes: &[u8], w: u32, h: u32) -> Option<Pixels> {
+    let img = image::load_from_memory(bytes).ok()?;
+    let (iw, ih) = (img.width().max(1), img.height().max(1));
+    let scale = (w as f32 / iw as f32).max(h as f32 / ih as f32).min(1.0);
+    let img = if scale < 0.98 {
+        img.resize(
+            ((iw as f32 * scale).round() as u32).max(1),
+            ((ih as f32 * scale).round() as u32).max(1),
+            image::imageops::FilterType::Triangle,
+        )
+    } else {
+        img
+    };
+    let rgba = img.to_rgba8();
+    Some(SharedPixelBuffer::clone_from_slice(
+        rgba.as_raw(),
+        rgba.width(),
+        rgba.height(),
+    ))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)] // test code
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_uri_round_trips_through_the_artwork_handler_format() {
+        let u = uri("srv 1", "/api/v2/images/a?x=1&y=2");
+        let parsed = url::Url::parse(&u).unwrap();
+        assert_eq!(parsed.host_str(), Some("granary-img.localhost"));
+        assert_eq!(parsed.path_segments().unwrap().next(), Some("srv%201"));
+        assert_eq!(
+            parsed.query_pairs().find(|(k, _)| k == "u").unwrap().1,
+            "/api/v2/images/a?x=1&y=2"
+        );
+    }
+
+    #[test]
+    fn pictures_are_scaled_down_to_cover_never_up() {
+        let mut png = Vec::new();
+        image::RgbaImage::from_pixel(400, 600, image::Rgba([1, 2, 3, 255]))
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let px = decode(&png, 200, 200).unwrap();
+        assert_eq!((px.width(), px.height()), (200, 300));
+        let px = decode(&png, 800, 800).unwrap();
+        assert_eq!((px.width(), px.height()), (400, 600));
+        assert!(decode(b"not an image", 10, 10).is_none());
+    }
+}

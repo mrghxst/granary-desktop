@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["apps/desktop/src-tauri", "crates/player", "crates/display", "crates/silo-api"]
+members = ["apps/desktop/src-tauri", "apps/native", "crates/player", "crates/display", "crates/silo-api"]
 
 [workspace.package]
 version = "0.8.3"

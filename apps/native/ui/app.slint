@@ -1,0 +1,124 @@
+// Granary's main window: title bar, sidebar and the page on screen. Pages without a sidebar (server list, sign-in,
+// profiles) fill the window under the title bar.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Errors } from "errors.slint";
+import { Card, Section, GridLine, NavEntry, Choice, Person, Fact } from "data.slint";
+import { Icon, Button, IconButton, Spinner } from "widgets.slint";
+import { CardActions } from "cards.slint";
+import { Nav, TitleBar, Sidebar } from "shell.slint";
+import { HomePage, Home } from "pages/home.slint";
+import { Connect, ServersPage, AddServerPage, LoginPage, ProfilesPage, ServerRow, ProfileRow } from "pages/connect.slint";
+
+export { Theme, Errors, Card, Section, GridLine, NavEntry, Choice, Person, Fact, CardActions, Nav, HomePage, Connect, ServerRow, ProfileRow }
+
+// The scroll position of the page on screen; the Rust side keeps one per history entry (Back returns to it).
+export global PageScroll {
+    in-out property <length> y;
+    in property <length> content-max: 2400px;
+}
+
+export global Toast {
+    in property <string> text;
+    in property <bool> shown;
+}
+
+component Scroller inherits ScrollView {
+    content-y <=> PageScroll.y;
+    content-height: max(self.visible-height, inner.preferred-height);
+    content-width: self.visible-width;
+    inner := VerticalLayout {
+        alignment: start;
+        x: (parent.visible-width - self.width) / 2;
+        width: min(PageScroll.content-max, parent.visible-width);
+        padding-left: parent.visible-width >= 1280px ? 48px : parent.visible-width >= 1024px ? 40px : 24px;
+        padding-right: self.padding-left;
+        padding-top: 20px;
+        padding-bottom: 48px;
+        @children
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Granary";
+    icon: @image-url("granary.png");
+    preferred-width: 1440px;
+    preferred-height: 900px;
+    min-width: 960px;
+    min-height: 600px;
+    background: Theme.background;
+    default-font-family: Theme.font;
+    default-font-size: Theme.text-base;
+
+    out property <length> sidebar-width: !shell ? 0 : self.width >= 1024px ? 260px : 64px;
+    property <bool> shell: Nav.signed-in && Nav.page != "servers" && Nav.page != "add-server" && Nav.page != "login" && Nav.page != "profiles";
+
+    callback key(KeyEvent) -> bool;
+
+    fs := FocusScope {
+        key-pressed(e) => {
+            if (root.key(e)) {
+                return accept;
+            }
+            reject
+        }
+        Rectangle {
+            // Below the title bar, whose left part carries the wordmark over the sidebar's colour.
+            if root.shell: Rectangle {
+                x: 0;
+                y: 0;
+                width: root.sidebar-width;
+                height: 40px;
+                background: Theme.sidebar;
+            }
+            if root.shell: Sidebar {
+                x: 0;
+                y: 40px;
+                width: root.sidebar-width;
+                height: parent.height - 40px;
+                compact: root.sidebar-width < 100px;
+            }
+            Rectangle {
+                x: root.sidebar-width;
+                y: 40px;
+                width: parent.width - root.sidebar-width;
+                height: parent.height - 40px;
+                if Nav.page == "servers": ServersPage { }
+                if Nav.page == "add-server": AddServerPage { }
+                if Nav.page == "login": LoginPage { }
+                if Nav.page == "profiles": ProfilesPage { }
+                if Nav.page == "home": Scroller {
+                    Home { }
+                }
+            }
+            TitleBar {
+                y: 0;
+                width: parent.width;
+                sidebar-width: root.sidebar-width;
+            }
+            if Toast.shown: Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: parent.height - self.height - 28px;
+                width: min(520px, t.preferred-width + 40px);
+                height: max(44px, t.preferred-height + 24px);
+                border-radius: 22px;
+                background: Theme.popover;
+                border-width: 1px;
+                border-color: Theme.border;
+                drop-shadow-blur: 24px;
+                drop-shadow-color: black.with-alpha(0.5);
+                accessible-role: text;
+                accessible-label: Toast.text;
+                t := Text {
+                    width: min(480px, self.preferred-width);
+                    text: Toast.text;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                    color: Theme.foreground;
+                    font-size: Theme.text-sm;
+                }
+            }
+        }
+    }
+}

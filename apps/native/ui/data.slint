@@ -1,0 +1,69 @@
+// Data shapes the Rust side fills (src/app.rs and the page controllers).
+
+// One title card: poster (2:3), square (audiobook) or wide (16:9) artwork with its caption.
+export struct Card {
+    id: string,
+    // What Play starts (a series card plays its next episode).
+    play-id: string,
+    kind: string,
+    title: string,
+    subtitle: string,
+    // Audiobooks: the authors line, and the time left while partway through ("1h 5m").
+    author: string,
+    time-left: string,
+    image: image,
+    has-image: bool,
+    wide: bool,
+    square: bool,
+    progress: float,
+    played: bool,
+    tags: [string],
+    // The home surface it sits on ("continue_watching", "next_up" or empty).
+    surface: string,
+    can-play: bool,
+    can-from-start: bool,
+    can-watched: bool,
+    can-unwatched: bool,
+    can-dismiss: bool,
+}
+
+// A titled horizontal row. `link` opens its full list (the row's "explore all" page).
+export struct Section {
+    id: string,
+    title: string,
+    wide: bool,
+    link: bool,
+    cards: [Card],
+}
+
+// A line of the virtualised grid: as many cards as fit the width.
+export struct GridLine {
+    cards: [Card],
+}
+
+export struct NavEntry {
+    id: string,
+    label: string,
+    icon: image,
+    badge: int,
+}
+
+// A choice in a menu or a select.
+export struct Choice {
+    value: string,
+    label: string,
+    selected: bool,
+}
+
+export struct Person {
+    id: string,
+    name: string,
+    role: string,
+    image: image,
+    has-image: bool,
+}
+
+export struct Fact {
+    label: string,
+    value: string,
+}

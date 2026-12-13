@@ -1,0 +1,127 @@
+// Home: the featured banner and the server's home rows. A row title opens its "explore all" page.
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Card, Section } from "../data.slint";
+import { Button, Alert, Muted, Spinner, Icon } from "../widgets.slint";
+import { MediaRow, CardActions } from "../cards.slint";
+
+export global HomePage {
+    in property <bool> loading;
+    in property <string> error;
+    in property <bool> has-hero;
+    in property <Card> hero;
+    in property <string> hero-overview;
+    in property <image> hero-backdrop;
+    in property <[Section]> sections;
+    callback retry();
+    callback explore(Section);
+    callback near-end(Section);
+    callback edit-rows();
+}
+
+export component Hero inherits Rectangle {
+    in property <Card> card;
+    in property <string> overview;
+    in property <image> backdrop;
+    height: max(300px, min(420px, self.width * 0.3));
+    border-radius: 16px;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.border.with-alpha(0.6);
+    clip: true;
+    accessible-role: groupbox;
+    accessible-label: card.title;
+    Image {
+        x: parent.width * 0.25;
+        width: parent.width * 0.75;
+        height: parent.height;
+        source: root.backdrop;
+        image-fit: cover;
+        opacity: 0.75;
+    }
+    Rectangle {
+        background: @linear-gradient(90deg, Theme.card 0%, Theme.card 28%, Theme.card.with-alpha(0.7) 50%, transparent 85%);
+    }
+    Rectangle {
+        background: @linear-gradient(0deg, Theme.card.with-alpha(0.6) 0%, transparent 40%);
+    }
+    VerticalLayout {
+        x: 40px;
+        width: min(640px, parent.width - 80px);
+        padding-bottom: 36px;
+        spacing: 14px;
+        alignment: end;
+        Text {
+            text: root.card.title;
+            font-size: Theme.text-5xl;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            color: Theme.foreground;
+            wrap: word-wrap;
+        }
+        if root.overview != "": Text {
+            text: root.overview;
+            color: Theme.muted-foreground;
+            font-size: Theme.text-base;
+            wrap: word-wrap;
+            overflow: elide;
+            max-height: 3 * 22px;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Button {
+                text: @tr("Play");
+                variant: "primary";
+                has-icon: true;
+                icon: Icons.play;
+                clicked => { CardActions.play(root.card, false); }
+            }
+            Button {
+                text: @tr("Details");
+                has-icon: true;
+                icon: Icons.info;
+                clicked => { CardActions.open(root.card); }
+            }
+        }
+    }
+}
+
+export component Home inherits VerticalLayout {
+    spacing: 40px;
+    if HomePage.error != "": Alert {
+        text: HomePage.error;
+        retried => { HomePage.retry(); }
+    }
+    if HomePage.loading && HomePage.sections.length == 0: HorizontalLayout {
+        alignment: start;
+        spacing: 10px;
+        Spinner { }
+        Muted {
+            text: @tr("Loading…");
+        }
+    }
+    if HomePage.has-hero: Hero {
+        card: HomePage.hero;
+        overview: HomePage.hero-overview;
+        backdrop: HomePage.hero-backdrop;
+    }
+    if !HomePage.loading && HomePage.error == "" && HomePage.sections.length == 0: Muted {
+        text: @tr("Nothing here yet. Once your server has titles, they show up here.");
+    }
+    for s in HomePage.sections: MediaRow {
+        section: s;
+        open-all(x) => { HomePage.explore(x); }
+        near-end(x) => { HomePage.near-end(x); }
+    }
+    if !HomePage.loading: HorizontalLayout {
+        alignment: start;
+        Button {
+            text: @tr("Edit home rows");
+            variant: "ghost";
+            has-icon: true;
+            icon: Icons.sliders-horizontal;
+            clicked => { HomePage.edit-rows(); }
+        }
+    }
+}

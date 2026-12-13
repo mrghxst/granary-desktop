@@ -1,0 +1,78 @@
+[package]
+name = "granary-native"
+description = "Granary desktop client: native Slint UI (ADR-0017)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "granary-native"
+path = "src/main.rs"
+
+[build-dependencies]
+slint-build = "1.19.1"
+embed-resource = "3"
+
+[dependencies]
+# GPU renderer (Skia over OpenGL) for the 4K high-refresh target, software renderer as the fallback when no GPU
+# context can be created (docs/research/native-ui.md). `unstable-winit-030` gives the window handle for the title bar.
+slint = { version = "1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-skia-opengl", "renderer-software", "accessibility", "compat-1-2", "raw-window-handle-06", "unstable-winit-030"] }
+raw-window-handle = "0.6.2"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
+# rc: Arc<str> fields in host payloads (the Tauri build got it through tauri).
+serde = { workspace = true, features = ["rc"] }
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tracing-appender.workspace = true
+granary-player = { path = "../../crates/player" }
+granary-display = { path = "../../crates/display" }
+granary-silo-api = { path = "../../crates/silo-api" }
+tokio = { workspace = true, features = ["net", "io-util", "rt-multi-thread"] }
+url = "2.5.8"
+hyper = { version = "1.12.0", features = ["server", "http1"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
+http-body-util = "0.1.5"
+bytes = "1.12.1"
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+uuid = { version = "1.29.0", features = ["v4"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2", "charset", "json", "query", "system-proxy", "stream"] }
+zip = { version = "9.6.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# In-app updates (ADR-0015, now without the Tauri plugin): the same signed feed and minisign key.
+minisign-verify = "0.3.0"
+base64 = "0.22.1"
+semver = "1.0.28"
+
+[target.'cfg(windows)'.dependencies.windows]
+workspace = true
+features = [
+  "Foundation",
+  "Media",
+  "Win32_Foundation",
+  "Win32_Graphics_Direct3D",
+  "Win32_Graphics_Direct3D11",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Dxgi",
+  "Win32_Graphics_Gdi",
+  "Win32_Media_Audio",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Variant",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Power",
+  "Win32_System_Registry",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_System_WinRT",
+  "Win32_UI_Controls",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+]
+
+[lints]
+workspace = true

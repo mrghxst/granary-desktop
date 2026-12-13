@@ -1,0 +1,156 @@
+//! Page controllers: each loads its page's data into the page's Slint global and handles its callbacks.
+pub mod connect;
+pub mod home;
+pub mod home_rows;
+pub mod library;
+pub mod settings;
+pub mod shell;
+
+use crate::app::ctx;
+use crate::nav::Route;
+use crate::{AppWindow, CardActions, Nav};
+use slint::ComponentHandle;
+
+/// Load the data of the page on screen.
+pub fn load(w: &AppWindow, route: &Route) {
+    match route {
+        Route::Servers => {
+            shell::leave();
+            connect::load_servers(w);
+        }
+        Route::AddServer => connect::load_add(w),
+        Route::Login { server, revoked } => {
+            shell::leave();
+            connect::load_login(w, server, *revoked);
+        }
+        Route::Profiles { server, auto } => connect::load_profiles(w, server, *auto),
+        Route::Home => home::load(w),
+        _ => {}
+    }
+    title_zones(w);
+}
+
+/// Title-bar spans that are the UI's own controls (Back, search), so Windows does not treat them as the caption.
+pub fn title_zones(w: &AppWindow) {
+    let nav = w.global::<Nav>();
+    let side = w.get_sidebar_width();
+    let width = w.window().size().to_logical(w.window().scale_factor()).width;
+    let mut zones = Vec::new();
+    if nav.get_can_back() {
+        // Back sits right of the sidebar, but never over the wordmark (shell.slint TitleBar).
+        let x = side.max(100.0) + 12.0;
+        zones.push((x - 4.0, x + 36.0));
+    }
+    if nav.get_signed_in() {
+        let sw = 360f32.min(width - side - 3.0 * 46.0 - 120.0).max(0.0);
+        zones.push(((width - sw) / 2.0, (width + sw) / 2.0));
+    }
+    crate::window::set_title_zones(zones);
+}
+
+pub fn start(w: &AppWindow) {
+    connect::start(w);
+}
+
+/// Wire every page's callbacks once at startup.
+pub fn wire(w: &AppWindow) {
+    connect::wire(w);
+    home::wire(w);
+    library::wire(w);
+    settings::wire(w);
+
+    let nav = w.global::<Nav>();
+    nav.on_back(crate::app::back);
+    nav.on_go(|id| {
+        let route = match id.as_str() {
+            "home" => Route::Home,
+            "recommendations" => Route::Recommendations,
+            "requests" => Route::Requests,
+            "calendar" => Route::Calendar,
+            "notifications" => Route::Notifications,
+            "favorites" | "watchlist" | "history" => Route::List { source: id.to_string() },
+            "watch-party" => Route::WatchParty,
+            "collections" => Route::Collections,
+            "settings" => Route::Settings,
+            "about" => Route::About,
+            "servers" => Route::Servers,
+            "profiles" => Route::Profiles {
+                server: ctx().server(),
+                auto: false,
+            },
+            _ => return,
+        };
+        if matches!(route, Route::Servers | Route::Profiles { .. }) {
+            crate::app::navigate_reset(route);
+        } else {
+            crate::app::navigate(route);
+        }
+    });
+    nav.on_open_library(|id| {
+        crate::app::navigate(Route::Library {
+            id: id.to_string(),
+            tab: String::new(),
+        });
+    });
+    nav.on_search(|q| {
+        let q = q.to_string();
+        match crate::app::current() {
+            Some(Route::Search { .. }) if !q.trim().is_empty() => {
+                crate::app::amend(Route::Search { q: q.clone() });
+                crate::app::reload();
+            }
+            Some(Route::Search { .. }) => crate::app::back(),
+            _ if !q.trim().is_empty() => crate::app::navigate(Route::Search { q }),
+            _ => {}
+        }
+    });
+    nav.on_install_update(|| {
+        let app = ctx().app.clone();
+        crate::app::spawn(crate::update::update_install(app, ctx().state()), |_, r| {
+            if let Err(e) = r {
+                crate::app::toast_error(&e);
+            }
+        });
+    });
+    nav.on_minimize(crate::window::minimize);
+    nav.on_toggle_maximize(crate::window::toggle_maximize);
+    nav.on_close(crate::window::close);
+
+    let a = w.global::<CardActions>();
+    a.on_open(|c| {
+        let route = if c.kind == "audiobook" || c.kind == "ebook" || c.kind == "manga" || c.kind != "person" {
+            Route::Item { id: c.id.to_string() }
+        } else {
+            Route::Person { id: c.id.to_string() }
+        };
+        crate::app::navigate(route);
+    });
+    a.on_play(|c, from_start| crate::player::play(c.play_id.to_string(), from_start));
+    a.on_set_watched(|c, on| {
+        let server = ctx().server();
+        crate::app::spawn(
+            crate::catalog::catalog_set_flag(
+                ctx().state(),
+                server,
+                c.id.to_string(),
+                granary_silo_api::api::UserFlag::Watched,
+                on,
+            ),
+            |_, r| match r {
+                Ok(()) => crate::events::refresh_soon(std::time::Duration::ZERO, std::time::Duration::from_secs(1)),
+                Err(e) => crate::app::toast_error(&e),
+            },
+        );
+    });
+    a.on_dismiss(|c| {
+        let Some(item) = crate::cards::item(&c.id) else { return };
+        let Some(d) = crate::cards::dismissal(&item, &c.surface) else {
+            return;
+        };
+        let server = ctx().server();
+        crate::app::spawn(crate::catalog::home_dismiss(ctx().state(), server, d), |_, r| match r {
+            Ok(()) => crate::app::reload(),
+            Err(e) => crate::app::toast_error(&e),
+        });
+    });
+}

@@ -1024,6 +1024,13 @@ pub struct CatalogQuery {
     /// With `source=user_collection` or `library_collection`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub collection_id: Option<String>,
+    /// With `source=section`: a home or library row's full list ("explore all"), `CatalogBrowseInput.SectionID`
+    /// (`internal/apiv2/catalog_items.go@db2ac8d8` L36).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub section_id: Option<String>,
+    /// With `source=section`: `home` or `library` (the page the row is on; L35).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name_prefix: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

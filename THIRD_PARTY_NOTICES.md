@@ -35,6 +35,10 @@ pin bump (ADR-0005) and every change of bundled components.
   https://github.com/Silo-Server/silo-server. No Silo brand assets (logo, wordmark, icons) are used.
 - Plus Jakarta Sans (variable), via `@fontsource-variable/plus-jakarta-sans` 5.3.0 — SIL Open Font License 1.1,
   Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans).
+  The native build (`apps/native/ui/fonts`) carries the same font converted to TTF (latin and latin-ext subsets).
+- Lucide icons (`apps/native/ui/icons/*.svg`, from lucide-static) — ISC License, Copyright (c) for portions of
+  Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT); all other copyright (c) Lucide Contributors
+  2022 (https://lucide.dev/license).
 
 ## Application frameworks and libraries
 

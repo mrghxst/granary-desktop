@@ -1,0 +1,57 @@
+// User-facing text for every error code the host returns (crates/silo-api ApiError::code, the player's codes).
+// The Rust side passes codes; the text and its translation live here.
+export global Errors {
+    public pure function message(code: string, detail: string) -> string {
+        if (code == "invalid_url") { return @tr("That is not a valid server address."); }
+        if (code == "tls_expired") { return @tr("The server's certificate has expired."); }
+        if (code == "tls_not_yet_valid") { return @tr("The server's certificate is not valid yet. Check the date and time of this PC."); }
+        if (code == "tls_untrusted") { return @tr("The server's certificate is not trusted by Windows. If it uses your own certificate authority, install that authority in Windows first."); }
+        if (code == "tls_name_mismatch") { return @tr("The server's certificate does not match this address."); }
+        if (code == "tls_revoked") { return @tr("The server's certificate has been revoked."); }
+        if (code == "tls_error") { return @tr("A secure connection to the server could not be established."); }
+        if (code == "unreachable") { return @tr("The server could not be reached. Check the address and your network."); }
+        if (code == "timeout") { return @tr("The server did not answer in time."); }
+        if (code == "redirected") { return @tr("The server redirects to another address. Enter the final address instead."); }
+        if (code == "not_silo") { return @tr("No Silo server (API v2) answers at this address."); }
+        if (code == "unsupported_api") { return @tr("This server speaks an API version Granary does not support."); }
+        if (code == "account_required") { return @tr("The sign-in provider accepted you, but the server has no account for you. Ask an administrator."); }
+        if (code == "account_disabled") { return @tr("This account is disabled."); }
+        if (code == "password_change_required") { return @tr("This account must change its password first. Use the Silo web app."); }
+        if (code == "profile_verification_required") { return @tr("This profile needs its PIN."); }
+        if (code == "rate_limited") { return @tr("Too many attempts. Wait a moment and try again."); }
+        if (code == "client_upgrade_required") { return @tr("The server requires a newer Granary."); }
+        if (code == "unauthorized") { return @tr("Not authorized."); }
+        if (code == "forbidden") { return @tr("You are not allowed to do this."); }
+        if (code == "not_found") { return @tr("Not found on the server."); }
+        if (code == "unavailable") { return @tr("The server is temporarily unavailable. Try again shortly."); }
+        if (code == "server_error") { return @tr("The server reported an error."); }
+        if (code == "http_error") { return @tr("The server rejected the request (HTTP {}).", detail); }
+        if (code == "invalid_credentials") { return @tr("Wrong username or password."); }
+        if (code == "signed_out") { return @tr("Your session ended. Please sign in again."); }
+        if (code == "not_signed_in") { return @tr("Please sign in."); }
+        if (code == "unknown_server") { return @tr("This server is no longer saved."); }
+        if (code == "wrong_pin") { return @tr("Wrong PIN."); }
+        if (code == "decode") { return @tr("The server sent a response Granary does not understand."); }
+        if (code == "credentials") { return @tr("Windows Credential Manager could not be used."); }
+        if (code == "internal") { return @tr("Internal error."); }
+        if (code == "storage") { return @tr("Settings could not be saved."); }
+        if (code == "no_host") { return @tr("Not running inside Granary."); }
+        if (code == "profile_required") { return @tr("Choose a profile first."); }
+        if (code == "bad_artwork_url") { return @tr("This image cannot be loaded."); }
+        if (code == "invalid_request") { return @tr("Granary sent an invalid request. Please try again."); }
+        if (code == "not_playable") { return @tr("This file cannot be played ({}).", detail); }
+        if (code == "playback_unsupported") { return @tr("This server does not offer the playback protocol Granary needs."); }
+        if (code == "player_unavailable") { return @tr("The video player could not be started ({}).", detail); }
+        if (code == "player_error") { return @tr("The video player reported an error ({}).", detail); }
+        if (code == "player_shutdown") { return @tr("The video player stopped unexpectedly."); }
+        if (code == "playback_session_ended") { return @tr("The server ended this playback session."); }
+        if (code == "installation_changed") { return @tr("The server was reconfigured; progress may not be saved for this playback."); }
+        if (code == "stream_failed") { return @tr("The stream could not be recovered."); }
+        if (code == "reconnecting") { return @tr("Connection lost. Reconnecting…"); }
+        if (code == "unsupported_book") { return @tr("This book format can't be opened in Granary yet (EPUB, PDF and CBZ can)."); }
+        if (code == "book_too_large") { return @tr("This book is too large to open here."); }
+        if (code == "book_closed") { return @tr("The book was closed. Open it again."); }
+        if (code == "") { return ""; }
+        @tr("Something went wrong.")
+    }
+}

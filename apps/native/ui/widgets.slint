@@ -1,0 +1,424 @@
+// Shared building blocks. Every control is reachable by Tab (focus ring only for keyboard focus), has an accessible
+// role and label, and follows the theme's single pace for hover and fades.
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+
+export component Icon inherits Image {
+    in property <color> tint: Theme.foreground;
+    in property <length> size: 18px;
+    width: size;
+    height: size;
+    colorize: tint;
+    image-fit: contain;
+    accessible-role: none;
+}
+
+// The focusable, clickable base of every button-like control.
+export component Pressable inherits FocusScope {
+    in property <string> label;
+    in property <MouseCursor> cursor: MouseCursor.pointer;
+    out property <bool> hovered: touch.has-hover && root.enabled;
+    out property <bool> pressed: touch.pressed && root.enabled;
+    callback clicked();
+    callback right-clicked(Point);
+    focus-on-click: false;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { clicked(); } }
+
+    key-pressed(e) => {
+        if (root.enabled && (e.text == Key.Return || e.text == " ")) {
+            clicked();
+            return accept;
+        }
+        reject
+    }
+    touch := TouchArea {
+        mouse-cursor: root.enabled ? root.cursor : MouseCursor.default;
+        clicked => { if (root.enabled) { root.clicked(); } }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                root.right-clicked({ x: self.mouse-x, y: self.mouse-y });
+            }
+        }
+    }
+    @children
+}
+
+export component FocusRing inherits Rectangle {
+    in property <bool> shown;
+    in property <length> radius: Theme.radius-sm;
+    // The control's size: a component's root cannot read its parent.
+    in property <length> target-width;
+    in property <length> target-height;
+    x: -3px;
+    y: -3px;
+    width: target-width + 6px;
+    height: target-height + 6px;
+    border-radius: radius + 3px;
+    border-width: shown ? 2px : 0;
+    border-color: Theme.ring;
+    background: transparent;
+}
+
+// Pill button. `primary` is the light fill, `secondary` the dark fill with a border, `ghost` text only.
+export component Button inherits Pressable {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <string> variant: "secondary";
+    in property <bool> busy: false;
+    in property <length> pad: 16px;
+    label: text;
+    height: 36px;
+    min-width: content.preferred-width + 2 * pad;
+    horizontal-stretch: 0;
+    bg := Rectangle {
+        border-radius: self.height / 2;
+        background: root.variant == "primary" ? (root.pressed ? Theme.primary.darker(15%) : root.hovered ? Theme.primary.darker(8%) : Theme.primary)
+            : root.variant == "destructive" ? (root.hovered ? Theme.destructive.darker(10%) : Theme.destructive)
+            : root.variant == "ghost" ? (root.hovered ? Theme.surface-hover : transparent)
+            : (root.hovered ? Theme.surface-hover : Theme.secondary);
+        border-width: root.variant == "secondary" ? 1px : 0;
+        border-color: Theme.border;
+        opacity: root.enabled ? 1 : 0.5;
+        animate background { duration: Theme.pace; }
+        content := HorizontalLayout {
+            alignment: center;
+            spacing: 8px;
+            padding-left: root.pad;
+            padding-right: root.pad;
+            if root.has-icon || root.busy: Icon {
+                y: (parent.height - self.height) / 2;
+                source: root.busy ? Icons.loader-circle : root.icon;
+                size: 16px;
+                tint: root.variant == "primary" ? Theme.primary-foreground : Theme.foreground;
+            }
+            if root.text != "": Text {
+                text: root.text;
+                vertical-alignment: center;
+                font-size: Theme.text-sm;
+                font-weight: 600;
+                color: root.variant == "primary" ? Theme.primary-foreground : root.variant == "destructive" ? white : Theme.foreground;
+            }
+        }
+    }
+    FocusRing {
+        target-width: parent.width;
+        target-height: parent.height;
+        shown: root.has-focus;
+        radius: root.height / 2;
+    }
+}
+
+// Round icon-only button with a tooltip-style label for screen readers.
+export component IconButton inherits Pressable {
+    in property <image> icon;
+    in property <length> size: 36px;
+    in property <length> icon-size: 18px;
+    in property <color> tint: Theme.muted-foreground;
+    in property <bool> active: false;
+    in property <bool> filled: false;
+    width: size;
+    height: size;
+    Rectangle {
+        border-radius: self.height / 2;
+        background: root.filled ? (root.hovered ? Theme.surface-raised : Theme.surface-hover) : root.active || root.hovered ? Theme.surface-hover : transparent;
+        animate background { duration: Theme.pace; }
+        Icon {
+            source: root.icon;
+            size: root.icon-size;
+            tint: root.active || root.hovered ? Theme.foreground : root.tint;
+            opacity: root.enabled ? 1 : 0.4;
+        }
+    }
+    FocusRing {
+        target-width: parent.width;
+        target-height: parent.height;
+        shown: root.has-focus;
+        radius: root.height / 2;
+    }
+}
+
+// Rounded text field. `password` hides the text, with a show/hide toggle.
+export component Field inherits Rectangle {
+    in property <string> placeholder;
+    in property <bool> password: false;
+    in property <image> leading;
+    in property <bool> has-leading: false;
+    in property <string> label;
+    in-out property <string> text <=> input.text;
+    in property <bool> enabled: true;
+    in property <InputType> type: InputType.text;
+    out property <bool> focused: input.has-focus;
+    property <bool> reveal: false;
+    callback accepted(string);
+    callback edited(string);
+    callback escape();
+    public function focus-input() { input.focus(); }
+    public function select-all() { input.select-all(); }
+    height: 38px;
+    border-radius: Theme.radius-sm;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.foreground.with-alpha(0.5) : Theme.border;
+    animate border-color { duration: Theme.pace; }
+    // The TextInput inside is what a screen reader reads and types into.
+    accessible-role: none;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: root.password ? 4px : 12px;
+        spacing: 8px;
+        if root.has-leading: Icon {
+            y: (parent.height - self.height) / 2;
+            source: root.leading;
+            size: 16px;
+            tint: Theme.muted-foreground;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            Text {
+                x: 0;
+                width: 100%;
+                text: root.placeholder;
+                visible: input.text == "";
+                accessible-role: none;
+                color: Theme.muted-foreground;
+                font-size: Theme.text-sm;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            input := TextInput {
+                accessible-label: root.label != "" ? root.label : root.placeholder;
+                width: 100%;
+                height: 100%;
+                vertical-alignment: center;
+                font-size: Theme.text-sm;
+                color: Theme.foreground;
+                selection-background-color: Theme.foreground.with-alpha(0.25);
+                selection-foreground-color: Theme.foreground;
+                single-line: true;
+                enabled: root.enabled;
+                input-type: root.password && !root.reveal ? InputType.password : root.type;
+                accepted => { root.accepted(self.text); }
+                edited => { root.edited(self.text); }
+                key-pressed(e) => {
+                    if (e.text == Key.Escape) {
+                        root.escape();
+                        return accept;
+                    }
+                    reject
+                }
+            }
+        }
+        if root.password: IconButton {
+            y: (parent.height - self.height) / 2;
+            size: 30px;
+            icon-size: 16px;
+            icon: root.reveal ? Icons.eye-off : Icons.eye;
+            label: root.reveal ? @tr("Hide password") : @tr("Show password");
+            clicked => { root.reveal = !root.reveal; }
+        }
+    }
+}
+
+// A filter or tab pill. `selected` is the light fill.
+export component Chip inherits Pressable {
+    in property <string> text;
+    in property <bool> selected;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <bool> caret: false;
+    label: text;
+    height: 34px;
+    min-width: row.preferred-width + 28px;
+    horizontal-stretch: 0;
+    accessible-checked: selected;
+    Rectangle {
+        border-radius: self.height / 2;
+        background: root.selected ? Theme.primary : root.hovered ? Theme.surface-hover : transparent;
+        border-width: root.selected ? 0 : 1px;
+        border-color: root.hovered ? Theme.foreground.with-alpha(0.4) : Theme.border;
+        animate background, border-color { duration: Theme.pace; }
+        row := HorizontalLayout {
+            alignment: center;
+            spacing: 6px;
+            if root.has-icon: Icon {
+                y: (parent.height - self.height) / 2;
+                source: root.icon;
+                size: 15px;
+                tint: root.selected ? Theme.primary-foreground : Theme.foreground;
+            }
+            Text {
+                text: root.text;
+                vertical-alignment: center;
+                font-size: Theme.text-sm;
+                font-weight: root.selected ? 600 : 500;
+                color: root.selected ? Theme.primary-foreground : Theme.foreground;
+            }
+            if root.caret: Icon {
+                y: (parent.height - self.height) / 2;
+                source: Icons.chevron-down;
+                size: 14px;
+                tint: root.selected ? Theme.primary-foreground : Theme.muted-foreground;
+            }
+        }
+    }
+    FocusRing {
+        target-width: parent.width;
+        target-height: parent.height;
+        shown: root.has-focus;
+        radius: root.height / 2;
+    }
+}
+
+export component Spinner inherits Rectangle {
+    in property <length> size: 20px;
+    in property <bool> running: true;
+    width: size;
+    height: size;
+    accessible-role: progress-indicator;
+    accessible-label: @tr("Loading");
+    Image {
+        source: Icons.loader-circle;
+        colorize: Theme.muted-foreground;
+        width: root.size;
+        height: root.size;
+        transform-rotation: root.running && !Theme.reduce-motion ? animation-tick() * 360deg / 900ms : 0deg;
+    }
+}
+
+// An error line with an optional retry.
+export component Alert inherits Rectangle {
+    in property <string> text;
+    in property <bool> retry: true;
+    callback retried();
+    border-radius: Theme.radius;
+    background: Theme.destructive.with-alpha(0.12);
+    border-width: 1px;
+    border-color: Theme.destructive.with-alpha(0.4);
+    accessible-role: AccessibleRole.text;
+    accessible-label: text;
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 12px;
+        Icon {
+            source: Icons.triangle-alert;
+            size: 18px;
+            tint: Theme.destructive;
+            y: 2px;
+        }
+        Text {
+            text: root.text;
+            wrap: word-wrap;
+            color: Theme.foreground;
+            font-size: Theme.text-sm;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if root.retry: Button {
+            text: @tr("Try again");
+            height: 30px;
+            clicked => { root.retried(); }
+        }
+    }
+}
+
+// Small uppercase heading for sidebar groups and settings sections.
+export component Overline inherits Text {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    color: Theme.muted-foreground;
+}
+
+export component Muted inherits Text {
+    color: Theme.muted-foreground;
+    font-size: Theme.text-sm;
+    wrap: word-wrap;
+}
+
+export component Heading inherits Text {
+    color: Theme.foreground;
+    font-size: Theme.text-2xl;
+    font-weight: 700;
+    wrap: word-wrap;
+    accessible-role: text;
+}
+
+// A switch with its label (settings).
+export component Switch inherits Pressable {
+    in property <string> text;
+    in property <string> hint;
+    in-out property <bool> checked;
+    callback toggled(bool);
+    label: text;
+    accessible-role: switch;
+    accessible-checked: checked;
+    clicked => {
+        checked = !checked;
+        toggled(checked);
+    }
+    min-height: max(32px, col.preferred-height);
+    HorizontalLayout {
+        spacing: 16px;
+        col := VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text {
+                text: root.text;
+                font-size: Theme.text-sm;
+                font-weight: 500;
+                color: Theme.foreground;
+                wrap: word-wrap;
+            }
+            if root.hint != "": Text {
+                text: root.hint;
+                font-size: Theme.text-xs;
+                color: Theme.muted-foreground;
+                wrap: word-wrap;
+            }
+        }
+        Rectangle {
+            width: 40px;
+            height: 22px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 11px;
+            background: root.checked ? Theme.primary : Theme.surface-raised;
+            animate background { duration: Theme.pace; }
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                y: 3px;
+                x: root.checked ? parent.width - self.width - 3px : 3px;
+                border-radius: 8px;
+                background: root.checked ? Theme.primary-foreground : Theme.muted-foreground;
+                animate x { duration: Theme.pace; }
+            }
+            FocusRing {
+                target-width: parent.width;
+                target-height: parent.height;
+                shown: root.has-focus;
+                radius: 11px;
+            }
+        }
+    }
+}
+
+// Thin progress bar (cards, downloads).
+export component Bar inherits Rectangle {
+    in property <float> value;
+    in property <color> fill: Theme.primary;
+    height: 4px;
+    border-radius: 2px;
+    background: white.with-alpha(0.25);
+    clip: true;
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.value, 0, 1);
+        background: root.fill;
+        border-radius: 2px;
+    }
+}

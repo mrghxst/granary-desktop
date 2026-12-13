@@ -1,0 +1,296 @@
+// Title cards, horizontal rows and the virtualised grid.
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Card, Section, GridLine } from "data.slint";
+import { Icon, Pressable, FocusRing, IconButton, Bar } from "widgets.slint";
+
+// What a card can do; the Rust side runs it.
+export global CardActions {
+    callback open(Card);
+    callback play(Card, bool /* from start */);
+    callback set-watched(Card, bool);
+    callback dismiss(Card);
+    // Quality tags on posters (Settings → Interface).
+    in-out property <bool> show-tags: false;
+}
+
+export component PosterCard inherits Rectangle {
+    in property <Card> card;
+    // Width of the artwork; height follows the shape.
+    in property <length> card-width: card.wide ? 288px : 160px;
+    width: card-width;
+    height: art.height + 8px + caption.preferred-height;
+    property <length> art-height: card.wide ? card-width * 9 / 16 : card.square ? card-width : card-width * 3 / 2;
+
+    ContextMenuArea {
+        Menu {
+            if card.can-play: MenuItem {
+                title: @tr("Play");
+                activated => { CardActions.play(card, false); }
+            }
+            if card.can-from-start: MenuItem {
+                title: @tr("Play from the beginning");
+                activated => { CardActions.play(card, true); }
+            }
+            if card.can-watched: MenuItem {
+                title: @tr("Mark as watched");
+                activated => { CardActions.set-watched(card, true); }
+            }
+            if card.can-unwatched: MenuItem {
+                title: @tr("Mark as unwatched");
+                activated => { CardActions.set-watched(card, false); }
+            }
+            if card.can-dismiss: MenuItem {
+                title: card.surface == "next_up" ? @tr("Remove from Next Up") : @tr("Remove from Continue Watching");
+                activated => { CardActions.dismiss(card); }
+            }
+            MenuItem {
+                title: @tr("Details");
+                activated => { CardActions.open(card); }
+            }
+        }
+
+        press := Pressable {
+            label: card.subtitle != "" ? card.title + ", " + card.subtitle : card.title;
+            clicked => { CardActions.open(card); }
+            accessible-role: button;
+
+            art := Rectangle {
+                x: 0;
+                y: press.hovered ? 0 : 4px;
+                width: root.card-width;
+                height: root.art-height;
+                border-radius: Theme.radius;
+                background: Theme.surface-raised;
+                clip: true;
+                animate y { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
+
+                if !card.has-image: Text {
+                    x: 12px;
+                    width: parent.width - 24px;
+                    height: parent.height;
+                    text: card.title;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    color: Theme.muted-foreground;
+                    font-size: Theme.text-sm;
+                    font-weight: 600;
+                }
+                // A square cover in a wide card: whole, centred over a dimmed copy of itself.
+                if card.has-image && card.wide && card.square: Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: card.image;
+                    image-fit: cover;
+                    opacity: 0.35;
+                }
+                if card.has-image: Image {
+                    x: card.wide && card.square ? (parent.width - parent.height) / 2 : 0;
+                    width: card.wide && card.square ? parent.height : parent.width;
+                    height: parent.height;
+                    source: card.image;
+                    image-fit: cover;
+                    image-rendering: smooth;
+                }
+                // Hairline edge, as on the web app's cards.
+                Rectangle {
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: white.with-alpha(press.hovered ? 0.16 : 0.07);
+                    animate border-color { duration: Theme.pace; }
+                }
+                if CardActions.show-tags && card.tags.length > 0: HorizontalLayout {
+                    x: 8px;
+                    y: 8px;
+                    width: parent.width - 40px;
+                    height: 18px;
+                    spacing: 4px;
+                    alignment: start;
+                    for tag in card.tags: Rectangle {
+                        border-radius: 4px;
+                        background: black.with-alpha(0.75);
+                        width: t.preferred-width + 10px;
+                        t := Text {
+                            text: tag;
+                            // shortcut: 10px so three tags fit a 160px poster; larger would need fewer tags.
+                            font-size: 10px;
+                            font-weight: 700;
+                            letter-spacing: 0.3px;
+                            color: white;
+                        }
+                    }
+                }
+                if card.played: Rectangle {
+                    x: parent.width - 32px;
+                    y: 8px;
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 12px;
+                    background: black.with-alpha(0.6);
+                    accessible-role: text;
+                    accessible-label: @tr("Watched");
+                    Icon {
+                        source: Icons.check;
+                        size: 14px;
+                        tint: white;
+                    }
+                }
+                if card.progress > 0: Bar {
+                    x: 8px;
+                    y: parent.height - 12px;
+                    width: parent.width - 16px;
+                    value: card.progress;
+                }
+            }
+            FocusRing {
+                x: art.x - 3px;
+                y: art.y - 3px;
+                width: art.width + 6px;
+                height: art.height + 6px;
+                shown: press.has-focus;
+                radius: Theme.radius;
+            }
+            caption := VerticalLayout {
+                y: art.y + art.height + 8px;
+                width: root.card-width;
+                padding-left: 2px;
+                padding-right: 2px;
+                spacing: 1px;
+                Text {
+                    text: card.title;
+                    overflow: elide;
+                    font-size: Theme.text-sm;
+                    font-weight: 600;
+                    color: Theme.foreground;
+                }
+                if card.author != "": Text {
+                    text: card.author;
+                    overflow: elide;
+                    font-size: Theme.text-xs;
+                    color: Theme.muted-foreground;
+                }
+                if card.subtitle != "" || card.time-left != "": Text {
+                    text: card.time-left != "" ? @tr("{} left", card.time-left) : card.subtitle;
+                    overflow: elide;
+                    font-size: Theme.text-xs;
+                    font-weight: 500;
+                    color: Theme.muted-foreground;
+                }
+            }
+        }
+    }
+}
+
+// A titled horizontal row: wheel, drag, Tab or the arrow buttons scroll it. The title opens the full list when the
+// row has one (`link`), as the web app's "explore all".
+export component MediaRow inherits VerticalLayout {
+    in property <Section> section;
+    callback open-all(Section);
+    callback near-end(Section);
+    spacing: 10px;
+    accessible-role: list;
+    accessible-label: section.title;
+
+    HorizontalLayout {
+        height: 32px;
+        spacing: 4px;
+        title := Pressable {
+            enabled: section.link;
+            cursor: section.link ? MouseCursor.pointer : MouseCursor.default;
+            label: section.link ? @tr("{} – explore all", section.title) : section.title;
+            horizontal-stretch: 0;
+            min-width: title-row.preferred-width;
+            clicked => { root.open-all(section); }
+            title-row := HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    text: section.title;
+                    font-size: Theme.text-lg;
+                    font-weight: 700;
+                    color: Theme.foreground;
+                    vertical-alignment: center;
+                }
+                if section.link: Rectangle {
+                    width: explore.preferred-width + 6px;
+                    explore := HorizontalLayout {
+                        spacing: 2px;
+                        Text {
+                            text: @tr("Explore all");
+                            font-size: Theme.text-xs;
+                            font-weight: 600;
+                            color: title.hovered ? Theme.foreground : Theme.muted-foreground;
+                            vertical-alignment: center;
+                            animate color { duration: Theme.pace; }
+                        }
+                        Icon {
+                            y: (parent.height - self.height) / 2;
+                            source: Icons.chevron-right;
+                            size: 16px;
+                            tint: title.hovered ? Theme.foreground : Theme.muted-foreground;
+                        }
+                    }
+                }
+            }
+            FocusRing {
+                target-width: parent.width;
+                target-height: parent.height;
+                shown: title.has-focus;
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        IconButton {
+            icon: Icons.chevron-left;
+            size: 32px;
+            label: @tr("Scroll left");
+            enabled: flick.content-x < 0;
+            clicked => { flick.content-x = min(0px, flick.content-x + flick.width * 0.85); }
+        }
+        IconButton {
+            icon: Icons.chevron-right;
+            size: 32px;
+            label: @tr("Scroll right");
+            enabled: flick.content-x > flick.width - flick.content-width;
+            clicked => {
+                flick.content-x = max(flick.width - flick.content-width, flick.content-x - flick.width * 0.85);
+                if (flick.content-x - flick.width < flick.width - flick.content-width) {
+                    root.near-end(section);
+                }
+            }
+        }
+    }
+    flick := Flickable {
+        height: cards.preferred-height + 4px;
+        content-width: cards.preferred-width;
+        interactive: true;
+        animate content-x { duration: Theme.reduce-motion ? 0ms : 280ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+        // A vertical wheel over the row still scrolls the page; a horizontal wheel or trackpad swipe scrolls the row.
+        cards := HorizontalLayout {
+            y: 0;
+            spacing: 16px;
+            for c in section.cards: PosterCard {
+                card: c;
+            }
+        }
+        flicked => {
+            if (self.content-x < self.width - self.content-width + self.width) {
+                root.near-end(section);
+            }
+        }
+    }
+}
+
+// One line of a poster grid; the page lays out as many lines as needed (ListView virtualises them).
+export component GridRow inherits HorizontalLayout {
+    in property <GridLine> line;
+    in property <length> card-width: 160px;
+    spacing: 16px;
+    alignment: start;
+    padding-bottom: 24px;
+    for c in line.cards: PosterCard {
+        card: c;
+        card-width: root.card-width;
+    }
+}

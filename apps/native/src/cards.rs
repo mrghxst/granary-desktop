@@ -1,0 +1,349 @@
+//! Title cards from catalog items (the WebView's PosterCard rules), and filling their artwork in once it arrives.
+use crate::app::{ctx, on_ui};
+use crate::{Card, Section};
+use granary_silo_api::catalog::{CatalogItem, CatalogItemOverlay, HomeDismissal, HomeSurface};
+use slint::{Model, ModelRc, SharedString, VecModel};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::{Rc, Weak};
+
+/// Card artwork widths in logical px (poster 160, wide 288), as drawn in cards.slint.
+pub const POSTER_W: f32 = 160.0;
+pub const WIDE_W: f32 = 288.0;
+
+/// Card models by id, and the next id.
+type Models = (u64, HashMap<u64, Weak<VecModel<Card>>>);
+
+thread_local! {
+    /// The items behind the cards on screen (card actions need more than the card shows).
+    static ITEMS: RefCell<HashMap<String, CatalogItem>> = RefCell::new(HashMap::new());
+    static MODELS: RefCell<Models> = RefCell::new((0, HashMap::new()));
+}
+
+/// The item behind a card (UI thread).
+pub fn item(id: &str) -> Option<CatalogItem> {
+    ITEMS.with(|m| m.borrow().get(id).cloned())
+}
+
+/// A different server or profile: the remembered items are not theirs.
+pub fn forget_items() {
+    crate::app::on_ui(|_| ITEMS.with(|m| m.borrow_mut().clear()));
+}
+
+fn remember(item: &CatalogItem) {
+    ITEMS.with(|m| {
+        let mut m = m.borrow_mut();
+        // Bounded: a long session browsing many pages must not keep every item.
+        if m.len() > 20_000 {
+            m.clear();
+        }
+        m.insert(item.content_id.clone(), item.clone());
+    });
+}
+
+/// Remember a card model so artwork arriving later can find it (UI thread). Dead models are pruned on the way.
+pub fn register(model: &Rc<VecModel<Card>>) -> u64 {
+    MODELS.with(|m| {
+        let mut m = m.borrow_mut();
+        m.0 += 1;
+        let id = m.0;
+        m.1.retain(|_, w| w.strong_count() > 0);
+        m.1.insert(id, Rc::downgrade(model));
+        id
+    })
+}
+
+fn registered(id: u64) -> Option<Rc<VecModel<Card>>> {
+    MODELS.with(|m| m.borrow().1.get(&id).and_then(Weak::upgrade))
+}
+
+/// The dismissal for a card on a home surface, when the server has what it needs to anchor it: next-up cards hold
+/// for their series, progress cards for their progress stamp (`internal/apiv2/home.go@6791aac` L72-75).
+pub fn dismissal(item: &CatalogItem, surface: &str) -> Option<HomeDismissal> {
+    let surface = match surface {
+        "continue_watching" => HomeSurface::ContinueWatching,
+        "next_up" => HomeSurface::NextUp,
+        _ => return None,
+    };
+    if item.item_source.as_deref() == Some("next_up") || surface == HomeSurface::NextUp {
+        return item.series_id.clone().map(|series_id| HomeDismissal {
+            surface: HomeSurface::NextUp,
+            item_id: item.content_id.clone(),
+            series_id: Some(series_id),
+            progress_updated_at: None,
+        });
+    }
+    item.progress_updated_at.clone().map(|stamp| HomeDismissal {
+        surface: HomeSurface::ContinueWatching,
+        item_id: item.content_id.clone(),
+        series_id: None,
+        progress_updated_at: Some(stamp),
+    })
+}
+
+/// "1h 50m" / "45m".
+pub fn runtime_label(minutes: i64) -> Option<String> {
+    if minutes <= 0 {
+        return None;
+    }
+    let (h, m) = (minutes / 60, minutes % 60);
+    Some(match (h, m) {
+        (0, m) => format!("{m}m"),
+        (h, 0) => format!("{h}h"),
+        (h, m) => format!("{h}h {m}m"),
+    })
+}
+
+pub fn codec_name(codec: &str) -> String {
+    let known = match codec.to_lowercase().as_str() {
+        "truehd" => "TrueHD",
+        "eac3" => "DD+",
+        "ac3" => "DD",
+        "dts" => "DTS",
+        "dts-hd ma" => "DTS-HD MA",
+        "dtshd" => "DTS-HD",
+        "aac" => "AAC",
+        "flac" => "FLAC",
+        "opus" => "Opus",
+        "mp3" => "MP3",
+        "vorbis" => "Vorbis",
+        "pcm_s16le" | "pcm_s24le" => "PCM",
+        "subrip" | "srt" => "SRT",
+        "ass" => "ASS",
+        "ssa" => "SSA",
+        "hdmv_pgs_subtitle" | "pgssub" | "pgs" => "PGS",
+        "dvd_subtitle" | "dvdsub" => "VobSub",
+        "mov_text" => "TX3G",
+        "webvtt" => "VTT",
+        _ => return codec.to_uppercase(),
+    };
+    known.to_owned()
+}
+
+/// Technical tags (resolution, HDR, audio, edition) from an item's overlay summary.
+pub fn quality_tags(o: Option<&CatalogItemOverlay>) -> Vec<String> {
+    let Some(o) = o else { return Vec::new() };
+    let codec = o.audio.as_deref().map(|a| {
+        if a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+            codec_name(a)
+        } else {
+            a.to_owned()
+        }
+    });
+    let audio = [codec, o.audio_channels.clone()]
+        .into_iter()
+        .flatten()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    [
+        o.resolution.clone(),
+        o.hdr.clone(),
+        (!audio.is_empty()).then_some(audio),
+        o.edition.clone(),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|s| !s.is_empty())
+    .collect()
+}
+
+fn duration(item: &CatalogItem) -> f64 {
+    item.duration_seconds
+        .unwrap_or_else(|| item.runtime.map_or(0.0, |r| r as f64 * 60.0))
+}
+
+/// An audiobook card's detail line: the time left while partway through (first), else the length; else the year.
+fn book_status(item: &CatalogItem) -> (String, String) {
+    let d = duration(item);
+    let played = item.user_state.as_ref().is_some_and(|u| u.played);
+    let pos = if played {
+        0.0
+    } else {
+        item.position_seconds.unwrap_or(0.0)
+    };
+    if pos > 0.0 && d > 0.0 {
+        let minutes = ((d - pos) / 60.0).round().max(1.0) as i64;
+        return (runtime_label(minutes).unwrap_or_default(), String::new());
+    }
+    let plain = runtime_label(item.runtime.unwrap_or((d / 60.0).round() as i64))
+        .or_else(|| item.year.map(|y| y.to_string()))
+        .unwrap_or_default();
+    (String::new(), plain)
+}
+
+fn subtitle(item: &CatalogItem) -> String {
+    if item.kind == "episode"
+        && let (Some(s), Some(e)) = (item.season_number, item.episode_number)
+    {
+        return format!("{} · S{s}:E{e}", item.series_title.as_deref().unwrap_or(""));
+    }
+    item.year.map(|y| y.to_string()).unwrap_or_default()
+}
+
+/// The card for an item and the artwork reference to load for it. `surface` is the home surface it sits on.
+pub fn card(item: &CatalogItem, wide: bool, surface: &str) -> (Card, Option<String>) {
+    remember(item);
+    let book = !wide && item.kind == "audiobook";
+    let art = if wide {
+        item.backdrop_url
+            .clone()
+            .or_else(|| item.series_poster_url.clone())
+            .or_else(|| item.poster_url.clone())
+    } else {
+        item.poster_url.clone().or_else(|| item.series_poster_url.clone())
+    };
+    let d = duration(item);
+    let played = item.user_state.as_ref().is_some_and(|u| u.played);
+    let pos = item.position_seconds.unwrap_or(0.0);
+    let progress = if pos > 0.0 && d > 0.0 {
+        (pos / d).min(1.0) as f32
+    } else {
+        0.0
+    };
+    let partly = item.user_state.as_ref().and_then(|u| u.watched_count).unwrap_or(0) > 0;
+    let dismissable = dismissal(item, surface).is_some();
+    let tags = if wide || book {
+        Vec::new()
+    } else {
+        quality_tags(item.overlay_summary.as_ref())
+            .into_iter()
+            .take(3)
+            .collect()
+    };
+    let can_play = true;
+    let (left, sub) = if book {
+        book_status(item)
+    } else {
+        (String::new(), subtitle(item))
+    };
+    let c = Card {
+        id: item.content_id.clone().into(),
+        play_id: item
+            .play_content_id
+            .clone()
+            .unwrap_or_else(|| item.content_id.clone())
+            .into(),
+        kind: item.kind.clone().into(),
+        title: item.title.clone().into(),
+        subtitle: sub.into(),
+        time_left: left.into(),
+        author: if book && !item.authors.is_empty() {
+            item.authors.join(", ")
+        } else {
+            String::new()
+        }
+        .into(),
+        image: Default::default(),
+        has_image: false,
+        wide,
+        square: item.kind == "audiobook" && (book || item.backdrop_url.is_none()),
+        progress,
+        played,
+        tags: ModelRc::new(VecModel::from(
+            tags.into_iter().map(SharedString::from).collect::<Vec<_>>(),
+        )),
+        surface: surface.into(),
+        can_play,
+        can_from_start: can_play && pos > 0.0,
+        can_watched: !played,
+        can_unwatched: played || pos > 0.0 || partly,
+        can_dismiss: dismissable,
+    };
+    (c, art)
+}
+
+/// Load the artwork of `cards` (aligned with `refs`) into `model` as it arrives. UI thread.
+pub fn fill(model: &Rc<VecModel<Card>>, refs: Vec<Option<String>>) {
+    let id = register(model);
+    let server = ctx().server();
+    let scale = ctx().scale();
+    for (i, r) in refs.into_iter().enumerate() {
+        let Some(reference) = r else { continue };
+        let Some(c) = model.row_data(i) else { continue };
+        let w = if c.wide { WIDE_W } else { POSTER_W };
+        let h = if c.wide {
+            w * 9.0 / 16.0
+        } else if c.square {
+            w
+        } else {
+            w * 1.5
+        };
+        let (pw, ph) = ((w * scale).round() as u32, (h * scale).round() as u32);
+        let card_id = c.id.clone().to_string();
+        let server = server.clone();
+        let app = ctx().app.clone();
+        crate::shim::async_runtime::spawn(async move {
+            let Some(px) = crate::art::load(&app, &server, &reference, pw, ph).await else {
+                return;
+            };
+            on_ui(move |_| {
+                let Some(m) = registered(id) else { return };
+                if let Some(mut c) = m.row_data(i)
+                    && c.id == card_id.as_str()
+                {
+                    c.image = slint::Image::from_rgba8(px);
+                    c.has_image = true;
+                    m.set_row_data(i, c);
+                }
+            });
+        });
+    }
+}
+
+/// Cards for `items` in a new model, artwork loading.
+pub fn new_model(items: &[CatalogItem], wide: bool, surface: &str) -> Rc<VecModel<Card>> {
+    let (cards, refs): (Vec<Card>, Vec<Option<String>>) = items.iter().map(|i| card(i, wide, surface)).unzip();
+    let m = Rc::new(VecModel::from(cards));
+    fill(&m, refs);
+    m
+}
+
+/// Append more items to an existing card model (a row or grid that loaded its next page).
+pub fn extend(m: &Rc<VecModel<Card>>, items: &[CatalogItem], wide: bool, surface: &str) {
+    let start = m.row_count();
+    let (cards, refs): (Vec<Card>, Vec<Option<String>>) = items.iter().map(|i| card(i, wide, surface)).unzip();
+    for c in cards {
+        m.push(c);
+    }
+    // Artwork only for the new rows: earlier rows keep theirs.
+    let mut all = vec![None; start];
+    all.extend(refs);
+    fill(m, all);
+}
+
+pub fn section(id: &str, title: &str, wide: bool, link: bool, cards: &Rc<VecModel<Card>>) -> Section {
+    Section {
+        id: id.into(),
+        title: title.into(),
+        wide,
+        link,
+        cards: ModelRc::from(cards.clone()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runtimes_read_like_the_web_app() {
+        assert_eq!(runtime_label(110).as_deref(), Some("1h 50m"));
+        assert_eq!(runtime_label(45).as_deref(), Some("45m"));
+        assert_eq!(runtime_label(120).as_deref(), Some("2h"));
+        assert_eq!(runtime_label(0), None);
+    }
+
+    #[test]
+    fn quality_tags_name_codecs() {
+        let o = CatalogItemOverlay {
+            resolution: Some("4K".into()),
+            hdr: Some("DV".into()),
+            audio: Some("truehd".into()),
+            audio_channels: Some("7.1".into()),
+            ..Default::default()
+        };
+        assert_eq!(quality_tags(Some(&o)), ["4K", "DV", "TrueHD 7.1"]);
+        assert!(quality_tags(None).is_empty());
+    }
+}
