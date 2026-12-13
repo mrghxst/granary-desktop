@@ -14,6 +14,7 @@ pub mod books;
 pub mod cards;
 pub mod catalog;
 pub mod commands;
+pub mod dates;
 pub mod events;
 pub mod logging;
 pub mod nav;

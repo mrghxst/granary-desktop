@@ -1,0 +1,454 @@
+// Requests: ask the server for films and series it does not have yet. Discover rows and search come from the
+// request provider; "My requests" follows the account's own and can withdraw open ones.
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Alert, Muted, Spinner, Icon, Pressable, FocusRing, Chip, Field, IconButton } from "../widgets.slint";
+
+// A title of the request provider.
+export struct Offer {
+    key: string,
+    title: string,
+    meta: string,
+    image: image,
+    has-image: bool,
+    // "library" (opens it), "state" (a request exists), "request" (the button), "busy", "none" (not requestable).
+    action: string,
+    state: string,
+    error: string,
+}
+
+export struct OfferRow {
+    title: string,
+    offers: [Offer],
+}
+
+// One of the account's requests.
+export struct Ask {
+    id: string,
+    title: string,
+    details: string,
+    reason: string,
+    percent: string,
+    state: string,
+    can-cancel: bool,
+    busy: bool,
+    library-id: string,
+    image: image,
+    has-image: bool,
+}
+
+export global Requests {
+    // "" while the status loads; then "ready" or the reason requests cannot be used.
+    in property <string> status;
+    in property <string> error;
+    in-out property <string> tab: "discover";
+    in property <bool> loading;
+    in property <[OfferRow]> rows;
+    in property <[Offer]> results;
+    in-out property <string> query;
+    in property <string> searched;
+    in property <[Ask]> mine;
+    callback retry();
+    callback tab-changed(string);
+    callback search(string);
+    callback request(string /* key */);
+    callback open-library(string /* content id */);
+    callback cancel(string /* id */);
+    public pure function state-label(s: string) -> string {
+        if (s == "pending") { return @tr("Pending"); }
+        if (s == "approved") { return @tr("Approved"); }
+        if (s == "processing") { return @tr("Processing"); }
+        if (s == "partially_available") { return @tr("Partly available"); }
+        if (s == "available") { return @tr("Available"); }
+        if (s == "declined") { return @tr("Declined"); }
+        if (s == "cancelled") { return @tr("Cancelled"); }
+        if (s == "failed") { return @tr("Failed"); }
+        return s;
+    }
+    public pure function word(key: string) -> string {
+        if (key == "movie") { return @tr("Film"); }
+        if (key == "series") { return @tr("Series"); }
+        if (key == "not_configured") { return @tr("Requests are not set up on this server. The server's administrator can turn them on."); }
+        if (key == "disabled") { return @tr("Requests are turned off on this server."); }
+        if (key == "not_allowed") { return @tr("This profile is not allowed to make requests."); }
+        return key;
+    }
+    public pure function seasons(list: string) -> string {
+        return @tr("Seasons {}", list);
+    }
+    public pure function requested-on(date: string) -> string {
+        return @tr("requested {}", date);
+    }
+}
+
+component StatePill inherits Rectangle {
+    in property <string> state;
+    property <color> tone: state == "available" || state == "partially_available" ? Theme.success
+        : state == "declined" || state == "failed" ? Theme.refused
+        : state == "cancelled" ? Theme.muted-foreground : Theme.waiting;
+    height: 24px;
+    width: t.preferred-width + 20px;
+    border-radius: 12px;
+    background: tone.with-alpha(0.15);
+    t := Text {
+        text: Requests.state-label(root.state);
+        font-size: Theme.text-xs;
+        font-weight: 600;
+        color: root.tone;
+    }
+}
+
+// A small round-cornered action under a card: Request, In library.
+component Pill inherits Pressable {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> strong;
+    height: 26px;
+    width: row.preferred-width + 22px;
+    Rectangle {
+        border-radius: 13px;
+        background: root.strong ? (root.hovered ? Theme.foreground.with-alpha(0.88) : Theme.foreground) : (root.hovered ? Theme.success.with-alpha(0.25) : Theme.success.with-alpha(0.15));
+        opacity: root.enabled ? 1 : 0.5;
+        row := HorizontalLayout {
+            x: 11px;
+            spacing: 5px;
+            Icon {
+                y: (parent.height - self.height) / 2;
+                source: root.icon;
+                size: 14px;
+                tint: root.strong ? Theme.background : Theme.success;
+            }
+            Text {
+                text: root.text;
+                vertical-alignment: center;
+                font-size: Theme.text-xs;
+                font-weight: 600;
+                color: root.strong ? Theme.background : Theme.success;
+            }
+        }
+    }
+    FocusRing {
+        target-width: parent.width;
+        target-height: parent.height;
+        shown: root.has-focus;
+        radius: 13px;
+    }
+}
+
+component OfferCard inherits VerticalLayout {
+    in property <Offer> offer;
+    width: 160px;
+    spacing: 8px;
+    Rectangle {
+        height: 240px;
+        border-radius: 12px;
+        clip: true;
+        background: Theme.surface-raised;
+        if offer.has-image: Image {
+            width: parent.width;
+            height: parent.height;
+            source: offer.image;
+            image-fit: cover;
+            accessible-role: none;
+        }
+        if !offer.has-image: Text {
+            width: parent.width - 24px;
+            text: offer.title;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+            font-size: Theme.text-sm;
+            color: Theme.muted-foreground;
+        }
+    }
+    VerticalLayout {
+        spacing: 2px;
+        Text {
+            text: offer.title;
+            overflow: elide;
+            font-size: Theme.text-sm;
+            font-weight: 600;
+            color: Theme.foreground;
+        }
+        Text {
+            text: offer.meta;
+            overflow: elide;
+            font-size: Theme.text-xs;
+            color: Theme.muted-foreground;
+        }
+    }
+    HorizontalLayout {
+        alignment: start;
+        if offer.action == "library": Pill {
+            text: @tr("In library");
+            icon: Icons.check;
+            label: @tr("In library: {}", offer.title);
+            clicked => { Requests.open-library(offer.key); }
+        }
+        if offer.action == "state": StatePill {
+            state: offer.state;
+        }
+        if offer.action == "request" || offer.action == "busy": Pill {
+            strong: true;
+            enabled: offer.action == "request";
+            text: offer.action == "busy" ? @tr("Requesting…") : @tr("Request");
+            icon: Icons.plus;
+            label: @tr("Request {}", offer.title);
+            clicked => { Requests.request(offer.key); }
+        }
+        if offer.action == "none": Rectangle {
+            height: 24px;
+            width: nt.preferred-width + 20px;
+            border-radius: 12px;
+            background: Theme.surface-hover;
+            nt := Text {
+                text: @tr("Not requestable");
+                font-size: Theme.text-xs;
+                font-weight: 500;
+                color: Theme.muted-foreground;
+            }
+        }
+    }
+    if offer.error != "": Text {
+        text: offer.error;
+        wrap: word-wrap;
+        font-size: Theme.text-xs;
+        color: Theme.error-text;
+    }
+}
+
+// A titled row of offers that scrolls sideways.
+component OfferStrip inherits VerticalLayout {
+    in property <string> title;
+    in property <[Offer]> offers;
+    spacing: 10px;
+    accessible-role: list;
+    accessible-label: title;
+    HorizontalLayout {
+        height: 32px;
+        Text {
+            text: root.title;
+            font-size: Theme.text-lg;
+            font-weight: 700;
+            color: Theme.foreground;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        IconButton {
+            icon: Icons.chevron-left;
+            size: 32px;
+            label: @tr("Scroll left");
+            enabled: flick.content-x < 0;
+            clicked => { flick.content-x = min(0px, flick.content-x + flick.width * 0.85); }
+        }
+        IconButton {
+            icon: Icons.chevron-right;
+            size: 32px;
+            label: @tr("Scroll right");
+            enabled: flick.content-x > flick.width - flick.content-width;
+            clicked => { flick.content-x = max(flick.width - flick.content-width, flick.content-x - flick.width * 0.85); }
+        }
+    }
+    flick := Flickable {
+        height: cards.preferred-height;
+        content-width: cards.preferred-width;
+        animate content-x { duration: Theme.reduce-motion ? 0ms : 280ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+        cards := HorizontalLayout {
+            y: 0;
+            spacing: 16px;
+            alignment: start;
+            for o in root.offers: OfferCard {
+                offer: o;
+            }
+        }
+    }
+}
+
+component AskLine inherits Rectangle {
+    in property <Ask> ask;
+    height: 84px;
+    border-radius: 14px;
+    background: Theme.card;
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 14px;
+        Rectangle {
+            width: 40px;
+            border-radius: 6px;
+            clip: true;
+            background: Theme.surface-raised;
+            if ask.has-image: Image {
+                width: parent.width;
+                height: parent.height;
+                source: ask.image;
+                image-fit: cover;
+                accessible-role: none;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            title := Pressable {
+                enabled: ask.library-id != "";
+                cursor: self.enabled ? MouseCursor.pointer : MouseCursor.default;
+                label: ask.title;
+                height: tt.preferred-height;
+                clicked => { Requests.open-library(ask.library-id); }
+                tt := Text {
+                    x: 0;
+                    width: parent.width;
+                    text: ask.title;
+                    overflow: elide;
+                    font-size: Theme.text-base;
+                    font-weight: 600;
+                    color: Theme.foreground;
+                }
+            }
+            Text {
+                text: ask.details;
+                overflow: elide;
+                font-size: Theme.text-xs;
+                color: Theme.muted-foreground;
+            }
+            if ask.reason != "": Text {
+                text: ask.reason;
+                overflow: elide;
+                font-size: Theme.text-xs;
+                color: Theme.muted-foreground;
+            }
+        }
+        if ask.percent != "": Text {
+            text: ask.percent;
+            vertical-alignment: center;
+            font-size: Theme.text-xs;
+            color: Theme.muted-foreground;
+        }
+        StatePill {
+            y: (parent.height - self.height) / 2;
+            state: ask.state;
+        }
+        if ask.can-cancel: Chip {
+            y: (parent.height - self.height) / 2;
+            text: @tr("Withdraw");
+            label: @tr("Withdraw the request for {}", ask.title);
+            enabled: !ask.busy;
+            clicked => { Requests.cancel(ask.id); }
+        }
+    }
+}
+
+component Empty inherits Rectangle {
+    in property <string> text;
+    height: 240px;
+    border-radius: 16px;
+    background: Theme.card;
+    VerticalLayout {
+        alignment: center;
+        spacing: 10px;
+        padding-left: 24px;
+        padding-right: 24px;
+        HorizontalLayout {
+            alignment: center;
+            Icon {
+                source: Icons.inbox;
+                size: 36px;
+                tint: Theme.muted-foreground;
+            }
+        }
+        Muted {
+            text: root.text;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component RequestsPage inherits VerticalLayout {
+    spacing: 24px;
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+            Text {
+                text: @tr("Requests");
+                font-size: Theme.text-3xl;
+                font-weight: 700;
+                color: Theme.foreground;
+            }
+            Muted {
+                text: @tr("Ask the server for films and series it does not have yet.");
+            }
+        }
+        if Requests.status == "ready": HorizontalLayout {
+            spacing: 6px;
+            alignment: end;
+            for t in [{ v: "discover", l: @tr("Discover") }, { v: "search", l: @tr("Search") }, { v: "mine", l: @tr("My requests") }]: Chip {
+                y: (parent.height - self.height) / 2;
+                text: t.l;
+                selected: Requests.tab == t.v;
+                accessible-role: tab;
+                clicked => {
+                    Requests.tab = t.v;
+                    Requests.tab-changed(t.v);
+                }
+            }
+        }
+    }
+    if Requests.error != "": Alert {
+        text: Requests.error;
+        retried => { Requests.retry(); }
+    }
+    if (Requests.status == "" && Requests.error == "") || Requests.loading: HorizontalLayout {
+        alignment: start;
+        Spinner { }
+    }
+    if Requests.status != "" && Requests.status != "ready": Empty {
+        text: Requests.word(Requests.status);
+    }
+    if Requests.status == "ready" && Requests.tab == "discover": VerticalLayout {
+        spacing: 36px;
+        if !Requests.loading && Requests.error == "" && Requests.rows.length == 0: Muted {
+            text: @tr("The server has no titles to suggest right now. Use the search to find one.");
+            wrap: word-wrap;
+        }
+        for r in Requests.rows: OfferStrip {
+            title: r.title;
+            offers: r.offers;
+        }
+    }
+    if Requests.status == "ready" && Requests.tab == "search": VerticalLayout {
+        spacing: 20px;
+        HorizontalLayout {
+            alignment: start;
+            Field {
+                width: min(560px, root.width);
+                placeholder: @tr("Search films and series to request");
+                label: @tr("Search films and series to request");
+                leading: Icons.search;
+                has-leading: true;
+                text <=> Requests.query;
+                edited(t) => { Requests.search(t); }
+            }
+        }
+        if Requests.searched == "": Muted {
+            text: @tr("Type a title to search the catalogue the server requests from.");
+        }
+        if Requests.searched != "" && !Requests.loading && Requests.results.length == 0 && Requests.error == "": Muted {
+            text: @tr("Nothing found for “{}”.", Requests.searched);
+        }
+        if Requests.results.length > 0: OfferStrip {
+            title: Requests.searched;
+            offers: Requests.results;
+        }
+    }
+    if Requests.status == "ready" && Requests.tab == "mine": VerticalLayout {
+        spacing: 8px;
+        if !Requests.loading && Requests.error == "" && Requests.mine.length == 0: Empty {
+            text: @tr("You have not requested anything yet.");
+        }
+        for a in Requests.mine: AskLine {
+            ask: a;
+        }
+    }
+}

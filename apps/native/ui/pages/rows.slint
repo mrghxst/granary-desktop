@@ -1,0 +1,122 @@
+// A heading over titled rows: Collections (own, shared, by library) and For You (recommendation rows with the
+// profile's taste). A row title opens its full list when there is one.
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Section } from "../data.slint";
+import { Alert, Muted, Spinner, Icon, Overline } from "../widgets.slint";
+import { MediaRow } from "../cards.slint";
+
+// A labelled line of tags ("Top genres: Drama, Mystery").
+export struct TagLine {
+    label: string,
+    values: [string],
+}
+
+export global Rows {
+    // "collections" or "recommendations": picks the words below.
+    in property <string> kind;
+    in property <string> subtitle;
+    in property <bool> loading;
+    in property <string> error;
+    in property <[TagLine]> tags;
+    in property <[Section]> sections;
+    callback retry();
+    callback explore(Section);
+    // Words Rust puts into rows and cards.
+    out property <string> word-mine: @tr("Your collections");
+    out property <string> word-shared: @tr("Shared with you");
+    out property <string> word-genres: @tr("Top genres");
+    out property <string> word-directors: @tr("Directors");
+    out property <string> word-personal: @tr("Picked from what you watch and like.");
+    out property <string> word-default: @tr("Popular and new on this server. Rows picked for you appear once you have watched a few titles.");
+    public pure function titles(n: int) -> string {
+        return @tr("{n} title" | "{n} titles" % n);
+    }
+}
+
+export component RowsPage inherits VerticalLayout {
+    property <bool> collections: Rows.kind == "collections";
+    spacing: 36px;
+    VerticalLayout {
+        spacing: 14px;
+        VerticalLayout {
+            spacing: 4px;
+            Text {
+                text: root.collections ? @tr("Collections") : @tr("For You");
+                font-size: Theme.text-3xl;
+                font-weight: 700;
+                color: Theme.foreground;
+            }
+            if root.collections || Rows.subtitle != "": Muted {
+                text: root.collections ? @tr("Your collections, shared ones and the server's. Collections are made in the web app.") : Rows.subtitle;
+                wrap: word-wrap;
+            }
+        }
+        for t in Rows.tags: HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Overline {
+                text: t.label;
+                vertical-alignment: center;
+            }
+            for v in t.values: Rectangle {
+                height: 24px;
+                width: vt.preferred-width + 20px;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: Theme.border;
+                vt := Text {
+                    text: v;
+                    font-size: Theme.text-xs;
+                    font-weight: 500;
+                    color: Theme.foreground;
+                }
+            }
+        }
+    }
+    if Rows.error != "": Alert {
+        text: Rows.error;
+        retried => { Rows.retry(); }
+    }
+    if Rows.loading && Rows.sections.length == 0: HorizontalLayout {
+        alignment: start;
+        spacing: 10px;
+        Spinner { }
+        Muted {
+            text: @tr("Loading…");
+        }
+    }
+    if !Rows.loading && Rows.error == "" && Rows.sections.length == 0: Rectangle {
+        height: 240px;
+        border-radius: 16px;
+        background: Theme.card;
+        VerticalLayout {
+            alignment: center;
+            spacing: 10px;
+            HorizontalLayout {
+                alignment: center;
+                Icon {
+                    source: root.collections ? Icons.folder : Icons.sparkles;
+                    size: 36px;
+                    tint: Theme.muted-foreground;
+                }
+            }
+            Text {
+                text: root.collections ? @tr("No collections yet.") : @tr("No recommendations yet");
+                horizontal-alignment: center;
+                font-size: Theme.text-sm;
+                font-weight: 600;
+                color: Theme.foreground;
+            }
+            if !root.collections: Muted {
+                text: @tr("They appear once the server has titles and has worked out what to suggest.");
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+    }
+    for s in Rows.sections: MediaRow {
+        section: s;
+        open-all(x) => { Rows.explore(x); }
+    }
+}

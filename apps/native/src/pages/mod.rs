@@ -5,6 +5,9 @@ pub mod home;
 pub mod home_rows;
 pub mod item;
 pub mod library;
+pub mod notifications;
+pub mod requests;
+pub mod rows;
 pub mod settings;
 pub mod shell;
 
@@ -28,9 +31,18 @@ pub fn load(w: &AppWindow, route: &Route) {
         Route::Profiles { server, auto } => connect::load_profiles(w, server, *auto),
         Route::Home => home::load(w),
         Route::Item { id } => item::load(w, id),
-        Route::Explore { .. } | Route::List { .. } | Route::Search { .. } | Route::Library { .. } => {
-            browse::load(w, route)
-        }
+        Route::Explore { .. }
+        | Route::List { .. }
+        | Route::Search { .. }
+        | Route::Library { .. }
+        | Route::Person { .. }
+        | Route::Collection { .. }
+        | Route::BoxSet { .. }
+        | Route::RecommendationSection { .. } => browse::load(w, route),
+        Route::Collections => rows::load_collections(w),
+        Route::Notifications => notifications::load(w),
+        Route::Requests => requests::load(w),
+        Route::Recommendations => rows::load_recommendations(w),
         _ => {}
     }
     title_zones(w);
@@ -81,6 +93,9 @@ pub fn wire(w: &AppWindow) {
     home::wire(w);
     item::wire(w);
     library::wire(w);
+    rows::wire(w);
+    notifications::wire(w);
+    requests::wire(w);
     settings::wire(w);
 
     let nav = w.global::<Nav>();
@@ -142,10 +157,15 @@ pub fn wire(w: &AppWindow) {
 
     let a = w.global::<CardActions>();
     a.on_open(|c| {
-        let route = if c.kind == "audiobook" || c.kind == "ebook" || c.kind == "manga" || c.kind != "person" {
-            Route::Item { id: c.id.to_string() }
-        } else {
-            Route::Person { id: c.id.to_string() }
+        let route = match c.kind.as_str() {
+            "person" => Route::Person { id: c.id.to_string() },
+            // A collection card carries its library in `play_id` (pages/rows.rs).
+            "user_collection" | "library_collection" => Route::Collection {
+                id: c.id.to_string(),
+                library: c.play_id.to_string(),
+                title: c.title.to_string(),
+            },
+            _ => Route::Item { id: c.id.to_string() },
         };
         crate::app::navigate(route);
     });

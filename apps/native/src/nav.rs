@@ -51,9 +51,11 @@ pub enum Route {
         title: String,
     },
     Collections,
+    /// A personal collection (`library` empty; its name is read) or a library's (named by `title`).
     Collection {
         id: String,
         library: String,
+        title: String,
     },
     BoxSet {
         id: String,

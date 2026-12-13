@@ -488,3 +488,21 @@ export component Select inherits Chip {
         }
     }
 }
+
+// A small label: a fact (age rating, born) or a quality tag; `strong` draws an outline.
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <bool> strong;
+    height: 22px;
+    width: t.preferred-width + 14px;
+    border-radius: 5px;
+    background: strong ? transparent : Theme.foreground.with-alpha(0.08);
+    border-width: strong ? 1px : 0;
+    border-color: Theme.foreground.with-alpha(0.5);
+    t := Text {
+        text: root.text;
+        font-size: Theme.text-xs;
+        font-weight: 600;
+        color: Theme.foreground;
+    }
+}

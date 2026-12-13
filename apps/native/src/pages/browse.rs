@@ -423,6 +423,16 @@ fn reset_header(w: &AppWindow, title: &str) {
     b.set_has_shuffle(false);
     b.set_filters_open(false);
     b.set_active_filters(0);
+    b.set_has_hero(false);
+    b.set_has_hero_image(false);
+    b.set_hero_image(slint::Image::default());
+    b.set_hero_initials("".into());
+    b.set_facts(ModelRc::default());
+    b.set_hero_line("".into());
+    b.set_about("".into());
+    b.set_about_open(false);
+    b.set_grid_title("".into());
+    b.set_tabs(ModelRc::default());
     GRID.with(|g| {
         let mut g = g.borrow_mut();
         g.library = None;
@@ -510,8 +520,252 @@ pub fn load(w: &AppWindow, route: &Route) {
                 },
             );
         }
+        Route::Person { id } => person(w, id),
+        Route::Collection { id, library, title } => collection(w, id, library, title),
+        Route::BoxSet { id, library } => box_set(w, id, library),
+        Route::RecommendationSection { kind, key, title } => recommendation(w, kind, key, title),
         _ => {}
     }
+}
+
+const KINDS: [&str; 3] = ["all", "movie", "series"];
+
+/// A person's tabs with `kind` picked.
+fn person_tabs(w: &AppWindow, kind: &str) -> ModelRc<Choice> {
+    let list = KINDS
+        .iter()
+        .map(|k| (k.to_string(), label(w, &format!("kind:{k}"))))
+        .collect();
+    choices(list, kind)
+}
+
+fn person_query(id: &str, kind: &str) -> CatalogQueryArgs {
+    CatalogQueryArgs {
+        source: Some("person".into()),
+        person_id: Some(id.to_owned()),
+        sort: Some("-release_date".into()),
+        kind: (kind != "all").then(|| kind.to_owned()),
+        ..CatalogQueryArgs::default()
+    }
+}
+
+/// A person: photo, life facts and biography over their titles on this server.
+fn person(w: &AppWindow, id: &str) {
+    reset_header(w, "");
+    let b = w.global::<Browse>();
+    b.set_has_hero(true);
+    b.set_grid_title(label(w, "filmography"));
+    b.set_tabs(person_tabs(w, "all"));
+    b.set_empty_text(label(w, "emptyPerson"));
+    restart(w, person_query(id, "all"));
+    let server = ctx().server();
+    spawn_page(
+        crate::catalog::person_get(ctx().state(), server, id.to_owned()),
+        |w, r| {
+            let p = match r {
+                Ok(p) => p,
+                Err(e) => return shown_error(w, &e),
+            };
+            let b = w.global::<Browse>();
+            let s = w.global::<Strings>();
+            b.set_title(p.name.as_str().into());
+            b.set_hero_initials(initials(&p.name).into());
+            let long = |d: &str| match crate::dates::civil(d) {
+                Some((y, m, day)) => s.invoke_date(y, m, day),
+                None => d.into(),
+            };
+            let mut facts: Vec<SharedString> = Vec::new();
+            if let Some(d) = &p.birth_date {
+                facts.push(s.invoke_born(long(d)));
+            }
+            if let Some(d) = &p.death_date {
+                facts.push(s.invoke_died(long(d)));
+            }
+            if let Some(n) = p
+                .birth_date
+                .as_deref()
+                .and_then(|b| crate::dates::age(b, p.death_date.as_deref(), crate::dates::today()))
+            {
+                facts.push(s.invoke_age(n));
+            }
+            if let Some(place) = p.birthplace.as_deref().filter(|x| !x.is_empty()) {
+                facts.push(place.into());
+            }
+            b.set_facts(ModelRc::new(VecModel::from(facts)));
+            b.set_about(p.bio.clone().unwrap_or_default().trim().into());
+            hero_picture(p.photo_url, ctx().page_gen());
+        },
+    );
+}
+
+/// A personal collection (no library) or a library's: its name and titles in the collection's own order.
+fn collection(w: &AppWindow, id: &str, library: &str, title: &str) {
+    reset_header(w, title);
+    let b = w.global::<Browse>();
+    b.set_empty_text(label(w, "emptyCollection"));
+    let personal = library.is_empty();
+    restart(
+        w,
+        CatalogQueryArgs {
+            source: Some(
+                if personal {
+                    "user_collection"
+                } else {
+                    "library_collection"
+                }
+                .into(),
+            ),
+            collection_id: Some(id.to_owned()),
+            library_id: (!personal).then(|| library.to_owned()),
+            ..CatalogQueryArgs::default()
+        },
+    );
+    if personal {
+        let server = ctx().server();
+        spawn_page(
+            crate::catalog::collection_get(ctx().state(), server, id.to_owned()),
+            |w, r| {
+                if let Ok(c) = r {
+                    let b = w.global::<Browse>();
+                    b.set_title(c.name.as_str().into());
+                    b.set_subtitle(c.description.as_str().into());
+                }
+            },
+        );
+    }
+}
+
+/// A box set: poster, years, counts and overview over its films (all of them, in the server's order).
+fn box_set(w: &AppWindow, id: &str, library: &str) {
+    reset_header(w, "");
+    whole(w);
+    let server = ctx().server();
+    spawn_page(
+        crate::catalog::box_set_get(ctx().state(), server, library.to_owned(), id.to_owned()),
+        |w, r| {
+            let b = w.global::<Browse>();
+            b.set_loading(false);
+            let set = match r {
+                Ok(s) => s,
+                Err(e) => return shown_error(w, &e),
+            };
+            let s = w.global::<Strings>();
+            b.set_has_hero(true);
+            b.set_title(set.title.as_str().into());
+            let years = match (set.first_year, set.last_year) {
+                (Some(a), Some(z)) if a != z => format!("{a} – {z}"),
+                (Some(a), _) => a.to_string(),
+                _ => String::new(),
+            };
+            let count = set.movie_count.clamp(0, i64::from(i32::MAX)) as i32;
+            let played = set.played_count.clamp(0, i64::from(i32::MAX)) as i32;
+            let line: Vec<String> = [
+                years,
+                s.invoke_movies(count).to_string(),
+                s.invoke_watched_of(played, count).to_string(),
+            ]
+            .into_iter()
+            .filter(|x| !x.is_empty())
+            .collect();
+            b.set_hero_line(line.join(" · ").into());
+            b.set_about(set.overview.clone().unwrap_or_default().trim().into());
+            hero_picture(set.poster_url.clone(), ctx().page_gen());
+            show_items(w, set.items);
+        },
+    );
+}
+
+/// A grid whose titles all arrive in one answer: nothing to page through.
+fn whole(w: &AppWindow) {
+    let b = w.global::<Browse>();
+    b.set_loading(true);
+    b.set_lines(ModelRc::default());
+    GRID.with(|g| {
+        let mut g = g.borrow_mut();
+        g.query = CatalogQueryArgs::default();
+        g.items.clear();
+        g.lines = None;
+        g.cursor = None;
+        g.done = true;
+        g.busy = false;
+    });
+}
+
+fn show_items(w: &AppWindow, items: Vec<CatalogItem>) {
+    GRID.with(|g| {
+        let mut g = g.borrow_mut();
+        g.items = items;
+        layout(w, &mut g, 0);
+    });
+    crate::commands::app_ready();
+}
+
+/// One For You row in full.
+fn recommendation(w: &AppWindow, kind: &str, key: &str, title: &str) {
+    reset_header(w, title);
+    whole(w);
+    let server = ctx().server();
+    let key = (!key.is_empty()).then(|| key.to_owned());
+    spawn_page(
+        crate::catalog::recommendations_section(ctx().state(), server, kind.to_owned(), key),
+        |w, r| {
+            let b = w.global::<Browse>();
+            b.set_loading(false);
+            match r {
+                Ok(row) => {
+                    if !row.title.is_empty() {
+                        b.set_title(row.title.as_str().into());
+                    }
+                    let n = row.items.len().min(i32::MAX as usize) as i32;
+                    if n > 0 {
+                        b.set_subtitle(w.global::<crate::Rows>().invoke_titles(n));
+                    }
+                    show_items(w, row.items);
+                }
+                Err(e) => shown_error(w, &e),
+            }
+        },
+    );
+}
+
+fn shown_error(w: &AppWindow, e: &crate::silo::CommandError) {
+    if !crate::app::reauth(e) {
+        w.global::<Browse>().set_error(
+            w.global::<crate::Errors>()
+                .invoke_message(e.code.clone().into(), error_detail(e).into()),
+        );
+    }
+}
+
+/// The header's portrait picture, if the page is still the one that asked.
+fn hero_picture(reference: Option<String>, generation: u64) {
+    let Some(reference) = reference.filter(|r| !r.is_empty()) else {
+        return;
+    };
+    let scale = ctx().scale();
+    let (pw, ph) = ((150.0 * scale) as u32, (225.0 * scale) as u32);
+    let server = ctx().server();
+    let app = ctx().app.clone();
+    crate::shim::async_runtime::spawn(async move {
+        let Some(px) = crate::art::load(&app, &server, &reference, pw, ph).await else {
+            return;
+        };
+        crate::app::on_ui(move |w| {
+            if ctx().page_gen() == generation {
+                let b = w.global::<Browse>();
+                b.set_hero_image(slint::Image::from_rgba8(px));
+                b.set_has_hero_image(true);
+            }
+        });
+    });
+}
+
+/// Up to two initials of a name ("Ada Brook" → "AB").
+fn initials(name: &str) -> String {
+    name.split_whitespace()
+        .filter_map(|w| w.chars().next())
+        .take(2)
+        .collect()
 }
 
 /// A sort, letter or filter change on a library grid: keep it, show it, reload.
@@ -578,6 +832,17 @@ pub fn wire(w: &AppWindow) {
         }
     });
     let weak = w.as_weak();
+    b.on_tab(move |kind| {
+        let Some(w) = weak.upgrade() else { return };
+        let Some(id) = GRID.with(|g| g.borrow().query.person_id.clone()) else {
+            return;
+        };
+        if KINDS.contains(&kind.as_str()) {
+            w.global::<Browse>().set_tabs(person_tabs(&w, &kind));
+            restart(&w, person_query(&id, &kind));
+        }
+    });
+    let weak = w.as_weak();
     b.on_clear_filters(move || {
         if let Some(w) = weak.upgrade() {
             change(&w, |g| g.filters = Filters::default());
@@ -588,6 +853,11 @@ pub fn wire(w: &AppWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn initials_take_two_words() {
+        assert_eq!(initials("Ada  Brook Lee"), "AB");
+    }
 
     #[test]
     fn filters_build_the_web_apps_rules() {

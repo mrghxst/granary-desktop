@@ -3,7 +3,7 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Choice, Person, Fact, Section, EpisodeRow } from "../data.slint";
-import { Icon, Pressable, FocusRing, Button, IconButton, Select, Chip, Alert, Muted, Spinner, Bar } from "../widgets.slint";
+import { Icon, Pressable, FocusRing, Button, IconButton, Select, Chip, Alert, Muted, Spinner, Bar, Badge } from "../widgets.slint";
 import { MediaRow } from "../cards.slint";
 
 export global Item {
@@ -232,23 +232,6 @@ component PlayButton inherits Pressable {
         target-height: parent.height;
         shown: root.has-focus;
         radius: root.height / 2;
-    }
-}
-
-component Badge inherits Rectangle {
-    in property <string> text;
-    in property <bool> strong;
-    height: 22px;
-    width: t.preferred-width + 14px;
-    border-radius: 5px;
-    background: strong ? transparent : white.with-alpha(0.08);
-    border-width: strong ? 1px : 0;
-    border-color: Theme.foreground.with-alpha(0.5);
-    t := Text {
-        text: root.text;
-        font-size: Theme.text-xs;
-        font-weight: 600;
-        color: Theme.foreground;
     }
 }
 

@@ -1,0 +1,183 @@
+// The profile's inbox: new episodes of what it follows and answers to its requests, newest first. Opening an entry
+// marks it read; "Mark all read" marks the whole list. Which notifications are sent is set in the web app.
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Alert, Muted, Spinner, Icon, Pressable, FocusRing, Button } from "../widgets.slint";
+
+export struct Notice {
+    id: string,
+    title: string,
+    text: string,
+    when: string,
+    unread: bool,
+    image: image,
+    has-image: bool,
+}
+
+export global Inbox {
+    in property <bool> loading;
+    in property <string> error;
+    in property <[Notice]> items;
+    in property <bool> any-unread;
+    callback retry();
+    callback open(string /* id */);
+    callback read-all();
+    // Words Rust builds entries from.
+    public pure function word(key: string) -> string {
+        if (key == "newEpisode") { return @tr("New episode"); }
+        if (key == "request") { return @tr("Request"); }
+        if (key == "generic") { return @tr("Notification"); }
+        if (key == "fulfilled") { return @tr("Your request is now available."); }
+        if (key == "approved") { return @tr("Your request was approved."); }
+        if (key == "declined") { return @tr("Your request was declined."); }
+        if (key == "now") { return @tr("just now"); }
+        return key;
+    }
+    public pure function declined-because(reason: string) -> string {
+        return @tr("Your request was declined: {}", reason);
+    }
+    public pure function episode(season: int, episode: int) -> string {
+        return @tr("S{0} · E{1}", season, episode);
+    }
+    public pure function minutes-ago(n: int) -> string {
+        return @tr("{n} minute ago" | "{n} minutes ago" % n);
+    }
+    public pure function hours-ago(n: int) -> string {
+        return @tr("{n} hour ago" | "{n} hours ago" % n);
+    }
+    public pure function days-ago(n: int) -> string {
+        return n == 1 ? @tr("yesterday") : @tr("{n} day ago" | "{n} days ago" % n);
+    }
+}
+
+component NoticeRow inherits Pressable {
+    in property <Notice> notice;
+    height: 84px;
+    label: notice.unread ? @tr("Unread: {}", notice.title) : notice.title;
+    clicked => { Inbox.open(notice.id); }
+    Rectangle {
+        border-radius: 14px;
+        background: root.hovered ? Theme.surface-hover : notice.unread ? Theme.card : Theme.card.with-alpha(0.5);
+        animate background { duration: Theme.pace; }
+        HorizontalLayout {
+            padding: 12px;
+            spacing: 14px;
+            Rectangle {
+                width: 8px;
+                Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: notice.unread ? Theme.primary : transparent;
+                }
+            }
+            Rectangle {
+                width: 40px;
+                border-radius: 6px;
+                clip: true;
+                background: Theme.surface-raised;
+                if notice.has-image: Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: notice.image;
+                    image-fit: cover;
+                    accessible-role: none;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                Text {
+                    text: notice.title;
+                    overflow: elide;
+                    font-size: Theme.text-base;
+                    font-weight: notice.unread ? 600 : 500;
+                    color: notice.unread ? Theme.foreground : Theme.muted-foreground;
+                }
+                Text {
+                    text: notice.text;
+                    overflow: elide;
+                    font-size: Theme.text-sm;
+                    color: Theme.muted-foreground;
+                }
+            }
+            Text {
+                text: notice.when;
+                vertical-alignment: center;
+                font-size: Theme.text-xs;
+                color: Theme.muted-foreground;
+            }
+        }
+    }
+    FocusRing {
+        target-width: parent.width;
+        target-height: parent.height;
+        shown: root.has-focus;
+        radius: 14px;
+    }
+}
+
+export component NotificationsPage inherits VerticalLayout {
+    spacing: 24px;
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+            Text {
+                text: @tr("Notifications");
+                font-size: Theme.text-3xl;
+                font-weight: 700;
+                color: Theme.foreground;
+            }
+            Muted {
+                text: @tr("New episodes of what you follow and answers to your requests.");
+            }
+        }
+        if Inbox.any-unread: Button {
+            y: (parent.height - self.height) / 2;
+            variant: "secondary";
+            text: @tr("Mark all read");
+            icon: Icons.check-check;
+            has-icon: true;
+            clicked => { Inbox.read-all(); }
+        }
+    }
+    if Inbox.error != "": Alert {
+        text: Inbox.error;
+        retried => { Inbox.retry(); }
+    }
+    if Inbox.loading && Inbox.items.length == 0: HorizontalLayout {
+        alignment: start;
+        Spinner { }
+    }
+    if !Inbox.loading && Inbox.error == "" && Inbox.items.length == 0: Rectangle {
+        height: 240px;
+        border-radius: 16px;
+        background: Theme.card;
+        VerticalLayout {
+            alignment: center;
+            spacing: 10px;
+            HorizontalLayout {
+                alignment: center;
+                Icon {
+                    source: Icons.bell-off;
+                    size: 36px;
+                    tint: Theme.muted-foreground;
+                }
+            }
+            Muted {
+                text: @tr("No notifications.");
+                horizontal-alignment: center;
+            }
+        }
+    }
+    VerticalLayout {
+        spacing: 8px;
+        accessible-role: list;
+        for n in Inbox.items: NoticeRow {
+            notice: n;
+        }
+    }
+}

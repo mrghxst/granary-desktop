@@ -5,7 +5,7 @@ import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Card, GridLine, Choice } from "../data.slint";
 import { GridRow } from "../cards.slint";
-import { Chip, Select, Spinner, Alert, Heading, Muted, Pressable, FocusRing, Icon, Button } from "../widgets.slint";
+import { Chip, Select, Spinner, Alert, Heading, Muted, Pressable, FocusRing, Icon, Button, Badge } from "../widgets.slint";
 
 // One filter control: a choice list ("genre") or an on/off chip ("4k").
 export struct FilterControl {
@@ -52,7 +52,45 @@ export global Strings {
         if (key == "emptyLibrary") { return @tr("This library is empty."); }
         if (key == "emptyCollection") { return @tr("This collection is empty."); }
         if (key == "emptyList") { return @tr("Nothing here yet."); }
+        if (key == "emptyPerson") { return @tr("Nothing from this person on your server."); }
+        if (key == "filmography") { return @tr("Filmography"); }
+        if (key == "kind:all") { return @tr("All"); }
+        if (key == "kind:movie") { return @tr("Movies"); }
+        if (key == "kind:series") { return @tr("Series"); }
         return key;
+    }
+    public pure function born(date: string) -> string {
+        return @tr("Born {}", date);
+    }
+    public pure function died(date: string) -> string {
+        return @tr("Died {}", date);
+    }
+    public pure function age(n: int) -> string {
+        return @tr("{n} year" | "{n} years" % n);
+    }
+    public pure function movies(n: int) -> string {
+        return @tr("{n} movie" | "{n} movies" % n);
+    }
+    public pure function watched-of(played: int, n: int) -> string {
+        return @tr("{} of {} watched", played, n);
+    }
+    // A date as "12 March 1970" (the month spelled out in the UI language).
+    public pure function date(y: int, m: int, d: int) -> string {
+        return @tr("{0} {1} {2}", d, month(m), y);
+    }
+    public pure function month(m: int) -> string {
+        if (m == 1) { return @tr("January"); }
+        if (m == 2) { return @tr("February"); }
+        if (m == 3) { return @tr("March"); }
+        if (m == 4) { return @tr("April"); }
+        if (m == 5) { return @tr("May"); }
+        if (m == 6) { return @tr("June"); }
+        if (m == 7) { return @tr("July"); }
+        if (m == 8) { return @tr("August"); }
+        if (m == 9) { return @tr("September"); }
+        if (m == 10) { return @tr("October"); }
+        if (m == 11) { return @tr("November"); }
+        return @tr("December");
     }
     public pure function items(n: int) -> string {
         return @tr("{n} item" | "{n} items" % n);
@@ -90,6 +128,19 @@ export global Browse {
     in property <bool> has-letters;
     in property <string> letter;
     in property <bool> has-shuffle;
+    // A person, collection or box set: a header with a picture, facts and text above the grid.
+    in property <bool> has-hero;
+    in property <image> hero-image;
+    in property <bool> has-hero-image;
+    in property <string> hero-initials;
+    in property <[string]> facts;
+    in property <string> hero-line;
+    in property <string> about;
+    in-out property <bool> about-open;
+    // Tabs over the grid (a person's All / Movies / Series) and their heading.
+    in property <string> grid-title;
+    in property <[Choice]> tabs;
+    callback tab(string);
     // Cards per line, set by the page from its width; Rust lays out the lines.
     in-out property <int> columns: 0;
     in-out property <length> card-width: 160px;
@@ -134,6 +185,86 @@ component LetterRail inherits Rectangle {
     }
 }
 
+// The header of a person, collection or box set: picture (or initials), name, facts, a line and a text that opens.
+component Hero inherits HorizontalLayout {
+    property <bool> long: Browse.about.character-count > 360;
+    spacing: 28px;
+    if Browse.has-hero-image || Browse.hero-initials != "": Rectangle {
+        width: 150px;
+        height: 225px;
+        border-radius: 14px;
+        clip: true;
+        background: Theme.surface-raised;
+        if Browse.has-hero-image: Image {
+            width: parent.width;
+            height: parent.height;
+            source: Browse.hero-image;
+            image-fit: cover;
+            accessible-role: none;
+        }
+        if !Browse.has-hero-image: Text {
+            text: Browse.hero-initials;
+            font-size: 44px;
+            font-weight: 600;
+            color: Theme.muted-foreground;
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 12px;
+        Text {
+            text: Browse.title;
+            font-size: 40px;
+            font-weight: 800;
+            color: Theme.foreground;
+            wrap: word-wrap;
+        }
+        if Browse.facts.length > 0: HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for f[i] in Browse.facts: Badge {
+                text: f;
+                strong: i == 0;
+            }
+        }
+        if Browse.hero-line != "": Muted {
+            text: Browse.hero-line;
+            font-weight: 500;
+        }
+        if Browse.about != "": VerticalLayout {
+            spacing: 6px;
+            about := Text {
+                text: Browse.about;
+                wrap: word-wrap;
+                overflow: elide;
+                max-width: 760px;
+                height: Browse.about-open ? self.preferred-height : min(self.preferred-height, 5 * Theme.text-sm * 1.6);
+                font-size: Theme.text-sm;
+                color: Theme.foreground.with-alpha(0.85);
+            }
+            if root.long: more := Pressable {
+                horizontal-stretch: 0;
+                width: more-text.preferred-width;
+                height: 32px;
+                label: Browse.about-open ? @tr("Show less") : @tr("Read more");
+                clicked => { Browse.about-open = !Browse.about-open; }
+                more-text := Text {
+                    text: Browse.about-open ? @tr("Show less") : @tr("Read more");
+                    font-size: Theme.text-sm;
+                    font-weight: 600;
+                    color: more.hovered ? Theme.foreground : Theme.muted-foreground;
+                }
+                FocusRing {
+                    target-width: parent.width;
+                    target-height: parent.height;
+                    shown: more.has-focus;
+                }
+            }
+        }
+    }
+}
+
 export component BrowsePage inherits Rectangle {
     // The page's side padding, as the scrolling pages use.
     property <length> pad: self.width >= 1280px ? 48px : self.width >= 1024px ? 40px : 24px;
@@ -147,7 +278,25 @@ export component BrowsePage inherits Rectangle {
         padding-right: root.pad;
         padding-top: 20px;
         spacing: 16px;
-        HorizontalLayout {
+        if Browse.has-hero: Hero { }
+        if Browse.tabs.length > 0 || Browse.grid-title != "": HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: Browse.grid-title;
+                font-size: Theme.text-lg;
+                font-weight: 700;
+                color: Theme.foreground;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            for t in Browse.tabs: Chip {
+                text: t.label;
+                selected: t.selected;
+                accessible-role: tab;
+                clicked => { Browse.tab(t.value); }
+            }
+        }
+        if !Browse.has-hero: HorizontalLayout {
             spacing: 12px;
             VerticalLayout {
                 horizontal-stretch: 1;
