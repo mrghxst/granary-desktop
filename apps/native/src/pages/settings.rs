@@ -1,11 +1,1072 @@
-//! Settings: appearance, playback, display, audio, subtitles, updates.
-use crate::AppWindow;
-use crate::settings::Settings;
+//! Settings and About. Both pages are cards of rows ([`Setting`]) built here from what is known; every change saves
+//! at once and the page is drawn again from the saved value.
+use crate::app::{ctx, error_detail, spawn, spawn_page};
+use crate::nav::Route;
+use crate::playback::commands::MonitorView;
+use crate::playback::host::AudioDevice;
+use crate::playback::rendering::{Gpu, Vendor};
+use crate::quality::QualitySettings;
+use crate::settings::{MonitorSettings, Settings};
+use crate::update::UpdateStatus;
+use crate::{AppWindow, CardActions, Choice, Prefs, Setting, SettingGroup, Theme};
+use granary_silo_api::playback::PlaybackConnection;
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use std::cell::RefCell;
+
+const QUALITY_PREFERRED: &str = "playback.preferred_quality";
+const QUALITY_BITRATE: &str = "playback.max_bitrate_kbps";
+const QUALITY_BUFFERING: &str = "playback.buffering_quality_mode";
+const BITRATE_PRESETS: [i64; 11] = [
+    120_000, 80_000, 40_000, 20_000, 12_000, 8_000, 4_000, 2_000, 1_500, 800, 400,
+];
+const CODECS: [&str; 5] = ["ac3", "eac3", "dts", "dts-hd", "truehd"];
+const STILL_WATCHING: [u32; 11] = [0, 1, 2, 3, 4, 5, 6, 8, 10, 15, 20];
+
+#[derive(Default)]
+struct Page {
+    about: bool,
+    s: Option<Settings>,
+    monitors: Option<Vec<MonitorView>>,
+    devices: Vec<AudioDevice>,
+    gpu: Option<Gpu>,
+    quality: Option<QualitySettings>,
+    conn: Option<PlaybackConnection>,
+    cache: Option<(u64, u64)>,
+    seekr: Option<bool>,
+    update: UpdateStatus,
+    logs: Option<Vec<String>>,
+    busy: bool,
+}
+
+thread_local! {
+    static PAGE: RefCell<Page> = RefCell::new(Page::default());
+}
+
+fn window() -> Option<AppWindow> {
+    ctx().win.upgrade()
+}
 
 /// Apply the settings that change the whole UI (theme, poster tags).
-pub fn apply(_w: &AppWindow, _s: &Settings) {}
+pub fn apply(w: &AppWindow, s: &Settings) {
+    w.global::<Theme>().set_true_black(s.theme == "true-black");
+    w.global::<CardActions>().set_show_tags(s.poster_tags);
+}
 
-/// The update phase reported by the updater (Settings shows it next to "Check for updates").
-pub fn update_phase(_w: &AppWindow, _phase: &str) {}
+/// The updater moved on: draw the page again if it shows the update card.
+pub fn update_phase(w: &AppWindow, _phase: &str) {
+    if crate::app::current().is_some_and(|r| matches!(r, Route::Settings | Route::About)) {
+        PAGE.with(|p| p.borrow_mut().update = crate::update::update_status(ctx().state()));
+        render(w);
+    }
+}
 
-pub fn wire(_w: &AppWindow) {}
+/// "4 Mbps", "1.5 Mbps", "800 kbps" (as the WebView build).
+pub fn kbps_label(kbps: i64) -> String {
+    if kbps <= 0 {
+        String::new()
+    } else if kbps < 1000 {
+        format!("{kbps} kbps")
+    } else if kbps < 10_000 {
+        let tenths = kbps / 100;
+        if tenths % 10 == 0 {
+            format!("{} Mbps", tenths / 10)
+        } else {
+            format!("{}.{} Mbps", tenths / 10, tenths % 10)
+        }
+    } else {
+        format!("{} Mbps", kbps / 1000)
+    }
+}
+
+/// "12 MB", "1.5 GB".
+fn size_label(bytes: u64) -> String {
+    let mb = bytes as f64 / 1_000_000.0;
+    if mb < 1000.0 {
+        format!("{mb:.0} MB")
+    } else {
+        format!("{:.1} GB", mb / 1000.0)
+    }
+}
+
+/// A number as typed ("0,05" too); `None` for an empty field, `Some(Err)` for text that is not a number.
+fn parse_number(text: &str) -> Option<Result<f64, ()>> {
+    let t = text.trim();
+    if t.is_empty() {
+        return None;
+    }
+    Some(
+        t.replace(',', ".")
+            .parse::<f64>()
+            .ok()
+            .filter(|n| n.is_finite())
+            .ok_or(()),
+    )
+}
+
+// --- rows ---------------------------------------------------------------------------------------------------------
+
+struct Rows<'a> {
+    p: &'a Prefs<'a>,
+    rows: Vec<Setting>,
+}
+
+impl Rows<'_> {
+    fn word(&self, key: &str) -> SharedString {
+        self.p.invoke_word(key.into())
+    }
+    fn push(&mut self, kind: &str, key: &str, label: SharedString, hint: SharedString) -> &mut Setting {
+        self.rows.push(Setting {
+            key: key.into(),
+            kind: kind.into(),
+            label,
+            hint,
+            enabled: true,
+            ..Setting::default()
+        });
+        let last = self.rows.len() - 1;
+        &mut self.rows[last]
+    }
+    fn toggle(&mut self, key: &str, word: &str, hint: Option<&str>, on: bool) -> &mut Setting {
+        let (l, h) = (self.word(word), hint.map(|h| self.word(h)).unwrap_or_default());
+        let r = self.push("toggle", key, l, h);
+        r.on = on;
+        r
+    }
+    fn choice(
+        &mut self,
+        key: &str,
+        label: SharedString,
+        hint: SharedString,
+        value: &str,
+        opts: Vec<(String, SharedString)>,
+    ) -> &mut Setting {
+        let shown = opts
+            .iter()
+            .find(|(v, _)| v == value)
+            .map(|(_, l)| l.clone())
+            .unwrap_or_else(|| value.into());
+        let choices: Vec<Choice> = opts
+            .into_iter()
+            .map(|(v, l)| Choice {
+                selected: v == value,
+                value: v.into(),
+                label: l,
+            })
+            .collect();
+        let r = self.push("choice", key, label, hint);
+        r.shown = shown;
+        r.choices = ModelRc::new(VecModel::from(choices));
+        r
+    }
+    /// A choice whose option labels are word keys.
+    fn pick(&mut self, key: &str, word: &str, hint: Option<&str>, value: &str, opts: &[(&str, &str)]) -> &mut Setting {
+        let (l, h) = (self.word(word), hint.map(|h| self.word(h)).unwrap_or_default());
+        let opts = opts.iter().map(|(v, w)| ((*v).to_owned(), self.word(w))).collect();
+        self.choice(key, l, h, value, opts)
+    }
+    fn button(&mut self, key: &str, label: SharedString, hint: SharedString, shown: SharedString) -> &mut Setting {
+        let r = self.push("button", key, label, hint);
+        r.shown = shown;
+        r
+    }
+    fn note(&mut self, text: SharedString) {
+        self.push("note", "", text, SharedString::default());
+    }
+    fn heading(&mut self, label: SharedString, hint: SharedString) {
+        self.push("heading", "", label, hint);
+    }
+    fn fact(&mut self, label: SharedString, value: impl Into<SharedString>) {
+        self.push("fact", "", label, SharedString::default()).value = value.into();
+    }
+    fn group(&mut self, out: &mut Vec<SettingGroup>, id: &str, title: SharedString, intro: SharedString) {
+        out.push(SettingGroup {
+            id: id.into(),
+            title,
+            intro,
+            rows: ModelRc::new(VecModel::from(std::mem::take(&mut self.rows))),
+        });
+    }
+}
+
+fn render(w: &AppWindow) {
+    let p = w.global::<Prefs>();
+    let (about, groups) = PAGE.with(|page| {
+        let page = page.borrow();
+        let groups = if page.about {
+            about_groups(&p, &page)
+        } else {
+            settings_groups(w, &p, &page)
+        };
+        (page.about, groups)
+    });
+    p.set_title(p.invoke_word(if about { "about.title" } else { "settings.title" }.into()));
+    p.set_groups(ModelRc::new(VecModel::from(groups)));
+}
+
+fn settings_groups(w: &AppWindow, p: &Prefs, page: &Page) -> Vec<SettingGroup> {
+    let Some(s) = &page.s else { return Vec::new() };
+    let mut out = Vec::new();
+    let mut r = Rows { p, rows: Vec::new() };
+    general(&mut r, s);
+    r.group(&mut out, "general", r.word("general"), SharedString::default());
+    servers(&mut r, p, page);
+    r.group(&mut out, "servers", r.word("servers"), SharedString::default());
+    if let Some(q) = &page.quality {
+        streaming(&mut r, w, p, page, q);
+        r.group(&mut out, "streaming", r.word("q.title"), r.word("q.intro"));
+    }
+    player(&mut r, p, page, s);
+    r.group(&mut out, "player", r.word("player"), SharedString::default());
+    display(&mut r, p, page, s);
+    r.group(&mut out, "display", r.word("display"), SharedString::default());
+    audio(&mut r, page, s);
+    r.group(&mut out, "audio", r.word("audio"), r.word("audioLiveHint"));
+    let opts = (5..=20)
+        .map(|n| {
+            (
+                format!("{:.1}", f64::from(n) / 10.0),
+                format!("{:.1}×", f64::from(n) / 10.0).into(),
+            )
+        })
+        .collect();
+    let l = r.word("subScale");
+    r.choice(
+        "subtitles.scale",
+        l,
+        SharedString::default(),
+        &format!("{:.1}", s.subtitles.scale),
+        opts,
+    );
+    r.toggle("subtitles.preferSdh", "preferSdh", None, s.subtitles.prefer_sdh);
+    r.group(&mut out, "subtitles", r.word("subtitles"), SharedString::default());
+    update_rows(&mut r, p, page);
+    r.group(&mut out, "updates", r.word("update.title"), r.word("update.hint"));
+    out
+}
+
+fn general(r: &mut Rows, s: &Settings) {
+    // shortcut: no Language row until the native build bundles translations; the saved choice is kept.
+    r.pick(
+        "theme",
+        "theme",
+        Some("themeHint"),
+        &s.theme,
+        &[("midnight-cinema", "themeDefault"), ("true-black", "themeBlack")],
+    );
+    r.toggle("posterTags", "posterTags", Some("posterTagsHint"), s.poster_tags);
+    r.toggle("themeMusic", "themeMusic", Some("themeMusicHint"), s.theme_music);
+    if s.theme_music {
+        r.toggle(
+            "themeMusicLoop",
+            "themeMusicLoop",
+            Some("themeMusicLoopHint"),
+            s.theme_music_loop,
+        );
+    }
+    r.toggle("autoUpdate", "autoUpdate", Some("autoUpdateHint"), s.auto_update);
+}
+
+fn servers(r: &mut Rows, p: &Prefs, page: &Page) {
+    let (l, b) = (r.word("serversHint"), r.word("manageServers"));
+    r.button("servers", l, SharedString::default(), b);
+    if let Some((used, limit)) = page.cache {
+        let label = format!(
+            "{} · {}",
+            r.word("artworkCache"),
+            p.invoke_cache_used(size_label(used).into())
+        );
+        let (h, b) = (p.invoke_cache_hint(size_label(limit).into()), r.word("clearCache"));
+        r.button("cacheClear", label.into(), h, b).enabled = !page.busy;
+    }
+}
+
+fn streaming(r: &mut Rows, w: &AppWindow, p: &Prefs, page: &Page, q: &QualitySettings) {
+    let over = |k: &str| q.device_overrides.iter().any(|o| o == k);
+    let profile = r.word("q.useProfile");
+    let opts = vec![
+        ("auto".to_owned(), r.word("q.auto")),
+        ("2160p".to_owned(), "4K (2160p)".into()),
+        ("1080p".to_owned(), "1080p".into()),
+        ("720p".to_owned(), "720p".into()),
+        ("480p".to_owned(), "480p".into()),
+    ];
+    let (l, h) = (r.word("q.preferred"), r.word("q.preferredHint"));
+    let row = r.choice("q:preferred", l, h, &q.preferred_quality, opts);
+    row.enabled = !page.busy;
+    if over(QUALITY_PREFERRED) {
+        row.extra = profile.clone();
+    }
+    let mut opts = vec![("none".to_owned(), r.word("q.noLimit"))];
+    opts.extend(BITRATE_PRESETS.iter().map(|k| (k.to_string(), kbps_label(*k).into())));
+    if let Some(k) = q.max_bitrate_kbps.filter(|k| !BITRATE_PRESETS.contains(k)) {
+        opts.push((k.to_string(), kbps_label(k).into()));
+    }
+    let value = q.max_bitrate_kbps.map_or("none".to_owned(), |k| k.to_string());
+    let (l, h) = (r.word("q.maxBitrate"), r.word("q.maxBitrateHint"));
+    let row = r.choice("q:bitrate", l, h, &value, opts);
+    row.enabled = !page.busy;
+    if over(QUALITY_BITRATE) {
+        row.extra = profile.clone();
+    }
+    if let Some(mode) = &q.buffering_mode {
+        let hint = format!("q.bufferingHint.{mode}");
+        let row = r.pick(
+            "q:buffering",
+            "q.buffering",
+            Some(&hint),
+            mode,
+            &[
+                ("always", "q.bufferingMode.always"),
+                ("ask", "q.bufferingMode.ask"),
+                ("never", "q.bufferingMode.never"),
+            ],
+        );
+        row.enabled = !page.busy;
+        if over(QUALITY_BUFFERING) {
+            row.extra = profile;
+        }
+    }
+    let Some(c) = &page.conn else { return };
+    let budget = match c.auto_budget_kbps {
+        Some(k) => p.invoke_budget(kbps_label(k).into()),
+        None => r.word("q.noBudget"),
+    };
+    let label = r.word("q.connection");
+    match &c.learned_limit {
+        Some(l) => {
+            let date = crate::dates::civil(&l.observed_at)
+                .map(|(_, m, d)| format!("{d} {}", w.global::<crate::Strings>().invoke_month(m)))
+                .unwrap_or_else(|| l.observed_at.clone());
+            let hint = format!(
+                "{} {}",
+                p.invoke_learned(kbps_label(l.kbps).into(), date.into()),
+                budget
+            );
+            let b = r.word("q.resetLearned");
+            r.button("q:resetLearned", label, hint.into(), b).enabled = !page.busy;
+        }
+        None => {
+            let value = format!("{} · {}", r.word("q.noLearned"), budget);
+            r.fact(label, value);
+        }
+    }
+}
+
+fn player(r: &mut Rows, p: &Prefs, page: &Page, s: &Settings) {
+    let pl = &s.player;
+    let gpu = page.gpu.clone().unwrap_or_default();
+    r.pick(
+        "player.hwdec",
+        "hwdec",
+        Some("hwdecHint"),
+        &pl.hwdec,
+        &[
+            ("auto-safe", "hwdecAuto"),
+            ("auto-copy-safe", "hwdecCopy"),
+            ("no", "hwdecOff"),
+        ],
+    );
+    r.pick(
+        "player.renderQuality",
+        "renderQuality",
+        Some(if gpu.uma {
+            "renderQualityHintIntegrated"
+        } else {
+            "renderQualityHint"
+        }),
+        &pl.render_quality,
+        &[
+            ("auto", "renderAuto"),
+            ("fast", "renderFast"),
+            ("balanced", "renderBalanced"),
+            ("high", "renderHigh"),
+            ("max", "renderMax"),
+        ],
+    );
+    if gpu.vendor == Vendor::Intel || (gpu.vendor == Vendor::Nvidia && gpu.rtx_vsr) {
+        let name = if gpu.vendor == Vendor::Nvidia {
+            "superResolutionNvidia"
+        } else {
+            "superResolutionIntel"
+        };
+        r.toggle(
+            "player.superResolution",
+            name,
+            Some("superResolutionHint"),
+            pl.super_resolution,
+        );
+    }
+    if gpu.rtx_hdr {
+        r.toggle("player.rtxHdr", "rtxHdr", Some("rtxHdrHint"), pl.rtx_hdr);
+    }
+    r.toggle(
+        "player.dolbyVision",
+        "dolbyVision",
+        Some("dolbyVisionHint"),
+        pl.dolby_vision,
+    );
+    r.toggle("player.autoplayNext", "autoplayNext", None, pl.autoplay_next);
+    if pl.autoplay_next {
+        let opts = STILL_WATCHING
+            .iter()
+            .map(|n| {
+                let label = if *n == 0 {
+                    r.word("stillWatchingNever")
+                } else {
+                    p.invoke_after_episodes(*n as i32)
+                };
+                (n.to_string(), label)
+            })
+            .collect();
+        let (l, h) = (r.word("stillWatching"), r.word("stillWatchingHint"));
+        r.choice("player.stillWatching", l, h, &pl.still_watching_after.to_string(), opts);
+    }
+    r.toggle(
+        "player.seekPreviews",
+        "seekPreviews",
+        Some("seekPreviewsHint"),
+        pl.seek_previews,
+    );
+    if pl.seek_previews {
+        // shortcut: sources switch on and off here but cannot be reordered; the saved order is kept.
+        for src in &pl.preview_sources {
+            let (word, hint) = match src.id.as_str() {
+                "server" => ("previewSourceServer", "previewSourceServerHint"),
+                "seekr" => ("previewSourceSeekr", "previewSourceSeekrHint"),
+                _ => ("previewSourceLocal", "previewSourceLocalHint"),
+            };
+            r.toggle(&format!("src:{}", src.id), word, Some(hint), src.enabled);
+            if src.id == "seekr" && src.enabled {
+                let saved = page.seekr == Some(true);
+                let state = r.word(if saved { "seekrKeySaved" } else { "seekrKeyNone" });
+                let hint = format!("{} {}", r.word("seekrKeyHint"), state);
+                let (l, ph, rm) = (r.word("seekrKey"), r.word("seekrKeyPlaceholder"), r.word("remove"));
+                let row = r.push("secret", "seekrKey", l, hint.into());
+                row.shown = ph;
+                row.enabled = !page.busy;
+                if saved {
+                    row.extra = rm;
+                }
+            }
+        }
+        r.toggle(
+            "player.ambientLetterbox",
+            "ambientLetterbox",
+            Some("ambientLetterboxHint"),
+            pl.ambient_letterbox,
+        );
+    }
+    let opts = [5u32, 10, 15, 30]
+        .iter()
+        .map(|n| (n.to_string(), p.invoke_seconds(*n as i32)))
+        .collect();
+    let l = r.word("seekStep");
+    r.choice(
+        "player.seekStep",
+        l,
+        SharedString::default(),
+        &pl.seek_step.to_string(),
+        opts,
+    );
+}
+
+fn display(r: &mut Rows, p: &Prefs, page: &Page, s: &Settings) {
+    let d = &s.display;
+    r.pick(
+        "display.hdrMode",
+        "hdrMode",
+        Some("hdrModeHint"),
+        &d.hdr_mode,
+        &[("off", "hdrOff"), ("content", "hdrContent"), ("always", "hdrAlways")],
+    );
+    r.pick(
+        "display.refresh",
+        "refresh",
+        Some("refreshHint"),
+        &d.refresh,
+        &[
+            ("auto", "refreshAuto"),
+            ("match", "refreshMatch"),
+            ("never", "refreshNever"),
+        ],
+    );
+    let (l, h) = (r.word("monitors"), r.word("monitorsHint"));
+    r.heading(l, h);
+    let Some(list) = &page.monitors else {
+        return r.note(r.word("status.loading"));
+    };
+    if list.is_empty() {
+        return r.note(r.word("monitorNone"));
+    }
+    for m in list {
+        let prefs = d.monitors.get(&m.key).cloned().unwrap_or_else(default_monitor);
+        let name = if m.name.is_empty() {
+            m.key.clone()
+        } else {
+            m.name.clone()
+        };
+        let title = if m.current {
+            format!("{name} ({})", r.word("monitorCurrent"))
+        } else {
+            name
+        };
+        let hdr = r.word(if !m.hdr_supported {
+            "monitorNoHdr"
+        } else if m.hdr_enabled {
+            "monitorHdrOn"
+        } else {
+            "monitorHdrOff"
+        });
+        let hz = if m.refresh_hz.fract() == 0.0 {
+            format!("{:.0}", m.refresh_hz)
+        } else {
+            format!("{:.3}", m.refresh_hz)
+        };
+        let facts = p.invoke_monitor_facts(
+            hz.into(),
+            m.peak_nits.round() as i32,
+            m.sdr_white_nits.round() as i32,
+            hdr,
+        );
+        r.heading(title.into(), facts);
+        let k = &m.key;
+        r.toggle(&format!("mon:{k}:vrr"), "vrr", Some("vrrHint"), prefs.vrr);
+        r.pick(
+            &format!("mon:{k}:refresh"),
+            "refresh",
+            None,
+            &prefs.refresh,
+            &[
+                ("default", "refreshDefault"),
+                ("auto", "refreshAuto"),
+                ("match", "refreshMatch"),
+                ("never", "refreshNever"),
+            ],
+        );
+        if m.hdr_supported {
+            let hint = p.invoke_automatic(format!("{}", m.peak_nits.round()).into());
+            let l = r.word("peakNits");
+            r.push("number", &format!("mon:{k}:peak"), l, hint).value =
+                prefs.peak_nits.map(|n| n.to_string()).unwrap_or_default().into();
+            let hint = p.invoke_automatic(format!("{:.4}", m.black_nits).into());
+            let l = r.word("blackNits");
+            r.push("number", &format!("mon:{k}:black"), l, hint).value =
+                prefs.black_nits.map(|n| n.to_string()).unwrap_or_default().into();
+        }
+    }
+}
+
+fn audio(r: &mut Rows, page: &Page, s: &Settings) {
+    let a = &s.audio;
+    let mut opts = vec![("auto".to_owned(), r.word("audioDeviceAuto"))];
+    opts.extend(page.devices.iter().filter(|d| d.name != "auto").map(|d| {
+        let label = if d.description.is_empty() {
+            &d.name
+        } else {
+            &d.description
+        };
+        (d.name.clone(), SharedString::from(label.as_str()))
+    }));
+    if !opts.iter().any(|(v, _)| *v == a.device) {
+        opts.push((a.device.clone(), a.device.as_str().into()));
+    }
+    let l = r.word("audioDevice");
+    r.choice("audio.device", l, SharedString::default(), &a.device, opts);
+    let opts = vec![
+        ("auto".to_owned(), r.word("channelsAuto")),
+        ("stereo".to_owned(), r.word("channelsStereo")),
+        ("5.1".to_owned(), "5.1".into()),
+        ("7.1".to_owned(), "7.1".into()),
+    ];
+    let l = r.word("channels");
+    r.choice("audio.channels", l, SharedString::default(), &a.channels, opts);
+    r.toggle(
+        "audio.normalizeDownmix",
+        "normalizeDownmix",
+        Some("normalizeDownmixHint"),
+        a.normalize_downmix,
+    );
+    r.toggle(
+        "audio.passthrough",
+        "passthrough",
+        Some("passthroughHint"),
+        a.passthrough,
+    );
+    if a.passthrough {
+        let l = r.word("passthroughCodecs");
+        r.heading(l, SharedString::default());
+        for c in CODECS {
+            let row = r.push(
+                "toggle",
+                &format!("codec:{c}"),
+                c.to_uppercase().into(),
+                SharedString::default(),
+            );
+            row.on = a.passthrough_codecs.iter().any(|x| x == c);
+        }
+    }
+    r.toggle("audio.exclusive", "exclusive", Some("exclusiveHint"), a.exclusive);
+}
+
+fn default_monitor() -> MonitorSettings {
+    MonitorSettings {
+        refresh: "default".into(),
+        ..MonitorSettings::default()
+    }
+}
+
+fn update_rows(r: &mut Rows, p: &Prefs, page: &Page) {
+    let (status, can_check, ready) = match &page.update {
+        UpdateStatus::Idle => (r.word("update.idle"), true, false),
+        UpdateStatus::Unavailable => (r.word("update.unavailable"), false, false),
+        UpdateStatus::Checking => (r.word("update.checking"), false, false),
+        UpdateStatus::UpToDate => (r.word("update.upToDate"), true, false),
+        UpdateStatus::Downloading { version, .. } => (p.invoke_downloading(version.into()), false, false),
+        UpdateStatus::Ready { version, .. } => (p.invoke_ready(version.into()), false, true),
+        UpdateStatus::Installing { .. } => (r.word("update.restarting"), false, false),
+        UpdateStatus::Failed { message } => (p.invoke_failed(message.into()), true, false),
+    };
+    let label = p.invoke_update_version(env!("CARGO_PKG_VERSION").into());
+    let notes = r.word("update.releaseNotes");
+    if ready {
+        let b = r.word("update.restart");
+        r.button("updateInstall", label, status, b).extra = notes;
+    } else {
+        let b = r.word("about.checkUpdates");
+        let row = r.button("updateCheck", label, status, b);
+        row.enabled = can_check;
+        row.extra = notes;
+    }
+}
+
+fn about_groups(p: &Prefs, page: &Page) -> Vec<SettingGroup> {
+    let info = crate::about::about_info();
+    let mut out = Vec::new();
+    let mut r = Rows { p, rows: Vec::new() };
+    let short = info.commit.get(..7).unwrap_or(info.commit);
+    r.fact(r.word("about.version"), format!("{} ({short})", info.version));
+    let info_state = ctx().state::<crate::commands::AppInfo>();
+    let mpv = &info_state.inner().libmpv;
+    let player = match (&mpv.api_version, &mpv.error) {
+        (_, Some(e)) => e.clone(),
+        (Some(v), None) => format!("libmpv {v}"),
+        (None, None) => "libmpv".to_owned(),
+    };
+    r.fact(r.word("about.player"), player);
+    r.fact(r.word("about.license"), info.license);
+    r.note(r.word("about.compatible"));
+    let (l, b, x) = (
+        r.word("about.sourceOffer"),
+        r.word("about.source"),
+        r.word("about.licenseText"),
+    );
+    r.button("source", l, SharedString::default(), b).extra = x;
+    r.group(&mut out, "granary", "Granary".into(), SharedString::default());
+
+    update_rows(&mut r, p, page);
+    r.group(&mut out, "updates", r.word("update.title"), r.word("update.hint"));
+
+    let shown = r.word(if page.logs.is_some() {
+        "about.refreshLogs"
+    } else {
+        "about.showLogs"
+    });
+    let x = r.word("about.openLogFolder");
+    r.button("logsShow", SharedString::default(), SharedString::default(), shown)
+        .extra = x;
+    let b = r.word("about.exportLogs");
+    r.button("logsExport", SharedString::default(), SharedString::default(), b);
+    if let Some(lines) = &page.logs {
+        if lines.is_empty() {
+            r.note(r.word("about.noLogs"));
+        } else {
+            let l = r.word("about.logs");
+            r.push("code", "", l, SharedString::default()).value = lines.join("\n").into();
+        }
+    }
+    r.group(&mut out, "logs", r.word("about.logs"), r.word("about.logsHint"));
+
+    let l = r.word("about.notices");
+    r.push("code", "", l, SharedString::default()).value = info.notices.into();
+    r.group(&mut out, "notices", r.word("about.notices"), SharedString::default());
+    out
+}
+
+// --- loading and saving --------------------------------------------------------------------------------------------
+
+pub fn load(w: &AppWindow, about: bool) {
+    let p = w.global::<Prefs>();
+    p.set_error("".into());
+    p.set_loading(true);
+    PAGE.with(|x| {
+        let mut x = x.borrow_mut();
+        // The log lines stay while About is reloaded in place.
+        let logs = if x.about && about { x.logs.take() } else { None };
+        *x = Page {
+            about,
+            logs,
+            update: crate::update::update_status(ctx().state()),
+            ..Page::default()
+        };
+    });
+    render(w);
+    spawn_page(crate::settings::settings_get(ctx().state()), |w, r| {
+        w.global::<Prefs>().set_loading(false);
+        if let Ok(s) = r {
+            PAGE.with(|x| x.borrow_mut().s = Some(s));
+        }
+        render(w);
+        crate::commands::app_ready();
+    });
+    if about {
+        return;
+    }
+    PAGE.with(|x| x.borrow_mut().gpu = Some(crate::playback::commands::player_gpu()));
+    spawn_page(crate::playback::commands::display_list(ctx().app.clone()), |w, r| {
+        PAGE.with(|x| x.borrow_mut().monitors = Some(r.unwrap_or_default()));
+        render(w);
+    });
+    spawn_page(
+        crate::playback::commands::player_audio_devices(ctx().state()),
+        |w, r| {
+            PAGE.with(|x| x.borrow_mut().devices = r.unwrap_or_default());
+            render(w);
+        },
+    );
+    spawn_page(crate::catalog::artwork_cache_info(ctx().app.clone()), |w, r| {
+        PAGE.with(|x| x.borrow_mut().cache = r.ok());
+        render(w);
+    });
+    spawn_page(crate::seekr::seekr_key_status(ctx().state()), |w, r| {
+        PAGE.with(|x| x.borrow_mut().seekr = r.ok());
+        render(w);
+    });
+    let server = ctx().server();
+    if server.is_empty() {
+        return;
+    }
+    spawn_page(
+        crate::quality::quality_settings(ctx().state(), server.clone()),
+        |w, r| {
+            match r {
+                Ok(q) => PAGE.with(|x| x.borrow_mut().quality = Some(q)),
+                Err(e) => show_error(w, &e),
+            }
+            render(w);
+        },
+    );
+    spawn_page(crate::quality::playback_connection(ctx().state(), server), |w, r| {
+        PAGE.with(|x| x.borrow_mut().conn = r.ok().flatten());
+        render(w);
+    });
+}
+
+fn show_error(w: &AppWindow, e: &crate::silo::CommandError) {
+    if !crate::app::reauth(e) {
+        w.global::<Prefs>().set_error(
+            w.global::<crate::Errors>()
+                .invoke_message(e.code.clone().into(), error_detail(e).into()),
+        );
+    }
+}
+
+fn redraw() {
+    if let Some(w) = window() {
+        render(&w);
+    }
+}
+
+/// Change the settings with `f` and save them; the page and the whole UI follow the saved value.
+fn change(f: impl FnOnce(&mut Settings)) {
+    let Some(mut s) = PAGE.with(|x| x.borrow().s.clone()) else {
+        return;
+    };
+    f(&mut s);
+    PAGE.with(|x| x.borrow_mut().s = Some(s.clone()));
+    redraw();
+    spawn(
+        crate::settings::settings_set(ctx().state(), ctx().state(), s),
+        |w, r| match r {
+            Ok(saved) => {
+                apply(w, &saved);
+                PAGE.with(|x| x.borrow_mut().s = Some(saved));
+                render(w);
+            }
+            Err(e) => show_error(w, &e),
+        },
+    );
+}
+
+/// The saved preferences of one monitor (created on first change, named as Windows names it).
+fn monitor(s: &mut Settings, key: &str, f: impl FnOnce(&mut MonitorSettings)) {
+    let name = PAGE.with(|x| {
+        x.borrow()
+            .monitors
+            .as_ref()
+            .and_then(|l| l.iter().find(|m| m.key == key).map(|m| m.name.clone()))
+    });
+    let m = s.display.monitors.entry(key.to_owned()).or_insert_with(default_monitor);
+    if let Some(n) = name {
+        m.name = n;
+    }
+    f(m);
+}
+
+fn toggled(key: &str, on: bool) {
+    if let Some(k) = key.strip_prefix("mon:").and_then(|r| r.strip_suffix(":vrr")) {
+        let k = k.to_owned();
+        return change(move |s| monitor(s, &k, |m| m.vrr = on));
+    }
+    if let Some(c) = key.strip_prefix("codec:") {
+        let c = c.to_owned();
+        return change(move |s| {
+            let list = &mut s.audio.passthrough_codecs;
+            list.retain(|x| *x != c);
+            if on {
+                list.push(c);
+            }
+        });
+    }
+    if let Some(id) = key.strip_prefix("src:") {
+        let id = id.to_owned();
+        return change(move |s| {
+            if let Some(src) = s.player.preview_sources.iter_mut().find(|x| x.id == id) {
+                src.enabled = on;
+            }
+        });
+    }
+    let key = key.to_owned();
+    change(move |s| match key.as_str() {
+        "posterTags" => s.poster_tags = on,
+        "themeMusic" => s.theme_music = on,
+        "themeMusicLoop" => s.theme_music_loop = on,
+        "autoUpdate" => s.auto_update = on,
+        "player.superResolution" => s.player.super_resolution = on,
+        "player.rtxHdr" => s.player.rtx_hdr = on,
+        "player.dolbyVision" => s.player.dolby_vision = on,
+        "player.autoplayNext" => s.player.autoplay_next = on,
+        "player.seekPreviews" => s.player.seek_previews = on,
+        "player.ambientLetterbox" => s.player.ambient_letterbox = on,
+        "audio.normalizeDownmix" => s.audio.normalize_downmix = on,
+        "audio.passthrough" => s.audio.passthrough = on,
+        "audio.exclusive" => s.audio.exclusive = on,
+        "subtitles.preferSdh" => s.subtitles.prefer_sdh = on,
+        other => tracing::warn!(key = other, "unknown settings switch"),
+    });
+}
+
+fn chosen(key: &str, v: String) {
+    if let Some(q) = key.strip_prefix("q:") {
+        let (k, value) = match q {
+            "preferred" => (QUALITY_PREFERRED, serde_json::Value::String(v)),
+            "bitrate" => (
+                QUALITY_BITRATE,
+                v.parse::<i64>()
+                    .map_or(serde_json::Value::Null, serde_json::Value::from),
+            ),
+            _ => (QUALITY_BUFFERING, serde_json::Value::String(v)),
+        };
+        return quality(k, Some(value));
+    }
+    if let Some(k) = key.strip_prefix("mon:").and_then(|r| r.strip_suffix(":refresh")) {
+        let k = k.to_owned();
+        return change(move |s| monitor(s, &k, |m| m.refresh = v));
+    }
+    let key = key.to_owned();
+    change(move |s| match key.as_str() {
+        "theme" => s.theme = v,
+        "player.hwdec" => s.player.hwdec = v,
+        "player.renderQuality" => s.player.render_quality = v,
+        "player.stillWatching" => s.player.still_watching_after = v.parse().unwrap_or(s.player.still_watching_after),
+        "player.seekStep" => s.player.seek_step = v.parse().unwrap_or(s.player.seek_step),
+        "display.hdrMode" => s.display.hdr_mode = v,
+        "display.refresh" => s.display.refresh = v,
+        "audio.device" => s.audio.device = v,
+        "audio.channels" => s.audio.channels = v,
+        "subtitles.scale" => s.subtitles.scale = v.parse().unwrap_or(s.subtitles.scale),
+        other => tracing::warn!(key = other, "unknown settings choice"),
+    });
+}
+
+fn entered(key: &str, text: String) {
+    if key == "seekrKey" {
+        return seekr_key(Some(text));
+    }
+    let Some(rest) = key.strip_prefix("mon:") else { return };
+    let (k, peak) = match (rest.strip_suffix(":peak"), rest.strip_suffix(":black")) {
+        (Some(k), _) => (k, true),
+        (_, Some(k)) => (k, false),
+        _ => return,
+    };
+    let range = if peak { 80.0..=10_000.0 } else { 0.0..=5.0 };
+    let value = match parse_number(&text) {
+        None => None,
+        Some(Ok(n)) if range.contains(&n) => Some(n),
+        // Out of range or not a number: the field shows the saved value again.
+        Some(_) => return redraw(),
+    };
+    let current = PAGE.with(|x| {
+        x.borrow().s.as_ref().map(|s| {
+            let m = s.display.monitors.get(k);
+            if peak {
+                m.and_then(|m| m.peak_nits)
+            } else {
+                m.and_then(|m| m.black_nits)
+            }
+        })
+    });
+    if current == Some(value) {
+        return;
+    }
+    let k = k.to_owned();
+    change(move |s| {
+        monitor(s, &k, |m| {
+            if peak {
+                m.peak_nits = value;
+            } else {
+                m.black_nits = value;
+            }
+        })
+    });
+}
+
+fn busy(on: bool) {
+    PAGE.with(|x| x.borrow_mut().busy = on);
+    redraw();
+}
+
+/// Set a streaming-quality value for this computer, or clear it (`None`) so the profile's value applies.
+fn quality(key: &'static str, value: Option<serde_json::Value>) {
+    busy(true);
+    let clear = value.is_none();
+    spawn(
+        crate::quality::quality_setting_set(ctx().state(), ctx().server(), key.into(), value, Some(clear)),
+        |w, r| {
+            match r {
+                Ok(q) => PAGE.with(|x| x.borrow_mut().quality = Some(q)),
+                Err(e) => show_error(w, &e),
+            }
+            busy(false);
+        },
+    );
+}
+
+fn seekr_key(key: Option<String>) {
+    busy(true);
+    let removing = key.is_none();
+    spawn(
+        crate::seekr::seekr_key_set(ctx().state(), ctx().state(), key),
+        move |w, r| {
+            match r {
+                Ok(saved) => {
+                    PAGE.with(|x| x.borrow_mut().seekr = Some(saved));
+                    if !saved && !removing {
+                        crate::app::toast(w.global::<Prefs>().invoke_word("seekrKeyInvalid".into()));
+                    }
+                }
+                Err(e) => show_error(w, &e),
+            }
+            busy(false);
+        },
+    );
+}
+
+fn open(link: crate::about::Link) {
+    if let Err(e) = crate::about::open_link(link) {
+        crate::app::toast_error(&e);
+    }
+}
+
+fn pressed(key: &str) {
+    match key {
+        "servers" => crate::app::navigate(Route::Servers),
+        "cacheClear" => {
+            busy(true);
+            spawn(crate::catalog::artwork_cache_clear(ctx().app.clone()), |_, _| {
+                spawn(crate::catalog::artwork_cache_info(ctx().app.clone()), |_, r| {
+                    PAGE.with(|x| x.borrow_mut().cache = r.ok());
+                    busy(false);
+                });
+            });
+        }
+        "q:preferred#extra" => quality(QUALITY_PREFERRED, None),
+        "q:bitrate#extra" => quality(QUALITY_BITRATE, None),
+        "q:buffering#extra" => quality(QUALITY_BUFFERING, None),
+        "q:resetLearned" => {
+            busy(true);
+            let server = ctx().server();
+            spawn(
+                async move {
+                    crate::quality::playback_learned_limit_reset(ctx().state(), server.clone()).await?;
+                    crate::quality::playback_connection(ctx().state(), server).await
+                },
+                |w, r| {
+                    match r {
+                        Ok(c) => PAGE.with(|x| x.borrow_mut().conn = c),
+                        Err(e) => show_error(w, &e),
+                    }
+                    busy(false);
+                },
+            );
+        }
+        "seekrKey#extra" => seekr_key(None),
+        "updateCheck" => {
+            PAGE.with(|x| x.borrow_mut().update = UpdateStatus::Checking);
+            redraw();
+            spawn(crate::update::update_check(ctx().app.clone()), |w, r| {
+                if let Ok(s) = r {
+                    PAGE.with(|x| x.borrow_mut().update = s);
+                }
+                render(w);
+            });
+        }
+        "updateInstall" => spawn(
+            crate::update::update_install(ctx().app.clone(), ctx().state()),
+            |_, r| {
+                if let Err(e) = r {
+                    crate::app::toast_error(&e);
+                }
+            },
+        ),
+        "updateCheck#extra" | "updateInstall#extra" => open(crate::about::Link::Releases),
+        "source" => open(crate::about::Link::Source),
+        "source#extra" => open(crate::about::Link::License),
+        "logsShow#extra" => open(crate::about::Link::LogFolder),
+        "logsShow" => spawn(crate::about::logs_tail(Some(200)), |w, r| {
+            PAGE.with(|x| x.borrow_mut().logs = Some(r.unwrap_or_default()));
+            render(w);
+        }),
+        "logsExport" => spawn(crate::about::logs_export(), |w, r| match r {
+            Ok(path) => crate::app::toast(w.global::<Prefs>().invoke_exported(path.into())),
+            Err(e) => crate::app::toast_error(&e),
+        }),
+        other => tracing::warn!(key = other, "unknown settings button"),
+    }
+}
+
+pub fn wire(w: &AppWindow) {
+    let p = w.global::<Prefs>();
+    p.on_toggled(|k, on| toggled(&k, on));
+    p.on_chosen(|k, v| chosen(&k, v.to_string()));
+    p.on_entered(|k, t| entered(&k, t.to_string()));
+    p.on_pressed(|k| pressed(&k));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rates_sizes_and_numbers_read_like_the_web_app() {
+        assert_eq!(kbps_label(800), "800 kbps");
+        assert_eq!(kbps_label(1_500), "1.5 Mbps");
+        assert_eq!(kbps_label(4_000), "4 Mbps");
+        assert_eq!(kbps_label(120_000), "120 Mbps");
+        assert_eq!(kbps_label(0), "");
+        assert_eq!(size_label(12_400_000), "12 MB");
+        assert_eq!(size_label(1_500_000_000), "1.5 GB");
+        assert_eq!(parse_number(" "), None);
+        assert_eq!(parse_number("0,05"), Some(Ok(0.05)));
+        assert_eq!(parse_number("abc"), Some(Err(())));
+    }
+}

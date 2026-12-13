@@ -1,0 +1,444 @@
+// Settings and About: titled cards of rows that Rust describes (a switch, a choice, a number, a button, facts,
+// notes, a block of text). One renderer keeps both pages alike and the Slint side small.
+import { Theme } from "../theme.slint";
+import { Choice } from "../data.slint";
+import { Alert, Muted, Spinner, Switch, Select, Field, Button } from "../widgets.slint";
+
+export struct Setting {
+    key: string,
+    // "toggle", "choice", "number", "secret", "button", "heading", "note", "fact", "code".
+    kind: string,
+    label: string,
+    hint: string,
+    // A number or secret field's text, a fact's value, a code block's text.
+    value: string,
+    // What a choice or button shows.
+    shown: string,
+    on: bool,
+    enabled: bool,
+    choices: [Choice],
+    // A second, quieter button next to a choice or number ("Use profile setting", "Remove").
+    extra: string,
+}
+
+export struct SettingGroup {
+    id: string,
+    title: string,
+    intro: string,
+    rows: [Setting],
+}
+
+export global Prefs {
+    in property <string> title;
+    in property <[SettingGroup]> groups;
+    in property <string> error;
+    in property <bool> loading;
+    callback toggled(string /* key */, bool);
+    callback chosen(string /* key */, string /* value */);
+    callback entered(string /* key */, string /* text */);
+    callback pressed(string /* key, or key + "#extra" */);
+    // The words of both pages (from the WebView build).
+    pure function word-0(key: string) -> string {
+        if (key == "general") { return @tr("General"); }
+        if (key == "language") { return @tr("Language"); }
+        if (key == "languageSystem") { return @tr("System default"); }
+        if (key == "theme") { return @tr("Theme"); }
+        if (key == "themeHint") { return @tr("True black turns the background fully off on OLED screens."); }
+        if (key == "themeDefault") { return @tr("Midnight cinema"); }
+        if (key == "themeBlack") { return @tr("True black (OLED)"); }
+        if (key == "servers") { return @tr("Servers"); }
+        if (key == "serversHint") { return @tr("Add, sign in to or remove servers."); }
+        if (key == "manageServers") { return @tr("Manage servers"); }
+        if (key == "player") { return @tr("Player"); }
+        if (key == "hwdec") { return @tr("Hardware decoding"); }
+        if (key == "hwdecHint") { return @tr("Decode video on the GPU. Turn off only to troubleshoot."); }
+        if (key == "hwdecAuto") { return @tr("Automatic"); }
+        if (key == "hwdecCopy") { return @tr("Automatic (copy-back)"); }
+        if (key == "hwdecOff") { return @tr("Off"); }
+        if (key == "renderQuality") { return @tr("Rendering quality"); }
+        if (key == "renderQualityHint") { return @tr("How much GPU work goes into scaling and HDR. Automatic is High on this PC. Applies from the next title."); }
+        if (key == "renderQualityHintIntegrated") { return @tr("How much GPU work goes into scaling and HDR. Automatic is Balanced on this integrated GPU: no debanding, slightly cheaper HDR peak detection. Applies from the next title."); }
+        if (key == "renderAuto") { return @tr("Automatic"); }
+        if (key == "renderFast") { return @tr("Fast"); }
+        if (key == "renderBalanced") { return @tr("Balanced"); }
+        if (key == "renderHigh") { return @tr("High"); }
+        if (key == "renderMax") { return @tr("Maximum"); }
+        if (key == "superResolutionNvidia") { return @tr("RTX Video Super Resolution"); }
+        if (key == "superResolutionIntel") { return @tr("Intel Video Super Resolution"); }
+        if (key == "superResolutionHint") { return @tr("The GPU driver upscales SDR video that is smaller than the screen. Uses more power; needs hardware decoding."); }
+        if (key == "rtxHdr") { return @tr("RTX Video HDR"); }
+        if (key == "rtxHdrHint") { return @tr("Turns SDR video into HDR while Windows HDR is on."); }
+        if (key == "dolbyVision") { return @tr("Dolby Vision"); }
+        if (key == "dolbyVisionHint") { return @tr("Use Dolby Vision metadata. Off plays the HDR10 base layer of profile 7 and 8 files; profile 5 always uses Dolby Vision."); }
+        if (key == "autoplayNext") { return @tr("Play the next episode automatically"); }
+        if (key == "seekStep") { return @tr("Seek step"); }
+        if (key == "display") { return @tr("Display"); }
+        if (key == "hdrMode") { return @tr("Switch Windows HDR on"); }
+        if (key == "hdrModeHint") { return @tr("When Windows HDR is already on, video is shown in HDR without any switching. Changes are always restored after playback."); }
+        if (key == "hdrOff") { return @tr("Never (tone-map to SDR)"); }
+        if (key == "hdrContent") { return @tr("For HDR videos only"); }
+        if (key == "hdrAlways") { return @tr("For all videos"); }
+        if (key == "refresh") { return @tr("Refresh rate"); }
+        return "";
+    }
+    pure function word-1(key: string) -> string {
+        if (key == "refreshHint") { return @tr("Automatic keeps VRR or the current rate when it fits, otherwise picks an exact multiple near the current rate, else resamples smoothly. Always restored."); }
+        if (key == "refreshAuto") { return @tr("Automatic (desktop)"); }
+        if (key == "refreshMatch") { return @tr("Match the video exactly (TV)"); }
+        if (key == "refreshNever") { return @tr("Never change"); }
+        if (key == "refreshDefault") { return @tr("Use the global setting"); }
+        if (key == "monitors") { return @tr("Monitors"); }
+        if (key == "monitorsHint") { return @tr("Overrides per monitor. Peak and black level come from Windows (DXGI) unless set here."); }
+        if (key == "monitorCurrent") { return @tr("player window"); }
+        if (key == "monitorHdrOn") { return @tr("HDR on"); }
+        if (key == "monitorHdrOff") { return @tr("HDR off"); }
+        if (key == "monitorNoHdr") { return @tr("no HDR"); }
+        if (key == "monitorNone") { return @tr("No monitor information available."); }
+        if (key == "vrr") { return @tr("Uses VRR (G-SYNC/FreeSync) for video"); }
+        if (key == "vrrHint") { return @tr("Windows cannot report VRR; when set, the refresh rate is never switched on this monitor."); }
+        if (key == "peakNits") { return @tr("Peak brightness (nits)"); }
+        if (key == "blackNits") { return @tr("Black level (nits)"); }
+        if (key == "audioDevice") { return @tr("Output device"); }
+        if (key == "audioDeviceAuto") { return @tr("Windows default device"); }
+        if (key == "normalizeDownmix") { return @tr("Normalise downmix"); }
+        if (key == "normalizeDownmixHint") { return @tr("Keeps surround sound mixed down to stereo or headphones from clipping."); }
+        if (key == "audio") { return @tr("Audio"); }
+        if (key == "channels") { return @tr("Speaker layout"); }
+        if (key == "channelsAuto") { return @tr("Automatic"); }
+        if (key == "channelsStereo") { return @tr("Stereo"); }
+        if (key == "passthrough") { return @tr("Audio passthrough"); }
+        if (key == "passthroughHint") { return @tr("Send Dolby/DTS audio unchanged to an AV receiver."); }
+        if (key == "passthroughCodecs") { return @tr("Formats your receiver can decode"); }
+        if (key == "exclusive") { return @tr("Exclusive audio mode"); }
+        if (key == "exclusiveHint") { return @tr("Takes over the audio device during playback (WASAPI exclusive)."); }
+        if (key == "audioLiveHint") { return @tr("Audio and display settings apply immediately, also during playback."); }
+        if (key == "subtitles") { return @tr("Subtitles"); }
+        if (key == "subScale") { return @tr("Subtitle size"); }
+        if (key == "preferSdh") { return @tr("Prefer subtitles for the hard of hearing"); }
+        if (key == "posterTags") { return @tr("Quality tags on posters"); }
+        if (key == "posterTagsHint") { return @tr("Shows 4K, HDR and audio badges on poster cards."); }
+        if (key == "themeMusic") { return @tr("Theme music"); }
+        if (key == "themeMusicHint") { return @tr("Plays a title's theme tune quietly on its page, when the server has one."); }
+        if (key == "themeMusicLoop") { return @tr("Repeat theme music"); }
+        if (key == "themeMusicLoopHint") { return @tr("Starts the tune again when it ends, for as long as the page is open."); }
+        if (key == "seekPreviews") { return @tr("Seek-bar previews"); }
+        return "";
+    }
+    pure function word-2(key: string) -> string {
+        if (key == "seekPreviewsHint") { return @tr("Thumbnails while you hover the seek bar. Sources are tried in the order below; the first one that has previews for the file is used."); }
+        if (key == "previewSources") { return @tr("Preview sources"); }
+        if (key == "previewSourceServer") { return @tr("Server previews"); }
+        if (key == "previewSourceServerHint") { return @tr("Preview images the server generated for the file."); }
+        if (key == "previewSourceSeekr") { return @tr("Seekr"); }
+        if (key == "previewSourceSeekrHint") { return @tr("Ready-made previews from seekr.tv for movies and episodes it knows, with your own API key. Sends the title’s TMDB/IMDb id and runtime to Seekr."); }
+        if (key == "previewSourceLocal") { return @tr("Generate locally"); }
+        if (key == "previewSourceLocalHint") { return @tr("Granary reads frames from the file itself. Uses some extra bandwidth while you hover the seek bar."); }
+        if (key == "moveUp") { return @tr("Move up"); }
+        if (key == "moveDown") { return @tr("Move down"); }
+        if (key == "seekrKey") { return @tr("Seekr API key"); }
+        if (key == "seekrKeyHint") { return @tr("Stored in Windows Credential Manager. Get one at seekr.tv."); }
+        if (key == "seekrKeySaved") { return @tr("Key saved"); }
+        if (key == "seekrKeyNone") { return @tr("No key saved"); }
+        if (key == "seekrKeyInvalid") { return @tr("Seekr did not accept this key."); }
+        if (key == "seekrKeyPlaceholder") { return @tr("sk_live_…"); }
+        if (key == "save") { return @tr("Save"); }
+        if (key == "remove") { return @tr("Remove"); }
+        if (key == "artworkCache") { return @tr("Artwork cache"); }
+        if (key == "clearCache") { return @tr("Clear"); }
+        if (key == "stillWatching") { return @tr("Ask \"Are you still watching?\""); }
+        if (key == "stillWatchingHint") { return @tr("After this many episodes in a row started on their own, the next one waits for you."); }
+        if (key == "stillWatchingNever") { return @tr("Never"); }
+        if (key == "ambientLetterbox") { return @tr("Ambient letterbox"); }
+        if (key == "ambientLetterboxHint") { return @tr("While the controls show, the black bars of wide films take a soft glow of the picture. Uses the seek previews of the current scene."); }
+        if (key == "autoUpdate") { return @tr("Download updates automatically"); }
+        if (key == "autoUpdateHint") { return @tr("Granary checks for new versions and downloads them in the background. Installing waits until you choose Restart to update."); }
+        if (key == "q.title") { return @tr("Streaming quality"); }
+        if (key == "q.intro") { return @tr("For this profile on this computer. Other computers keep their own."); }
+        if (key == "q.preferred") { return @tr("Quality"); }
+        if (key == "q.preferredHint") { return @tr("Auto plays the original when the connection allows it. A fixed quality has the server convert anything above it."); }
+        if (key == "q.maxBitrate") { return @tr("Maximum bitrate"); }
+        if (key == "q.maxBitrateHint") { return @tr("Files above it are converted by the server to fit."); }
+        if (key == "q.noLimit") { return @tr("No limit"); }
+        if (key == "q.buffering") { return @tr("Lower quality when buffering"); }
+        if (key == "q.bufferingHint.always") { return @tr("When playback keeps buffering, lower the quality and offer to undo it."); }
+        if (key == "q.bufferingHint.ask") { return @tr("When playback keeps buffering, ask before lowering the quality."); }
+        if (key == "q.bufferingHint.never") { return @tr("Never change the quality because of buffering."); }
+        if (key == "q.bufferingMode.always") { return @tr("Automatically"); }
+        if (key == "q.bufferingMode.ask") { return @tr("Ask first"); }
+        return "";
+    }
+    pure function word-3(key: string) -> string {
+        if (key == "q.bufferingMode.never") { return @tr("Never"); }
+        if (key == "q.useProfile") { return @tr("Use profile setting"); }
+        if (key == "q.useProfileHint") { return @tr("Remove this computer's value so the profile's setting applies"); }
+        if (key == "q.connection") { return @tr("This connection"); }
+        if (key == "q.noBudget") { return @tr("Auto streams the original when nothing limits it."); }
+        if (key == "q.noLearned") { return @tr("No limit learned"); }
+        if (key == "q.resetLearned") { return @tr("Reset"); }
+        if (key == "q.auto") { return @tr("Auto"); }
+        if (key == "about.title") { return @tr("About Granary"); }
+        if (key == "about.version") { return @tr("Version"); }
+        if (key == "about.player") { return @tr("Player"); }
+        if (key == "about.license") { return @tr("Licence"); }
+        if (key == "about.compatible") { return @tr("Granary is an independent desktop client compatible with Silo media servers. It is not affiliated with or endorsed by the Silo project."); }
+        if (key == "about.sourceOffer") { return @tr("Granary is free software under the GNU Affero General Public License v3 or later. Its complete source code is available from the repository."); }
+        if (key == "about.checkUpdates") { return @tr("Check for updates"); }
+        if (key == "about.source") { return @tr("Source code"); }
+        if (key == "about.licenseText") { return @tr("Licence text"); }
+        if (key == "about.logs") { return @tr("Logs"); }
+        if (key == "about.logsHint") { return @tr("Logs stay on this PC. Tokens, passwords and signed URLs are removed before they are written and again when shown or exported."); }
+        if (key == "about.showLogs") { return @tr("Show recent log"); }
+        if (key == "about.refreshLogs") { return @tr("Refresh"); }
+        if (key == "about.exportLogs") { return @tr("Export logs"); }
+        if (key == "about.openLogFolder") { return @tr("Open log folder"); }
+        if (key == "about.noLogs") { return @tr("No log entries yet."); }
+        if (key == "about.notices") { return @tr("Third-party notices"); }
+        if (key == "update.title") { return @tr("Updates"); }
+        if (key == "update.idle") { return @tr("Granary looks for new versions in the background."); }
+        if (key == "update.unavailable") { return @tr("This is a development build: updates come with the installer."); }
+        if (key == "update.checking") { return @tr("Checking for a new version…"); }
+        if (key == "update.upToDate") { return @tr("Granary is up to date."); }
+        if (key == "update.restart") { return @tr("Restart to update"); }
+        if (key == "update.restarting") { return @tr("Restarting to update…"); }
+        if (key == "update.failedShort") { return @tr("Did not work, try again"); }
+        if (key == "update.releaseNotes") { return @tr("Release notes"); }
+        if (key == "update.hint") { return @tr("New versions download in the background and are checked against Granary's signing key. Nothing is installed until you choose Restart to update; playback stops first and Granary reopens by itself."); }
+        if (key == "update.whatsNew") { return @tr("See what's new"); }
+        if (key == "update.dismiss") { return @tr("Dismiss"); }
+        if (key == "status.loading") { return @tr("Loading…"); }
+        if (key == "settings.title") { return @tr("Settings"); }
+        return "";
+    }
+    public pure function word(key: string) -> string {
+        return word-0(key) != "" ? word-0(key) : (word-1(key) != "" ? word-1(key) : (word-2(key) != "" ? word-2(key) : (word-3(key) != "" ? word-3(key) : key)));
+    }
+    // Words with a value in them.
+    public pure function seconds(n: int) -> string { return @tr("{n} second" | "{n} seconds" % n); }
+    public pure function after-episodes(n: int) -> string { return @tr("After {n} episode" | "After {n} episodes" % n); }
+    public pure function monitor-facts(refresh: string, peak: int, white: int, hdr: string) -> string {
+        return @tr("{0} Hz · peak {1} nits · SDR white {2} nits · {3}", refresh, peak, white, hdr);
+    }
+    public pure function automatic(value: string) -> string { return @tr("Empty = automatic ({}).", value); }
+    public pure function cache-hint(limit: string) -> string {
+        return @tr("Posters and backgrounds are kept on this PC for faster browsing and offline use. Never grows past {}; artwork of titles you are still watching is kept longest.", limit);
+    }
+    public pure function cache-used(used: string) -> string { return @tr("{} used", used); }
+    public pure function budget(rate: string) -> string { return @tr("Auto streams up to {} here.", rate); }
+    public pure function learned(rate: string, date: string) -> string { return @tr("Limited to {0} after buffering on {1}", rate, date); }
+    public pure function exported(path: string) -> string { return @tr("Logs saved to {}", path); }
+    public pure function update-version(v: string) -> string { return @tr("Version {}", v); }
+    public pure function downloading(v: string) -> string { return @tr("Downloading version {}", v); }
+    public pure function ready(v: string) -> string { return @tr("Version {} is ready. Restart Granary to finish updating.", v); }
+    public pure function failed(m: string) -> string { return @tr("The update did not work: {}", m); }
+}
+
+// A row's words on the left, its control on the right.
+component Labelled inherits HorizontalLayout {
+    in property <Setting> setting;
+    spacing: 16px;
+    min-height: 40px;
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        spacing: 2px;
+        Text {
+            text: setting.label;
+            wrap: word-wrap;
+            font-size: Theme.text-sm;
+            font-weight: 500;
+            color: Theme.foreground;
+        }
+        if setting.hint != "": Text {
+            text: setting.hint;
+            wrap: word-wrap;
+            font-size: Theme.text-xs;
+            color: Theme.muted-foreground;
+        }
+    }
+    @children
+}
+
+component Extra inherits Button {
+    in property <Setting> setting;
+    variant: "ghost";
+    text: setting.extra;
+    enabled: setting.enabled;
+    clicked => { Prefs.pressed(setting.key + "#extra"); }
+}
+
+component Row inherits VerticalLayout {
+    in property <Setting> setting;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    if setting.kind == "toggle": Switch {
+        text: setting.label;
+        hint: setting.hint;
+        checked: setting.on;
+        enabled: setting.enabled;
+        toggled(v) => { Prefs.toggled(setting.key, v); }
+    }
+    if setting.kind == "choice": Labelled {
+        setting: setting;
+        if setting.extra != "": Extra {
+            y: (parent.height - self.height) / 2;
+            setting: setting;
+        }
+        Select {
+            y: (parent.height - self.height) / 2;
+            text: setting.shown;
+            label: setting.label;
+            choices: setting.choices;
+            enabled: setting.enabled;
+            chosen(v) => { Prefs.chosen(setting.key, v); }
+        }
+    }
+    if setting.kind == "number" || setting.kind == "secret": Labelled {
+        setting: setting;
+        f := Field {
+            y: (parent.height - self.height) / 2;
+            width: setting.kind == "secret" ? 240px : 120px;
+            text: setting.value;
+            label: setting.label;
+            placeholder: setting.shown;
+            password: setting.kind == "secret";
+            enabled: setting.enabled;
+            accepted(t) => { Prefs.entered(setting.key, t); }
+            changed focused => {
+                if (!self.focused && setting.kind == "number") {
+                    Prefs.entered(setting.key, self.text);
+                }
+            }
+        }
+        if setting.kind == "secret": Button {
+            y: (parent.height - self.height) / 2;
+            variant: "secondary";
+            text: @tr("Save");
+            enabled: setting.enabled && f.text != "";
+            clicked => { Prefs.entered(setting.key, f.text); }
+        }
+        if setting.extra != "": Extra {
+            y: (parent.height - self.height) / 2;
+            setting: setting;
+        }
+    }
+    if setting.kind == "button": Labelled {
+        setting: setting;
+        if setting.extra != "": Extra {
+            y: (parent.height - self.height) / 2;
+            setting: setting;
+        }
+        Button {
+            y: (parent.height - self.height) / 2;
+            variant: "secondary";
+            text: setting.shown;
+            enabled: setting.enabled;
+            clicked => { Prefs.pressed(setting.key); }
+        }
+    }
+    if setting.kind == "heading": VerticalLayout {
+        padding-top: 10px;
+        spacing: 2px;
+        Text {
+            text: setting.label;
+            font-size: Theme.text-sm;
+            font-weight: 600;
+            color: Theme.foreground;
+            accessible-role: text;
+        }
+        if setting.hint != "": Muted {
+            text: setting.hint;
+            wrap: word-wrap;
+            font-size: Theme.text-xs;
+        }
+    }
+    if setting.kind == "note": Muted {
+        text: setting.label;
+        wrap: word-wrap;
+        font-size: Theme.text-xs;
+    }
+    if setting.kind == "fact": HorizontalLayout {
+        spacing: 16px;
+        Muted {
+            width: 140px;
+            text: setting.label;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: setting.value;
+            wrap: word-wrap;
+            font-size: Theme.text-sm;
+            color: Theme.foreground;
+        }
+    }
+    if setting.kind == "code": Rectangle {
+        height: min(code.preferred-height + 24px, 360px);
+        border-radius: Theme.radius-sm;
+        background: Theme.background;
+        border-width: 1px;
+        border-color: Theme.border;
+        clip: true;
+        accessible-role: text;
+        accessible-label: setting.label;
+        Flickable {
+            content-height: code.preferred-height + 24px;
+            code := Text {
+                x: 12px;
+                y: 12px;
+                width: parent.width - 24px;
+                text: setting.value;
+                wrap: word-wrap;
+                font-family: "Consolas";
+                font-size: Theme.text-xs;
+                color: Theme.muted-foreground;
+            }
+        }
+    }
+}
+
+export component SettingsPage inherits VerticalLayout {
+    spacing: 24px;
+    alignment: start;
+    Text {
+        text: Prefs.title;
+        font-size: Theme.text-3xl;
+        font-weight: 700;
+        color: Theme.foreground;
+    }
+    if Prefs.error != "": Alert {
+        text: Prefs.error;
+    }
+    if Prefs.loading && Prefs.groups.length == 0: HorizontalLayout {
+        alignment: start;
+        Spinner { }
+    }
+    for g in Prefs.groups: Rectangle {
+        max-width: 760px;
+        border-radius: 14px;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: Theme.card;
+        accessible-role: groupbox;
+        accessible-label: g.title;
+        // Wrapped text measures its height at the card's width; sizing the card from it keeps the last row inside.
+        height: body.preferred-height;
+        body := VerticalLayout {
+            padding: 20px;
+            spacing: 2px;
+            Text {
+                text: g.title;
+                font-size: Theme.text-lg;
+                font-weight: 600;
+                color: Theme.foreground;
+            }
+            if g.intro != "": Muted {
+                text: g.intro;
+                wrap: word-wrap;
+                font-size: Theme.text-xs;
+            }
+            Rectangle { height: 6px; }
+            for r in g.rows: Row {
+                setting: r;
+            }
+        }
+    }
+}
