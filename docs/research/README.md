@@ -18,6 +18,7 @@ silo-apple@77def09).
 - [silo-web-ui.md](silo-web-ui.md) — R2: upstream web app structure and native-player seam
 - [shell-and-player.md](shell-and-player.md) — R3: Tauri 2 + mpv integration and window architecture
 - [windows-display-audio.md](windows-display-audio.md) — R4: HDR, refresh, DXGI luminance, WASAPI, mpv.conf baseline
+- [native-ui.md](native-ui.md) — 2026-12-13 test: Slint vs egui vs today's WebView2 UI (start-up, memory, scrolling, HDR with controls)
 - [packaging-and-licensing.md](packaging-and-licensing.md) — R5: libmpv builds, licensing, Tauri bundling, CI
 - [reference-clients.md](reference-clients.md) — AIOStreams desktop, Nuvio desktop and Stremio shell compared for reliability, speed and efficiency (2026-11-08)
 

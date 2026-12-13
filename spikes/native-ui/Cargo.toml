@@ -1,0 +1,14 @@
+# Throwaway test: is a native UI (Slint or egui) better than today's WebView2 UI? See README.md.
+# Its own workspace, so the app's build and checks never see it.
+[workspace]
+resolver = "3"
+members = ["common", "slint-test", "egui-test"]
+
+[workspace.package]
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[profile.release]
+debug = false
+lto = "thin"
