@@ -15,9 +15,10 @@ import { Item, ItemText, ItemView } from "pages/item.slint";
 import { Rows, RowsPage, TagLine } from "pages/rows.slint";
 import { Inbox, Notice, NotificationsPage } from "pages/notifications.slint";
 import { Requests, RequestsPage, Offer, OfferRow, Ask } from "pages/requests.slint";
+import { Agenda, CalendarPage, WeekDay } from "pages/calendar.slint";
 import { Connect, ServersPage, AddServerPage, LoginPage, ProfilesPage, ServerRow, ProfileRow } from "pages/connect.slint";
 
-export { Theme, Errors, Card, Section, GridLine, NavEntry, Choice, Person, Fact, CardActions, Nav, HomePage, Connect, ServerRow, ProfileRow, Browse, FilterControl, Strings, Player, PlayerWindow, Item, ItemText, EpisodeRow, Rows, TagLine, Inbox, Notice, Requests, Offer, OfferRow, Ask }
+export { Theme, Errors, Card, Section, GridLine, NavEntry, Choice, Person, Fact, CardActions, Nav, HomePage, Connect, ServerRow, ProfileRow, Browse, FilterControl, Strings, Player, PlayerWindow, Item, ItemText, EpisodeRow, Rows, TagLine, Inbox, Notice, Requests, Offer, OfferRow, Ask, Agenda, WeekDay }
 
 // The scroll position of the page on screen; the Rust side keeps one per history entry (Back returns to it).
 export global PageScroll {
@@ -101,6 +102,9 @@ export component AppWindow inherits Window {
                     ItemView { }
                 }
                 if Nav.page == "explore" || Nav.page == "list" || Nav.page == "search" || Nav.page == "library-grid" || Nav.page == "person" || Nav.page == "collection" || Nav.page == "recommendation-section": BrowsePage { }
+                if Nav.page == "calendar": Scroller {
+                    CalendarPage { }
+                }
                 if Nav.page == "requests": Scroller {
                     RequestsPage { }
                 }

@@ -1,5 +1,6 @@
 //! Page controllers: each loads its page's data into the page's Slint global and handles its callbacks.
 pub mod browse;
+pub mod calendar;
 pub mod connect;
 pub mod home;
 pub mod home_rows;
@@ -42,6 +43,7 @@ pub fn load(w: &AppWindow, route: &Route) {
         Route::Collections => rows::load_collections(w),
         Route::Notifications => notifications::load(w),
         Route::Requests => requests::load(w),
+        Route::Calendar => calendar::load(w),
         Route::Recommendations => rows::load_recommendations(w),
         _ => {}
     }
@@ -96,6 +98,7 @@ pub fn wire(w: &AppWindow) {
     rows::wire(w);
     notifications::wire(w);
     requests::wire(w);
+    calendar::wire(w);
     settings::wire(w);
 
     let nav = w.global::<Nav>();

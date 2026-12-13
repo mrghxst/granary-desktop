@@ -383,6 +383,8 @@ export component RequestsPage inherits VerticalLayout {
         if Requests.status == "ready": HorizontalLayout {
             spacing: 6px;
             alignment: end;
+            accessible-role: tab-list;
+            accessible-label: @tr("Requests");
             for t in [{ v: "discover", l: @tr("Discover") }, { v: "search", l: @tr("Search") }, { v: "mine", l: @tr("My requests") }]: Chip {
                 y: (parent.height - self.height) / 2;
                 text: t.l;

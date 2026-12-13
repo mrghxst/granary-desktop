@@ -8,13 +8,71 @@ pub fn civil(date: &str) -> Option<(i32, i32, i32)> {
     ((1..=12).contains(&m) && (1..=31).contains(&d)).then_some((y, m, d))
 }
 
-/// Today's date (UTC) from the system clock.
+/// Today's date on the viewer's clock.
 pub fn today() -> (i32, i32, i32) {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    civil_from_days((secs / 86_400) as i64)
+    let now = now_seconds();
+    civil_from_days((now + local_offset(now)).div_euclid(86_400))
+}
+
+/// Seconds the viewer's clock is ahead of UTC at instant `t` (daylight saving included); 0 when unknown.
+#[cfg(windows)]
+pub fn local_offset(t: i64) -> i64 {
+    use windows::Win32::Foundation::SYSTEMTIME;
+    use windows::Win32::System::Time::SystemTimeToTzSpecificLocalTime;
+    let days = t.div_euclid(86_400);
+    let (y, m, d) = civil_from_days(days);
+    let s = t.rem_euclid(86_400);
+    let utc = SYSTEMTIME {
+        wYear: y as u16,
+        wMonth: m as u16,
+        wDay: d as u16,
+        wHour: (s / 3600) as u16,
+        wMinute: (s / 60 % 60) as u16,
+        wSecond: (s % 60) as u16,
+        ..Default::default()
+    };
+    let mut local = SYSTEMTIME::default();
+    // SAFETY: both pointers are to live SYSTEMTIME values; a null zone means the current one.
+    if unsafe { SystemTimeToTzSpecificLocalTime(None, &utc, &mut local) }.is_err() {
+        return 0;
+    }
+    let l = days_from_civil(local.wYear.into(), local.wMonth.into(), local.wDay.into()) * 86_400
+        + i64::from(local.wHour) * 3600
+        + i64::from(local.wMinute) * 60
+        + i64::from(local.wSecond);
+    l - t
+}
+
+#[cfg(not(windows))]
+pub fn local_offset(_t: i64) -> i64 {
+    0
+}
+
+/// The viewer's IANA time zone ("Europe/Zurich"), for the server to group a calendar into local days.
+#[cfg(windows)]
+pub fn zone() -> Option<String> {
+    let z = windows::Globalization::Calendar::new()
+        .ok()?
+        .GetTimeZone()
+        .ok()?
+        .to_string();
+    (!z.is_empty()).then_some(z)
+}
+
+#[cfg(not(windows))]
+pub fn zone() -> Option<String> {
+    None
+}
+
+/// The Monday of the week holding day number `days` (days since 1970-01-01, a Thursday).
+pub fn monday(days: i64) -> i64 {
+    days - (days + 3).rem_euclid(7)
+}
+
+/// "2026-12-14" for a day number.
+pub fn iso(days: i64) -> String {
+    let (y, m, d) = civil_from_days(days);
+    format!("{y:04}-{m:02}-{d:02}")
 }
 
 /// Days since 1970-01-01 → (year, month, day) (H. Hinnant's civil_from_days).
@@ -127,6 +185,13 @@ mod tests {
         assert_eq!(age("1900-01-01", Some("1950-06-01"), (2026, 1, 1)), Some(50));
         assert_eq!(age("1800-01-01", None, (2026, 1, 1)), None);
         assert_eq!(unix_seconds("1970-01-02T00:00:00Z"), Some(86_400));
+        // 2026-12-14 is a Monday; the Thursday and Sunday after it share its week.
+        let mon = days_from_civil(2026, 12, 14);
+        assert_eq!(monday(mon), mon);
+        assert_eq!(monday(mon + 3), mon);
+        assert_eq!(monday(mon + 6), mon);
+        assert_eq!(monday(mon + 7), mon + 7);
+        assert_eq!(iso(mon), "2026-12-14");
         assert_eq!(unix_seconds("1970-01-02T01:00:00.123+01:00"), Some(86_400));
         assert_eq!(unix_seconds("1970-01-01T00:00:00-00:30"), Some(1800));
         let t = 1_000_000_000;

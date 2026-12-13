@@ -1,0 +1,258 @@
+// The airing calendar: a Monday-first week of the viewer's days and what airs or is released on each. "Following"
+// is what the profile watches or saved, "Trending" what is popular now, "Everything" all of the server's titles.
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Section } from "../data.slint";
+import { Alert, Muted, Spinner, Icon, Pressable, FocusRing, Chip, IconButton } from "../widgets.slint";
+import { MediaRow } from "../cards.slint";
+
+export struct WeekDay {
+    date: string,
+    weekday: string,
+    day: int,
+    count: int,
+    today: bool,
+    // The whole name for screen readers and headings ("Monday 14 December").
+    name: string,
+}
+
+export global Agenda {
+    in-out property <string> filter: "following";
+    in property <string> range;
+    in property <[WeekDay]> days;
+    in property <[Section]> rows;
+    in property <bool> loading;
+    in property <string> error;
+    // The day picked in the week strip that has nothing on it, by its heading.
+    in property <string> nothing-on;
+    in-out property <string> picked;
+    callback filter-changed(string);
+    callback week(int /* -1, 0 (this week) or 1 */);
+    callback pick(string);
+    callback retry();
+    public pure function weekday(n: int, short: bool) -> string {
+        if (n == 0) { return short ? @tr("Mon") : @tr("Monday"); }
+        if (n == 1) { return short ? @tr("Tue") : @tr("Tuesday"); }
+        if (n == 2) { return short ? @tr("Wed") : @tr("Wednesday"); }
+        if (n == 3) { return short ? @tr("Thu") : @tr("Thursday"); }
+        if (n == 4) { return short ? @tr("Fri") : @tr("Friday"); }
+        if (n == 5) { return short ? @tr("Sat") : @tr("Saturday"); }
+        return short ? @tr("Sun") : @tr("Sunday");
+    }
+    public pure function day-name(weekday: string, d: int, month: string) -> string {
+        return @tr("{0} {1} {2}", weekday, d, month);
+    }
+    public pure function today(name: string) -> string {
+        return @tr("Today · {}", name);
+    }
+    public pure function word(key: string) -> string {
+        if (key == "movie") { return @tr("Film"); }
+        if (key == "series_premiere") { return @tr("Series premiere"); }
+        if (key == "season_premiere") { return @tr("Season premiere"); }
+        if (key == "finale") { return @tr("Finale"); }
+        if (key == "digital") { return @tr("Digital"); }
+        if (key == "physical") { return @tr("Disc"); }
+        return key;
+    }
+    public pure function season(s: int) -> string {
+        return @tr("Season {}", s);
+    }
+    public pure function episode(s: int, e: int) -> string {
+        return @tr("S{0} · E{1}", s, e);
+    }
+}
+
+component DayButton inherits Pressable {
+    in property <WeekDay> day;
+    property <bool> on: Agenda.picked == day.date;
+    height: 64px;
+    label: day.count == 0 ? day.name : @tr("{0}, {1} title" | "{0}, {1} titles" % day.count, day.name, day.count);
+    accessible-checked: on;
+    clicked => { Agenda.pick(day.date); }
+    Rectangle {
+        border-radius: 12px;
+        border-width: day.today && !on ? 1px : 0;
+        border-color: Theme.border;
+        background: on ? Theme.foreground : day.today || root.hovered ? Theme.surface-hover : transparent;
+        animate background { duration: Theme.pace; }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: day.weekday;
+                horizontal-alignment: center;
+                font-size: Theme.text-xs;
+                font-weight: 500;
+                color: on ? Theme.background : Theme.muted-foreground;
+            }
+            Text {
+                text: day.day;
+                horizontal-alignment: center;
+                font-size: Theme.text-base;
+                font-weight: 700;
+                color: on ? Theme.background : Theme.foreground;
+            }
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 4px;
+                    height: 4px;
+                    border-radius: 2px;
+                    background: day.count == 0 ? transparent : on ? Theme.background : Theme.muted-foreground;
+                }
+            }
+        }
+    }
+    FocusRing {
+        target-width: parent.width;
+        target-height: parent.height;
+        shown: root.has-focus;
+        radius: 12px;
+    }
+}
+
+export component CalendarPage inherits VerticalLayout {
+    spacing: 24px;
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+            Text {
+                text: @tr("Calendar");
+                font-size: Theme.text-3xl;
+                font-weight: 700;
+                color: Theme.foreground;
+            }
+            Muted {
+                text: Agenda.filter == "trending" ? @tr("What is airing among the titles popular right now.")
+                    : Agenda.filter == "everything" ? @tr("Everything airing or released among the server's titles.")
+                    : @tr("New episodes and releases of what you watch or saved.");
+            }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: end;
+            accessible-role: tab-list;
+            accessible-label: @tr("Show");
+            for f in [{ v: "following", l: @tr("Following") }, { v: "trending", l: @tr("Trending") }, { v: "everything", l: @tr("Everything") }]: Chip {
+                y: (parent.height - self.height) / 2;
+                text: f.l;
+                selected: Agenda.filter == f.v;
+                accessible-role: tab;
+                clicked => {
+                    Agenda.filter = f.v;
+                    Agenda.filter-changed(f.v);
+                }
+            }
+        }
+    }
+    Rectangle {
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: Theme.card;
+        accessible-role: groupbox;
+        accessible-label: @tr("Week of {}", Agenda.range);
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 4px;
+                IconButton {
+                    icon: Icons.chevron-left;
+                    size: 32px;
+                    label: @tr("Previous week");
+                    clicked => { Agenda.week(-1); }
+                }
+                Text {
+                    min-width: 160px;
+                    text: Agenda.range;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    font-size: Theme.text-sm;
+                    font-weight: 600;
+                    color: Theme.foreground;
+                }
+                IconButton {
+                    icon: Icons.chevron-right;
+                    size: 32px;
+                    label: @tr("Next week");
+                    clicked => { Agenda.week(1); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Chip {
+                    y: (parent.height - self.height) / 2;
+                    text: @tr("This week");
+                    clicked => { Agenda.week(0); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                for d in Agenda.days: DayButton {
+                    horizontal-stretch: 1;
+                    day: d;
+                }
+            }
+        }
+    }
+    if Agenda.error != "": Alert {
+        text: Agenda.error;
+        retried => { Agenda.retry(); }
+    }
+    if Agenda.loading && Agenda.rows.length == 0: HorizontalLayout {
+        alignment: start;
+        Spinner { }
+    }
+    if Agenda.nothing-on != "": Rectangle {
+        height: 44px;
+        border-radius: 14px;
+        background: Theme.card;
+        Muted {
+            x: 16px;
+            text: @tr("Nothing scheduled for {}.", Agenda.nothing-on);
+        }
+    }
+    if !Agenda.loading && Agenda.error == "" && Agenda.rows.length == 0 && Agenda.nothing-on == "": Rectangle {
+        height: 240px;
+        border-radius: 16px;
+        background: Theme.card;
+        VerticalLayout {
+            alignment: center;
+            spacing: 10px;
+            padding-left: 24px;
+            padding-right: 24px;
+            HorizontalLayout {
+                alignment: center;
+                Icon {
+                    source: Icons.calendar-days;
+                    size: 36px;
+                    tint: Theme.muted-foreground;
+                }
+            }
+            Muted {
+                horizontal-alignment: center;
+                wrap: word-wrap;
+                text: Agenda.filter == "trending" ? @tr("Nothing trending is scheduled this week.")
+                    : Agenda.filter == "everything" ? @tr("Nothing is scheduled this week.")
+                    : @tr("Nothing is scheduled this week for the titles you follow.");
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                for f in [{ v: "following", l: @tr("Following") }, { v: "trending", l: @tr("Trending") }, { v: "everything", l: @tr("Everything") }]: HorizontalLayout {
+                    if Agenda.filter != f.v: Chip {
+                        text: f.l;
+                        clicked => {
+                            Agenda.filter = f.v;
+                            Agenda.filter-changed(f.v);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for r in Agenda.rows: MediaRow {
+        section: r;
+    }
+}
