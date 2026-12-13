@@ -6,6 +6,15 @@ import { Choice, Person, Fact, Section, EpisodeRow } from "../data.slint";
 import { Icon, Pressable, FocusRing, Button, IconButton, Select, Chip, Alert, Muted, Spinner, Bar, Badge } from "../widgets.slint";
 import { MediaRow } from "../cards.slint";
 
+// A manga chapter on its series' page.
+export struct BookChapter {
+    id: string,
+    title: string,
+    // Set on the first chapter of a volume.
+    volume: string,
+    progress: float,
+}
+
 export global Item {
     in property <bool> loading;
     in property <string> error;
@@ -26,6 +35,18 @@ export global Item {
     in property <bool> has-logo;
     // Play: a movie or an episode has track choices; a series or season plays the episode the server names.
     in property <bool> can-play;
+    // An ebook (Read) or a manga series (its chapters).
+    in property <bool> book;
+    in property <bool> manga;
+    in property <float> read-progress;
+    // The manga chapter Read opens, once one was started.
+    in property <string> read-next;
+    in property <string> book-authors;
+    in property <string> book-meta;
+    in property <bool> read-finished;
+    in property <[BookChapter]> chapters;
+    callback read();
+    callback read-chapter(string);
     in property <bool> track-choices;
     in property <string> resume-left;
     in property <float> progress;
@@ -186,6 +207,110 @@ component More inherits RoundAction {
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+component ReadButton inherits Pressable {
+    property <bool> started: Item.manga ? Item.read-next != "" : Item.read-progress > 0 && Item.read-progress < 1;
+    property <string> words: !started ? @tr("Read") : Item.manga ? @tr("Continue · {}", Item.read-next) : @tr("Continue · {}%", Math.round(Item.read-progress * 100));
+    label: words;
+    height: 48px;
+    min-width: row.preferred-width + 44px;
+    horizontal-stretch: 0;
+    clicked => { Item.read(); }
+    Rectangle {
+        border-radius: self.height / 2;
+        background: root.pressed ? Theme.primary.darker(15%) : root.hovered ? Theme.primary.darker(8%) : Theme.primary;
+        clip: true;
+        animate background { duration: Theme.pace; }
+        if !Item.manga && Item.read-progress > 0: Rectangle {
+            x: 0;
+            width: parent.width * clamp(Item.read-progress, 0, 1);
+            background: black.with-alpha(0.12);
+        }
+        row := HorizontalLayout {
+            alignment: center;
+            spacing: 10px;
+            Icon {
+                y: (parent.height - self.height) / 2;
+                source: Icons.book-open;
+                size: 20px;
+                tint: Theme.primary-foreground;
+            }
+            Text {
+                text: root.words;
+                vertical-alignment: center;
+                font-size: Theme.text-base;
+                font-weight: 700;
+                color: Theme.primary-foreground;
+            }
+        }
+    }
+    FocusRing {
+        target-width: parent.width;
+        target-height: parent.height;
+        shown: root.has-focus;
+        radius: root.height / 2;
+    }
+}
+
+component ChapterLine inherits Pressable {
+    in property <BookChapter> c;
+    label: c.progress >= 0.999 ? @tr("{}, finished", c.title) : c.progress > 0 ? @tr("{}, {}% read", c.title, Math.round(c.progress * 100)) : c.title;
+    height: 48px;
+    clicked => { Item.read-chapter(c.id); }
+    Rectangle {
+        background: root.hovered || root.has-focus ? Theme.surface-hover : transparent;
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 12px;
+            Text {
+                horizontal-stretch: 1;
+                text: c.title;
+                overflow: elide;
+                vertical-alignment: center;
+                font-size: Theme.text-sm;
+                color: Theme.foreground;
+            }
+            if c.progress >= 0.999: HorizontalLayout {
+                spacing: 4px;
+                Icon {
+                    y: (parent.height - self.height) / 2;
+                    source: Icons.check;
+                    size: 16px;
+                    tint: Theme.muted-foreground;
+                }
+                Text {
+                    text: @tr("Finished");
+                    vertical-alignment: center;
+                    font-size: Theme.text-xs;
+                    color: Theme.muted-foreground;
+                }
+            }
+            if c.progress > 0 && c.progress < 0.999: HorizontalLayout {
+                spacing: 8px;
+                Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    width: 64px;
+                    height: 4px;
+                    border-radius: 2px;
+                    background: Theme.surface-hover;
+                    Rectangle {
+                        x: 0;
+                        width: parent.width * c.progress;
+                        border-radius: 2px;
+                        background: Theme.primary;
+                    }
+                }
+                Text {
+                    text: Math.round(c.progress * 100) + "%";
+                    vertical-alignment: center;
+                    font-size: Theme.text-xs;
+                    color: Theme.muted-foreground;
                 }
             }
         }
@@ -394,6 +519,7 @@ component Hero inherits Rectangle {
                 spacing: 10px;
                 alignment: start;
                 if Item.can-play: PlayButton { }
+                if Item.book: ReadButton { }
                 if Item.track-choices && Item.progress > 0: RoundAction {
                     icon: Icons.rotate-ccw;
                     label: @tr("Play from the beginning");
@@ -417,6 +543,16 @@ component Hero inherits Rectangle {
                 }
                 Stars { }
                 More { }
+            }
+            if Item.book && Item.book-authors != "": Text {
+                text: Item.book-authors;
+                font-size: Theme.text-sm;
+                color: Theme.foreground;
+            }
+            if Item.book: Muted {
+                text: Item.manga ? @tr("{n} chapter" | "{n} chapters" % Item.chapters.length)
+                    : Item.book-meta + (Item.read-finished ? (Item.book-meta == "" ? "" : " · ") + @tr("Finished") : "");
+                font-size: Theme.text-xs;
             }
             if Item.track-choices: HorizontalLayout {
                 spacing: 8px;
@@ -637,6 +773,37 @@ export component ItemView inherits VerticalLayout {
         }
         for e in Item.episodes: EpisodeLine {
             e: e;
+        }
+    }
+    if Item.chapters.length > 0: VerticalLayout {
+        spacing: 12px;
+        accessible-role: list;
+        accessible-label: @tr("Chapters");
+        Text {
+            text: @tr("Chapters");
+            font-size: Theme.text-lg;
+            font-weight: 700;
+            color: Theme.foreground;
+        }
+        for c in Item.chapters: VerticalLayout {
+            spacing: 4px;
+            if c.volume != "": Text {
+                text: c.volume.is-float() ? @tr("Volume {}", c.volume.to-float()) : c.volume;
+                font-size: Theme.text-sm;
+                font-weight: 600;
+                color: Theme.muted-foreground;
+            }
+            Rectangle {
+                border-radius: 10px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.card;
+                clip: true;
+                height: 48px;
+                ChapterLine {
+                    c: c;
+                }
+            }
         }
     }
     if Item.cast.length > 0: VerticalLayout {

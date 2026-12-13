@@ -7,6 +7,7 @@ pub mod home_rows;
 pub mod item;
 pub mod library;
 pub mod notifications;
+pub mod reader;
 pub mod requests;
 pub mod rows;
 pub mod settings;
@@ -19,6 +20,9 @@ use slint::ComponentHandle;
 
 /// Load the data of the page on screen.
 pub fn load(w: &AppWindow, route: &Route) {
+    if !matches!(route, Route::Reader { .. }) {
+        reader::left();
+    }
     match route {
         Route::Servers => {
             shell::leave();
@@ -45,10 +49,10 @@ pub fn load(w: &AppWindow, route: &Route) {
         Route::Requests => requests::load(w),
         Route::Calendar => calendar::load(w),
         Route::WatchParty => crate::party::load(w),
+        Route::Reader { id } => reader::load(w, id),
         Route::Settings => settings::load(w, false),
         Route::About => settings::load(w, true),
         Route::Recommendations => rows::load_recommendations(w),
-        _ => {}
     }
     title_zones(w);
 }
@@ -102,6 +106,7 @@ pub fn wire(w: &AppWindow) {
     notifications::wire(w);
     requests::wire(w);
     crate::party::wire(w);
+    reader::wire(w);
     calendar::wire(w);
     settings::wire(w);
 

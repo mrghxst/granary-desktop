@@ -11,16 +11,17 @@ import { Nav, TitleBar, Sidebar } from "shell.slint";
 import { HomePage, Home } from "pages/home.slint";
 import { Browse, BrowsePage, FilterControl, Strings } from "pages/browse.slint";
 import { Player, PlayerWindow } from "player.slint";
-import { Item, ItemText, ItemView } from "pages/item.slint";
+import { Item, ItemText, ItemView, BookChapter } from "pages/item.slint";
 import { Rows, RowsPage, TagLine } from "pages/rows.slint";
 import { Inbox, Notice, NotificationsPage } from "pages/notifications.slint";
 import { Requests, RequestsPage, Offer, OfferRow, Ask } from "pages/requests.slint";
 import { Agenda, CalendarPage, WeekDay } from "pages/calendar.slint";
 import { Prefs, SettingsPage, Setting, SettingGroup } from "pages/settings.slint";
 import { Party, PartyMember, PartyPage } from "pages/party.slint";
+import { Reader, ReadBlock, TocLine, ReaderPage } from "pages/reader.slint";
 import { Connect, ServersPage, AddServerPage, LoginPage, ProfilesPage, ServerRow, ProfileRow } from "pages/connect.slint";
 
-export { Theme, Errors, Card, Section, GridLine, NavEntry, Choice, Person, Fact, CardActions, Nav, HomePage, Connect, ServerRow, ProfileRow, Browse, FilterControl, Strings, Player, PlayerWindow, Item, ItemText, EpisodeRow, Rows, TagLine, Inbox, Notice, Requests, Offer, OfferRow, Ask, Agenda, WeekDay, Prefs, Setting, SettingGroup, Party, PartyMember }
+export { Theme, Errors, Card, Section, GridLine, NavEntry, Choice, Person, Fact, CardActions, Nav, HomePage, Connect, ServerRow, ProfileRow, Browse, FilterControl, Strings, Player, PlayerWindow, Item, ItemText, EpisodeRow, Rows, TagLine, Inbox, Notice, Requests, Offer, OfferRow, Ask, Agenda, WeekDay, Prefs, Setting, SettingGroup, Party, PartyMember, Reader, ReadBlock, TocLine, BookChapter }
 
 // The scroll position of the page on screen; the Rust side keeps one per history entry (Back returns to it).
 export global PageScroll {
@@ -61,7 +62,7 @@ export component AppWindow inherits Window {
     default-font-size: Theme.text-base;
 
     out property <length> sidebar-width: !shell ? 0 : self.width >= 1024px ? 260px : 64px;
-    property <bool> shell: Nav.signed-in && Nav.page != "servers" && Nav.page != "add-server" && Nav.page != "login" && Nav.page != "profiles";
+    property <bool> shell: Nav.signed-in && Nav.page != "servers" && Nav.page != "add-server" && Nav.page != "login" && Nav.page != "profiles" && Nav.page != "reader";
 
     callback key(KeyEvent) -> bool;
 
@@ -107,6 +108,7 @@ export component AppWindow inherits Window {
                 if Nav.page == "settings" || Nav.page == "about": Scroller {
                     SettingsPage { }
                 }
+                if Nav.page == "reader": ReaderPage { }
                 if Nav.page == "watch-party": Scroller {
                     PartyPage { }
                 }

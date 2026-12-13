@@ -376,16 +376,7 @@ fn ping() {
 
 /// Now as RFC 3339 UTC with milliseconds.
 fn iso_now() -> String {
-    let ms = now_ms() as i64;
-    let (secs, milli) = (ms.div_euclid(1000), ms.rem_euclid(1000));
-    let (y, m, d) = crate::dates::civil_from_days(secs.div_euclid(86_400));
-    let t = secs.rem_euclid(86_400);
-    format!(
-        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{milli:03}Z",
-        t / 3600,
-        t / 60 % 60,
-        t % 60
-    )
+    crate::dates::iso_ms(crate::dates::now_millis())
 }
 
 /// Bring playback, the session link, the timers and the page in line with the room.

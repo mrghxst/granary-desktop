@@ -184,6 +184,14 @@ pub async fn book_entry(books: State<'_, BookState>, handle: String, name: Strin
     Ok(Response::new(bytes))
 }
 
+/// An open PDF's bytes, shared with the renderer (no copy).
+pub fn pdf_bytes(books: State<'_, BookState>, handle: &str) -> CmdResult<Arc<Vec<u8>>> {
+    match &books.get(handle)?.body {
+        Body::Pdf(bytes) => Ok(bytes.clone()),
+        Body::Zip(_) => Err(CommandError::invalid("book entry".into())),
+    }
+}
+
 pub fn book_close(books: State<'_, BookState>, handle: String) -> CmdResult<()> {
     let mut open = books.open.lock().map_err(|_| lock_err())?;
     open.retain(|b| b.handle != handle);

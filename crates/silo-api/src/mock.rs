@@ -254,6 +254,7 @@ impl MockSiloApi {
                 library("1", "Movies", "movies", 0),
                 library("2", "Shows", "series", 1),
                 library("3", "Audiobooks", "audiobooks", 2),
+                library("4", "Books", "books", 3),
             ],
             restrictions: HashMap::from([("2".to_owned(), vec!["2".to_owned()])]),
             state: Mutex::new(State {
@@ -267,7 +268,17 @@ impl MockSiloApi {
             home_overrides: Mutex::new(Vec::new()),
             subtitle_device: Mutex::new(None),
             markers: Mutex::new(HashMap::new()),
-            ebook_progress: Mutex::new(HashMap::new()),
+            // The EPUB starts partway through, so a reader opens in a text chapter and the item shows "Continue".
+            ebook_progress: Mutex::new(HashMap::from([(
+                "k1".to_owned(),
+                EbookProgress {
+                    content_id: "k1".into(),
+                    file_id: "k1-f1".into(),
+                    location: "fraction:0.3".into(),
+                    progress: 0.3,
+                    updated_at: "2026-01-01T00:00:00.000Z".into(),
+                },
+            )])),
             ai_polls: Mutex::new(0),
             settings: Mutex::new(HashMap::new()),
             learned_limit: Mutex::new(None),
@@ -1067,6 +1078,21 @@ mod demo {
         let mut v: Vec<_> = MOVIES.iter().map(|m| ("1", movie_card(m))).collect();
         v.push(("2", series_card()));
         v.extend(BOOKS.iter().map(|b| ("3", book_card(b))));
+        // The reader's books (an EPUB, a PDF and a manga series), as `detail` describes them.
+        v.extend([("k1", "ebook"), ("k2", "ebook"), ("g1", "manga")].map(|(id, kind)| {
+            let d = detail(id).unwrap_or_default();
+            (
+                "4",
+                CatalogItem {
+                    content_id: id.into(),
+                    title: d.title,
+                    kind: kind.into(),
+                    year: d.year,
+                    poster_url: d.poster_url,
+                    ..CatalogItem::default()
+                },
+            )
+        }));
         v
     }
 

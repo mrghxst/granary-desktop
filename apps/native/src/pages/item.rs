@@ -4,7 +4,7 @@ use crate::app::{ctx, on_ui, spawn_page, toast_error};
 use crate::cards;
 use crate::nav::Route;
 use crate::play::{self, track_label};
-use crate::{AppWindow, Choice, EpisodeRow, Fact, Item, ItemText, Person};
+use crate::{AppWindow, BookChapter, Choice, EpisodeRow, Fact, Item, ItemText, Person};
 use granary_silo_api::api::UserFlag;
 use granary_silo_api::catalog::{CatalogItemDetail, Episode, FileVersion, WatchDetail};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -166,6 +166,7 @@ fn show(w: &AppWindow, d: CatalogItemDetail, first: bool) {
     .collect();
     p.set_credits(ModelRc::new(VecModel::from(credits)));
     flags(w, &d);
+    book(w, &d);
 
     let playable = PLAYABLE.contains(&d.kind.as_str());
     p.set_track_choices(false);
@@ -209,6 +210,82 @@ fn show(w: &AppWindow, d: CatalogItemDetail, first: bool) {
         }
     } else if playable {
         load_watch(&d.content_id);
+    }
+}
+
+/// The manga chapter Read opens: the first one not finished.
+fn next_chapter(d: &CatalogItemDetail) -> Option<&granary_silo_api::catalog::MangaChapter> {
+    let chapters = &d.manga.as_ref()?.chapters;
+    chapters
+        .iter()
+        .find(|c| !c.read && c.progress.unwrap_or(0.0) < 0.999)
+        .or(chapters.first())
+}
+
+/// An ebook's Read button and facts, or a manga series' chapters.
+fn book(w: &AppWindow, d: &CatalogItemDetail) {
+    let p = w.global::<Item>();
+    let (ebook, manga) = (d.kind == "ebook", d.kind == "manga");
+    p.set_book(ebook || manga);
+    p.set_manga(manga);
+    p.set_read_progress(0.0);
+    p.set_read_finished(false);
+    p.set_read_next(SharedString::default());
+    let authors = d
+        .ebook
+        .as_ref()
+        .map(|e| e.authors.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", "))
+        .unwrap_or_default();
+    p.set_book_authors(authors.into());
+    let format = super::reader::reader_file(&d.versions)
+        .map(|v| v.container.trim().trim_start_matches('.').to_uppercase())
+        .unwrap_or_default();
+    let publisher = d.ebook.as_ref().and_then(|e| e.publisher.clone()).unwrap_or_default();
+    let meta: Vec<String> = [format, publisher].into_iter().filter(|x| !x.is_empty()).collect();
+    p.set_book_meta(meta.join(" · ").into());
+    let chapters = d.manga.as_ref().map(|m| m.chapters.as_slice()).unwrap_or_default();
+    let mut volume = None;
+    let rows: Vec<BookChapter> = chapters
+        .iter()
+        .map(|c| {
+            let v = c.volume.as_deref().map(str::trim).unwrap_or_default();
+            let first = volume != Some(v);
+            volume = Some(v);
+            // "v01" reads as volume 1; anything else as it is.
+            let digits = v.strip_prefix(['v', 'V']).unwrap_or(v);
+            let shown = if !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()) {
+                digits.trim_start_matches('0').to_owned()
+            } else {
+                v.to_owned()
+            };
+            BookChapter {
+                id: c.content_id.clone().into(),
+                title: c.title.clone().into(),
+                volume: if first { shown.into() } else { SharedString::default() },
+                progress: if c.read { 1.0 } else { c.progress.unwrap_or(0.0) as f32 },
+            }
+        })
+        .collect();
+    p.set_chapters(ModelRc::new(VecModel::from(rows)));
+    let started = chapters.iter().any(|c| c.read || c.progress.unwrap_or(0.0) > 0.0);
+    if manga
+        && started
+        && let Some(c) = next_chapter(d)
+    {
+        p.set_read_next(c.title.clone().into());
+    }
+    if ebook {
+        let (server, id) = (ctx().server(), d.content_id.clone());
+        spawn_page(
+            async move { crate::books::ebook_progress(ctx().state(), server, id).await },
+            |w, r| {
+                if let Ok(Some(saved)) = r {
+                    let p = w.global::<Item>();
+                    p.set_read_progress(saved.progress.clamp(0.0, 1.0) as f32);
+                    p.set_read_finished(saved.progress >= 1.0);
+                }
+            },
+        );
     }
 }
 
@@ -803,6 +880,21 @@ pub fn wire(w: &AppWindow) {
     p.on_toggle_favorite(flag_cb(UserFlag::Favorite, |p| p.get_favorite()));
     p.on_toggle_watchlist(flag_cb(UserFlag::Watchlist, |p| p.get_watchlist()));
     p.on_toggle_not_interested(flag_cb(UserFlag::NotInterested, |p| p.get_not_interested()));
+    p.on_read(|| {
+        let id = PAGE.with(|pg| {
+            let pg = pg.borrow();
+            let d = pg.detail.as_ref()?;
+            if d.kind == "manga" {
+                next_chapter(d).map(|c| c.content_id.clone())
+            } else {
+                Some(d.content_id.clone())
+            }
+        });
+        if let Some(id) = id {
+            crate::app::navigate(Route::Reader { id });
+        }
+    });
+    p.on_read_chapter(|id| crate::app::navigate(Route::Reader { id: id.to_string() }));
     p.on_watch_together(|| {
         if let Some(id) = PAGE.with(|p| p.borrow().detail.as_ref().map(|d| d.content_id.clone())) {
             crate::party::start(id);

@@ -1,0 +1,390 @@
+// The reader: an EPUB reflowed into text one chapter at a time, or a PDF or comic one page at a time. The bar on top
+// closes it, sizes the text and picks the page colours (EPUB), flips comics for right-to-left reading, shows how far
+// along the book is and opens a manga's next chapter.
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Alert, Spinner, IconButton, Pressable, Select, Chip } from "../widgets.slint";
+import { Choice } from "../data.slint";
+
+export struct ReadBlock {
+    // "h1" "h2" "h3" "p" "quote" "li" "pre" "img" "hr"
+    kind: string,
+    text: string,
+    image: image,
+    ratio: float,
+}
+
+export struct TocLine {
+    label: string,
+    path: string,
+    depth: int,
+    current: bool,
+}
+
+export global Reader {
+    in property <string> title;
+    // "" while opening, "epub", "pdf" or "comic".
+    in property <string> format;
+    in property <string> error;
+    in property <bool> no-file;
+    in property <float> fraction;
+    in property <string> theme: "dark";
+    in property <int> font-size: 110;
+    in property <bool> smaller-ok: true;
+    in property <bool> larger-ok: true;
+    in property <bool> rtl;
+    in property <bool> has-next;
+    // EPUB: the chapter on screen.
+    in property <[ReadBlock]> blocks;
+    in property <int> chapter;
+    in property <int> chapters;
+    in property <[TocLine]> toc;
+    // Scroll the chapter to this share of it when `scroll-token` changes.
+    in property <float> scroll-to;
+    in property <int> scroll-token;
+    // PDF and comics: the page on screen.
+    in property <image> page;
+    in property <int> page-index;
+    in property <int> pages;
+    in property <bool> page-loading;
+    callback close();
+    callback smaller();
+    callback larger();
+    callback theme-chosen(string);
+    callback toggle-rtl();
+    callback next-book();
+    // Forward or back one page or chapter (in reading order; the page view maps right-to-left).
+    callback step(int);
+    callback scrolled(float);
+    callback jump(string);
+    callback width-changed(length);
+
+    out property <color> paper: theme == "light" ? #f6f3ee : theme == "sepia" ? #f1e7d0 : #141417;
+    out property <color> ink: theme == "light" ? #1d1b18 : theme == "sepia" ? #3b2f1e : #d9d6d0;
+
+    public pure function theme-name(t: string) -> string {
+        if (t == "light") { return @tr("Light"); }
+        if (t == "sepia") { return @tr("Sepia"); }
+        return @tr("Dark");
+    }
+}
+
+component TextBlock inherits Rectangle {
+    in property <ReadBlock> block;
+    in property <length> em;
+    height: block.kind == "img" ? min(self.width * block.ratio, 900px) : block.kind == "hr" ? 32px : words.preferred-height + gap;
+    property <length> gap: block.kind == "h1" || block.kind == "h2" ? 0.9 * em : 0.65 * em;
+    if block.kind == "img": Image {
+        source: block.image;
+        width: parent.width;
+        height: parent.height;
+        image-fit: contain;
+        accessible-role: image;
+        accessible-label: block.text != "" ? block.text : @tr("Illustration");
+    }
+    if block.kind == "hr": Rectangle {
+        width: 30%;
+        height: 1px;
+        background: Reader.ink.with-alpha(0.3);
+    }
+    words := Text {
+        visible: block.kind != "img" && block.kind != "hr";
+        x: block.kind == "quote" || block.kind == "li" ? 1.4 * em : 0;
+        y: block.kind == "h1" || block.kind == "h2" ? 0.4 * em : 0;
+        width: parent.width - self.x;
+        text: block.kind == "li" ? "•  " + block.text : block.text;
+        wrap: word-wrap;
+        color: block.kind == "quote" ? Reader.ink.with-alpha(0.8) : Reader.ink;
+        font-family: block.kind == "pre" ? "Consolas" : "Georgia";
+        font-size: block.kind == "h1" ? 1.6 * em : block.kind == "h2" ? 1.35 * em : block.kind == "h3" ? 1.15 * em : block.kind == "pre" ? 0.85 * em : em;
+        font-weight: block.kind == "h1" || block.kind == "h2" || block.kind == "h3" ? 700 : 400;
+        font-italic: block.kind == "quote";
+        accessible-role: text;
+    }
+}
+
+component Contents inherits IconButton {
+    icon: Icons.list-tree;
+    label: @tr("Contents");
+    clicked => { list.show(); }
+    list := PopupWindow {
+        // Anchored at the button's right edge: the button sits near the window's right side.
+        x: root.width - self.width;
+        y: root.height + 6px;
+        width: 320px;
+        height: min(480px, lines.preferred-height + 8px);
+        close-policy: close-on-click-outside;
+        Rectangle {
+            border-radius: Theme.radius-sm;
+            background: Theme.popover;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 24px;
+            drop-shadow-color: black.with-alpha(0.5);
+            Flickable {
+                lines := VerticalLayout {
+                    padding: 4px;
+                    for t in Reader.toc: Pressable {
+                        height: 34px;
+                        label: t.label;
+                        accessible-checked: t.current;
+                        clicked => {
+                            Reader.jump(t.path);
+                            list.close();
+                        }
+                        Rectangle {
+                            border-radius: 6px;
+                            background: parent.hovered || parent.has-focus ? Theme.surface-hover : transparent;
+                            Text {
+                                x: 10px + t.depth * 14px;
+                                width: parent.width - self.x - 10px;
+                                text: t.label;
+                                overflow: elide;
+                                vertical-alignment: center;
+                                font-size: Theme.text-sm;
+                                font-weight: t.current ? 600 : 400;
+                                color: t.current ? Theme.foreground : Theme.muted-foreground;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component EpubView inherits Rectangle {
+    background: Reader.paper;
+    property <length> em: 16px * Reader.font-size / 100;
+    property <length> column: min(self.width - 56px, 44 * em);
+    flick := Flickable {
+        content-height: body.preferred-height;
+        changed content-height => {
+            if root.restore { root.place(); }
+        }
+        flicked => { root.restore = false; }
+        changed content-y => {
+            Reader.scrolled(self.content-height > self.height ? -self.content-y / (self.content-height - self.height) : 1);
+        }
+        body := VerticalLayout {
+            x: (flick.width - root.column) / 2;
+            width: root.column;
+            padding-top: 48px;
+            padding-bottom: 32px;
+            for b in Reader.blocks: TextBlock {
+                block: b;
+                em: root.em;
+            }
+            HorizontalLayout {
+                padding-top: 24px;
+                spacing: 12px;
+                alignment: space-between;
+                Chip {
+                    text: @tr("Previous chapter");
+                    enabled: Reader.chapter > 0;
+                    opacity: self.enabled ? 1 : 0;
+                    clicked => { Reader.step(-1); }
+                }
+                Chip {
+                    text: @tr("Next chapter");
+                    enabled: Reader.chapter + 1 < Reader.chapters;
+                    opacity: self.enabled ? 1 : 0;
+                    clicked => { Reader.step(1); }
+                }
+            }
+        }
+    }
+    // Chapter changes and the saved place set the scroll from Rust. The view can appear after the token
+    // changed, and the text settles over several layouts, so the place is applied again until the reader scrolls.
+    property <int> token: Reader.scroll-token;
+    property <bool> restore: true;
+    function place() {
+        flick.content-y = -max(0px, flick.content-height - flick.height) * Reader.scroll-to;
+    }
+    init => { root.place(); }
+    changed token => {
+        root.restore = true;
+        root.place();
+    }
+    changed width => { Reader.width-changed(self.width); }
+}
+
+component PageView inherits Rectangle {
+    background: Theme.background;
+    init => { Reader.width-changed(self.width); }
+    changed width => { Reader.width-changed(self.width); }
+    Image {
+        source: Reader.page;
+        width: parent.width;
+        height: parent.height;
+        image-fit: contain;
+        accessible-role: image;
+        accessible-label: @tr("Page {} of {}", Reader.page-index + 1, Reader.pages);
+    }
+    if Reader.page-loading: Spinner {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    // Right to left reading only applies to comics, as in the web app.
+    property <bool> flip: Reader.rtl && Reader.format == "comic";
+    // The outer thirds turn the page; right to left reading swaps them.
+    TouchArea {
+        x: 0;
+        width: parent.width / 3;
+        mouse-cursor: pointer;
+        clicked => { Reader.step(flip ? 1 : -1); }
+    }
+    TouchArea {
+        x: parent.width * 2 / 3;
+        width: parent.width / 3;
+        mouse-cursor: pointer;
+        clicked => { Reader.step(flip ? -1 : 1); }
+    }
+    IconButton {
+        x: 16px;
+        y: (parent.height - self.height) / 2;
+        size: 44px;
+        icon: Icons.chevron-left;
+        filled: true;
+        label: flip ? @tr("Next page") : @tr("Previous page");
+        enabled: flip ? Reader.page-index + 1 < Reader.pages : Reader.page-index > 0;
+        clicked => { Reader.step(flip ? 1 : -1); }
+    }
+    IconButton {
+        x: parent.width - self.width - 16px;
+        y: (parent.height - self.height) / 2;
+        size: 44px;
+        icon: Icons.chevron-right;
+        filled: true;
+        label: flip ? @tr("Previous page") : @tr("Next page");
+        enabled: flip ? Reader.page-index > 0 : Reader.page-index + 1 < Reader.pages;
+        clicked => { Reader.step(flip ? -1 : 1); }
+    }
+}
+
+export component ReaderPage inherits Rectangle {
+    background: Theme.background;
+    init => { keys.focus(); }
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { Reader.close(); return accept; }
+            if (Reader.format == "epub") {
+                if (e.text == Key.PageDown && Reader.fraction >= 0.999) { Reader.step(1); return accept; }
+                return reject;
+            }
+            if (e.text == Key.RightArrow || e.text == Key.PageDown || e.text == " ") { Reader.step(Reader.rtl && Reader.format == "comic" && e.text == Key.RightArrow ? -1 : 1); return accept; }
+            if (e.text == Key.LeftArrow || e.text == Key.PageUp) { Reader.step(Reader.rtl && Reader.format == "comic" && e.text == Key.LeftArrow ? 1 : -1); return accept; }
+            reject
+        }
+        VerticalLayout {
+            Rectangle {
+                height: 48px;
+                background: Theme.background;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 12px;
+                    spacing: 6px;
+                    IconButton {
+                        y: (parent.height - self.height) / 2;
+                        icon: Icons.arrow-left;
+                        label: @tr("Close the reader");
+                        clicked => { Reader.close(); }
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: Reader.title;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        font-size: Theme.text-sm;
+                        font-weight: 600;
+                        color: Theme.foreground;
+                    }
+                    if Reader.format == "epub" && Reader.toc.length > 0: Contents {
+                        y: (parent.height - self.height) / 2;
+                    }
+                    if Reader.format == "epub": IconButton {
+                        y: (parent.height - self.height) / 2;
+                        icon: Icons.minus;
+                        label: @tr("Smaller text");
+                        enabled: Reader.smaller-ok;
+                        clicked => { Reader.smaller(); }
+                    }
+                    if Reader.format == "epub": IconButton {
+                        y: (parent.height - self.height) / 2;
+                        icon: Icons.plus;
+                        label: @tr("Larger text");
+                        enabled: Reader.larger-ok;
+                        clicked => { Reader.larger(); }
+                    }
+                    if Reader.format == "epub": Select {
+                        y: (parent.height - self.height) / 2;
+                        text: Reader.theme-name(Reader.theme);
+                        label: @tr("Page colours: {}", Reader.theme-name(Reader.theme));
+                        choices: [
+                            { label: Reader.theme-name("dark"), value: "dark", selected: Reader.theme == "dark" },
+                            { label: Reader.theme-name("sepia"), value: "sepia", selected: Reader.theme == "sepia" },
+                            { label: Reader.theme-name("light"), value: "light", selected: Reader.theme == "light" },
+                        ];
+                        chosen(v) => { Reader.theme-chosen(v); }
+                    }
+                    if Reader.format == "comic": Chip {
+                        y: (parent.height - self.height) / 2;
+                        text: @tr("Right to left");
+                        has-icon: true;
+                        icon: Icons.repeat-2;
+                        selected: Reader.rtl;
+                        clicked => { Reader.toggle-rtl(); }
+                    }
+                    if Reader.format != "": Text {
+                        width: 48px;
+                        text: Math.round(Reader.fraction * 100) + "%";
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                        font-size: Theme.text-sm;
+                        color: Theme.muted-foreground;
+                    }
+                    if Reader.has-next: Chip {
+                        y: (parent.height - self.height) / 2;
+                        text: @tr("Next chapter");
+                        clicked => { Reader.next-book(); }
+                    }
+                }
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    background: Theme.border;
+                }
+            }
+            Rectangle {
+                vertical-stretch: 1;
+                if Reader.error != "" || Reader.no-file: VerticalLayout {
+                    alignment: start;
+                    padding-top: 64px;
+                    HorizontalLayout {
+                        alignment: center;
+                        Alert {
+                            width: min(520px, root.width - 48px);
+                            text: Reader.error != "" ? Reader.error : @tr("This book has no file this reader can open.");
+                        }
+                    }
+                }
+                if Reader.error == "" && !Reader.no-file && Reader.format == "": VerticalLayout {
+                    alignment: center;
+                    spacing: 12px;
+                    HorizontalLayout {
+                        alignment: center;
+                        Spinner { }
+                    }
+                    Text {
+                        text: @tr("Opening the book…");
+                        horizontal-alignment: center;
+                        font-size: Theme.text-sm;
+                        color: Theme.muted-foreground;
+                    }
+                }
+                if Reader.error == "" && Reader.format == "epub": EpubView { }
+                if Reader.error == "" && (Reader.format == "pdf" || Reader.format == "comic"): PageView { }
+            }
+        }
+    }
+}

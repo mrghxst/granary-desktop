@@ -2562,6 +2562,7 @@ dependencies = [
  "minisign-verify",
  "raw-window-handle",
  "reqwest",
+ "roxmltree",
  "semver",
  "serde",
  "serde_json",
