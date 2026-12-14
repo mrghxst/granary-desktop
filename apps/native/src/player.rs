@@ -813,6 +813,17 @@ pub fn play(id: String, from_start: bool) {
     );
 }
 
+/// Play from a point of the title (an audiobook chapter: book seconds).
+pub fn play_at(id: String, at: f64) {
+    start(
+        id,
+        Start {
+            at: Some(at),
+            ..Start::default()
+        },
+    );
+}
+
 /// Play a Watch Party's selection from where the room is.
 pub fn play_room(server: String, id: String, file: Option<String>, at: f64) {
     if server != ctx().server() {
@@ -929,6 +940,23 @@ fn start(id: String, opts: Start) {
 async fn prepare_and_play(server: &str, id: &str, opts: &Start, mine: u64) -> Result<bool, CommandError> {
     let silo = ctx().state::<SiloState>();
     let w = catalog::watch_state(silo, server.to_owned(), id.to_owned()).await?;
+    // An audiobook's versions are its parts: the book position picks the part and the place in it.
+    let mut opts = opts.clone();
+    if w.kind == "audiobook" && opts.file.is_none() {
+        let at = opts.at.unwrap_or_else(|| {
+            if opts.from_start {
+                0.0
+            } else {
+                play::resume_position(&w)
+            }
+        });
+        if let Some((i, local)) = crate::audiobook::part_at(&crate::audiobook::parts(&w.versions), at) {
+            opts.file = Some(w.versions[i].file_id.clone());
+            opts.at = Some(local);
+            opts.choice = None;
+        }
+    }
+    let opts = &opts;
     let picked = opts
         .choice
         .clone()
@@ -1390,6 +1418,50 @@ fn state(p: &serde_json::Value) {
         active_changed(active);
     }
     tick();
+    if position > 0.0 {
+        book_progress(Some(position), paused, false);
+    }
+}
+
+thread_local! {
+    /// The last book position save, and whether the book was paused then.
+    static BOOK_SAVE: RefCell<(Option<Instant>, bool)> = const { RefCell::new((None, false)) };
+}
+
+/// An audiobook's position across its parts (`syncProgress`): every 10 s while playing, when it pauses, and when a
+/// part ends or the player stops (`force`). `None` is the end of the part playing.
+fn book_progress(position: Option<f64>, paused: bool, force: bool) {
+    let Some((server, id, at, total)) = NOW.with(|n| {
+        let n = n.borrow();
+        let n = n.as_ref().filter(|n| n.watch.kind == "audiobook")?;
+        let parts = crate::audiobook::parts(&n.watch.versions);
+        let part = parts[n.watch.versions.iter().position(|v| v.file_id == n.file_id)?];
+        let at = position.map_or(part.end, |p| part.start + p.min(part.end - part.start));
+        Some((
+            n.server.clone(),
+            n.watch.content_id.clone(),
+            at,
+            crate::audiobook::duration(&parts),
+        ))
+    }) else {
+        return;
+    };
+    let due = BOOK_SAVE.with(|b| {
+        let mut b = b.borrow_mut();
+        let due = force || (paused && !b.1) || (!paused && b.0.is_none_or(|t| t.elapsed() >= Duration::from_secs(10)));
+        b.1 = paused;
+        if due {
+            b.0 = Some(Instant::now());
+        }
+        due
+    });
+    if due && total > 0.0 {
+        crate::shim::async_runtime::spawn(async move {
+            if let Err(e) = catalog::title_progress(ctx().state::<SiloState>(), server, id, at, total).await {
+                tracing::debug!(code = %e.code, "book position not saved");
+            }
+        });
+    }
 }
 
 /// Seek bar marks, the chapter playing, skip buttons and the up-next countdown, after each report.
@@ -1546,11 +1618,20 @@ fn notice(p: serde_json::Value) {
             });
         }
         "ended" => {
-            let _ = slint::invoke_from_event_loop(ended);
+            let _ = slint::invoke_from_event_loop(|| {
+                book_progress(None, true, true);
+                ended();
+            });
             crate::events::refresh_soon(Duration::from_secs(1), Duration::from_secs(5));
         }
         "stopped" => {
-            let _ = slint::invoke_from_event_loop(|| party::on_session(None));
+            let _ = slint::invoke_from_event_loop(|| {
+                let position = with_global_ret(|p| f64::from(p.get_position()));
+                if position > 0.0 {
+                    book_progress(Some(position), true, true);
+                }
+                party::on_session(None);
+            });
             crate::events::refresh_soon(Duration::from_secs(1), Duration::from_secs(5));
         }
         _ => {}
@@ -1560,6 +1641,35 @@ fn notice(p: serde_json::Value) {
 /// Autoplay: the next episode starts when the file ends, unless the countdown already started it, the viewer
 /// cancelled it, the sleep timer is set to this episode or "Are you still watching?" is due.
 fn ended() {
+    // An audiobook goes on with its next part (the sleep timer's "this episode" stops at the end of a part).
+    let next_part = NOW.with(|n| {
+        let n = n.borrow();
+        let n = n.as_ref().filter(|n| n.watch.kind == "audiobook")?;
+        let i = n.watch.versions.iter().position(|v| v.file_id == n.file_id)?;
+        Some((
+            n.watch.content_id.clone(),
+            n.watch.versions.get(i + 1).map(|v| v.file_id.clone()),
+        ))
+    });
+    if let Some((id, next)) = next_part {
+        let stop = LIVE.with(|l| {
+            let l = l.borrow();
+            l.starting || l.cancelled || l.sleep == Sleep::Episode
+        });
+        match next {
+            Some(file) if !stop && !party::active() => start(
+                id,
+                Start {
+                    file: Some(file),
+                    at: Some(0.0),
+                    automatic: true,
+                    ..Start::default()
+                },
+            ),
+            _ => set_sleep(Sleep::Off),
+        }
+        return;
+    }
     let s = settings();
     let (go, streak) = LIVE.with(|l| {
         let l = l.borrow();

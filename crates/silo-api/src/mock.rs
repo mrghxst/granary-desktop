@@ -1256,7 +1256,7 @@ mod demo {
         }
         if let Some(b) = BOOKS.iter().find(|b| b.0 == id) {
             // Audiobooks in one-minute parts, one chapter each (as many books on real servers are split).
-            let (id, title, writer, narrator, index, year, parts, _) = *b;
+            let (id, title, writer, narrator, index, year, parts, listened) = *b;
             let part = |n: i64| FileVersion {
                 file_id: format!("{id}-f{n}"),
                 container: "mp4".into(),
@@ -1306,6 +1306,11 @@ mod demo {
                     other_narrations: Vec::new(),
                 }),
                 versions: (1..=parts).map(part).collect(),
+                user_data: (listened > 0.0).then(|| WatchRollup {
+                    position_seconds: Some(listened),
+                    duration_seconds: Some((parts * 60) as f64),
+                    ..WatchRollup::default()
+                }),
                 ..CatalogItemDetail::default()
             });
         }

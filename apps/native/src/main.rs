@@ -10,6 +10,7 @@ pub mod about;
 pub mod app;
 pub mod art;
 pub mod artcache;
+pub mod audiobook;
 pub mod books;
 pub mod buffering;
 pub mod cards;

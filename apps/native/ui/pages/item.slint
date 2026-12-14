@@ -103,10 +103,13 @@ export global ItemText {
     public pure function episode(n: int) -> string { return @tr("Episode {}", n); }
     public pure function left(time: string) -> string { return @tr("{} left", time); }
     public pure function part-of(title: string) -> string { return @tr("Part of {}", title); }
+    public pure function chapter(n: int) -> string { return @tr("Chapter {}", n); }
     public pure function word(key: string) -> string {
         if (key == "directed") { return @tr("Directed by"); }
         if (key == "created") { return @tr("Created by"); }
         if (key == "written") { return @tr("Written by"); }
+        if (key == "author") { return @tr("By"); }
+        if (key == "narrated") { return @tr("Narrated by"); }
         if (key == "off") { return @tr("Off"); }
         if (key == "auto") { return @tr("Auto"); }
         if (key == "forced") { return @tr("Forced"); }

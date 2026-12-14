@@ -32,7 +32,7 @@ thread_local! {
     static PAGE: RefCell<Page> = RefCell::new(Page::default());
 }
 
-const PLAYABLE: &[&str] = &["movie", "episode"];
+const PLAYABLE: &[&str] = &["movie", "episode", "audiobook"];
 const WRITER_JOBS: &[&str] = &[
     "Screenplay",
     "Writer",
@@ -120,6 +120,14 @@ fn show(w: &AppWindow, d: CatalogItemDetail, first: bool) {
     let mut facts: Vec<String> = Vec::new();
     facts.extend(d.year.map(|y| y.to_string()));
     facts.extend(d.runtime.and_then(cards::runtime_label));
+    let audio_book = d.audiobook.as_ref();
+    if d.runtime.is_none() {
+        facts.extend(
+            audio_book
+                .and_then(|b| b.total_duration_seconds)
+                .and_then(|s| cards::runtime_label(s / 60)),
+        );
+    }
     if d.kind == "series"
         && let Some(n) = d.season_count.filter(|n| *n > 0)
     {
@@ -152,10 +160,21 @@ fn show(w: &AppWindow, d: CatalogItemDetail, first: bool) {
         }
         out.join(", ")
     };
+    let people = |list: &[granary_silo_api::catalog::AudiobookPerson]| {
+        list.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ")
+    };
     let credits: Vec<Fact> = [
         (t.invoke_word("directed".into()), names(&["Director"])),
         (t.invoke_word("created".into()), names(&["Creator"])),
         (t.invoke_word("written".into()), names(WRITER_JOBS)),
+        (
+            t.invoke_word("author".into()),
+            audio_book.map(|b| people(&b.authors)).unwrap_or_default(),
+        ),
+        (
+            t.invoke_word("narrated".into()),
+            audio_book.map(|b| people(&b.narrators)).unwrap_or_default(),
+        ),
     ]
     .into_iter()
     .filter(|(_, v)| !v.is_empty())
@@ -207,6 +226,9 @@ fn show(w: &AppWindow, d: CatalogItemDetail, first: bool) {
         }
         if d.kind == "movie" || d.kind == "series" {
             similar(w, &d.content_id);
+        }
+        if let Some(b) = &d.audiobook {
+            book_rails(w, &d.content_id, b);
         }
     } else if playable {
         load_watch(&d.content_id);
@@ -298,7 +320,7 @@ fn flags(w: &AppWindow, d: &CatalogItemDetail) {
     p.set_not_interested(s.not_interested);
     p.set_stars(d.user_rating.unwrap_or(0) as i32);
     p.set_party(false);
-    if PLAYABLE.contains(&d.kind.as_str()) {
+    if d.kind == "movie" || d.kind == "episode" {
         let id = d.content_id.clone();
         crate::party::offered(move |w, yes| {
             let same = PAGE.with(|p| p.borrow().detail.as_ref().is_some_and(|d| d.content_id == id));
@@ -496,6 +518,10 @@ fn tracks(w: &AppWindow) {
             p.set_track_choices(false);
             return;
         };
+        if watch.kind == "audiobook" {
+            book_timeline(&p, &t, watch);
+            return;
+        }
         let Some(v) = watch.versions.iter().find(|v| v.file_id == choice.file_id) else {
             return;
         };
@@ -724,6 +750,102 @@ fn episodes(w: &AppWindow, list: &[Episode]) {
     }
 }
 
+/// An audiobook's progress across its parts, and its chapters (each starts the book there; `id` is book seconds).
+fn book_timeline(p: &Item, t: &ItemText, watch: &WatchDetail) {
+    use crate::audiobook;
+    p.set_track_choices(false);
+    let parts = audiobook::parts(&watch.versions);
+    let total = audiobook::duration(&parts);
+    let resume = play::resume_position(watch);
+    let progress = if resume > 0.0 && total > 0.0 {
+        (resume / total).min(1.0)
+    } else {
+        0.0
+    };
+    p.set_progress(progress as f32);
+    p.set_resume_left(
+        cards::runtime_label(((total - resume) / 60.0).round() as i64)
+            .map(|l| t.invoke_left(l.into()))
+            .unwrap_or_default(),
+    );
+    let chapters = audiobook::chapters(&watch.versions, &parts);
+    let current = (resume > 0.0)
+        .then(|| audiobook::chapter_at(&chapters, resume))
+        .flatten();
+    let rows: Vec<BookChapter> = chapters
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let end = chapters.get(i + 1).map_or(total, |n| n.start);
+            BookChapter {
+                id: c.start.to_string().into(),
+                title: if c.title.is_empty() {
+                    t.invoke_chapter(i as i32 + 1)
+                } else {
+                    c.title.clone().into()
+                },
+                volume: SharedString::default(),
+                progress: match current {
+                    Some(k) if i < k => 1.0,
+                    Some(k) if i == k && end > c.start => ((resume - c.start) / (end - c.start)).clamp(0.0, 1.0) as f32,
+                    _ => 0.0,
+                },
+            }
+        })
+        .collect();
+    p.set_chapters(ModelRc::new(VecModel::from(rows)));
+}
+
+/// An audiobook's series, then the author's other books and similar ones.
+fn book_rails(w: &AppWindow, id: &str, b: &granary_silo_api::catalog::AudiobookDetail) {
+    use granary_silo_api::catalog::{AudiobookRelatedItem, CatalogItem};
+    let to_items = |list: &mut dyn Iterator<Item = &AudiobookRelatedItem>| -> Vec<CatalogItem> {
+        list.map(|r| CatalogItem {
+            content_id: r.content_id.clone(),
+            title: r.title.clone(),
+            kind: "audiobook".into(),
+            year: r.year,
+            duration_seconds: r.duration_seconds.map(|s| s as f64),
+            poster_url: r.poster_url.clone(),
+            ..CatalogItem::default()
+        })
+        .collect()
+    };
+    let p = w.global::<Item>();
+    if let Some(series) = b.series.as_ref().filter(|s| s.entries.len() > 1) {
+        let items = to_items(&mut series.entries.iter());
+        let title = w
+            .global::<ItemText>()
+            .invoke_part_of(series.name.clone().unwrap_or_default().into());
+        p.set_box_set(cards::section(
+            "series",
+            &title,
+            false,
+            false,
+            &cards::new_model(&items, false, ""),
+        ));
+        p.set_has_box_set(true);
+    }
+    let mut picked: Vec<&AudiobookRelatedItem> = Vec::new();
+    for r in b.related.also_by_author.iter().chain(&b.related.similar) {
+        if r.content_id != id && !picked.iter().any(|x| x.content_id == r.content_id) {
+            picked.push(r);
+        }
+    }
+    let more = to_items(&mut picked.into_iter());
+    if !more.is_empty() {
+        let title = w.global::<ItemText>().invoke_word("similar".into()).to_string();
+        p.set_similar(cards::section(
+            "similar",
+            &title,
+            false,
+            false,
+            &cards::new_model(&more, false, ""),
+        ));
+        p.set_has_similar(true);
+    }
+}
+
 fn box_set(id: &str) {
     let server = ctx().server();
     spawn_page(
@@ -894,7 +1016,20 @@ pub fn wire(w: &AppWindow) {
             crate::app::navigate(Route::Reader { id });
         }
     });
-    p.on_read_chapter(|id| crate::app::navigate(Route::Reader { id: id.to_string() }));
+    // A manga chapter opens in the reader; an audiobook chapter (book seconds) starts the book there.
+    p.on_read_chapter(|id| {
+        let book = PAGE.with(|pg| {
+            let pg = pg.borrow();
+            pg.detail
+                .as_ref()
+                .filter(|d| d.kind == "audiobook")
+                .map(|d| d.content_id.clone())
+        });
+        match (book, id.parse::<f64>()) {
+            (Some(book), Ok(at)) => crate::player::play_at(book, at),
+            _ => crate::app::navigate(Route::Reader { id: id.to_string() }),
+        }
+    });
     p.on_watch_together(|| {
         if let Some(id) = PAGE.with(|p| p.borrow().detail.as_ref().map(|d| d.content_id.clone())) {
             crate::party::start(id);
