@@ -2,8 +2,16 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Card, Section } from "../data.slint";
-import { Button, Alert, Muted, Spinner, Icon } from "../widgets.slint";
+import { Button, Alert, Muted, Spinner, Icon, IconButton, Heading } from "../widgets.slint";
 import { MediaRow, CardActions } from "../cards.slint";
+
+// One row in the home rows editor.
+export struct EditRow {
+    id: string,
+    title: string,
+    featured: bool,
+    hidden: bool,
+}
 
 export global HomePage {
     in property <bool> loading;
@@ -17,6 +25,17 @@ export global HomePage {
     callback explore(Section);
     callback near-end(Section);
     callback edit-rows();
+    // The home rows editor: hide, show and reorder this profile's rows.
+    in property <bool> editing;
+    in property <bool> edit-loading;
+    in property <bool> edit-busy;
+    in property <string> edit-error;
+    in property <[EditRow]> edit-list;
+    callback edit-move(int /* index */, int /* by */);
+    callback edit-toggle(int);
+    callback edit-save();
+    callback edit-cancel();
+    callback edit-reset();
 }
 
 export component Hero inherits Rectangle {
@@ -87,6 +106,120 @@ export component Hero inherits Rectangle {
     }
 }
 
+// Hide, show and reorder the home rows, as Settings > Home Screen does in the web app. Renaming rows and building
+// new ones stay in the web app; whatever it saved is kept.
+component RowsEditor inherits Rectangle {
+    border-radius: Theme.radius;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.border;
+    accessible-role: groupbox;
+    accessible-label: @tr("Home rows");
+    property <bool> reset-armed;
+    VerticalLayout {
+        padding: 20px;
+        spacing: 16px;
+        VerticalLayout {
+            spacing: 4px;
+            Heading {
+                text: @tr("Home rows");
+            }
+            Muted {
+                text: @tr("Choose which rows the home page shows and in which order. Renaming rows and adding new ones stay in the web app.");
+                wrap: word-wrap;
+            }
+        }
+        if HomePage.edit-error != "": Alert {
+            text: HomePage.edit-error;
+            retry: false;
+        }
+        if HomePage.edit-loading: HorizontalLayout {
+            alignment: start;
+            spacing: 10px;
+            Spinner { }
+            Muted {
+                text: @tr("Loading…");
+            }
+        }
+        VerticalLayout {
+            spacing: 8px;
+            for r[i] in HomePage.edit-list: Rectangle {
+                height: 48px;
+                border-radius: Theme.radius-sm;
+                background: Theme.background;
+                border-width: 1px;
+                border-color: Theme.border;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 6px;
+                    spacing: 4px;
+                    Text {
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                        text: r.featured ? @tr("{} · Featured", r.title) : r.title;
+                        color: r.hidden ? Theme.muted-foreground : Theme.foreground;
+                        font-size: Theme.text-sm;
+                        accessible-label: r.hidden ? @tr("{} (hidden)", r.title) : r.title;
+                    }
+                    IconButton {
+                        y: (parent.height - self.height) / 2;
+                        icon: Icons.chevron-up;
+                        label: @tr("Move {} up", r.title);
+                        enabled: !HomePage.edit-busy && i > 0;
+                        clicked => { HomePage.edit-move(i, -1); }
+                    }
+                    IconButton {
+                        y: (parent.height - self.height) / 2;
+                        icon: Icons.chevron-down;
+                        label: @tr("Move {} down", r.title);
+                        enabled: !HomePage.edit-busy && i < HomePage.edit-list.length - 1;
+                        clicked => { HomePage.edit-move(i, 1); }
+                    }
+                    IconButton {
+                        y: (parent.height - self.height) / 2;
+                        icon: r.hidden ? Icons.eye-off : Icons.eye;
+                        label: r.hidden ? @tr("Show {}", r.title) : @tr("Hide {}", r.title);
+                        enabled: !HomePage.edit-busy;
+                        clicked => { HomePage.edit-toggle(i); }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Button {
+                text: @tr("Save");
+                variant: "primary";
+                busy: HomePage.edit-busy;
+                enabled: !HomePage.edit-busy && !HomePage.edit-loading && HomePage.edit-list.length > 0;
+                clicked => { HomePage.edit-save(); }
+            }
+            Button {
+                text: @tr("Cancel");
+                enabled: !HomePage.edit-busy;
+                clicked => { HomePage.edit-cancel(); }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            // Reset drops every saved change, so it takes a second click.
+            Button {
+                text: reset-armed ? @tr("Click again to reset") : @tr("Reset to default");
+                variant: reset-armed ? "destructive" : "ghost";
+                enabled: !HomePage.edit-busy && !HomePage.edit-loading;
+                clicked => {
+                    if reset-armed {
+                        reset-armed = false;
+                        HomePage.edit-reset();
+                    } else {
+                        reset-armed = true;
+                    }
+                }
+            }
+        }
+    }
+}
 export component Home inherits VerticalLayout {
     spacing: 40px;
     if HomePage.error != "": Alert {
@@ -114,7 +247,8 @@ export component Home inherits VerticalLayout {
         open-all(x) => { HomePage.explore(x); }
         near-end(x) => { HomePage.near-end(x); }
     }
-    if !HomePage.loading: HorizontalLayout {
+    if HomePage.editing: RowsEditor { }
+    if !HomePage.loading && !HomePage.editing: HorizontalLayout {
         alignment: start;
         Button {
             text: @tr("Edit home rows");

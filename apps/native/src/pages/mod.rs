@@ -100,6 +100,7 @@ pub fn wire(w: &AppWindow) {
     browse::wire(w);
     connect::wire(w);
     home::wire(w);
+    home_rows::wire(w);
     item::wire(w);
     library::wire(w);
     rows::wire(w);
