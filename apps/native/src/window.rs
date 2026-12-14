@@ -422,8 +422,23 @@ pub fn attach_overlay(overlay: isize) {
             (ex | WS_EX_TOOLWINDOW.0 as isize) & !(WS_EX_APPWINDOW.0 as isize),
         );
         SetWindowLongPtrW(o, GWLP_HWNDPARENT, MAIN.load(SeqCst));
+        let _ = SetWindowSubclass(o, Some(overlay_proc), 8, 0);
     }
     fit_overlay();
+}
+
+/// Over the opaque parts of the controls (the menus) the overlay gets clicks without the pointer moves before them,
+/// and winit places a click at the last move: give it the click's own position first.
+unsafe extern "system" fn overlay_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _id: usize, _d: usize) -> LRESULT {
+    if matches!(
+        msg,
+        WM_LBUTTONDOWN | WM_LBUTTONUP | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONUP
+    ) {
+        // SAFETY: the next handler (winit) with a move to the position Windows gives for this click.
+        unsafe { DefSubclassProc(h, WM_MOUSEMOVE, wp, lp) };
+    }
+    // SAFETY: next handler in the chain (winit).
+    unsafe { DefSubclassProc(h, msg, wp, lp) }
 }
 
 /// The main window, as the host modules address it (`get_webview_window("main")` in the Tauri app).

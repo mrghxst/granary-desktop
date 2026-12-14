@@ -1,11 +1,141 @@
 // The player controls: a see-through window over the video (owned by the main window). Bars fade out after a few
-// seconds without input; any mouse move or key brings them back.
+// seconds without input; any mouse move or key brings them back. Menus are panels inside this window (bottom right),
+// as in the WebView player, so a click anywhere else closes them.
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Choice } from "data.slint";
 import { Icon, Pressable, FocusRing, Spinner } from "widgets.slint";
 
+// A stretch of the seek bar (a marker), as fractions of the duration.
+export struct Span {
+    from: float,
+    to: float,
+}
+
+// A line of the quality menu's "Why": kind `why`, `change` or `warning`, a key, and its values.
+export struct Reason {
+    kind: string,
+    key: string,
+    a: string,
+    b: string,
+}
+
+// A quality the server offers for this file.
+export struct QualityRung {
+    label: string,
+    name: string,
+    original: bool,
+    rate: string,
+    selected: bool,
+}
+
 export global Player {
+    // The warning amber of the quality UI (Transcoding, buffering).
+    out property <color> amber: #fbbf24;
+    out property <color> amber-text: #fcd34d;
+    // How it plays: `direct_play`, `direct_stream`, `transcode`, `transcode_audio`, or "" before a plan.
+    in property <string> method;
+    in property <string> method-summary;
+    // The resolution playing, on the toolbar's quality button.
+    in property <string> res;
+    in property <bool> quality-busy;
+    in property <string> q-original;
+    in property <string> q-original-audio;
+    in property <string> q-playing;
+    in property <string> q-playing-audio;
+    in property <[Reason]> reasons;
+    in property <[QualityRung]> rungs;
+    in property <bool> auto-selected: true;
+    // Auto's hint: "limited" (a learned limit), "capped" (the maximum bitrate) or ""; and the rate.
+    in property <string> auto-hint;
+    in property <string> auto-value;
+    in property <string> now-rung;
+    in property <bool> in-party;
+    // The buffering pill: "prompt", "undo" or ""; the share of its time left.
+    in property <string> pill;
+    in property <float> pill-left;
+    callback pick-quality(string);
+    callback pill-act(string);
+    public pure function method-color(m: string) -> color {
+        if (m == "direct_play") {
+            return #34d399;
+        }
+        if (m == "direct_stream") {
+            return #38bdf8;
+        }
+        return amber;
+    }
+    public pure function method-name(m: string) -> string {
+        if (m == "direct_play") {
+            return @tr("Direct Play");
+        }
+        if (m == "direct_stream") {
+            return @tr("Direct Stream");
+        }
+        if (m == "transcode_audio") {
+            return @tr("Transcoding audio");
+        }
+        return @tr("Transcoding");
+    }
+    public pure function method-text(m: string, summary: string) -> string {
+        return summary == "" ? method-name(m) : method-name(m) + " · " + summary;
+    }
+    public pure function method-sentence(m: string) -> string {
+        if (m == "direct_play") {
+            return @tr("The original file plays untouched, at full quality. The server only sends it.");
+        }
+        if (m == "direct_stream") {
+            return @tr("The server repackages the file for the player. Picture and sound are not re-encoded.");
+        }
+        if (m == "transcode_audio") {
+            return @tr("The server converts the sound while it plays. The picture is not re-encoded.");
+        }
+        return @tr("The server converts this video while it plays.");
+    }
+    public pure function notice-text(key: string, m: string, summary: string) -> string {
+        if (key == "lowered") {
+            return @tr("Lowered after buffering: {}", method-text(m, summary));
+        }
+        return @tr("Playback is buffering, but there is no lower quality to switch to.");
+    }
+    public pure function reason-text(kind: string, key: string, a: string, b: string) -> string {
+        if (kind == "why") {
+            if (key == "picked") { return @tr("You picked {}.", a); }
+            if (key == "cap") { return @tr("Your maximum bitrate ({0}) is below the file's {1}.", a, b); }
+            if (key == "bandwidth") { return @tr("The connection is too slow for the original, so Auto picked {}.", a); }
+            if (key == "device") { return @tr("This device cannot play the original's resolution or bitrate."); }
+            if (key == "container") { return @tr("The file's container needs repackaging for the player."); }
+            if (key == "packaging") { return @tr("This delivery needs the server's streaming format."); }
+            if (key == "audio") { return @tr("The player cannot play this audio track as it is."); }
+            if (key == "burn_in") { return @tr("The selected subtitles have to be burned into the picture."); }
+            if (key == "unconfirmed") { return @tr("The server could not confirm the original plays here."); }
+            if (key == "auto_original") { return @tr("Auto: the connection allows the original."); }
+            if (key == "original") { return @tr("The original fits the quality you chose."); }
+            if (key == "learned") { return @tr("Auto keeps to {} on this connection after it buffered.", a); }
+            if (key == "client_range") { return @tr("The original plays; Granary shows its HDR or Dolby Vision itself."); }
+            return @tr("Server decision: {}", a);
+        }
+        if (kind == "change") {
+            if (key == "resolution") { return @tr("Resolution {0} → {1}", a, b); }
+            if (key == "bitrate") { return @tr("Bitrate {0} → {1}", a, b); }
+            if (key == "video_h264") { return @tr("Video converted to H.264"); }
+            if (key == "video_hevc") { return @tr("Video converted to HEVC"); }
+            if (key == "audio_aac") { return @tr("Audio converted to AAC"); }
+            if (key == "tone_map") { return @tr("HDR tone-mapped to SDR"); }
+            if (key == "dv_to_hdr10") { return @tr("Dolby Vision converted to HDR10"); }
+            if (key == "dv_to_dv81") { return @tr("Dolby Vision profile 7 converted to 8.1"); }
+            if (key == "remux") { return @tr("Repackaged only: picture and sound unchanged"); }
+            return @tr("Changed: {}", a);
+        }
+        if (key == "burn_in") { return @tr("Subtitles are burned into the picture."); }
+        if (key == "cap") { return @tr("Your maximum bitrate lowers this video."); }
+        if (key == "no_lower") { return @tr("No lower quality is available for this file."); }
+        if (key == "normalized") { return @tr("The server adjusted the requested quality."); }
+        if (key == "assumed_hdr10") { return @tr("The server assumed HDR10 for this file."); }
+        if (key == "dv_layer") { return @tr("The Dolby Vision enhancement layer is dropped."); }
+        if (key == "dv_strip") { return @tr("Dolby Vision cannot be removed from this file."); }
+        return a;
+    }
     in property <string> title;
     in property <string> subtitle;
     in property <float> position;
@@ -18,20 +148,60 @@ export global Player {
     in property <bool> has-previous;
     in property <bool> has-next;
     in property <bool> fullscreen;
+    in property <bool> mini;
     in property <string> position-text;
     in property <string> remaining-text;
     in property <[Choice]> audio;
     in property <[Choice]> subtitles;
     in property <string> error;
+    // mpv's own settings, for the menus.
+    in property <float> speed: 1;
+    in property <float> sub-delay;
+    in property <float> sub-scale: 1;
+    in property <bool> sub-visible: true;
+    in property <string> aspect: "no";
+    in property <float> zoom;
+    // Chapter starts (fractions) and marker ranges on the seek bar; the chapter playing now.
+    in property <[float]> ticks;
+    in property <[Span]> spans;
+    in property <string> chapter;
+    // Skip button: "intro", "recap", "credits" or "".
+    in property <string> skip-kind;
+    // "Next episode" button during credits and the last stretch.
+    in property <bool> show-next;
+    in property <string> next-title;
+    // Up-next countdown in seconds, -1 when none runs.
+    in property <int> up-next: -1;
+    // "Are you still watching?".
+    in property <bool> asking;
+    // Sleep timer: "off", "time" or "episode"; the time left.
+    in property <string> sleep-kind: "off";
+    in property <string> sleep-left;
+    // Stats lines while the stats overlay is open.
+    in property <[string]> stats;
+    in property <bool> stats-open;
+    // A message over the video.
+    in property <string> toast;
     // The bars are shown; hidden ones take no focus.
     in-out property <bool> bars: true;
     // Controls under the pointer; the bars stay while one is.
     in-out property <int> hovered: 0;
+    // The open menu: "", "audio", "subtitles", "speed", "sleep", "picture".
+    in-out property <string> menu;
+    in-out property <bool> help-open;
+    // Right-click menu.
+    in-out property <bool> context-open;
+    in-out property <Point> context-at;
     // Words Rust puts into menus and toasts.
     out property <string> word-off: @tr("Off");
     out property <string> word-forced: @tr("Forced");
     out property <string> word-sdh: @tr("SDH");
     out property <string> no-versions: @tr("This title has no playable file.");
+    out property <string> word-sleep-paused: @tr("Sleep timer: playback paused.");
+    out property <string> word-subtitles: @tr("Subtitles");
+    out property <string> word-audio: @tr("Audio");
+    out property <string> word-aspect: @tr("Aspect ratio");
+    out property <string> word-auto: @tr("Automatic");
     callback toggle-pause();
     callback seek(float /* seconds */);
     callback skip(float /* seconds, relative */);
@@ -43,6 +213,16 @@ export global Player {
     callback toggle-fullscreen();
     callback choose-audio(string);
     callback choose-subtitle(string);
+    // A named action from the key map (`toggle-pause`, `stats`, `mini`, ...).
+    callback action(string);
+    // A key press: its text and modifiers; true when the key map knew it.
+    callback key(string, bool /* shift */, bool /* ctrl */) -> bool;
+    // Set an mpv property (speed, sub-delay, sub-scale, video-aspect-override, video-zoom).
+    callback set-prop(string, string);
+    // Minutes, 0 for off, -1 for "end of this episode".
+    callback set-sleep(int);
+    callback skip-marker();
+    callback cancel-up-next();
     pure callback time-text(float) -> string;
 }
 
@@ -50,6 +230,7 @@ component Round inherits Pressable {
     in property <image> icon;
     in property <length> size: 44px;
     in property <length> icon-size: 22px;
+    in property <bool> active;
     width: size;
     height: size;
     enabled: Player.bars;
@@ -61,7 +242,14 @@ component Round inherits Pressable {
         Icon {
             source: root.icon;
             size: root.icon-size;
-            tint: root.enabled ? white : white.with-alpha(0.35);
+            tint: !root.enabled ? white.with-alpha(0.35) : root.active ? white : white.with-alpha(0.92);
+        }
+        if root.active: Rectangle {
+            y: parent.height - 7px;
+            width: 4px;
+            height: 4px;
+            border-radius: 2px;
+            background: white;
         }
     }
     FocusRing {
@@ -72,76 +260,269 @@ component Round inherits Pressable {
     }
 }
 
-// A round button that opens a list of choices above it (audio, subtitles).
-component Picker inherits Round {
-    in property <[Choice]> choices;
+// A menu's frame: title, close button, and its rows scrolling below.
+component Panel inherits Rectangle {
     in property <string> heading;
-    callback chosen(string);
-    clicked => { menu.show(); }
-    menu := PopupWindow {
-        x: root.width - self.width;
-        y: -self.height - 10px;
-        width: 280px;
-        height: min(list.preferred-height, 420px);
-        close-policy: close-on-click-outside;
-        Rectangle {
-            border-radius: Theme.radius-sm;
-            background: #0c0c0ef0;
-            border-width: 1px;
-            border-color: white.with-alpha(0.1);
-            clip: true;
-            Flickable {
-                content-height: list.preferred-height;
-                list := VerticalLayout {
-                    padding: 6px;
-                    HorizontalLayout {
-                        padding-left: 10px;
-                        Text {
-                            text: root.heading;
-                            height: 30px;
-                            vertical-alignment: center;
-                            font-size: Theme.text-xs;
-                            font-weight: 700;
-                            color: white.with-alpha(0.6);
-                        }
+    in property <length> room: 480px;
+    callback closed();
+    width: 400px;
+    height: min(body.preferred-height + 52px, root.room);
+    border-radius: 16px;
+    background: #0d0d10f2;
+    border-width: 1px;
+    border-color: white.with-alpha(0.1);
+    clip: true;
+    // Clicks inside the panel stay here.
+    TouchArea { }
+    VerticalLayout {
+        HorizontalLayout {
+            height: 48px;
+            padding-left: 18px;
+            padding-right: 8px;
+            Text {
+                text: root.heading;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                font-size: Theme.text-base;
+                font-weight: 600;
+                color: white;
+                accessible-role: none;
+            }
+            close := Pressable {
+                width: 32px;
+                height: 32px;
+                y: 8px;
+                label: @tr("Close");
+                clicked => { root.closed(); }
+                Rectangle {
+                    border-radius: 16px;
+                    background: close.hovered ? white.with-alpha(0.1) : transparent;
+                    Icon {
+                        source: Icons.x;
+                        size: 16px;
+                        tint: white.with-alpha(0.7);
                     }
-                    for c in root.choices: Pressable {
-                        height: 36px;
-                        label: c.label;
-                        accessible-role: list-item;
-                        accessible-checked: c.selected;
-                        clicked => {
-                            root.chosen(c.value);
-                            menu.close();
-                        }
-                        Rectangle {
-                            border-radius: 6px;
-                            background: parent.hovered || parent.has-focus ? white.with-alpha(0.1) : transparent;
-                            HorizontalLayout {
-                                padding-left: 10px;
-                                padding-right: 10px;
-                                spacing: 8px;
-                                Text {
-                                    text: c.label;
-                                    vertical-alignment: center;
-                                    overflow: elide;
-                                    horizontal-stretch: 1;
-                                    font-size: Theme.text-sm;
-                                    color: white;
-                                    font-weight: c.selected ? 700 : 400;
-                                }
-                                if c.selected: Icon {
-                                    y: (parent.height - self.height) / 2;
-                                    source: Icons.check;
-                                    size: 15px;
-                                    tint: white;
-                                }
-                            }
-                        }
-                    }
+                }
+                FocusRing {
+                    target-width: parent.width;
+                    target-height: parent.height;
+                    shown: close.has-focus;
+                    radius: 16px;
                 }
             }
         }
+        Flickable {
+            content-height: body.preferred-height;
+            body := VerticalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                padding-bottom: 8px;
+                @children
+            }
+        }
+    }
+}
+
+component MenuHeading inherits Text {
+    height: 30px;
+    vertical-alignment: center;
+    font-size: Theme.text-xs;
+    font-weight: 600;
+    color: white.with-alpha(0.6);
+    x: 12px;
+}
+
+// A row with a check mark when chosen.
+component ChoiceRow inherits Pressable {
+    in property <string> text;
+    in property <string> detail;
+    in property <bool> selected;
+    in property <color> swatch: transparent;
+    height: detail != "" ? 50px : 40px;
+    accessible-checked: selected;
+    accessible-checkable: true;
+    Rectangle {
+        border-radius: 10px;
+        background: root.selected ? white.with-alpha(0.12) : root.hovered ? white.with-alpha(0.07) : transparent;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 10px;
+            Icon {
+                y: (parent.height - self.height) / 2;
+                source: Icons.check;
+                size: 15px;
+                tint: white;
+                // A transparent colorize counts as none in Slint and draws the check anyway.
+                opacity: root.selected ? 1 : 0;
+            }
+            if root.swatch != transparent: Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 14px;
+                height: 14px;
+                border-radius: 7px;
+                border-width: 1px;
+                border-color: white.with-alpha(0.3);
+                background: root.swatch;
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text {
+                    text: root.text;
+                    overflow: elide;
+                    font-size: Theme.text-sm;
+                    font-weight: root.selected ? 600 : 500;
+                    color: root.selected || root.hovered ? white : white.with-alpha(0.85);
+                }
+                if root.detail != "": Text {
+                    text: root.detail;
+                    overflow: elide;
+                    font-size: Theme.text-xs;
+                    color: white.with-alpha(0.5);
+                }
+            }
+        }
+    }
+    FocusRing {
+        target-width: parent.width;
+        target-height: parent.height;
+        shown: root.has-focus;
+        radius: 10px;
+    }
+}
+
+// A row that opens another menu.
+export component LinkRow inherits Pressable {
+    in property <string> text;
+    height: 40px;
+    Rectangle {
+        border-radius: 10px;
+        background: root.hovered ? white.with-alpha(0.07) : transparent;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            Text {
+                text: root.text;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                font-size: Theme.text-sm;
+                font-weight: 500;
+                color: white.with-alpha(0.85);
+            }
+            Icon {
+                y: (parent.height - self.height) / 2;
+                source: Icons.chevron-right;
+                size: 15px;
+                tint: white.with-alpha(0.6);
+            }
+        }
+    }
+    FocusRing {
+        target-width: parent.width;
+        target-height: parent.height;
+        shown: root.has-focus;
+        radius: 10px;
+    }
+}
+
+component StepButton inherits Pressable {
+    in property <string> text;
+    width: self.text == "" ? 72px : 32px;
+    height: 30px;
+    Rectangle {
+        border-radius: 8px;
+        background: root.hovered ? white.with-alpha(0.15) : transparent;
+        @children
+        Text {
+            text: root.text;
+            color: white;
+            font-size: Theme.text-base;
+            font-weight: 600;
+        }
+    }
+    FocusRing {
+        target-width: parent.width;
+        target-height: parent.height;
+        shown: root.has-focus;
+    }
+}
+
+// Label, then âˆ’ value + (the value resets).
+component Stepper inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> value;
+    callback down();
+    callback up();
+    callback reset();
+    height: 40px;
+    padding-left: 12px;
+    padding-right: 6px;
+    spacing: 2px;
+    Text {
+        text: root.text;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+        font-size: Theme.text-sm;
+        color: white.with-alpha(0.85);
+    }
+    StepButton {
+        y: 5px;
+        text: "âˆ’";
+        label: root.text + " âˆ’";
+        clicked => { root.down(); }
+    }
+    StepButton {
+        y: 5px;
+        label: @tr("Reset {}", root.text);
+        clicked => { root.reset(); }
+        Text {
+            text: root.value;
+            color: white;
+            font-size: Theme.text-sm;
+        }
+    }
+    StepButton {
+        y: 5px;
+        text: "+";
+        label: root.text + " +";
+        clicked => { root.up(); }
+    }
+}
+
+component Divider inherits Rectangle {
+    height: 9px;
+    Rectangle {
+        height: 1px;
+        background: white.with-alpha(0.1);
+    }
+}
+
+// A pill button over the video (Skip intro, Next episode).
+component Prompt inherits Pressable {
+    in property <string> text;
+    in property <bool> primary;
+    height: 42px;
+    preferred-width: t.preferred-width + 40px;
+    min-width: self.preferred-width;
+    Rectangle {
+        border-radius: 10px;
+        background: root.primary ? (root.hovered ? #ffffff : #e8e8ec) : root.hovered ? white.with-alpha(0.2) : black.with-alpha(0.7);
+        border-width: root.primary ? 0 : 1px;
+        border-color: white.with-alpha(0.3);
+        animate background { duration: Theme.pace; }
+        t := Text {
+            text: root.text;
+            color: root.primary ? #141417 : white;
+            font-size: Theme.text-sm;
+            font-weight: 600;
+        }
+    }
+    FocusRing {
+        target-width: parent.width;
+        target-height: parent.height;
+        shown: root.has-focus;
+        radius: 10px;
     }
 }
 
@@ -154,17 +535,30 @@ component SeekBar inherits Rectangle {
     accessible-value: Player.position-text;
     accessible-value-minimum: 0;
     accessible-value-maximum: Player.duration;
-    Rectangle {
+    accessible-action-increment => { Player.skip(10); }
+    accessible-action-decrement => { Player.skip(-10); }
+    track := Rectangle {
         y: (parent.height - self.height) / 2;
         height: drag.has-hover || drag.pressed ? 6px : 4px;
         border-radius: 3px;
         background: white.with-alpha(0.25);
+        clip: true;
         animate height { duration: Theme.pace; }
+        for s in Player.spans: Rectangle {
+            x: parent.width * s.from;
+            width: parent.width * max(0, s.to - s.from);
+            background: Theme.primary.with-alpha(0.45);
+        }
         Rectangle {
             x: 0;
             width: parent.width * clamp(root.shown, 0, 1);
             border-radius: 3px;
             background: Theme.primary;
+        }
+        for t in Player.ticks: Rectangle {
+            x: parent.width * t - 1px;
+            width: 2px;
+            background: black.with-alpha(0.7);
         }
     }
     Rectangle {
@@ -210,17 +604,400 @@ component SeekBar inherits Rectangle {
     }
 }
 
+// The menus, one at a time.
+component Menus inherits Rectangle {
+    property <[float]> speeds: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+    property <[int]> minutes: [15, 30, 45, 60, 90, 120];
+    property <[string]> aspects: ["no", "16:9", "4:3", "2.35:1"];
+    function close() {
+        Player.menu = "";
+    }
+    function step(name: string, value: float, by: float, lo: float, hi: float) {
+        Player.set-prop(name, round(clamp(value + by, lo, hi) * 10) / 10);
+    }
+    if Player.menu == "audio": Panel {
+        x: parent.width - self.width;
+        y: parent.height - self.height;
+        room: parent.height;
+        heading: @tr("Audio");
+        closed => { root.close(); }
+        for c in Player.audio: ChoiceRow {
+            text: c.label;
+            label: c.label;
+            selected: c.selected;
+            clicked => {
+                Player.choose-audio(c.value);
+                root.close();
+            }
+        }
+    }
+    if Player.menu == "subtitles": Panel {
+        x: parent.width - self.width;
+        y: parent.height - self.height;
+        room: parent.height;
+        heading: @tr("Subtitles");
+        closed => { root.close(); }
+        for c in Player.subtitles: ChoiceRow {
+            text: c.label;
+            label: c.label;
+            selected: c.selected;
+            clicked => {
+                Player.choose-subtitle(c.value);
+                root.close();
+            }
+        }
+        Divider { }
+        Stepper {
+            text: @tr("Delay");
+            value: @tr("{} s", round(Player.sub-delay * 10) / 10);
+            down => { root.step("sub-delay", Player.sub-delay, -0.1, -600, 600); }
+            up => { root.step("sub-delay", Player.sub-delay, 0.1, -600, 600); }
+            reset => { Player.set-prop("sub-delay", "0"); }
+        }
+        Stepper {
+            text: @tr("Size");
+            value: @tr("{} %", round(Player.sub-scale * 100));
+            down => { root.step("sub-scale", Player.sub-scale, -0.1, 0.3, 3); }
+            up => { root.step("sub-scale", Player.sub-scale, 0.1, 0.3, 3); }
+            reset => { Player.action("sub-scale-reset"); }
+        }
+    }
+    if Player.menu == "quality": Panel {
+        x: parent.width - self.width;
+        y: parent.height - self.height;
+        room: parent.height;
+        heading: @tr("Quality");
+        closed => { root.close(); }
+        // What plays now, how, and why.
+        Rectangle {
+            height: now.preferred-height;
+            border-radius: 12px;
+            background: Player.method-color(Player.method).with-alpha(0.12);
+            border-width: 1px;
+            border-color: Player.method-color(Player.method).with-alpha(0.4);
+            now := VerticalLayout {
+                padding: 12px;
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle {
+                        y: (parent.height - self.height) / 2;
+                        width: 10px;
+                        height: 10px;
+                        border-radius: 5px;
+                        background: Player.method-color(Player.method);
+                    }
+                    Text {
+                        text: Player.method-name(Player.method);
+                        color: Player.method-color(Player.method);
+                        font-size: Theme.text-base;
+                        font-weight: 600;
+                        horizontal-stretch: 1;
+                    }
+                }
+                Text {
+                    text: Player.method-sentence(Player.method);
+                    wrap: word-wrap;
+                    color: white.with-alpha(0.8);
+                    font-size: Theme.text-sm;
+                }
+                for line in [
+                    { label: Player.q-playing == "" ? @tr("Playing") : @tr("Original"), main: Player.q-original, sub: Player.q-original-audio },
+                    { label: @tr("Playing"), main: Player.q-playing, sub: Player.q-playing-audio },
+                ]: HorizontalLayout {
+                    visible: line.main != "" || line.sub != "";
+                    height: self.visible ? self.preferred-height : 0;
+                    spacing: 12px;
+                    Text {
+                        width: 70px;
+                        text: line.label;
+                        color: white.with-alpha(0.5);
+                        font-size: Theme.text-sm;
+                    }
+                    VerticalLayout {
+                        Text {
+                            text: line.main;
+                            color: white.with-alpha(0.9);
+                            font-size: Theme.text-sm;
+                            overflow: elide;
+                        }
+                        if line.sub != "": Text {
+                            text: line.sub;
+                            color: white.with-alpha(0.6);
+                            font-size: Theme.text-sm;
+                            overflow: elide;
+                        }
+                    }
+                }
+                Rectangle {
+                    height: 1px;
+                    background: white.with-alpha(0.1);
+                }
+                Text {
+                    text: @tr("Why");
+                    color: white.with-alpha(0.5);
+                    font-size: Theme.text-xs;
+                    font-weight: 600;
+                }
+                for r in Player.reasons: HorizontalLayout {
+                    spacing: 6px;
+                    if r.kind != "why": Text {
+                        width: 14px;
+                        accessible-role: none;
+                        text: r.kind == "warning" ? "!" : "→";
+                        color: r.kind == "warning" ? Player.amber-text : white.with-alpha(0.4);
+                        font-size: Theme.text-sm;
+                    }
+                    Text {
+                        text: Player.reason-text(r.kind, r.key, r.a, r.b);
+                        accessible-label: r.kind == "warning" ? @tr("Warning: {}", self.text) : self.text;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                        color: r.kind == "warning" ? #fde68a : r.kind == "change" ? white.with-alpha(0.75) : white.with-alpha(0.85);
+                        font-size: Theme.text-sm;
+                    }
+                }
+            }
+        }
+        MenuHeading {
+            text: @tr("Play at");
+        }
+        if Player.in-party: Text {
+            x: 12px;
+            width: parent.width - 24px;
+            text: @tr("In a Watch Party everyone plays the original; quality cannot be changed here.");
+            wrap: word-wrap;
+            color: white.with-alpha(0.6);
+            font-size: Theme.text-sm;
+        }
+        if !Player.in-party: ChoiceRow {
+            text: Player.now-rung != "" ? @tr("Auto · now {}", Player.now-rung) : @tr("Auto");
+            detail: Player.auto-hint == "limited" ? @tr("Limited to {} after buffering on this connection", Player.auto-value) : Player.auto-hint == "capped" ? @tr("Up to {} (your maximum bitrate)", Player.auto-value) : @tr("The original when the connection allows it");
+            label: self.text;
+            selected: Player.auto-selected;
+            enabled: !Player.quality-busy;
+            clicked => {
+                if (!Player.auto-selected) {
+                    Player.pick-quality("auto");
+                }
+            }
+        }
+        if !Player.in-party: VerticalLayout {
+            for q in Player.rungs: ChoiceRow {
+                text: q.original ? @tr("{} · Original", q.name) : q.rate == "" ? q.name : q.name + " · " + q.rate;
+                detail: q.original ? @tr("Plays the original file") : @tr("The server converts the video");
+                label: self.text;
+                selected: q.selected;
+                enabled: !Player.quality-busy;
+                clicked => {
+                    if (!q.selected) {
+                        Player.pick-quality(q.label);
+                    }
+                }
+            }
+        }
+        if !Player.in-party && Player.rungs.length == 0: Text {
+            x: 12px;
+            width: parent.width - 24px;
+            text: @tr("The server offers no other quality for this file.");
+            wrap: word-wrap;
+            color: white.with-alpha(0.6);
+            font-size: Theme.text-sm;
+        }
+        if !Player.in-party: Text {
+            x: 12px;
+            width: parent.width - 24px;
+            text: @tr("Applies to this playback. Set the default in Settings → Streaming quality.");
+            wrap: word-wrap;
+            color: white.with-alpha(0.45);
+            font-size: Theme.text-xs;
+        }
+    }
+    if Player.menu == "speed": Panel {
+        x: parent.width - self.width;
+        y: parent.height - self.height;
+        room: parent.height;
+        heading: @tr("Speed");
+        closed => { root.close(); }
+        for s in root.speeds: ChoiceRow {
+            text: s == 1 ? @tr("Normal") : @tr("{}×", s);
+            label: self.text;
+            selected: abs(s - Player.speed) < 0.001;
+            clicked => {
+                Player.set-prop("speed", s);
+                root.close();
+            }
+        }
+    }
+    if Player.menu == "sleep": Panel {
+        x: parent.width - self.width;
+        y: parent.height - self.height;
+        room: parent.height;
+        heading: Player.sleep-kind == "time" ? @tr("Sleep timer · {}", Player.sleep-left) : @tr("Sleep timer");
+        closed => { root.close(); }
+        ChoiceRow {
+            text: @tr("Off");
+            label: self.text;
+            selected: Player.sleep-kind == "off";
+            clicked => {
+                Player.set-sleep(0);
+                root.close();
+            }
+        }
+        for m in root.minutes: ChoiceRow {
+            text: @tr("{} minutes", m);
+            label: self.text;
+            clicked => {
+                Player.set-sleep(m);
+                root.close();
+            }
+        }
+        ChoiceRow {
+            text: @tr("End of this episode");
+            label: self.text;
+            selected: Player.sleep-kind == "episode";
+            clicked => {
+                Player.set-sleep(-1);
+                root.close();
+            }
+        }
+    }
+    if Player.menu == "picture": Panel {
+        x: parent.width - self.width;
+        y: parent.height - self.height;
+        room: parent.height;
+        heading: @tr("Picture");
+        closed => { root.close(); }
+        MenuHeading {
+            text: @tr("Aspect ratio");
+        }
+        for a in root.aspects: ChoiceRow {
+            text: a == "no" ? @tr("Automatic") : a;
+            label: self.text;
+            selected: a == Player.aspect;
+            clicked => { Player.set-prop("video-aspect-override", a); }
+        }
+        Divider { }
+        Stepper {
+            text: @tr("Zoom");
+            value: round(Player.zoom * 10) / 10;
+            down => { root.step("video-zoom", Player.zoom, -0.1, -2, 2); }
+            up => { root.step("video-zoom", Player.zoom, 0.1, -2, 2); }
+            reset => { Player.set-prop("video-zoom", "0"); }
+        }
+    }
+}
+
+// Every shortcut, as in the WebView player's help (`KEYMAP` in lib/player.ts).
+component Help inherits Rectangle {
+    property <[{keys: string, label: string}]> rows: [
+        { keys: "Space  p  k", label: @tr("Play or pause") },
+        { keys: "â†  â†’", label: @tr("Back or forward (seek step)") },
+        { keys: "Shift+â†  Shift+â†’", label: @tr("Back or forward 1 second") },
+        { keys: "â†“  â†‘", label: @tr("Back or forward 1 minute") },
+        { keys: "PgDn  PgUp", label: @tr("Previous or next chapter") },
+        { keys: "9  /  0  *", label: @tr("Volume down or up") },
+        { keys: "m", label: @tr("Mute") },
+        { keys: "f  Enter", label: @tr("Full screen") },
+        { keys: "Esc", label: @tr("Close, leave full screen") },
+        { keys: "q", label: @tr("Stop") },
+        { keys: "[  ]  Backspace", label: @tr("Slower, faster, normal speed") },
+        { keys: "z  x", label: @tr("Subtitles earlier or later") },
+        { keys: "v", label: @tr("Show or hide subtitles") },
+        { keys: "j", label: @tr("Next subtitle track") },
+        { keys: "a  #", label: @tr("Next audio track") },
+        { keys: "A", label: @tr("Next aspect ratio") },
+        { keys: "i", label: @tr("Stats") },
+        { keys: "T", label: @tr("Mini player") },
+        { keys: "N  >  P  <", label: @tr("Next or previous episode") },
+        { keys: "o", label: @tr("Show the controls") },
+        { keys: "?  F1", label: @tr("This list") },
+    ];
+    background: black.with-alpha(0.7);
+    TouchArea {
+        clicked => { Player.help-open = false; }
+    }
+    Rectangle {
+        width: min(560px, parent.width - 48px);
+        height: min(list.preferred-height + 64px, parent.height - 48px);
+        border-radius: Theme.radius;
+        background: #0c0c0ef2;
+        border-width: 1px;
+        border-color: white.with-alpha(0.1);
+        clip: true;
+        accessible-role: groupbox;
+        accessible-label: @tr("Keyboard shortcuts");
+        TouchArea { }
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            Text {
+                text: @tr("Keyboard shortcuts");
+                color: white;
+                font-size: Theme.text-lg;
+                font-weight: 700;
+            }
+            Flickable {
+                content-height: list.preferred-height;
+                list := VerticalLayout {
+                    spacing: 6px;
+                    for r in root.rows: HorizontalLayout {
+                        spacing: 16px;
+                        Text {
+                            width: 170px;
+                            text: r.keys;
+                            color: white;
+                            font-size: Theme.text-sm;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: r.label;
+                            color: white.with-alpha(0.8);
+                            font-size: Theme.text-sm;
+                            horizontal-stretch: 1;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component ContextItem inherits Pressable {
+    in property <string> text;
+    callback chosen();
+    height: 34px;
+    clicked => {
+        Player.context-open = false;
+        root.chosen();
+    }
+    Rectangle {
+        border-radius: 6px;
+        background: root.hovered || root.has-focus ? white.with-alpha(0.1) : transparent;
+        Text {
+            x: 12px;
+            text: root.text;
+            color: white;
+            font-size: Theme.text-sm;
+        }
+    }
+}
+
 export component PlayerWindow inherits Window {
     title: "Granary controls";
     no-frame: true;
     background: transparent;
     default-font-family: Theme.font;
-    // Restarted by every input; hides the bars while playing.
-    property <int> nudge: 0;
+    // Something the viewer reads or picks keeps the bars up.
+    property <bool> held: Player.menu != "" || Player.help-open || Player.context-open || Player.up-next >= 0
+        || Player.asking || Player.pill != "";
+    // The spinner waits a moment so a quick seek does not flash it.
+    property <bool> busy: Player.loading || Player.buffering;
+    property <bool> slow;
     callback activity();
     activity => {
         Player.bars = true;
-        self.nudge += 1;
         idle.running = false;
         idle.running = true;
     }
@@ -228,26 +1005,38 @@ export component PlayerWindow inherits Window {
         interval: 3s;
         running: true;
         triggered => {
-            if (!Player.paused && !Player.loading && Player.hovered <= 0) {
+            if (!Player.paused && !Player.loading && Player.hovered <= 0 && !root.held) {
                 Player.bars = false;
             }
             self.running = false;
+        }
+    }
+    changed busy => {
+        root.slow = false;
+        spin.running = root.busy;
+    }
+    spin := Timer {
+        interval: 350ms;
+        running: false;
+        triggered => {
+            root.slow = root.busy;
+            self.running = false;
+        }
+    }
+    // A single click pauses only once it is clear it is not the first half of a double-click.
+    click := Timer {
+        interval: 220ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            Player.toggle-pause();
         }
     }
 
     keys := FocusScope {
         key-pressed(e) => {
             root.activity();
-            if (e.text == " " || e.text == "k") { Player.toggle-pause(); return accept; }
-            if (e.text == Key.LeftArrow) { Player.skip(-10); return accept; }
-            if (e.text == Key.RightArrow) { Player.skip(10); return accept; }
-            if (e.text == Key.UpArrow) { Player.set-volume(min(100, Player.volume + 5)); return accept; }
-            if (e.text == Key.DownArrow) { Player.set-volume(max(0, Player.volume - 5)); return accept; }
-            if (e.text == "f") { Player.toggle-fullscreen(); return accept; }
-            if (e.text == "m") { Player.toggle-mute(); return accept; }
-            if (e.text == "n" && Player.has-next) { Player.next(); return accept; }
-            if (e.text == Key.Escape) {
-                if (Player.fullscreen) { Player.toggle-fullscreen(); } else { Player.stop(); }
+            if (Player.key(e.text, e.modifiers.shift, e.modifiers.control)) {
                 return accept;
             }
             reject
@@ -260,13 +1049,39 @@ export component PlayerWindow inherits Window {
             changed mouse-y => { root.activity(); }
             clicked => {
                 keys.focus();
-                Player.toggle-pause();
                 root.activity();
+                if (Player.menu != "" || Player.context-open) {
+                    Player.menu = "";
+                    Player.context-open = false;
+                } else {
+                    click.running = true;
+                }
             }
-            double-clicked => { Player.toggle-fullscreen(); }
+            double-clicked => {
+                // The first click has not paused yet; when it has (a slow double-click), that is taken back.
+                if (click.running) {
+                    click.running = false;
+                } else {
+                    Player.toggle-pause();
+                }
+                Player.toggle-fullscreen();
+            }
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                    Player.menu = "";
+                    Player.context-at = { x: self.mouse-x, y: self.mouse-y };
+                    Player.context-open = true;
+                    root.activity();
+                }
+            }
+            scroll-event(e) => {
+                root.activity();
+                Player.action(e.delta-y > 0 ? "volume-up" : "volume-down");
+                accept
+            }
         }
 
-        if Player.loading || Player.buffering: Spinner {
+        if root.slow: Spinner {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             size: 44px;
@@ -289,25 +1104,51 @@ export component PlayerWindow inherits Window {
             }
         }
 
-        // Top bar: back and the title.
+        if Player.stats-open: Rectangle {
+            x: 16px;
+            y: 84px;
+            width: min(460px, parent.width - 32px);
+            height: min(stats.preferred-height + 24px, parent.height - 260px);
+            border-radius: Theme.radius-sm;
+            background: black.with-alpha(0.8);
+            clip: true;
+            accessible-role: groupbox;
+            accessible-label: @tr("Stats");
+            stats := VerticalLayout {
+                y: 12px;
+                height: self.preferred-height;
+                padding-left: 12px;
+                padding-right: 12px;
+                for line in Player.stats: Text {
+                    text: line;
+                    color: white.with-alpha(0.9);
+                    font-family: "Consolas";
+                    font-size: Theme.text-xs;
+                    overflow: elide;
+                }
+            }
+        }
+
+        // Top bar: back, the title, the Watch Together badge.
         Rectangle {
             y: 0;
             height: 96px;
             opacity: Player.bars ? 1 : 0;
+            visible: !Player.mini || Player.bars;
             animate opacity { duration: 220ms; }
             background: @linear-gradient(180deg, black.with-alpha(0.7) 0%, transparent 100%);
             HorizontalLayout {
                 padding: 20px;
                 padding-top: 16px;
                 spacing: 12px;
-                alignment: start;
                 Round {
                     icon: Icons.arrow-left;
                     label: @tr("Back");
                     clicked => { Player.stop(); }
                 }
-                VerticalLayout {
+                if !Player.mini: VerticalLayout {
                     alignment: center;
+                    horizontal-stretch: 1;
                     Text {
                         text: Player.title;
                         color: white;
@@ -322,23 +1163,77 @@ export component PlayerWindow inherits Window {
                         overflow: elide;
                     }
                 }
+                if Player.mini: Rectangle {
+                    horizontal-stretch: 1;
+                }
+                // How it plays, never a guess: green Direct Play, blue Direct Stream, amber Transcoding.
+                if !Player.mini && Player.method != "": chip := Pressable {
+                    y: (parent.height - self.height) / 2;
+                    height: 32px;
+                    width: chip-row.preferred-width + 26px;
+                    enabled: Player.bars;
+                    label: @tr("{}. Quality and how this plays", Player.method-text(Player.method, Player.method-summary));
+                    changed hovered => { Player.hovered += self.hovered ? 1 : -1; }
+                    clicked => { Player.menu = Player.menu == "quality" ? "" : "quality"; }
+                    Rectangle {
+                        border-radius: 16px;
+                        background: Player.method-color(Player.method).with-alpha(chip.hovered ? 0.25 : 0.15);
+                        border-width: 1px;
+                        border-color: Player.method-color(Player.method).with-alpha(0.45);
+                        chip-row := HorizontalLayout {
+                            x: 13px;
+                            width: self.preferred-width;
+                            spacing: 8px;
+                            if Player.quality-busy: Spinner {
+                                y: (parent.height - self.height) / 2;
+                                size: 14px;
+                            }
+                            if !Player.quality-busy: Rectangle {
+                                y: (parent.height - self.height) / 2;
+                                width: 8px;
+                                height: 8px;
+                                border-radius: 4px;
+                                background: Player.method-color(Player.method);
+                            }
+                            Text {
+                                vertical-alignment: center;
+                                text: Player.quality-busy ? @tr("Switching quality…") : Player.method-name(Player.method);
+                                color: Player.method-color(Player.method).brighter(0.2);
+                                font-size: Theme.text-sm;
+                                font-weight: 600;
+                            }
+                            if Player.method-summary != "": Text {
+                                vertical-alignment: center;
+                                text: Player.method-summary;
+                                color: white.with-alpha(0.75);
+                                font-size: Theme.text-sm;
+                            }
+                        }
+                    }
+                    FocusRing {
+                        target-width: parent.width;
+                        target-height: parent.height;
+                        shown: chip.has-focus;
+                        radius: 16px;
+                    }
+                }
             }
         }
 
         // Bottom bar: seek bar, then the controls.
         Rectangle {
             y: parent.height - self.height;
-            height: 150px;
+            height: Player.mini ? 90px : 150px;
             opacity: Player.bars ? 1 : 0;
             animate opacity { duration: 220ms; }
             background: @linear-gradient(0deg, black.with-alpha(0.8) 0%, transparent 100%);
             VerticalLayout {
-                padding-left: 28px;
-                padding-right: 28px;
-                padding-bottom: 18px;
+                padding-left: Player.mini ? 12px : 28px;
+                padding-right: Player.mini ? 12px : 28px;
+                padding-bottom: Player.mini ? 10px : 18px;
                 alignment: end;
                 spacing: 6px;
-                HorizontalLayout {
+                if !Player.mini: HorizontalLayout {
                     spacing: 14px;
                     Text {
                         text: Player.position-text;
@@ -362,13 +1257,13 @@ export component PlayerWindow inherits Window {
                     }
                 }
                 HorizontalLayout {
-                    spacing: 6px;
-                    if Player.has-previous: Round {
+                    spacing: 4px;
+                    if Player.has-previous && !Player.mini: Round {
                         icon: Icons.skip-back;
                         label: @tr("Previous episode");
                         clicked => { Player.previous(); }
                     }
-                    Round {
+                    if !Player.mini: Round {
                         icon: Icons.rotate-ccw;
                         label: @tr("Back 10 seconds");
                         clicked => { Player.skip(-10); }
@@ -380,26 +1275,30 @@ export component PlayerWindow inherits Window {
                         label: Player.paused ? @tr("Play") : @tr("Pause");
                         clicked => { Player.toggle-pause(); }
                     }
-                    Round {
+                    if !Player.mini: Round {
                         icon: Icons.rotate-cw;
                         label: @tr("Forward 10 seconds");
                         clicked => { Player.skip(10); }
                     }
-                    if Player.has-next: Round {
+                    if Player.has-next && !Player.mini: Round {
                         icon: Icons.skip-forward;
                         label: @tr("Next episode");
                         clicked => { Player.next(); }
                     }
-                    Round {
+                    if !Player.mini: Round {
                         icon: Player.muted || Player.volume <= 0 ? Icons.volume-x : Icons.volume-2;
                         label: Player.muted ? @tr("Unmute") : @tr("Mute");
                         clicked => { Player.toggle-mute(); }
                     }
-                    Rectangle {
-                        width: 110px;
+                    if !Player.mini: Rectangle {
+                        width: 100px;
                         accessible-role: slider;
                         accessible-label: @tr("Volume");
                         accessible-value: round(Player.volume);
+                        accessible-value-minimum: 0;
+                        accessible-value-maximum: 100;
+                        accessible-action-increment => { Player.action("volume-up"); }
+                        accessible-action-decrement => { Player.action("volume-down"); }
                         Rectangle {
                             y: (parent.height - self.height) / 2;
                             height: 4px;
@@ -422,28 +1321,319 @@ export component PlayerWindow inherits Window {
                             }
                         }
                     }
-                    Rectangle {
+                    if !Player.mini && Player.chapter != "": Text {
+                        text: Player.chapter;
+                        vertical-alignment: center;
+                        color: white.with-alpha(0.6);
+                        font-size: Theme.text-sm;
+                        overflow: elide;
+                        min-width: 0;
                         horizontal-stretch: 1;
                     }
-                    if Player.audio.length > 1: Picker {
+                    Rectangle {
+                        horizontal-stretch: Player.chapter != "" && !Player.mini ? 0 : 1;
+                    }
+                    if !Player.mini && Player.method != "": res := Pressable {
+                        y: (parent.height - self.height) / 2;
+                        height: 28px;
+                        width: max(44px, res-text.preferred-width + 28px);
+                        enabled: Player.bars;
+                        label: @tr("Quality: {}", Player.method-text(Player.method, Player.res));
+                        changed hovered => { Player.hovered += self.hovered ? 1 : -1; }
+                        clicked => { Player.menu = Player.menu == "quality" ? "" : "quality"; }
+                        Rectangle {
+                            border-radius: 6px;
+                            background: res.hovered ? white.with-alpha(0.15) : Player.method-color(Player.method).with-alpha(0.15);
+                            border-width: Player.menu == "quality" ? 2px : 1px;
+                            border-color: Player.menu == "quality" ? white.with-alpha(0.6) : Player.method-color(Player.method).with-alpha(0.45);
+                            HorizontalLayout {
+                                alignment: center;
+                                spacing: 6px;
+                                Rectangle {
+                                    y: (parent.height - self.height) / 2;
+                                    width: 6px;
+                                    height: 6px;
+                                    border-radius: 3px;
+                                    background: Player.method-color(Player.method);
+                                }
+                                res-text := Text {
+                                    vertical-alignment: center;
+                                    text: Player.res == "" ? "—" : Player.res;
+                                    color: white;
+                                    font-size: Theme.text-xs;
+                                    font-weight: 700;
+                                }
+                            }
+                        }
+                        FocusRing {
+                            target-width: parent.width;
+                            target-height: parent.height;
+                            shown: res.has-focus;
+                            radius: 6px;
+                        }
+                    }
+                    if !Player.mini && Player.audio.length > 1: Round {
                         icon: Icons.audio-lines;
                         label: @tr("Audio");
-                        heading: @tr("Audio");
-                        choices: Player.audio;
-                        chosen(v) => { Player.choose-audio(v); }
+                        active: Player.menu == "audio";
+                        clicked => { Player.menu = Player.menu == "audio" ? "" : "audio"; }
                     }
-                    if Player.subtitles.length > 1: Picker {
+                    if !Player.mini: Round {
                         icon: Icons.subtitles;
                         label: @tr("Subtitles");
-                        heading: @tr("Subtitles");
-                        choices: Player.subtitles;
-                        chosen(v) => { Player.choose-subtitle(v); }
+                        active: Player.menu == "subtitles";
+                        clicked => { Player.menu = Player.menu == "subtitles" ? "" : "subtitles"; }
+                    }
+                    if !Player.mini: Round {
+                        icon: Icons.gauge;
+                        label: @tr("Speed");
+                        active: Player.menu == "speed" || abs(Player.speed - 1) > 0.001;
+                        clicked => { Player.menu = Player.menu == "speed" ? "" : "speed"; }
+                    }
+                    if !Player.mini: Round {
+                        icon: Icons.moon;
+                        label: Player.sleep-kind == "time" ? @tr("Sleep timer, {} left", Player.sleep-left) : @tr("Sleep timer");
+                        active: Player.menu == "sleep" || Player.sleep-kind != "off";
+                        clicked => { Player.menu = Player.menu == "sleep" ? "" : "sleep"; }
+                    }
+                    if !Player.mini: Round {
+                        icon: Icons.rectangle-horizontal;
+                        label: @tr("Picture");
+                        active: Player.menu == "picture";
+                        clicked => { Player.menu = Player.menu == "picture" ? "" : "picture"; }
+                    }
+                    if !Player.mini: Round {
+                        icon: Icons.info;
+                        label: @tr("Stats");
+                        active: Player.stats-open;
+                        clicked => { Player.action("stats"); }
+                    }
+                    if !Player.mini: Round {
+                        icon: Icons.keyboard;
+                        label: @tr("Keyboard shortcuts");
+                        active: Player.help-open;
+                        clicked => { Player.help-open = !Player.help-open; }
+                    }
+                    Round {
+                        icon: Icons.picture-in-picture-2;
+                        label: Player.mini ? @tr("Leave the mini player") : @tr("Mini player");
+                        clicked => { Player.action("mini"); }
                     }
                     Round {
                         icon: Player.fullscreen ? Icons.minimize : Icons.maximize;
                         label: Player.fullscreen ? @tr("Exit full screen") : @tr("Full screen");
                         clicked => { Player.toggle-fullscreen(); }
                     }
+                }
+            }
+        }
+
+        // Skip intro / credits, next episode, the up-next countdown and "Are you still watching?".
+        if !Player.mini && (Player.skip-kind != "" || Player.show-next) && Player.up-next < 0 && !Player.asking: HorizontalLayout {
+            x: parent.width - self.width - 32px;
+            y: parent.height - self.height - 128px;
+            width: self.preferred-width;
+            height: 42px;
+            spacing: 8px;
+            if Player.skip-kind != "": Prompt {
+                text: Player.skip-kind == "intro" ? @tr("Skip intro") : Player.skip-kind == "recap" ? @tr("Skip recap") : @tr("Skip credits");
+                label: self.text;
+                clicked => { Player.skip-marker(); }
+            }
+            if Player.show-next: Prompt {
+                text: @tr("Next episode");
+                label: self.text;
+                clicked => { Player.next(); }
+            }
+        }
+        if !Player.mini && (Player.up-next >= 0 || Player.asking): Rectangle {
+            x: parent.width - self.width - 32px;
+            y: parent.height - self.height - 128px;
+            width: 320px;
+            height: card.preferred-height;
+            border-radius: Theme.radius;
+            background: black.with-alpha(0.85);
+            border-width: 1px;
+            border-color: white.with-alpha(0.15);
+            accessible-role: groupbox;
+            accessible-label: Player.asking ? @tr("Are you still watching?") : @tr("Up next");
+            TouchArea { }
+            card := VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                Text {
+                    text: Player.asking ? @tr("Are you still watching?") : @tr("Up next in {}", Player.up-next);
+                    color: Player.asking ? white : white.with-alpha(0.6);
+                    font-size: Player.asking ? Theme.text-base : Theme.text-xs;
+                    font-weight: 600;
+                }
+                Text {
+                    text: Player.asking ? @tr("Next: {}", Player.next-title) : Player.next-title;
+                    color: Player.asking ? white.with-alpha(0.7) : white;
+                    font-size: Player.asking ? Theme.text-sm : Theme.text-base;
+                    font-weight: Player.asking ? 400 : 600;
+                    overflow: elide;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Prompt {
+                        horizontal-stretch: 1;
+                        primary: true;
+                        text: Player.asking ? @tr("Keep watching") : @tr("Play now");
+                        label: self.text;
+                        clicked => { Player.next(); }
+                    }
+                    Prompt {
+                        horizontal-stretch: 1;
+                        text: Player.asking ? @tr("Not now") : @tr("Cancel");
+                        label: self.text;
+                        clicked => { Player.cancel-up-next(); }
+                    }
+                }
+            }
+        }
+
+        Menus {
+            x: 16px;
+            y: 16px;
+            width: parent.width - 32px;
+            height: parent.height - 120px;
+        }
+
+        // Buffering: the prompt to lower the quality, or the undo after an automatic lowering.
+        if Player.pill != "": Rectangle {
+            x: parent.width - self.width - 32px;
+            y: parent.height - self.height - 128px;
+            width: min(384px, parent.width - 64px);
+            height: pill.preferred-height;
+            border-radius: Theme.radius;
+            background: black.with-alpha(0.85);
+            border-width: 1px;
+            border-color: Player.amber.with-alpha(0.3);
+            clip: true;
+            accessible-role: groupbox;
+            accessible-label: Player.pill == "prompt" ? @tr("Playback keeps buffering") : @tr("Quality lowered after buffering");
+            TouchArea { }
+            pill := VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    Icon {
+                        source: Icons.triangle-alert;
+                        size: 20px;
+                        tint: Player.amber-text;
+                    }
+                    VerticalLayout {
+                        spacing: 2px;
+                        Text {
+                            text: Player.pill == "prompt" ? @tr("Playback keeps buffering") : @tr("Quality lowered after buffering");
+                            color: white;
+                            font-size: Theme.text-base;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: Player.pill == "prompt" ? @tr("Lower the quality so it plays smoothly?") : @tr("The server now sends a lower quality that fits the connection.");
+                            color: white.with-alpha(0.7);
+                            font-size: Theme.text-sm;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Prompt {
+                        horizontal-stretch: 1;
+                        primary: Player.pill == "prompt";
+                        text: Player.pill == "prompt" ? @tr("Lower quality") : @tr("Restore quality");
+                        label: self.text;
+                        clicked => { Player.pill-act(Player.pill == "prompt" ? "lower" : "restore"); }
+                    }
+                    Prompt {
+                        horizontal-stretch: 1;
+                        text: Player.pill == "prompt" ? @tr("Keep quality") : @tr("OK");
+                        label: self.text;
+                        clicked => { Player.pill-act(Player.pill == "prompt" ? "keep" : "back"); }
+                    }
+                }
+            }
+            Rectangle {
+                y: parent.height - 2px;
+                height: 2px;
+                background: white.with-alpha(0.1);
+                Rectangle {
+                    x: 0;
+                    width: parent.width * Player.pill-left;
+                    background: Player.amber-text.with-alpha(0.8);
+                }
+            }
+        }
+
+        if Player.toast != "": Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: 72px;
+            width: min(tt.preferred-width + 32px, parent.width - 48px);
+            height: tt.preferred-height + 20px;
+            border-radius: Theme.radius-sm;
+            background: #0c0c0ee6;
+            accessible-role: text;
+            accessible-label: Player.toast;
+            tt := Text {
+                width: parent.width - 32px;
+                text: Player.toast;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+                color: white;
+                font-size: Theme.text-sm;
+            }
+        }
+
+        if Player.help-open: Help { }
+
+        if Player.context-open: Rectangle {
+            x: min(Player.context-at.x, parent.width - self.width - 8px);
+            y: min(Player.context-at.y, parent.height - self.height - 8px);
+            width: 220px;
+            height: items.preferred-height;
+            border-radius: Theme.radius-sm;
+            background: #0c0c0ef5;
+            border-width: 1px;
+            border-color: white.with-alpha(0.1);
+            accessible-role: list;
+            accessible-label: @tr("Player menu");
+            TouchArea { }
+            items := VerticalLayout {
+                padding: 6px;
+                ContextItem {
+                    text: Player.paused ? @tr("Play") : @tr("Pause");
+                    label: self.text;
+                    chosen => { Player.toggle-pause(); }
+                }
+                ContextItem {
+                    text: Player.fullscreen ? @tr("Exit full screen") : @tr("Full screen");
+                    label: self.text;
+                    chosen => { Player.toggle-fullscreen(); }
+                }
+                ContextItem {
+                    text: Player.mini ? @tr("Leave the mini player") : @tr("Mini player");
+                    label: self.text;
+                    chosen => { Player.action("mini"); }
+                }
+                ContextItem {
+                    text: @tr("Stats");
+                    label: self.text;
+                    chosen => { Player.action("stats"); }
+                }
+                ContextItem {
+                    text: @tr("Keyboard shortcuts");
+                    label: self.text;
+                    chosen => { Player.help-open = true; }
+                }
+                ContextItem {
+                    text: @tr("Stop");
+                    label: self.text;
+                    chosen => { Player.stop(); }
                 }
             }
         }

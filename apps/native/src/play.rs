@@ -157,7 +157,7 @@ fn concrete(v: Option<&str>) -> Option<String> {
     (!matches!(n.as_str(), "" | "und" | "original" | "x-silo-original")).then_some(n)
 }
 
-fn same_language(a: Option<&str>, b: Option<&str>) -> bool {
+pub fn same_language(a: Option<&str>, b: Option<&str>) -> bool {
     let left = primary(concrete(a).as_deref());
     !left.is_empty() && left == primary(concrete(b).as_deref())
 }

@@ -1,21 +1,33 @@
 //! The player controls window over the video, and starting playback (the WebView build's `PlayerProvider` and
-//! `PlayerView`, reduced to what the controls show).
-use crate::app::{ctx, toast, toast_error};
+//! `PlayerView`): transport, track menus with remembered picks, speed, picture, subtitle delay and size, chapters and
+//! markers on the seek bar, skip intro/recap/credits, the up-next countdown and "Are you still watching?", the sleep
+//! timer, stats, the mini player, the key map and full screen remembered between playbacks.
+use crate::app::{ctx, toast_error};
 use crate::catalog::{self, PlayRequest};
 use crate::party;
 use crate::play::{self, format_time, track_label};
 use crate::playback::controller::SubtitleChoice;
 use crate::playback::host::PlayerHost;
 use crate::silo::{CommandError, SiloState};
-use crate::{AppWindow, Choice, Player as PlayerGlobal, PlayerWindow};
-use granary_silo_api::catalog::{Episode, WatchDetail};
+use crate::{AppWindow, Choice, Player as PlayerGlobal, PlayerWindow, Span};
+use granary_silo_api::catalog::{Episode, FileVersion, MarkerOccurrence, WatchDetail};
 use granary_silo_api::playback::SubtitleInventoryItem;
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use std::cell::RefCell;
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 /// The controls window's title; the backend hook makes the window with this title see-through.
 pub const TITLE: &str = "Granary controls";
+
+/// The up-next countdown, in media seconds.
+const UP_NEXT_SECONDS: f64 = 10.0;
+/// More than this much video after the credits is an epilogue worth watching.
+const EPILOGUE_SECONDS: f64 = 30.0;
+const SPEEDS: [f64; 7] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+const ASPECTS: [&str; 4] = ["no", "16:9", "4:3", "2.35:1"];
+/// How long a message over the video stays.
+const TOAST: Duration = Duration::from_secs(5);
 
 /// Keeps the controls window alive for the app's lifetime.
 pub struct Player {
@@ -34,9 +46,101 @@ struct Now {
     plan_subtitles: Vec<SubtitleInventoryItem>,
 }
 
+impl Now {
+    fn version(&self) -> Option<&FileVersion> {
+        self.watch.versions.iter().find(|v| v.file_id == self.file_id)
+    }
+    fn neighbour(&self, by: isize) -> Option<&Episode> {
+        let i = self
+            .episodes
+            .iter()
+            .position(|e| e.content_id == self.watch.content_id)?;
+        self.episodes.get(i.checked_add_signed(by)?)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Sleep {
+    Off,
+    /// Counts down only while the video plays.
+    Time(Duration),
+    /// Stop at the end of this episode.
+    Episode,
+}
+
+/// Player state the UI thread keeps between host reports.
+struct Live {
+    active: bool,
+    phase: String,
+    position: f64,
+    duration: f64,
+    volume: f64,
+    muted: bool,
+    speed: f64,
+    sub_delay: f64,
+    sub_scale: f64,
+    sub_visible: bool,
+    aspect: String,
+    zoom: f64,
+    /// The duration the seek bar's chapter ticks were laid out for.
+    laid_out: f64,
+    sleep: Sleep,
+    sleep_seen: Option<Instant>,
+    /// Up next: where the countdown started, cancelled by the viewer, already fired.
+    anchor: Option<f64>,
+    cancelled: bool,
+    fired: bool,
+    /// A new file is starting: an `ended` from the one before must not start the next episode.
+    starting: bool,
+    /// Automatic next episodes in a row since the viewer last started something.
+    streak: u32,
+    /// The window state while browsing, put back when playback ends.
+    browse_fullscreen: bool,
+    mini: bool,
+    fullscreen: bool,
+    /// The last plan, for the stats overlay.
+    plan: Option<serde_json::Value>,
+    toast_gen: u64,
+}
+
+impl Default for Live {
+    fn default() -> Self {
+        Self {
+            active: false,
+            phase: String::new(),
+            position: 0.0,
+            duration: 0.0,
+            volume: 100.0,
+            muted: false,
+            speed: 1.0,
+            sub_delay: 0.0,
+            sub_scale: 1.0,
+            sub_visible: true,
+            aspect: "no".into(),
+            zoom: 0.0,
+            laid_out: -1.0,
+            sleep: Sleep::Off,
+            sleep_seen: None,
+            anchor: None,
+            cancelled: false,
+            fired: false,
+            starting: false,
+            streak: 0,
+            browse_fullscreen: false,
+            mini: false,
+            fullscreen: false,
+            plan: None,
+            toast_gen: 0,
+        }
+    }
+}
+
 thread_local! {
     static WIN: RefCell<Option<slint::Weak<PlayerWindow>>> = const { RefCell::new(None) };
     static NOW: RefCell<Option<Now>> = const { RefCell::new(None) };
+    static LIVE: RefCell<Live> = RefCell::new(Live::default());
+    static STATS: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
+    static STATS_BUSY: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Bumped by every start; a slower earlier start that finishes later is dropped.
@@ -46,6 +150,10 @@ fn with_window(f: impl FnOnce(&PlayerWindow)) {
     if let Some(w) = WIN.with(|w| w.borrow().as_ref().and_then(slint::Weak::upgrade)) {
         f(&w);
     }
+}
+
+pub(crate) fn with_global(f: impl FnOnce(PlayerGlobal<'_>)) {
+    with_window(|w| f(w.global::<PlayerGlobal>()));
 }
 
 /// Run on the UI thread with the controls window.
@@ -62,6 +170,10 @@ fn host() -> crate::shim::State<'static, PlayerHost> {
     ctx().state::<PlayerHost>()
 }
 
+fn settings() -> crate::settings::Settings {
+    ctx().state::<crate::settings::SettingsStore>().current()
+}
+
 pub fn create(_main: &AppWindow) -> Result<Player, Box<dyn std::error::Error>> {
     let w = PlayerWindow::new()?;
     wire(&w);
@@ -70,21 +182,17 @@ pub fn create(_main: &AppWindow) -> Result<Player, Box<dyn std::error::Error>> {
     let weak = w.as_weak();
     let timer = std::rc::Rc::new(slint::Timer::default());
     let keep = timer.clone();
-    let started = std::time::Instant::now();
-    timer.start(
-        slint::TimerMode::Repeated,
-        std::time::Duration::from_millis(16),
-        move || {
-            let Some(w) = weak.upgrade() else { return keep.stop() };
-            if let Some(h) = crate::app::hwnd_of(w.window()) {
-                crate::window::attach_overlay(h);
-                keep.stop();
-            } else if started.elapsed() > std::time::Duration::from_secs(5) {
-                tracing::error!("player controls window has no handle");
-                keep.stop();
-            }
-        },
-    );
+    let started = Instant::now();
+    timer.start(slint::TimerMode::Repeated, Duration::from_millis(16), move || {
+        let Some(w) = weak.upgrade() else { return keep.stop() };
+        if let Some(h) = crate::app::hwnd_of(w.window()) {
+            crate::window::attach_overlay(h);
+            keep.stop();
+        } else if started.elapsed() > Duration::from_secs(5) {
+            tracing::error!("player controls window has no handle");
+            keep.stop();
+        }
+    });
     WIN.with(|c| *c.borrow_mut() = Some(w.as_weak()));
     Ok(Player { _window: w })
 }
@@ -92,72 +200,65 @@ pub fn create(_main: &AppWindow) -> Result<Player, Box<dyn std::error::Error>> {
 fn wire(w: &PlayerWindow) {
     let p = w.global::<PlayerGlobal>();
     p.on_time_text(|s| format_time(f64::from(s)).into());
-    p.on_toggle_pause(|| {
-        if !party::gate(party::Request::TogglePause) {
-            crate::playback::commands::player_pause(host(), None);
-        }
-    });
-    p.on_seek(|s| {
-        if !party::gate(party::Request::Seek(f64::from(s))) {
-            room_seek(f64::from(s));
-        }
-    });
-    p.on_skip(|s| {
-        if !party::gate(party::Request::Skip(f64::from(s))) {
-            run(async move { crate::playback::commands::player_seek(host(), f64::from(s), true).await });
-        }
-    });
-    p.on_stop(|| {
-        party::left_player();
-        room_stop();
-    });
+    p.on_toggle_pause(|| action("toggle-pause"));
+    p.on_seek(|s| seek_to(f64::from(s)));
+    p.on_skip(|s| skip_by(f64::from(s)));
+    p.on_stop(|| action("stop"));
     p.on_set_volume(|v| {
         set("volume", format!("{:.0}", v.clamp(0.0, 100.0)));
         set("mute", "no".into());
     });
-    let weak = w.as_weak();
-    p.on_toggle_mute(move || {
-        let muted = weak.upgrade().is_some_and(|w| w.global::<PlayerGlobal>().get_muted());
-        set("mute", if muted { "no" } else { "yes" }.into());
-    });
-    p.on_toggle_fullscreen(|| {
-        if let Err(e) = crate::playback::commands::player_fullscreen(ctx().app.clone(), None) {
-            toast_error(&e);
-        }
-    });
+    p.on_toggle_mute(|| action("mute"));
+    p.on_toggle_fullscreen(|| action("fullscreen"));
     p.on_choose_audio(|v| {
         if let Ok(i) = v.parse::<u32>() {
-            crate::playback::commands::player_audio(host(), i);
-            NOW.with(|n| {
-                if let Some(n) = n.borrow_mut().as_mut() {
-                    n.audio = Some(i);
-                }
-            });
-            menus();
+            choose_audio(i);
         }
     });
-    p.on_choose_subtitle(|v| {
-        let choice = if v == "off" {
-            SubtitleChoice::Off
-        } else if let Some(i) = v.strip_prefix('e').and_then(|i| i.parse().ok()) {
-            SubtitleChoice::Embedded { stream_index: i }
-        } else if let Some(id) = v.strip_prefix('x') {
-            SubtitleChoice::External {
-                track_id: id.to_owned(),
-            }
-        } else {
-            return;
+    p.on_choose_subtitle(|v| choose_subtitle(&v));
+    p.on_previous(|| action("previous-episode"));
+    p.on_next(|| action("next-episode"));
+    p.on_action(|a| action(&a));
+    p.on_key(|text, shift, ctrl| {
+        let Some(name) = key_name(&text, shift, ctrl) else {
+            return false;
         };
-        NOW.with(|n| {
-            if let Some(n) = n.borrow_mut().as_mut() {
-                n.subtitle = v.to_string();
+        match action_for(&name) {
+            Some(a) => {
+                action(a);
+                true
             }
-        });
-        menus();
-        run(async move { crate::playback::commands::player_subtitle(host(), choice).await });
+            None => false,
+        }
     });
-    p.on_previous(|| step(-1));
-    p.on_next(|| step(1));
+    p.on_set_prop(|name, value| set(&name, value.to_string()));
+    p.on_set_sleep(|m| {
+        let sleep = match m {
+            0 => Sleep::Off,
+            m if m < 0 => Sleep::Episode,
+            m => Sleep::Time(Duration::from_secs(u64::from(m.unsigned_abs()) * 60)),
+        };
+        set_sleep(sleep);
+    });
+    p.on_skip_marker(|| {
+        let to = LIVE.with(|l| {
+            let l = l.borrow();
+            NOW.with(|n| {
+                let n = n.borrow();
+                let v = n.as_ref()?.version()?;
+                active_marker(&v.marker_segments, l.position).map(|m| m.end_seconds)
+            })
+        });
+        if let Some(to) = to {
+            seek_to(to);
+        }
+    });
+    p.on_pick_quality(|l| crate::quality_view::pick(&l));
+    p.on_pill_act(|k| crate::quality_view::pill_act(&k));
+    p.on_cancel_up_next(|| {
+        LIVE.with(|l| l.borrow_mut().cancelled = true);
+        tick();
+    });
 }
 
 /// Run a player command; its failure is a toast.
@@ -174,18 +275,517 @@ fn set(name: &str, value: String) {
     run(async move { crate::playback::commands::player_set(host(), name, value).await });
 }
 
-/// Previous or next episode.
-fn step(by: i32) {
-    let target = NOW.with(|n| {
-        let n = n.borrow();
-        let n = n.as_ref()?;
-        let i = n.episodes.iter().position(|e| e.content_id == n.watch.content_id)? as i32 + by;
-        let e = n.episodes.get(usize::try_from(i).ok()?)?;
-        Some(e.content_id.clone())
-    });
-    if let Some(id) = target {
-        start(id, Start::default());
+fn seek_to(seconds: f64) {
+    if !party::gate(party::Request::Seek(seconds)) {
+        room_seek(seconds);
     }
+}
+
+fn skip_by(seconds: f64) {
+    if !party::gate(party::Request::Skip(seconds)) {
+        run(async move { crate::playback::commands::player_seek(host(), seconds, true).await });
+    }
+}
+
+/// The key map: mpv-like defaults, as in the WebView player (`KEYMAP` in lib/player.ts).
+const KEYMAP: &[(&[&str], &str)] = &[
+    (&["Space", "p", "k"], "toggle-pause"),
+    (&["ArrowLeft"], "seek-back"),
+    (&["ArrowRight"], "seek-forward"),
+    (&["Shift+ArrowLeft"], "seek-back-small"),
+    (&["Shift+ArrowRight"], "seek-forward-small"),
+    (&["ArrowDown"], "seek-back-large"),
+    (&["ArrowUp"], "seek-forward-large"),
+    (&["PageDown"], "chapter-previous"),
+    (&["PageUp"], "chapter-next"),
+    (&["9", "/"], "volume-down"),
+    (&["0", "*"], "volume-up"),
+    (&["m"], "mute"),
+    (&["f", "Enter"], "fullscreen"),
+    (&["Escape"], "escape"),
+    (&["q"], "stop"),
+    (&["["], "speed-down"),
+    (&["]"], "speed-up"),
+    (&["Backspace"], "speed-reset"),
+    (&["z"], "sub-delay-down"),
+    (&["x", "Z"], "sub-delay-up"),
+    (&["v"], "sub-toggle"),
+    (&["j"], "sub-cycle"),
+    (&["#", "a"], "audio-cycle"),
+    (&["A"], "aspect-cycle"),
+    (&["i", "I"], "stats"),
+    (&["T"], "mini"),
+    (&[">", "N"], "next-episode"),
+    (&["<", "P"], "previous-episode"),
+    (&["o"], "show-controls"),
+    (&["?", "F1"], "help"),
+];
+
+fn action_for(name: &str) -> Option<&'static str> {
+    KEYMAP.iter().find(|(keys, _)| keys.contains(&name)).map(|(_, a)| *a)
+}
+
+/// Key name for a Slint key event: `Space`, `Shift+ArrowLeft`, `x`, `Z`, `?`.
+fn key_name(text: &str, shift: bool, ctrl: bool) -> Option<String> {
+    use slint::platform::Key as K;
+    let c = text.chars().next()?;
+    let named = [
+        (K::Backspace, "Backspace"),
+        (K::Return, "Enter"),
+        (K::Escape, "Escape"),
+        (K::PageUp, "PageUp"),
+        (K::PageDown, "PageDown"),
+        (K::LeftArrow, "ArrowLeft"),
+        (K::UpArrow, "ArrowUp"),
+        (K::RightArrow, "ArrowRight"),
+        (K::DownArrow, "ArrowDown"),
+        (K::F1, "F1"),
+    ];
+    let name = match named.iter().find(|(k, _)| char::from(*k) == c) {
+        // Shift only matters for keys whose text does not already change with it.
+        Some((_, n)) if shift && *n != "Backspace" && *n != "Enter" && *n != "Escape" => format!("Shift+{n}"),
+        Some((_, n)) => (*n).to_owned(),
+        None if c == ' ' => "Space".to_owned(),
+        None => text.to_owned(),
+    };
+    Some(if ctrl { format!("Ctrl+{name}") } else { name })
+}
+
+/// Key name for a key that reached the video window: the layout character wins, else the virtual key (US layout).
+fn key_from_activity(vk: Option<u64>, ch: Option<&str>, shift: bool) -> Option<String> {
+    if let Some(ch) = ch.filter(|c| !c.is_empty()) {
+        return Some(if ch == " " { "Space".into() } else { ch.to_owned() });
+    }
+    let vk = vk?;
+    let named = match vk {
+        0x08 => Some("Backspace"),
+        0x0d => Some("Enter"),
+        0x1b => Some("Escape"),
+        0x20 => Some("Space"),
+        0x21 => Some("PageUp"),
+        0x22 => Some("PageDown"),
+        0x25 => Some("ArrowLeft"),
+        0x26 => Some("ArrowUp"),
+        0x27 => Some("ArrowRight"),
+        0x28 => Some("ArrowDown"),
+        0x70 => Some("F1"),
+        0x6a => Some("*"),
+        0x6f => Some("/"),
+        _ => None,
+    };
+    if let Some(k) = named {
+        return Some(if shift && k.len() > 1 && k != "Space" {
+            format!("Shift+{k}")
+        } else {
+            k.to_owned()
+        });
+    }
+    let c = char::from_u32(u32::try_from(vk).ok()?)?;
+    match vk {
+        0x41..=0x5a => Some(if shift {
+            c.to_string()
+        } else {
+            c.to_ascii_lowercase().to_string()
+        }),
+        0x33 if shift => Some("#".into()),
+        0x30..=0x39 => Some(c.to_string()),
+        0xdb => Some(if shift { "{" } else { "[" }.into()),
+        0xdd => Some(if shift { "}" } else { "]" }.into()),
+        0xbe => Some(if shift { ">" } else { "." }.into()),
+        0xbc => Some(if shift { "<" } else { "," }.into()),
+        0xbf => Some(if shift { "?" } else { "/" }.into()),
+        _ => None,
+    }
+}
+
+fn round1(v: f64) -> f64 {
+    (v * 10.0).round() / 10.0
+}
+
+/// A named player action (key map, buttons, the right-click menu).
+fn action(a: &str) {
+    let (position, volume, muted, speed, sub_delay, sub_visible, aspect, mini, fullscreen) = LIVE.with(|l| {
+        let l = l.borrow();
+        (
+            l.position,
+            l.volume,
+            l.muted,
+            l.speed,
+            l.sub_delay,
+            l.sub_visible,
+            l.aspect.clone(),
+            l.mini,
+            l.fullscreen,
+        )
+    });
+    let step = f64::from(settings().player.seek_step.max(1));
+    match a {
+        "toggle-pause" => {
+            if !party::gate(party::Request::TogglePause) {
+                crate::playback::commands::player_pause(host(), None);
+            }
+        }
+        "seek-back" => skip_by(-step),
+        "seek-forward" => skip_by(step),
+        "seek-back-small" => skip_by(-1.0),
+        "seek-forward-small" => skip_by(1.0),
+        "seek-back-large" => skip_by(-60.0),
+        "seek-forward-large" => skip_by(60.0),
+        "chapter-previous" | "chapter-next" => {
+            let starts = NOW.with(|n| {
+                n.borrow()
+                    .as_ref()
+                    .and_then(Now::version)
+                    .map(|v| v.chapters.iter().map(|c| c.start_seconds).collect::<Vec<_>>())
+                    .unwrap_or_default()
+            });
+            match chapter_target(&starts, position, a == "chapter-next") {
+                Some(t) => seek_to(t),
+                None if a == "chapter-previous" => seek_to(0.0),
+                None => {}
+            }
+        }
+        "volume-down" | "volume-up" => {
+            let by = if a == "volume-up" { 5.0 } else { -5.0 };
+            set("volume", format!("{:.0}", (volume + by).clamp(0.0, 150.0)));
+            if muted {
+                set("mute", "no".into());
+            }
+        }
+        "mute" => set("mute", if muted { "no" } else { "yes" }.into()),
+        "fullscreen" => {
+            if let Err(e) = crate::playback::commands::player_fullscreen(ctx().app.clone(), None) {
+                toast_error(&e);
+            }
+        }
+        "escape" => {
+            let closed = with_global_ret(|p| {
+                if p.get_help_open() {
+                    p.set_help_open(false);
+                } else if p.get_context_open() {
+                    p.set_context_open(false);
+                } else if !p.get_menu().is_empty() {
+                    p.set_menu(SharedString::default());
+                } else {
+                    return false;
+                }
+                true
+            });
+            if closed {
+            } else if fullscreen {
+                action("fullscreen");
+            } else if mini {
+                action("mini");
+            } else {
+                action("stop");
+            }
+        }
+        "stop" => {
+            set_sleep(Sleep::Off);
+            party::left_player();
+            room_stop();
+        }
+        "speed-down" | "speed-up" => {
+            let i = SPEEDS.iter().position(|s| *s >= speed - 0.001).unwrap_or(SPEEDS.len());
+            let next = if a == "speed-up" {
+                let j = if SPEEDS.get(i).is_some_and(|s| (s - speed).abs() < 0.001) {
+                    i + 1
+                } else {
+                    i
+                };
+                SPEEDS.get(j).copied().unwrap_or(speed)
+            } else {
+                i.checked_sub(1).and_then(|j| SPEEDS.get(j)).copied().unwrap_or(speed)
+            };
+            set("speed", format!("{}", next.clamp(0.25, 4.0)));
+        }
+        "speed-reset" => set("speed", "1".into()),
+        "sub-delay-down" => set("sub-delay", format!("{}", round1(sub_delay - 0.1))),
+        "sub-delay-up" => set("sub-delay", format!("{}", round1(sub_delay + 0.1))),
+        "sub-scale-reset" => set("sub-scale", format!("{}", settings().subtitles.scale.clamp(0.3, 3.0))),
+        "sub-toggle" => set("sub-visibility", if sub_visible { "no" } else { "yes" }.into()),
+        "sub-cycle" => {
+            let next = with_global_ret(|p| cycle(&p.get_subtitles()));
+            if let Some((value, label)) = next {
+                choose_subtitle(&value);
+                let word = with_global_ret(|p| p.get_word_subtitles());
+                toast(format!("{word}: {label}"));
+            }
+        }
+        "audio-cycle" => {
+            let next = with_global_ret(|p| {
+                let list = p.get_audio();
+                if list.row_count() > 1 { cycle(&list) } else { None }
+            });
+            if let Some((value, label)) = next
+                && let Ok(i) = value.parse::<u32>()
+            {
+                choose_audio(i);
+                let word = with_global_ret(|p| p.get_word_audio());
+                toast(format!("{word}: {label}"));
+            }
+        }
+        "aspect-cycle" => {
+            let i = ASPECTS
+                .iter()
+                .position(|x| *x == aspect)
+                .map_or(0, |i| (i + 1) % ASPECTS.len());
+            let next = ASPECTS[i];
+            set("video-aspect-override", next.into());
+            let (word, auto) = with_global_ret(|p| (p.get_word_aspect(), p.get_word_auto()));
+            toast(format!("{word}: {}", if next == "no" { auto.as_str() } else { next }));
+        }
+        "stats" => toggle_stats(),
+        "mini" => match crate::playback::commands::player_mini(ctx().app.clone(), !mini) {
+            Ok(s) => window_changed(s.fullscreen, s.mini),
+            Err(e) => toast_error(&e),
+        },
+        "next-episode" | "previous-episode" => {
+            let by = if a == "next-episode" { 1 } else { -1 };
+            let target = NOW.with(|n| n.borrow().as_ref()?.neighbour(by).map(|e| e.content_id.clone()));
+            if let Some(id) = target {
+                start(id, Start::default());
+            }
+        }
+        "show-controls" => with_window(|w| w.invoke_activity()),
+        "help" => with_global(|p| p.set_help_open(!p.get_help_open())),
+        _ => tracing::debug!(action = a, "unknown player action"),
+    }
+}
+
+fn with_global_ret<T: Default>(f: impl FnOnce(PlayerGlobal<'_>) -> T) -> T {
+    let mut out = T::default();
+    with_global(|p| out = f(p));
+    out
+}
+
+/// The choice after the selected one, round.
+fn cycle(list: &ModelRc<Choice>) -> Option<(String, String)> {
+    let n = list.row_count();
+    if n == 0 {
+        return None;
+    }
+    let i = list.iter().position(|c| c.selected).map_or(0, |i| (i + 1) % n);
+    list.row_data(i).map(|c| (c.value.to_string(), c.label.to_string()))
+}
+
+/// Next/previous chapter start (previous restarts the current chapter after 3 s, like mpv).
+fn chapter_target(starts: &[f64], position: f64, forward: bool) -> Option<f64> {
+    let mut s = starts.to_vec();
+    s.sort_by(f64::total_cmp);
+    if forward {
+        s.into_iter().find(|t| *t > position + 0.5)
+    } else {
+        s.into_iter().rev().find(|t| *t < position - 3.0)
+    }
+}
+
+fn active_marker(markers: &[MarkerOccurrence], position: f64) -> Option<&MarkerOccurrence> {
+    markers
+        .iter()
+        .find(|m| position >= m.start_seconds && position < m.end_seconds - 0.25)
+}
+
+fn is_final_credits(m: &MarkerOccurrence, duration: f64) -> bool {
+    m.kind == "credits" && m.end_seconds >= duration - EPILOGUE_SECONDS
+}
+
+/// Media time the up-next countdown starts: the final credits, else 20 s before the end; never later than end − 12 s.
+fn up_next_start(markers: &[MarkerOccurrence], duration: f64) -> f64 {
+    let credits = markers
+        .iter()
+        .filter(|m| is_final_credits(m, duration))
+        .map(|m| m.start_seconds)
+        .max_by(f64::total_cmp);
+    credits
+        .unwrap_or(duration - 20.0)
+        .min(duration - (UP_NEXT_SECONDS + 2.0))
+}
+
+fn choose_audio(i: u32) {
+    crate::playback::commands::player_audio(host(), i);
+    NOW.with(|n| {
+        if let Some(n) = n.borrow_mut().as_mut() {
+            n.audio = Some(i);
+            if let Some(v) = n.version() {
+                crate::memory::remember(&n.server, &n.watch, v, Some(i), None);
+            }
+        }
+    });
+    menus();
+}
+
+fn choose_subtitle(v: &str) {
+    let choice = if v == "off" {
+        SubtitleChoice::Off
+    } else if let Some(i) = v.strip_prefix('e').and_then(|i| i.parse().ok()) {
+        SubtitleChoice::Embedded { stream_index: i }
+    } else if let Some(id) = v.strip_prefix('x') {
+        SubtitleChoice::External {
+            track_id: id.to_owned(),
+        }
+    } else {
+        return;
+    };
+    // An external file has no stable description to match on the next episode: only embedded and off carry over.
+    let remembered = match &choice {
+        SubtitleChoice::Off => Some(None),
+        SubtitleChoice::Embedded { stream_index } => Some(Some(*stream_index)),
+        SubtitleChoice::External { .. } => None,
+    };
+    let visible = LIVE.with(|l| l.borrow().sub_visible);
+    if !matches!(choice, SubtitleChoice::Off) && !visible {
+        set("sub-visibility", "yes".into());
+    }
+    NOW.with(|n| {
+        if let Some(n) = n.borrow_mut().as_mut() {
+            n.subtitle = v.to_owned();
+            if let (Some(pick), Some(ver)) = (remembered, n.version()) {
+                crate::memory::remember(&n.server, &n.watch, ver, None, Some(pick));
+            }
+        }
+    });
+    menus();
+    run(async move { crate::playback::commands::player_subtitle(host(), choice).await });
+}
+
+fn set_sleep(s: Sleep) {
+    LIVE.with(|l| {
+        let mut l = l.borrow_mut();
+        l.sleep = s;
+        l.sleep_seen = None;
+    });
+    show_sleep();
+}
+
+fn show_sleep() {
+    let s = LIVE.with(|l| l.borrow().sleep);
+    with_global(|p| {
+        let (kind, left) = match s {
+            Sleep::Off => ("off", String::new()),
+            Sleep::Time(d) => ("time", sleep_countdown(d)),
+            Sleep::Episode => ("episode", String::new()),
+        };
+        p.set_sleep_kind(kind.into());
+        p.set_sleep_left(left.into());
+    });
+}
+
+/// `m:ss`, or `h:mm:ss` from an hour on.
+fn sleep_countdown(d: Duration) -> String {
+    let total = d.as_millis().div_ceil(1000) as u64;
+    let (h, m, s) = (total / 3600, (total % 3600) / 60, total % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
+}
+
+/// A message over the video (the main window's toast is hidden under it while something plays).
+pub fn toast(text: impl Into<SharedString>) {
+    let text = text.into();
+    let _ = slint::invoke_from_event_loop(move || {
+        let generation = LIVE.with(|l| {
+            let mut l = l.borrow_mut();
+            l.toast_gen += 1;
+            l.toast_gen
+        });
+        with_global(|p| p.set_toast(text));
+        slint::Timer::single_shot(TOAST, move || {
+            if LIVE.with(|l| l.borrow().toast_gen) == generation {
+                with_global(|p| p.set_toast(SharedString::default()));
+            }
+        });
+    });
+}
+
+/// An app message, repeated over the video while something plays.
+pub fn mirror(text: SharedString) {
+    let _ = slint::invoke_from_event_loop(move || {
+        if LIVE.with(|l| l.borrow().active) {
+            toast(text);
+        }
+    });
+}
+
+fn toggle_stats() {
+    let open = with_global_ret(|p| {
+        let open = !p.get_stats_open();
+        p.set_stats_open(open);
+        open
+    });
+    STATS.with(|t| {
+        let mut t = t.borrow_mut();
+        if !open {
+            *t = None;
+            return;
+        }
+        let timer = slint::Timer::default();
+        timer.start(slint::TimerMode::Repeated, Duration::from_secs(1), load_stats);
+        *t = Some(timer);
+    });
+    if open {
+        load_stats();
+    }
+}
+
+fn load_stats() {
+    if STATS_BUSY.with(|b| b.replace(true)) {
+        return;
+    }
+    let plan = LIVE.with(|l| l.borrow().plan.clone());
+    crate::shim::async_runtime::spawn(async move {
+        let preview = ctx().state::<crate::playback::preview::PreviewState>();
+        let stats = crate::playback::commands::player_stats(host(), preview)
+            .await
+            .unwrap_or_default();
+        let mut lines = plan.as_ref().map(plan_lines).unwrap_or_default();
+        if let Some(map) = stats.as_object() {
+            lines.extend(map.iter().map(|(k, v)| match v {
+                serde_json::Value::String(s) => format!("{k}: {s}"),
+                other => format!("{k}: {other}"),
+            }));
+        }
+        let _ = slint::invoke_from_event_loop(move || {
+            STATS_BUSY.with(|b| b.set(false));
+            let lines: Vec<SharedString> = lines.into_iter().map(SharedString::from).collect();
+            with_global(|p| p.set_stats(ModelRc::new(VecModel::from(lines))));
+        });
+    });
+}
+
+/// The plan's lines at the top of the stats (as in the WebView player).
+fn plan_lines(plan: &serde_json::Value) -> Vec<String> {
+    let s = |k: &str| plan.get(k).and_then(|v| v.as_str()).unwrap_or("?").to_owned();
+    let mut out = vec![
+        format!("method: {} · {}", s("delivery"), s("decision_reason")),
+        format!(
+            "{} · {} / {} · {}",
+            s("container"),
+            s("video_codec"),
+            s("audio_codec"),
+            plan.get("dynamic_range").and_then(|v| v.as_str()).unwrap_or("SDR")
+        ),
+        format!(
+            "quality: {}{} · cause {}",
+            s("quality_preference"),
+            plan.get("active_quality")
+                .and_then(|v| v.as_str())
+                .map(|q| format!(" → {q}"))
+                .unwrap_or_default(),
+            s("cause")
+        ),
+    ];
+    if let Some(t) = plan
+        .get("transformations")
+        .and_then(|v| v.as_array())
+        .filter(|t| !t.is_empty())
+    {
+        let t: Vec<&str> = t.iter().filter_map(|v| v.as_str()).collect();
+        out.push(format!("changes: {}", t.join(", ")));
+    }
+    out
 }
 
 #[derive(Default, Clone)]
@@ -193,7 +793,7 @@ struct Start {
     from_start: bool,
     /// Autoplay: nobody pressed Play, so a failure is told, not thrown.
     automatic: bool,
-    /// Tracks picked on the title page; otherwise the profile's defaults.
+    /// Tracks picked on the title page; otherwise the profile's defaults and the series' remembered picks.
     choice: Option<play::Choice>,
     /// A quality picked on the title page for this play only.
     quality: Option<String>,
@@ -287,18 +887,36 @@ fn start(id: String, opts: Start) {
         return;
     }
     let mine = STARTS.fetch_add(1, Ordering::SeqCst) + 1;
-    with_window(|w| {
-        let p = w.global::<PlayerGlobal>();
+    LIVE.with(|l| {
+        let mut l = l.borrow_mut();
+        l.streak = if opts.automatic { l.streak + 1 } else { 0 };
+        // "This episode" is over when the viewer picks something else.
+        if !opts.automatic && l.sleep == Sleep::Episode {
+            l.sleep = Sleep::Off;
+        }
+        l.starting = true;
+        l.anchor = None;
+        l.cancelled = false;
+        l.fired = false;
+        l.laid_out = -1.0;
+    });
+    show_sleep();
+    with_global(|p| {
         p.set_loading(true);
         p.set_error(SharedString::default());
         p.set_hovered(0);
+        p.set_menu(SharedString::default());
+        p.set_up_next(-1);
+        p.set_asking(false);
+        p.set_skip_kind(SharedString::default());
+        p.set_show_next(false);
     });
     crate::shim::async_runtime::spawn(async move {
         let result = prepare_and_play(&server, &id, &opts, mine).await;
         on_player(|w| w.global::<PlayerGlobal>().set_loading(false));
         match result {
             Ok(true) => {}
-            Ok(false) => on_player(|w| toast(w.global::<PlayerGlobal>().get_no_versions())),
+            Ok(false) => on_player(|w| crate::app::toast(w.global::<PlayerGlobal>().get_no_versions())),
             Err(e) if crate::app::reauth(&e) => {}
             Err(e) => {
                 tracing::warn!(code = %e.code, automatic = opts.automatic, "playback did not start");
@@ -322,14 +940,18 @@ async fn prepare_and_play(server: &str, id: &str, opts: &Start, mine: u64) -> Re
     let picked = picked.or_else(|| {
         room_file.map(|v| {
             let audio = play::default_audio(v);
-            play::Choice {
-                file_id: v.file_id.clone(),
-                audio_index: audio,
-                subtitle_index: play::default_subtitle(&w, v, audio),
-            }
+            crate::memory::apply(
+                server,
+                &w,
+                play::Choice {
+                    file_id: v.file_id.clone(),
+                    audio_index: audio,
+                    subtitle_index: play::default_subtitle(&w, v, audio),
+                },
+            )
         })
     });
-    let Some(choice) = picked.or_else(|| play::default_choice(&w)) else {
+    let Some(choice) = picked.or_else(|| play::default_choice(&w).map(|c| crate::memory::apply(server, &w, c))) else {
         return Ok(false);
     };
     let Some(version) = w.versions.iter().find(|v| v.file_id == choice.file_id) else {
@@ -383,6 +1005,10 @@ async fn prepare_and_play(server: &str, id: &str, opts: &Start, mine: u64) -> Re
         ignore_learned_limit: prefs.as_ref().and_then(|p| p.buffering_mode.as_deref()) == Some("never"),
         keep_adjustments,
     };
+    let next_title = at
+        .and_then(|i| episodes.get(i + 1))
+        .map(|e| e.title.clone())
+        .unwrap_or_default();
     let now = Now {
         server: server.to_owned(),
         file_id: choice.file_id.clone(),
@@ -395,16 +1021,23 @@ async fn prepare_and_play(server: &str, id: &str, opts: &Start, mine: u64) -> Re
         watch: w,
     };
     let (sub_line, has_prev, has_nxt) = (subtitle.unwrap_or_default(), has_previous, has_next);
+    let mode = crate::buffering::Mode::parse(prefs.as_ref().and_then(|p| p.buffering_mode.as_deref()));
+    let title_id = now.watch.content_id.clone();
     let _ = slint::invoke_from_event_loop(move || {
+        crate::quality_view::begin(&title_id, !party::active(), mode);
         NOW.with(|n| *n.borrow_mut() = Some(now));
-        with_window(|w| {
-            let p = w.global::<PlayerGlobal>();
+        LIVE.with(|l| l.borrow_mut().plan = None);
+        with_global(|p| {
             p.set_title(title.into());
             p.set_subtitle(sub_line.into());
             p.set_has_previous(has_prev);
             p.set_has_next(has_nxt);
+            p.set_next_title(next_title.into());
             p.set_position(0.0);
             p.set_duration(0.0);
+            p.set_ticks(ModelRc::default());
+            p.set_spans(ModelRc::default());
+            p.set_chapter(SharedString::default());
         });
         menus();
     });
@@ -470,7 +1103,7 @@ fn menus() {
         let Some(n) = n.as_ref() else {
             return (Vec::new(), Vec::new());
         };
-        let Some(v) = n.watch.versions.iter().find(|v| v.file_id == n.file_id) else {
+        let Some(v) = n.version() else {
             return (Vec::new(), Vec::new());
         };
         let audio: Vec<Choice> = v
@@ -538,8 +1171,7 @@ fn menus() {
         }
         (audio, subs)
     });
-    with_window(|w| {
-        let p = w.global::<PlayerGlobal>();
+    with_global(|p| {
         p.set_audio(ModelRc::new(VecModel::from(audio)));
         p.set_subtitles(ModelRc::new(VecModel::from(subtitles)));
     });
@@ -548,38 +1180,200 @@ fn menus() {
 /// Player and Watch Together events from the host (any thread).
 pub fn on_event(event: &str, payload: serde_json::Value) {
     match event {
-        crate::playback::host::EVENT_STATE => state(payload),
-        crate::playback::host::EVENT_NOTICE => notice(payload),
-        crate::playback::commands::EVENT_WINDOW => {
-            let full = payload
-                .get("fullscreen")
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false);
-            on_player(move |w| w.global::<PlayerGlobal>().set_fullscreen(full));
+        crate::playback::host::EVENT_STATE => {
+            let _ = slint::invoke_from_event_loop(move || state(&payload));
         }
-        crate::playback::commands::EVENT_ACTIVITY => on_player(|w| w.invoke_activity()),
+        crate::playback::host::EVENT_NOTICE => notice(payload),
+        crate::playback::host::EVENT_MEDIA_KEY => {
+            let key = payload.as_str().unwrap_or_default().to_owned();
+            let _ = slint::invoke_from_event_loop(move || match key.as_str() {
+                "next" => action("next-episode"),
+                "previous" => action("previous-episode"),
+                "fast_forward" => action("seek-forward"),
+                "rewind" => action("seek-back"),
+                "stop" => set_sleep(Sleep::Off),
+                _ => {}
+            });
+        }
+        crate::playback::commands::EVENT_WINDOW => {
+            let flag = |k: &str| payload.get(k).and_then(serde_json::Value::as_bool).unwrap_or(false);
+            let (full, mini) = (flag("fullscreen"), flag("mini"));
+            let _ = slint::invoke_from_event_loop(move || window_changed(full, mini));
+        }
+        crate::playback::commands::EVENT_ACTIVITY => {
+            let _ = slint::invoke_from_event_loop(move || activity(&payload));
+        }
         _ => tracing::debug!(event, "player event without a listener"),
     }
 }
 
-fn state(p: serde_json::Value) {
+/// Input that reached the video window instead of the controls.
+fn activity(a: &serde_json::Value) {
+    with_window(|w| w.invoke_activity());
+    let flag = |k: &str| a.get(k).and_then(serde_json::Value::as_bool).unwrap_or(false);
+    match a.get("kind").and_then(|v| v.as_str()).unwrap_or_default() {
+        "key" => {
+            let name = key_from_activity(
+                a.get("vk").and_then(serde_json::Value::as_u64),
+                a.get("ch").and_then(|v| v.as_str()),
+                flag("shift"),
+            );
+            let name = name.map(|n| if flag("ctrl") { format!("Ctrl+{n}") } else { n });
+            if let Some(act) = name.as_deref().and_then(action_for) {
+                action(act);
+            }
+        }
+        "dblclick" => action("fullscreen"),
+        "wheel" => {
+            let up = a.get("delta").and_then(serde_json::Value::as_f64).unwrap_or(0.0) > 0.0;
+            action(if up { "volume-up" } else { "volume-down" });
+        }
+        _ => {}
+    }
+}
+
+fn window_changed(full: bool, mini: bool) {
+    let active = LIVE.with(|l| {
+        let mut l = l.borrow_mut();
+        l.fullscreen = full;
+        l.mini = mini;
+        l.active
+    });
+    // The next playback starts the way this one is left (never the mini player).
+    if active && !mini {
+        crate::memory::set_fullscreen(full);
+    }
+    with_global(|p| {
+        p.set_fullscreen(full);
+        p.set_mini(mini);
+    });
+}
+
+/// Playback began or ended: the player and the library keep their own window state.
+fn active_changed(active: bool) {
+    let (browse, full, mini) = LIVE.with(|l| {
+        let mut l = l.borrow_mut();
+        if active {
+            l.browse_fullscreen = l.fullscreen;
+        }
+        (l.browse_fullscreen, l.fullscreen, l.mini)
+    });
+    let app = ctx().app.clone();
+    if active {
+        if let Some(want) = crate::memory::fullscreen()
+            && want != full
+            && !mini
+            && let Err(e) = crate::playback::commands::player_fullscreen(app, Some(want))
+        {
+            toast_error(&e);
+        }
+        return;
+    }
+    if mini {
+        let _ = crate::playback::commands::player_mini(app.clone(), false);
+    }
+    if full != browse {
+        let _ = crate::playback::commands::player_fullscreen(app, Some(browse));
+    }
+    STATS.with(|t| *t.borrow_mut() = None);
+    crate::quality_view::end();
+    with_global(|p| {
+        p.set_stats_open(false);
+        p.set_help_open(false);
+        p.set_menu(SharedString::default());
+        p.set_context_open(false);
+    });
+}
+
+fn state(p: &serde_json::Value) {
     let num = |k: &str| p.get(k).and_then(serde_json::Value::as_f64);
     let flag = |k: &str| p.get(k).and_then(serde_json::Value::as_bool).unwrap_or(false);
+    let props = p.get("props");
+    let prop_num = |k: &str| props.and_then(|v| v.get(k)).and_then(serde_json::Value::as_f64);
+    let prop_str = |k: &str| props.and_then(|v| v.get(k)).and_then(|v| v.as_str()).map(str::to_owned);
     let (position, duration) = (num("position").unwrap_or(0.0), num("duration").unwrap_or(0.0));
-    let (volume, paused, buffering, muted) = (
+    let (volume, paused, buffering, muted, active) = (
         num("volume").unwrap_or(100.0),
         flag("paused"),
         flag("buffering"),
         flag("muted"),
+        flag("active"),
     );
-    on_player(move |w| {
-        let p = w.global::<PlayerGlobal>();
+    let phase = p.get("phase").and_then(|v| v.as_str()).unwrap_or_default().to_owned();
+    // mpv reports its automatic aspect as a negative number; the menu knows it as `no`.
+    let aspect = prop_str("video-aspect-override")
+        .filter(|a| a != "no" && !a.parse::<f64>().is_ok_and(|n| n < 0.0))
+        .unwrap_or_else(|| "no".into());
+    let was_active = LIVE.with(|l| {
+        let mut l = l.borrow_mut();
+        let was = l.active;
+        l.active = active;
+        l.position = position;
+        l.duration = duration;
+        l.volume = volume;
+        l.muted = muted;
+        l.speed = prop_num("speed").unwrap_or(l.speed);
+        l.sub_delay = prop_num("sub-delay").unwrap_or(l.sub_delay);
+        l.sub_scale = prop_num("sub-scale").unwrap_or(l.sub_scale);
+        if let Some(v) = props
+            .and_then(|v| v.get("sub-visibility"))
+            .and_then(serde_json::Value::as_bool)
+        {
+            l.sub_visible = v;
+        }
+        l.aspect = aspect;
+        l.zoom = prop_num("video-zoom").unwrap_or(l.zoom);
+        if phase == "playing" || phase == "paused" {
+            l.starting = false;
+        }
+        // The sleep timer counts down while the video plays and pauses it when it runs out.
+        let now = Instant::now();
+        let playing = active && phase == "playing";
+        if let Sleep::Time(left) = l.sleep {
+            if playing {
+                let spent = l.sleep_seen.map_or(Duration::ZERO, |t| now - t);
+                if spent >= left {
+                    l.sleep = Sleep::Off;
+                    l.sleep_seen = None;
+                    drop(l);
+                    crate::playback::commands::player_pause(host(), Some(true));
+                    with_global(|p| toast(p.get_word_sleep_paused()));
+                    return was;
+                }
+                l.sleep = Sleep::Time(left - spent);
+                l.sleep_seen = Some(now);
+            } else {
+                l.sleep_seen = None;
+            }
+        }
+        l.phase = phase;
+        was
+    });
+    show_sleep();
+    let (speed, sub_delay, sub_scale, sub_visible, aspect, zoom) = LIVE.with(|l| {
+        let l = l.borrow();
+        (
+            l.speed,
+            l.sub_delay,
+            l.sub_scale,
+            l.sub_visible,
+            l.aspect.clone(),
+            l.zoom,
+        )
+    });
+    with_global(|p| {
         p.set_position(position as f32);
         p.set_duration(duration as f32);
         p.set_paused(paused);
         p.set_buffering(buffering);
         p.set_volume(volume as f32);
         p.set_muted(muted);
+        p.set_speed(speed as f32);
+        p.set_sub_delay(sub_delay as f32);
+        p.set_sub_scale(sub_scale as f32);
+        p.set_sub_visible(sub_visible);
+        p.set_aspect(aspect.into());
+        p.set_zoom(zoom as f32);
         p.set_position_text(format_time(position).into());
         p.set_remaining_text(if duration > 0.0 {
             format!("-{}", format_time(duration - position)).into()
@@ -590,6 +1384,125 @@ fn state(p: serde_json::Value) {
             p.set_loading(false);
         }
     });
+    let phase_now = LIVE.with(|l| l.borrow().phase.clone());
+    crate::quality_view::on_state(active, paused, &phase_now, buffering);
+    if active != was_active {
+        active_changed(active);
+    }
+    tick();
+}
+
+/// Seek bar marks, the chapter playing, skip buttons and the up-next countdown, after each report.
+fn tick() {
+    let s = settings();
+    let party = party::active();
+    let (position, duration, playing, laid_out, sleep, streak) = LIVE.with(|l| {
+        let l = l.borrow();
+        (
+            l.position,
+            l.duration,
+            l.phase == "playing",
+            l.laid_out,
+            l.sleep,
+            l.streak,
+        )
+    });
+    let Some((chapters, markers, next)) = NOW.with(|n| {
+        let n = n.borrow();
+        let n = n.as_ref()?;
+        let v = n.version()?;
+        Some((
+            v.chapters
+                .iter()
+                .map(|c| (c.start_seconds, c.title.clone()))
+                .collect::<Vec<_>>(),
+            v.marker_segments.clone(),
+            n.neighbour(1).map(|e| e.content_id.clone()),
+        ))
+    }) else {
+        return;
+    };
+    if duration > 0.0 && (duration - laid_out).abs() > 0.5 {
+        LIVE.with(|l| l.borrow_mut().laid_out = duration);
+        let ticks: Vec<f32> = chapters
+            .iter()
+            .filter(|(s, _)| *s > 0.0 && *s < duration)
+            .map(|(s, _)| (s / duration) as f32)
+            .collect();
+        let spans: Vec<Span> = markers
+            .iter()
+            .map(|m| Span {
+                from: (m.start_seconds / duration).clamp(0.0, 1.0) as f32,
+                to: (m.end_seconds / duration).clamp(0.0, 1.0) as f32,
+            })
+            .collect();
+        with_global(|p| {
+            p.set_ticks(ModelRc::new(VecModel::from(ticks)));
+            p.set_spans(ModelRc::new(VecModel::from(spans)));
+        });
+    }
+    let chapter = chapters
+        .iter()
+        .rev()
+        .find(|(s, _)| position >= *s)
+        .map(|(_, t)| t.clone())
+        .unwrap_or_default();
+
+    let from = up_next_start(&markers, duration);
+    let in_window = duration > 0.0 && position >= from && position < duration;
+    let (counting, asking, remaining, start_next) = LIVE.with(|l| {
+        let mut l = l.borrow_mut();
+        let wanted = next.is_some() && s.player.autoplay_next && !l.cancelled && in_window && !party;
+        let due = s.player.still_watching_after > 0 && streak >= s.player.still_watching_after;
+        let held = due || sleep == Sleep::Episode;
+        if l.anchor.is_some() && position < from {
+            l.anchor = None;
+        }
+        if l.anchor.is_none() && wanted && !held && playing && duration > 60.0 {
+            l.anchor = Some(position);
+        }
+        let counting = wanted && !held && l.anchor.is_some();
+        let asking = wanted && due && sleep != Sleep::Episode && duration > 60.0;
+        let remaining = match (counting, l.anchor) {
+            (true, Some(a)) => (UP_NEXT_SECONDS - (position - a)).ceil().clamp(0.0, UP_NEXT_SECONDS),
+            _ => UP_NEXT_SECONDS,
+        };
+        let fire = counting && remaining <= 0.0 && !l.fired;
+        if fire {
+            l.fired = true;
+        }
+        (counting, asking, remaining as i32, fire)
+    });
+    let marker = active_marker(&markers, position);
+    let skip = match marker {
+        Some(m) if m.kind == "intro" || m.kind == "recap" => m.kind.as_str(),
+        Some(m) if m.kind == "credits" && (next.is_none() || !is_final_credits(m, duration)) => "credits",
+        _ => "",
+    };
+    let show_next =
+        next.is_some() && !counting && !asking && (marker.is_some_and(|m| m.kind == "credits") || in_window);
+    let covered = with_global_ret(|p| !p.get_menu().is_empty() || p.get_help_open() || p.get_mini())
+        || !skip.is_empty()
+        || show_next
+        || counting
+        || asking;
+    crate::quality_view::set_obscured(covered);
+    with_global(|p| {
+        p.set_chapter(chapter.into());
+        p.set_skip_kind(skip.into());
+        p.set_show_next(show_next);
+        p.set_up_next(if counting { remaining } else { -1 });
+        p.set_asking(asking);
+    });
+    if start_next && let Some(id) = next {
+        start(
+            id,
+            Start {
+                automatic: true,
+                ..Start::default()
+            },
+        );
+    }
 }
 
 fn notice(p: serde_json::Value) {
@@ -607,6 +1520,8 @@ fn notice(p: serde_json::Value) {
                         n.plan_subtitles = subs;
                     }
                 });
+                crate::quality_view::on_plan(&p);
+                LIVE.with(|l| l.borrow_mut().plan = Some(p));
                 menus();
                 party::on_session(session);
             });
@@ -619,43 +1534,45 @@ fn notice(p: serde_json::Value) {
             crate::app::on_ui(move |main| {
                 let text = main.global::<crate::Errors>().invoke_message(c.into(), m.into());
                 if fatal {
+                    set_sleep(Sleep::Off);
                     on_player(move |w| {
                         let p = w.global::<PlayerGlobal>();
                         p.set_error(text);
                         p.set_loading(false);
                     });
                 } else {
-                    toast(text);
+                    crate::app::toast(text);
                 }
             });
         }
         "ended" => {
             let _ = slint::invoke_from_event_loop(ended);
-            crate::events::refresh_soon(std::time::Duration::from_secs(1), std::time::Duration::from_secs(5));
+            crate::events::refresh_soon(Duration::from_secs(1), Duration::from_secs(5));
         }
         "stopped" => {
             let _ = slint::invoke_from_event_loop(|| party::on_session(None));
-            crate::events::refresh_soon(std::time::Duration::from_secs(1), std::time::Duration::from_secs(5));
+            crate::events::refresh_soon(Duration::from_secs(1), Duration::from_secs(5));
         }
         _ => {}
     }
 }
 
-/// Autoplay: the next episode, or an audiobook's next part, starts when the file ends.
+/// Autoplay: the next episode starts when the file ends, unless the countdown already started it, the viewer
+/// cancelled it, the sleep timer is set to this episode or "Are you still watching?" is due.
 fn ended() {
-    let autoplay = ctx()
-        .state::<crate::settings::SettingsStore>()
-        .current()
-        .player
-        .autoplay_next;
-    let next = NOW.with(|n| {
-        let n = n.borrow();
-        let n = n.as_ref()?;
-        let i = n.episodes.iter().position(|e| e.content_id == n.watch.content_id)?;
-        n.episodes.get(i + 1).map(|e| e.content_id.clone())
+    let s = settings();
+    let (go, streak) = LIVE.with(|l| {
+        let l = l.borrow();
+        let due = s.player.still_watching_after > 0 && l.streak >= s.player.still_watching_after;
+        (
+            !l.starting && !l.fired && !l.cancelled && l.sleep != Sleep::Episode && !due,
+            l.streak,
+        )
     });
-    // shortcut: no "Are you still watching?" prompt or sleep timer yet; autoplay runs on until the season ends.
-    if autoplay
+    let next = NOW.with(|n| n.borrow().as_ref()?.neighbour(1).map(|e| e.content_id.clone()));
+    tracing::debug!(go, streak, "playback ended");
+    if s.player.autoplay_next
+        && go
         && !party::active()
         && let Some(id) = next
     {
@@ -666,5 +1583,52 @@ fn ended() {
                 ..Start::default()
             },
         );
+    } else if !LIVE.with(|l| l.borrow().starting) {
+        set_sleep(Sleep::Off);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn marker(kind: &str, start: f64, end: f64) -> MarkerOccurrence {
+        MarkerOccurrence {
+            kind: kind.into(),
+            start_seconds: start,
+            end_seconds: end,
+        }
+    }
+
+    #[test]
+    fn up_next_starts_at_final_credits_only() {
+        assert_eq!(up_next_start(&[], 1000.0), 980.0);
+        assert_eq!(up_next_start(&[marker("credits", 900.0, 995.0)], 1000.0), 900.0);
+        // Credits with an epilogue after them do not start the countdown.
+        assert_eq!(up_next_start(&[marker("credits", 800.0, 900.0)], 1000.0), 980.0);
+        // Never later than end − 12 s.
+        assert_eq!(up_next_start(&[marker("credits", 995.0, 1000.0)], 1000.0), 988.0);
+    }
+
+    #[test]
+    fn chapters_and_keys() {
+        let starts = [0.0, 100.0, 200.0];
+        assert_eq!(chapter_target(&starts, 150.0, true), Some(200.0));
+        assert_eq!(chapter_target(&starts, 150.0, false), Some(100.0));
+        assert_eq!(chapter_target(&starts, 101.0, false), Some(0.0));
+        assert_eq!(chapter_target(&starts, 250.0, true), None);
+        assert_eq!(action_for("Shift+ArrowLeft"), Some("seek-back-small"));
+        assert_eq!(action_for("Z"), Some("sub-delay-up"));
+        assert_eq!(
+            key_from_activity(Some(0x25), None, true).as_deref(),
+            Some("Shift+ArrowLeft")
+        );
+        assert_eq!(key_from_activity(Some(0x41), None, false).as_deref(), Some("a"));
+        assert_eq!(key_from_activity(None, Some("#"), true).as_deref(), Some("#"));
+        let left = char::from(slint::platform::Key::LeftArrow).to_string();
+        assert_eq!(key_name(&left, false, false).as_deref(), Some("ArrowLeft"));
+        assert_eq!(key_name(" ", false, false).as_deref(), Some("Space"));
+        assert_eq!(sleep_countdown(Duration::from_millis(3_661_000)), "1:01:01");
+        assert_eq!(sleep_countdown(Duration::from_millis(59_001)), "1:00");
     }
 }

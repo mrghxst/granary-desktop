@@ -95,14 +95,20 @@ pub fn spawn_page<T: Send + 'static>(
 }
 
 pub fn toast(text: impl Into<slint::SharedString>) {
+    static SHOWN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let text = text.into();
+    crate::player::mirror(text.clone());
     on_ui(move |w| {
         let t = w.global::<Toast>();
         t.set_text(text);
         t.set_shown(true);
+        // A newer message keeps its full time.
+        let mine = SHOWN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
         let weak = w.as_weak();
         slint::Timer::single_shot(std::time::Duration::from_secs(4), move || {
-            if let Some(w) = weak.upgrade() {
+            if let Some(w) = weak.upgrade()
+                && SHOWN.load(std::sync::atomic::Ordering::SeqCst) == mine
+            {
                 w.global::<Toast>().set_shown(false);
             }
         });
