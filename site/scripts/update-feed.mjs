@@ -1,9 +1,11 @@
-// Writes the in-app update feed (ADR-0015): the latest.json of the highest published vX.Y.Z release that has one.
-// Pre-releases count (every Granary release is one); drafts and -dev builds never do. No release with a feed
-// entry yet: nothing is written and installed apps simply find no update.
+// Writes the in-app update feeds (ADR-0015): <out-file> gets the latest.json of the highest published vX.Y.Z release
+// that has one, beta.json next to it the highest including vX.Y.Z-<pre> tags (the "Include beta versions" setting).
+// GitHub pre-release status does not matter (every Granary release is one); drafts and -dev builds never count.
+// No release with a feed entry yet: that file is not written and installed apps simply find no update.
 // usage: node site/scripts/update-feed.mjs <owner/repo> <out-file>
 import { mkdir, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
+import { compareTags, parseTag } from "./release-tag.mjs";
 
 const [repo, out] = process.argv.slice(2);
 if (!repo || !out) {
@@ -25,30 +27,27 @@ const res = await fetch(
 if (!res.ok) throw new Error(`releases: HTTP ${String(res.status)}`);
 const releases = await res.json();
 
-const semver = (tag) =>
-  /^v(\d+)\.(\d+)\.(\d+)$/.exec(tag)?.slice(1).map(Number);
-const newer = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
-
 const candidates = releases
   .filter(
     (r) =>
       !r.draft &&
-      semver(r.tag_name) &&
+      parseTag(r.tag_name) &&
       r.assets.some((a) => a.name === "latest.json"),
   )
-  .sort((a, b) => newer(semver(b.tag_name), semver(a.tag_name)));
+  .sort((a, b) => compareTags(parseTag(b.tag_name), parseTag(a.tag_name)));
 
-const best = candidates[0];
-if (!best) {
+const stable = candidates.find((r) => !parseTag(r.tag_name).pre.length);
+const beta = candidates[0];
+for (const [best, file] of [
+  [stable, out],
+  [beta, join(dirname(out), "beta.json")],
+]) {
+  if (best) await writeFeed(best, file);
   // No process.exit here: with fetch handles still open it trips a libuv assertion on Windows.
-  console.log(
-    "no published release with latest.json yet; no update feed written",
-  );
-} else {
-  await writeFeed(best);
+  else console.log(`no published release for ${file} yet; not written`);
 }
 
-async function writeFeed(best) {
+async function writeFeed(best, out) {
   const asset = best.assets.find((a) => a.name === "latest.json");
   const feedRes = await fetch(asset.browser_download_url, {
     headers: { "User-Agent": "granary-pages" },
@@ -69,5 +68,5 @@ async function writeFeed(best) {
 
   await mkdir(dirname(out), { recursive: true });
   await writeFile(out, `${JSON.stringify(feed, null, 2)}\n`);
-  console.log(`update feed: ${best.tag_name}`);
+  console.log(`update feed ${out}: ${best.tag_name}`);
 }

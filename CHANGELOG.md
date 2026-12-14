@@ -5,6 +5,11 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Settings: "Include beta versions" lets automatic updates offer pre-releases. The site now publishes a
+  second update feed, `updates/beta.json`, with the newest release of any kind; `latest.json` lists only stable
+  releases.
+
 ### Changed
 - Native app: screens look like the WebView build again. Audiobooks get their own title page (cover with Listen or
   Resume, progress, Length, Chapters, Released and Publisher, chapters with start, length and time left). Cast is

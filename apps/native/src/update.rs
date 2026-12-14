@@ -116,7 +116,11 @@ pub async fn check(app: &AppHandle) -> UpdateStatus {
 
 async fn check_and_download(app: &AppHandle) -> Result<UpdateStatus, String> {
     set(app, UpdateStatus::Checking);
-    let url = test_feed().unwrap_or_else(|| feed::ENDPOINT.to_owned());
+    let beta = match app.try_state::<crate::settings::SettingsStore>() {
+        Some(store) => store.get().await.update_beta,
+        None => false,
+    };
+    let url = test_feed().unwrap_or_else(|| (if beta { feed::BETA_ENDPOINT } else { feed::ENDPOINT }).to_owned());
     let Some(update) = feed::check(&url, app.version()).await? else {
         tracing::info!("no update available");
         return Ok(UpdateStatus::UpToDate);
@@ -249,6 +253,8 @@ mod feed {
     use serde::Deserialize;
 
     pub const ENDPOINT: &str = "https://mrghxst.github.io/granary-desktop/updates/latest.json";
+    /// The newest release including pre-releases (site/scripts/update-feed.mjs).
+    pub const BETA_ENDPOINT: &str = "https://mrghxst.github.io/granary-desktop/updates/beta.json";
     /// The release signing key (public half), unchanged from the Tauri builds so existing installs keep updating.
     const PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVBOEE2RDZGRjY0NzFBQjQKUldTMEdrZjJiMjJLV3VPZlRmSVdlT0daS2RDWllFcWJIUGlVTng1WU1wbDU5SnpvLzB6cHEyVzUK";
     const PLATFORM: &str = "windows-x86_64";
@@ -417,6 +423,10 @@ mod tests {
         assert!(!feed::newer("0.8.3", "0.8.3").unwrap());
         assert!(!feed::newer("0.8.2", "0.8.3").unwrap());
         assert!(feed::newer("garbage", "0.8.3").is_err());
+        assert!(feed::newer("2.0.0-beta.4", "2.0.0-beta.3").unwrap());
+        assert!(feed::newer("2.0.0-beta.10", "2.0.0-beta.9").unwrap());
+        assert!(feed::newer("2.0.0", "2.0.0-beta.4").unwrap());
+        assert!(!feed::newer("2.0.0-beta.4", "2.0.0").unwrap());
     }
 
     #[test]

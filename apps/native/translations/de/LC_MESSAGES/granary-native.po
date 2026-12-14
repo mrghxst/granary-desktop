@@ -1593,6 +1593,14 @@ msgid "Download updates automatically"
 msgstr "Updates automatisch laden"
 
 #: apps/native/ui/pages/settings.slint
+msgid "Include beta versions"
+msgstr "Beta-Versionen einbeziehen"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Also offer pre-releases. They get new features first and may have more bugs."
+msgstr "Auch Vorabversionen anbieten. Sie bekommen neue Funktionen zuerst und können mehr Fehler haben."
+
+#: apps/native/ui/pages/settings.slint
 msgid "Downloading version {}"
 msgstr "Version {} wird geladen"
 

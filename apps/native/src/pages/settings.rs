@@ -291,6 +291,7 @@ fn general(r: &mut Rows, s: &Settings) {
         );
     }
     r.toggle("autoUpdate", "autoUpdate", Some("autoUpdateHint"), s.auto_update);
+    r.toggle("updateBeta", "updateBeta", Some("updateBetaHint"), s.update_beta);
 }
 
 fn servers(r: &mut Rows, p: &Prefs, page: &Page) {
@@ -868,6 +869,7 @@ fn toggled(key: &str, on: bool) {
         "themeMusic" => s.theme_music = on,
         "themeMusicLoop" => s.theme_music_loop = on,
         "autoUpdate" => s.auto_update = on,
+        "updateBeta" => s.update_beta = on,
         "player.superResolution" => s.player.super_resolution = on,
         "player.rtxHdr" => s.player.rtx_hdr = on,
         "player.dolbyVision" => s.player.dolby_vision = on,

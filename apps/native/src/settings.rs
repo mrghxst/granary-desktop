@@ -23,6 +23,8 @@ pub struct Settings {
     pub theme_music_loop: bool,
     /// Check for new versions and download them in the background; installing waits for "Restart to update".
     pub auto_update: bool,
+    /// Also offer pre-releases (betas) as updates: the beta feed lists the newest release of any kind.
+    pub update_beta: bool,
     pub player: PlayerSettings,
     pub display: DisplaySettings,
     pub audio: AudioSettings,
@@ -152,6 +154,7 @@ impl Default for Settings {
             theme_music: false,
             theme_music_loop: false,
             auto_update: true,
+            update_beta: false,
             player: PlayerSettings::default(),
             display: DisplaySettings::default(),
             audio: AudioSettings::default(),
