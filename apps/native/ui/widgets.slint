@@ -63,8 +63,10 @@ export component FocusRing inherits Rectangle {
     background: transparent;
 }
 
-// Pill button. `primary` is the light fill, `secondary` the dark fill with a border, `ghost` text only.
+// Button with the WebView build's 8px corners (`pill` for its few rounded-full ones). `primary` is the light fill,
+// `secondary` the dark fill with a border, `ghost` text only.
 export component Button inherits Pressable {
+    in property <bool> pill;
     in property <string> text;
     in property <image> icon;
     in property <bool> has-icon: false;
@@ -76,7 +78,7 @@ export component Button inherits Pressable {
     min-width: content.preferred-width + 2 * pad;
     horizontal-stretch: 0;
     bg := Rectangle {
-        border-radius: self.height / 2;
+        border-radius: root.pill ? self.height / 2 : Theme.radius-sm;
         background: root.variant == "primary" ? (root.pressed ? Theme.primary.darker(15%) : root.hovered ? Theme.primary.darker(8%) : Theme.primary)
             : root.variant == "destructive" ? (root.hovered ? Theme.destructive.darker(10%) : Theme.destructive)
             : root.variant == "ghost" ? (root.hovered ? Theme.surface-hover : transparent)
@@ -109,7 +111,7 @@ export component Button inherits Pressable {
         target-width: parent.width;
         target-height: parent.height;
         shown: root.has-focus;
-        radius: root.height / 2;
+        radius: root.pill ? root.height / 2 : Theme.radius-sm;
     }
 }
 

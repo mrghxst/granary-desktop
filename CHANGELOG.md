@@ -11,6 +11,7 @@ follow [Semantic Versioning](https://semver.org/).
   grouped under Direction, Writers and Cast. Episodes are cards. Libraries have the Recommended, Library and
   Collections tabs. Person, Requests, Calendar, Favorites, Watchlist and History use the rounded tab bar, lists have
   their subtitles and All, Movies and Series. Poster tags wrap. Settings rows have the original spacing and dividers.
+  The home hero has the full backdrop and size again, and buttons have the original 8px corners.
 
 ## [2.0.0-beta.3] - 2026-12-14
 

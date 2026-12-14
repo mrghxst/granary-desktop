@@ -42,7 +42,9 @@ export component Hero inherits Rectangle {
     in property <Card> card;
     in property <string> overview;
     in property <image> backdrop;
-    height: max(300px, min(420px, self.width * 0.3));
+    // The WebView build's min-h-[18rem] / lg:min-h-[24rem].
+    property <bool> wide: self.width >= 900px;
+    height: max(self.wide ? 384px : 288px, body.preferred-height);
     border-radius: 16px;
     background: Theme.card;
     border-width: 1px;
@@ -51,30 +53,27 @@ export component Hero inherits Rectangle {
     accessible-role: groupbox;
     accessible-label: card.title;
     Image {
-        x: parent.width * 0.25;
-        width: parent.width * 0.75;
+        width: parent.width;
         height: parent.height;
         source: root.backdrop;
         image-fit: cover;
-        opacity: 0.75;
+        opacity: 0.6;
     }
     Rectangle {
-        background: @linear-gradient(90deg, Theme.card 0%, Theme.card 28%, Theme.card.with-alpha(0.7) 50%, transparent 85%);
+        background: @linear-gradient(90deg, Theme.background 0%, Theme.background.with-alpha(0.7) 50%, transparent 100%);
     }
-    Rectangle {
-        background: @linear-gradient(0deg, Theme.card.with-alpha(0.6) 0%, transparent 40%);
-    }
-    VerticalLayout {
-        x: 40px;
-        width: min(640px, parent.width - 80px);
-        padding-bottom: 36px;
-        spacing: 14px;
+    body := VerticalLayout {
+        x: root.wide ? 40px : 24px;
+        width: min(672px, parent.width - 2 * self.x);
+        padding-top: root.wide ? 40px : 24px;
+        padding-bottom: root.wide ? 40px : 24px;
+        spacing: 16px;
         alignment: end;
         Text {
             text: root.card.title;
-            font-size: Theme.text-5xl;
-            font-weight: 700;
-            letter-spacing: -0.5px;
+            font-size: root.wide ? 48px : Theme.text-3xl;
+            font-weight: 600;
+            letter-spacing: root.wide ? -1.2px : -0.75px;
             color: Theme.foreground;
             wrap: word-wrap;
         }

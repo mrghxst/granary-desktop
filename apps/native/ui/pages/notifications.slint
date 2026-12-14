@@ -72,7 +72,7 @@ component NoticeRow inherits Pressable {
                 }
             }
             Rectangle {
-                width: 40px;
+                width: 48px;
                 border-radius: 6px;
                 clip: true;
                 background: Theme.surface-raised;
@@ -138,6 +138,7 @@ export component NotificationsPage inherits VerticalLayout {
         if Inbox.any-unread: Button {
             y: (parent.height - self.height) / 2;
             variant: "secondary";
+            pill: true;
             text: @tr("Mark all read");
             icon: Icons.check-check;
             has-icon: true;
