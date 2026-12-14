@@ -345,6 +345,7 @@ fn fetch(w: &AppWindow) {
             g.busy = false;
             match r {
                 Ok(page) => {
+                    crate::app::set_offline(false);
                     let from = g.items.len();
                     g.cursor = page.page.and_then(|p| p.next_cursor);
                     g.done = g.cursor.is_none() || page.items.is_empty();
@@ -359,6 +360,9 @@ fn fetch(w: &AppWindow) {
                 }
                 Err(e) => {
                     g.done = true;
+                    if matches!(e.code.as_str(), "network" | "offline" | "timeout") {
+                        crate::app::set_offline(true);
+                    }
                     if !crate::app::reauth(&e) {
                         b.set_error(
                             w.global::<crate::Errors>()
@@ -470,14 +474,9 @@ pub fn load(w: &AppWindow, route: &Route) {
         Route::Search { q } => {
             reset_header(w, q);
             b.set_title(q.as_str().into());
+            b.set_tabs(search_tabs(w, "all"));
             b.set_empty_text(w.global::<Strings>().invoke_no_results(q.as_str().into()));
-            restart(
-                w,
-                CatalogQueryArgs {
-                    q: Some(q.clone()),
-                    ..CatalogQueryArgs::default()
-                },
-            );
+            restart(w, search_query(q, "all"));
         }
         Route::Library { id, .. } => {
             let name = super::library::library(id).map(|l| l.name).unwrap_or_default();
@@ -525,6 +524,15 @@ pub fn load(w: &AppWindow, route: &Route) {
 }
 
 const KINDS: [&str; 3] = ["all", "movie", "series"];
+const SEARCH_KINDS: [(&str, &str); 7] = [
+    ("all", "video_with_episodes"),
+    ("movie", "movie"),
+    ("series", "series"),
+    ("episode", "episode"),
+    ("audiobook", "audiobook"),
+    ("ebook", "ebook"),
+    ("manga", "manga"),
+];
 
 /// A person's tabs with `kind` picked.
 fn person_tabs(w: &AppWindow, kind: &str) -> ModelRc<Choice> {
@@ -533,6 +541,27 @@ fn person_tabs(w: &AppWindow, kind: &str) -> ModelRc<Choice> {
         .map(|k| (k.to_string(), label(w, &format!("kind:{k}"))))
         .collect();
     choices(list, kind)
+}
+
+/// Search type filter tabs (matches the WebView build's Search.tsx).
+fn search_tabs(w: &AppWindow, kind: &str) -> ModelRc<Choice> {
+    let list = SEARCH_KINDS
+        .iter()
+        .map(|(k, _)| ((*k).to_owned(), label(w, &format!("kind:{k}"))))
+        .collect();
+    choices(list, kind)
+}
+
+fn search_query(q: &str, kind: &str) -> CatalogQueryArgs {
+    let item_type = SEARCH_KINDS
+        .iter()
+        .find(|(k, _)| *k == kind)
+        .map_or("video_with_episodes", |(_, t)| *t);
+    CatalogQueryArgs {
+        q: Some(q.to_owned()),
+        kind: Some(item_type.to_owned()),
+        ..CatalogQueryArgs::default()
+    }
 }
 
 /// Favorites, watchlist or history, in the list's own order, of one kind or all.
@@ -839,13 +868,20 @@ pub fn wire(w: &AppWindow) {
     let weak = w.as_weak();
     b.on_tab(move |kind| {
         let Some(w) = weak.upgrade() else { return };
+        let (person, source, q_text) = GRID.with(|g| {
+            let q = &g.borrow().query;
+            (q.person_id.clone(), q.source.clone().unwrap_or_default(), q.q.clone())
+        });
+        if let Some(q_text) = q_text
+            && SEARCH_KINDS.iter().any(|(k, _)| *k == kind.as_str())
+        {
+            w.global::<Browse>().set_tabs(search_tabs(&w, &kind));
+            restart(&w, search_query(&q_text, &kind));
+            return;
+        }
         if !KINDS.contains(&kind.as_str()) {
             return;
         }
-        let (person, source) = GRID.with(|g| {
-            let q = &g.borrow().query;
-            (q.person_id.clone(), q.source.clone().unwrap_or_default())
-        });
         let query = match person {
             Some(id) => person_query(&id, &kind),
             None if ["favorites", "watchlist", "history"].contains(&source.as_str()) => list_query(&source, &kind),

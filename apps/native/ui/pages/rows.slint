@@ -12,39 +12,40 @@ import { Pressable, FocusRing } from "../widgets.slint";
 export component Segmented inherits Rectangle {
     in property <[Choice]> choices;
     callback picked(string);
-    height: 40px;
+    height: 38px;
     width: tabs.preferred-width + 8px;
-    border-radius: 20px;
+    border-radius: 19px;
+    background: Theme.card;
     border-width: 1px;
     border-color: Theme.border;
     accessible-role: tab-list;
     tabs := HorizontalLayout {
         x: 4px;
         y: 4px;
-        height: 32px;
-        spacing: 4px;
+        height: 30px;
+        spacing: 2px;
         for t in root.choices: pill := Pressable {
-            width: name.preferred-width + 32px;
+            width: name.preferred-width + 28px;
             label: t.label;
             accessible-role: tab;
             accessible-item-selected: t.selected;
             clicked => { root.picked(t.value); }
             Rectangle {
-                border-radius: 16px;
-                background: t.selected ? Theme.foreground : transparent;
+                border-radius: 15px;
+                background: t.selected ? Theme.primary : pill.hovered ? Theme.surface-hover : transparent;
                 animate background { duration: Theme.pace; }
                 name := Text {
                     text: t.label;
                     font-size: Theme.text-sm;
-                    font-weight: 500;
-                    color: t.selected ? Theme.background : pill.hovered ? Theme.foreground : Theme.muted-foreground;
+                    font-weight: t.selected ? 600 : 500;
+                    color: t.selected ? Theme.primary-foreground : pill.hovered ? Theme.foreground : Theme.muted-foreground;
                 }
             }
             FocusRing {
                 target-width: parent.width;
                 target-height: parent.height;
                 shown: pill.has-focus;
-                radius: 16px;
+                radius: 15px;
             }
         }
     }
@@ -105,6 +106,7 @@ export component RowsPage inherits VerticalLayout {
                     text: Rows.kind == "library" ? Rows.title : root.collections ? @tr("Collections") : @tr("For You");
                     font-size: Theme.text-3xl;
                     font-weight: 700;
+                    letter-spacing: -0.7px;
                     color: Theme.foreground;
                     overflow: elide;
                 }
@@ -153,8 +155,10 @@ export component RowsPage inherits VerticalLayout {
     }
     if !Rows.loading && Rows.error == "" && Rows.sections.length == 0: Rectangle {
         height: 240px;
-        border-radius: 16px;
+        border-radius: Theme.radius-lg;
         background: Theme.card;
+        border-width: 1px;
+        border-color: Theme.border;
         VerticalLayout {
             alignment: center;
             spacing: 10px;

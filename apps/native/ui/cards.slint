@@ -37,10 +37,11 @@ component TagPill inherits Rectangle {
 
 export component PosterCard inherits Rectangle {
     in property <Card> card;
-    // Width of the artwork; height follows the shape.
+    // Width of the artwork; height follows the shape. Top 4px headroom lets the poster lift cleanly without shifting
+    // the caption or overflowing the card's own bounding box.
     in property <length> card-width: card.wide ? 288px : 160px;
     width: card-width;
-    height: art.height + 8px + caption.preferred-height;
+    height: root.art-height + 12px + caption.preferred-height;
     property <length> art-height: card.wide ? card-width * 9 / 16 : card.square ? card-width : card-width * 3 / 2;
 
     ContextMenuArea {
@@ -78,7 +79,7 @@ export component PosterCard inherits Rectangle {
 
             art := Rectangle {
                 x: 0;
-                y: press.hovered ? 0 : 4px;
+                y: press.hovered ? 1px : 4px;
                 width: root.card-width;
                 height: root.art-height;
                 border-radius: Theme.radius;
@@ -114,11 +115,30 @@ export component PosterCard inherits Rectangle {
                     image-fit: cover;
                     image-rendering: smooth;
                 }
-                // Hairline edge, as on the web app's cards.
+                // Play badge on thumbnails that play directly (trailers, extras, continue watching).
+                if press.hovered && (card.kind == "trailer" || card.kind == "extra" || card.wide): Rectangle {
+                    background: black.with-alpha(0.28);
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 20px;
+                        background: white.with-alpha(0.92);
+                        drop-shadow-blur: 16px;
+                        drop-shadow-offset-y: 4px;
+                        drop-shadow-color: black.with-alpha(0.45);
+                        Icon {
+                            x: (parent.width - self.width) / 2 + 1px;
+                            source: Icons.play-filled;
+                            size: 16px;
+                            tint: #111114;
+                        }
+                    }
+                }
+                // Hairline edge, brightening cleanly on hover.
                 Rectangle {
                     border-radius: Theme.radius;
                     border-width: 1px;
-                    border-color: white.with-alpha(press.hovered ? 0.16 : 0.07);
+                    border-color: white.with-alpha(press.hovered ? 0.22 : 0.07);
                     animate border-color { duration: Theme.pace; }
                 }
                 // Up to three tags that wrap like the WebView build's flex row: a tag that does not fit starts a new line.
@@ -181,12 +201,12 @@ export component PosterCard inherits Rectangle {
                 radius: Theme.radius;
             }
             caption := VerticalLayout {
-                y: art.y + art.height + 8px;
+                y: root.art-height + 12px;
                 width: root.card-width;
                 height: self.preferred-height;
                 padding-left: 2px;
                 padding-right: 2px;
-                spacing: 1px;
+                spacing: 2px;
                 Text {
                     text: card.title;
                     overflow: elide;
@@ -218,6 +238,8 @@ export component MediaRow inherits VerticalLayout {
     in property <Section> section;
     callback open-all(Section);
     callback near-end(Section);
+    // Smooth animation applies only to arrow-button paging; dragging stays 1:1 with the pointer.
+    property <bool> smooth: false;
     spacing: 10px;
     accessible-role: list;
     accessible-label: section.title;
@@ -233,11 +255,12 @@ export component MediaRow inherits VerticalLayout {
             min-width: title-row.preferred-width;
             clicked => { root.open-all(section); }
             title-row := HorizontalLayout {
-                spacing: 6px;
+                spacing: 8px;
                 Text {
                     text: section.title;
                     font-size: Theme.text-lg;
                     font-weight: 700;
+                    letter-spacing: -0.25px;
                     color: Theme.foreground;
                     vertical-alignment: center;
                 }
@@ -256,7 +279,7 @@ export component MediaRow inherits VerticalLayout {
                         Icon {
                             y: (parent.height - self.height) / 2;
                             source: Icons.chevron-right;
-                            size: 16px;
+                            size: 15px;
                             tint: title.hovered ? Theme.foreground : Theme.muted-foreground;
                         }
                     }
@@ -276,7 +299,10 @@ export component MediaRow inherits VerticalLayout {
             size: 32px;
             label: @tr("Scroll left");
             enabled: flick.content-x < 0;
-            clicked => { flick.content-x = min(0px, flick.content-x + flick.width * 0.85); }
+            clicked => {
+                root.smooth = true;
+                flick.content-x = min(0px, flick.content-x + flick.width * 0.85);
+            }
         }
         IconButton {
             icon: Icons.chevron-right;
@@ -284,6 +310,7 @@ export component MediaRow inherits VerticalLayout {
             label: @tr("Scroll right");
             enabled: flick.content-x > flick.width - flick.content-width;
             clicked => {
+                root.smooth = true;
                 flick.content-x = max(flick.width - flick.content-width, flick.content-x - flick.width * 0.85);
                 if (flick.content-x - flick.width < flick.width - flick.content-width) {
                     root.near-end(section);
@@ -295,7 +322,7 @@ export component MediaRow inherits VerticalLayout {
         height: cards.preferred-height + 4px;
         content-width: cards.preferred-width;
         interactive: true;
-        animate content-x { duration: Theme.reduce-motion ? 0ms : 280ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+        animate content-x { duration: root.smooth && !Theme.reduce-motion ? 240ms : 0ms; easing: cubic-bezier(0.2, 0, 0, 1); }
         // A vertical wheel over the row still scrolls the page; a horizontal wheel or trackpad swipe scrolls the row.
         cards := HorizontalLayout {
             y: 0;
@@ -305,6 +332,7 @@ export component MediaRow inherits VerticalLayout {
             }
         }
         flicked => {
+            root.smooth = false;
             if (self.content-x < self.width - self.content-width + self.width) {
                 root.near-end(section);
             }

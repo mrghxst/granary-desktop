@@ -308,7 +308,7 @@ component Round inherits Pressable {
     height: size;
     // The book screen never hides its controls.
     enabled: Player.bars || Player.book;
-    changed hovered => { Player.hovered += self.hovered ? 1 : -1; }
+    changed hovered => { Player.hovered = max(0, Player.hovered + (self.hovered ? 1 : -1)); }
     Rectangle {
         border-radius: root.size / 2;
         background: root.hovered ? white.with-alpha(0.16) : transparent;
@@ -341,10 +341,13 @@ component Panel inherits Rectangle {
     callback closed();
     width: 400px;
     height: min(body.preferred-height + 52px, root.room);
-    border-radius: 16px;
-    background: #0d0d10f2;
+    border-radius: Theme.radius-lg;
+    background: #0e0e12f4;
     border-width: 1px;
-    border-color: white.with-alpha(0.1);
+    border-color: white.with-alpha(0.12);
+    drop-shadow-blur: 32px;
+    drop-shadow-offset-y: 12px;
+    drop-shadow-color: black.with-alpha(0.6);
     clip: true;
     // Clicks inside the panel stay here.
     TouchArea { }
@@ -688,7 +691,7 @@ component SeekBar inherits Rectangle {
     }
     drag := TouchArea {
         mouse-cursor: pointer;
-        changed has-hover => { Player.hovered += self.has-hover ? 1 : -1; }
+        changed has-hover => { Player.hovered = max(0, Player.hovered + (self.has-hover ? 1 : -1)); }
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) {
                 root.drag-value = clamp(self.mouse-x / root.width, 0, 1);
@@ -2080,7 +2083,7 @@ export component PlayerWindow inherits Window {
                     width: chip-row.preferred-width + 26px;
                     enabled: Player.bars;
                     label: @tr("{}. Quality and how this plays", Player.method-text(Player.method, Player.method-summary));
-                    changed hovered => { Player.hovered += self.hovered ? 1 : -1; }
+                    changed hovered => { Player.hovered = max(0, Player.hovered + (self.hovered ? 1 : -1)); }
                     clicked => { Player.menu = Player.menu == "quality" ? "" : "quality"; }
                     Rectangle {
                         border-radius: 16px;
@@ -2197,7 +2200,7 @@ export component PlayerWindow inherits Window {
                         label: Player.muted ? @tr("Unmute") : @tr("Mute");
                         clicked => { Player.toggle-mute(); }
                     }
-                    if !Player.mini: Rectangle {
+                    if !Player.mini: vol := Rectangle {
                         width: 100px;
                         accessible-role: slider;
                         accessible-label: @tr("Volume");
@@ -2206,20 +2209,32 @@ export component PlayerWindow inherits Window {
                         accessible-value-maximum: 100;
                         accessible-action-increment => { Player.action("volume-up"); }
                         accessible-action-decrement => { Player.action("volume-down"); }
+                        property <float> level: Player.muted ? 0 : clamp(Player.volume / 100, 0, 1);
                         Rectangle {
                             y: (parent.height - self.height) / 2;
-                            height: 4px;
-                            border-radius: 2px;
-                            background: white.with-alpha(0.25);
+                            height: vol-touch.has-hover || vol-touch.pressed ? 5px : 4px;
+                            border-radius: 2.5px;
+                            background: white.with-alpha(0.24);
+                            animate height { duration: Theme.pace; }
                             Rectangle {
                                 x: 0;
-                                width: parent.width * (Player.muted ? 0 : clamp(Player.volume / 100, 0, 1));
-                                border-radius: 2px;
+                                width: parent.width * vol.level;
+                                border-radius: 2.5px;
                                 background: white;
                             }
                         }
-                        TouchArea {
+                        Rectangle {
+                            x: parent.width * vol.level - self.width / 2;
+                            y: (parent.height - self.height) / 2;
+                            width: vol-touch.has-hover || vol-touch.pressed ? 12px : 0;
+                            height: self.width;
+                            border-radius: self.width / 2;
+                            background: white;
+                            animate width { duration: Theme.pace; }
+                        }
+                        vol-touch := TouchArea {
                             mouse-cursor: pointer;
+                            changed has-hover => { Player.hovered = max(0, Player.hovered + (self.has-hover ? 1 : -1)); }
                             clicked => { Player.set-volume(clamp(self.mouse-x / parent.width, 0, 1) * 100); }
                             moved => {
                                 if (self.pressed) {
@@ -2507,14 +2522,17 @@ export component PlayerWindow inherits Window {
         if Player.help-open: Help { }
 
         if Player.context-open: Rectangle {
-            x: min(Player.context-at.x, parent.width - self.width - 8px);
-            y: min(Player.context-at.y, parent.height - self.height - 8px);
-            width: 220px;
-            height: items.preferred-height;
-            border-radius: Theme.radius-sm;
-            background: #0c0c0ef5;
+            width: 224px;
+            height: 6 * 36px + 12px;
+            x: max(8px, min(Player.context-at.x, parent.width - self.width - 8px));
+            y: max(8px, min(Player.context-at.y, parent.height - self.height - 8px));
+            border-radius: Theme.radius;
+            background: #0e0e12f6;
             border-width: 1px;
-            border-color: white.with-alpha(0.1);
+            border-color: white.with-alpha(0.12);
+            drop-shadow-blur: 28px;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-color: black.with-alpha(0.6);
             accessible-role: list;
             accessible-label: @tr("Player menu");
             TouchArea { }

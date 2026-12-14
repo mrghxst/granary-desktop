@@ -10,8 +10,9 @@ use crate::settings::{MonitorSettings, Settings};
 use crate::update::UpdateStatus;
 use crate::{AppWindow, CardActions, Choice, Prefs, Setting, SettingGroup, Theme};
 use granary_silo_api::playback::PlaybackConnection;
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use std::cell::RefCell;
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 const QUALITY_PREFERRED: &str = "playback.preferred_quality";
 const QUALITY_BITRATE: &str = "playback.max_bitrate_kbps";
@@ -38,8 +39,15 @@ struct Page {
     busy: bool,
 }
 
+struct LiveModels {
+    groups: Rc<VecModel<SettingGroup>>,
+    rows: Vec<(String, Rc<VecModel<Setting>>)>,
+}
+
 thread_local! {
     static PAGE: RefCell<Page> = RefCell::new(Page::default());
+    static APPLIED_LANG: Cell<&'static str> = const { Cell::new("") };
+    static MODELS: RefCell<Option<LiveModels>> = const { RefCell::new(None) };
 }
 
 fn window() -> Option<AppWindow> {
@@ -47,10 +55,22 @@ fn window() -> Option<AppWindow> {
 }
 
 /// Apply the settings that change the whole UI (language, theme, poster tags).
+/// Only switches the bundled translation when the effective language actually changed — calling
+/// `select_bundled_translation` unconditionally invalidates every `@tr(...)` binding and causes a full-window repaint.
 pub fn apply(w: &AppWindow, s: &Settings) {
-    w.global::<Theme>().set_true_black(s.theme == "true-black");
-    w.global::<CardActions>().set_show_tags(s.poster_tags);
-    let _ = slint::select_bundled_translation(ui_language(&s.language, sys_locale::get_locale().as_deref()));
+    let want_black = s.theme == "true-black";
+    let theme = w.global::<Theme>();
+    if theme.get_true_black() != want_black {
+        theme.set_true_black(want_black);
+    }
+    let actions = w.global::<CardActions>();
+    if actions.get_show_tags() != s.poster_tags {
+        actions.set_show_tags(s.poster_tags);
+    }
+    let lang = ui_language(&s.language, sys_locale::get_locale().as_deref());
+    if APPLIED_LANG.with(|l| l.replace(lang) != lang) {
+        let _ = slint::select_bundled_translation(lang);
+    }
 }
 
 /// The bundled language to show: German for a German choice or system, English ("en" = the source strings) otherwise.
@@ -209,6 +229,158 @@ impl Rows<'_> {
     }
 }
 
+fn same_choices(a: &ModelRc<Choice>, b: &ModelRc<Choice>) -> bool {
+    if a.row_count() != b.row_count() {
+        return false;
+    }
+    for i in 0..a.row_count() {
+        let (Some(x), Some(y)) = (a.row_data(i), b.row_data(i)) else {
+            return false;
+        };
+        if x.value != y.value || x.label != y.label || x.selected != y.selected {
+            return false;
+        }
+    }
+    true
+}
+
+fn same_setting(a: &Setting, b: &Setting) -> bool {
+    a.key == b.key
+        && a.kind == b.kind
+        && a.label == b.label
+        && a.hint == b.hint
+        && a.value == b.value
+        && a.shown == b.shown
+        && a.on == b.on
+        && a.enabled == b.enabled
+        && a.extra == b.extra
+        && same_choices(&a.choices, &b.choices)
+}
+
+fn patch_rows(live: &Rc<VecModel<Setting>>, next: &[Setting]) {
+    let same_shape = live.row_count() == next.len()
+        && next
+            .iter()
+            .enumerate()
+            .all(|(i, n)| live.row_data(i).is_some_and(|o| o.key == n.key && o.kind == n.kind));
+    if same_shape {
+        for (i, n) in next.iter().enumerate() {
+            let changed = live.row_data(i).is_none_or(|o| !same_setting(&o, n));
+            if changed {
+                live.set_row_data(i, n.clone());
+            }
+        }
+        return;
+    }
+    // Diff minimally by common prefix and suffix so untouched rows keep their widget state and animations.
+    let old_len = live.row_count();
+    let new_len = next.len();
+    let mut prefix = 0;
+    while prefix < old_len
+        && prefix < new_len
+        && live
+            .row_data(prefix)
+            .is_some_and(|o| o.key == next[prefix].key && o.kind == next[prefix].kind)
+    {
+        if live.row_data(prefix).is_none_or(|o| !same_setting(&o, &next[prefix])) {
+            live.set_row_data(prefix, next[prefix].clone());
+        }
+        prefix += 1;
+    }
+    let mut suffix = 0;
+    while suffix < (old_len - prefix)
+        && suffix < (new_len - prefix)
+        && live
+            .row_data(old_len - 1 - suffix)
+            .is_some_and(|o| o.key == next[new_len - 1 - suffix].key && o.kind == next[new_len - 1 - suffix].kind)
+    {
+        let old_i = old_len - 1 - suffix;
+        let new_i = new_len - 1 - suffix;
+        if live.row_data(old_i).is_none_or(|o| !same_setting(&o, &next[new_i])) {
+            live.set_row_data(old_i, next[new_i].clone());
+        }
+        suffix += 1;
+    }
+    let old_mid_end = old_len - suffix;
+    let new_mid_end = new_len - suffix;
+    let common_mid = (old_mid_end - prefix).min(new_mid_end - prefix);
+    for k in 0..common_mid {
+        live.set_row_data(prefix + k, next[prefix + k].clone());
+    }
+    if old_mid_end - prefix > common_mid {
+        for _ in 0..(old_mid_end - prefix - common_mid) {
+            live.remove(prefix + common_mid);
+        }
+    } else if new_mid_end - prefix > common_mid {
+        for k in common_mid..(new_mid_end - prefix) {
+            live.insert(prefix + k, next[prefix + k].clone());
+        }
+    }
+}
+
+fn sync_groups(p: &Prefs, next: Vec<SettingGroup>) {
+    MODELS.with(|cell| {
+        let mut guard = cell.borrow_mut();
+        let next_rows_vec: Vec<(String, SharedString, SharedString, Vec<Setting>)> = next
+            .into_iter()
+            .map(|g| {
+                let rows: Vec<Setting> = (0..g.rows.row_count()).filter_map(|i| g.rows.row_data(i)).collect();
+                (g.id.to_string(), g.title, g.intro, rows)
+            })
+            .collect();
+
+        let same_ids = guard.as_ref().is_some_and(|m| {
+            m.rows.len() == next_rows_vec.len()
+                && m.rows
+                    .iter()
+                    .zip(next_rows_vec.iter())
+                    .all(|((id, _), (nid, ..))| id == nid)
+        });
+
+        if same_ids && let Some(m) = guard.as_mut() {
+            for (i, (_, title, intro, rows)) in next_rows_vec.into_iter().enumerate() {
+                patch_rows(&m.rows[i].1, &rows);
+                if let Some(mut cur) = m.groups.row_data(i)
+                    && (cur.title != title || cur.intro != intro)
+                {
+                    cur.title = title;
+                    cur.intro = intro;
+                    m.groups.set_row_data(i, cur);
+                }
+            }
+            return;
+        }
+
+        // Reuse existing per-group row models by group id when groups are added/removed (e.g. during async load).
+        let mut existing: std::collections::HashMap<String, Rc<VecModel<Setting>>> =
+            guard.take().map(|m| m.rows.into_iter().collect()).unwrap_or_default();
+
+        let groups_model = Rc::new(VecModel::default());
+        let mut rows_index = Vec::with_capacity(next_rows_vec.len());
+        for (id, title, intro, rows) in next_rows_vec {
+            let row_model = match existing.remove(&id) {
+                Some(live) => {
+                    patch_rows(&live, &rows);
+                    live
+                }
+                None => Rc::new(VecModel::from(rows)),
+            };
+            groups_model.push(SettingGroup {
+                id: id.clone().into(),
+                title,
+                intro,
+                rows: ModelRc::from(row_model.clone()),
+            });
+            rows_index.push((id, row_model));
+        }
+        p.set_groups(ModelRc::from(groups_model.clone()));
+        *guard = Some(LiveModels {
+            groups: groups_model,
+            rows: rows_index,
+        });
+    });
+}
+
 fn render(w: &AppWindow) {
     let p = w.global::<Prefs>();
     let (about, groups) = PAGE.with(|page| {
@@ -220,8 +392,11 @@ fn render(w: &AppWindow) {
         };
         (page.about, groups)
     });
-    p.set_title(p.invoke_word(if about { "about.title" } else { "settings.title" }.into()));
-    p.set_groups(ModelRc::new(VecModel::from(groups)));
+    let title = p.invoke_word(if about { "about.title" } else { "settings.title" }.into());
+    if p.get_title() != title {
+        p.set_title(title);
+    }
+    sync_groups(&p, groups);
 }
 
 fn settings_groups(w: &AppWindow, p: &Prefs, page: &Page) -> Vec<SettingGroup> {
@@ -804,21 +979,32 @@ fn redraw() {
     }
 }
 
-/// Change the settings with `f` and save them; the page and the whole UI follow the saved value.
+/// Change the settings with `f` and save them; the page and the whole UI follow the saved value without
+/// tearing down the page controls.
 fn change(f: impl FnOnce(&mut Settings)) {
     let Some(mut s) = PAGE.with(|x| x.borrow().s.clone()) else {
         return;
     };
     f(&mut s);
     PAGE.with(|x| x.borrow_mut().s = Some(s.clone()));
-    redraw();
+    if let Some(w) = window() {
+        apply(&w, &s);
+        render(&w);
+    }
     spawn(
         crate::settings::settings_set(ctx().state(), ctx().state(), s),
         |w, r| match r {
             Ok(saved) => {
                 apply(w, &saved);
-                PAGE.with(|x| x.borrow_mut().s = Some(saved));
-                render(w);
+                let changed = PAGE.with(|x| {
+                    let mut x = x.borrow_mut();
+                    let diff = x.s.as_ref() != Some(&saved);
+                    x.s = Some(saved);
+                    diff
+                });
+                if changed {
+                    render(w);
+                }
             }
             Err(e) => show_error(w, &e),
         },
@@ -1093,6 +1279,61 @@ mod tests {
         assert_eq!(ui_language("system", None), "en");
         assert_eq!(ui_language("en", Some("de-DE")), "en");
         assert_eq!(ui_language("de", Some("en-US")), "de");
+    }
+
+    #[test]
+    fn patch_rows_updates_in_place_without_replacing_untouched_rows() {
+        let row = |k: &str, on: bool| Setting {
+            key: k.into(),
+            kind: "toggle".into(),
+            label: k.into(),
+            on,
+            enabled: true,
+            ..Setting::default()
+        };
+        let live = Rc::new(VecModel::from(vec![
+            row("posterTags", false),
+            row("themeMusic", false),
+            row("autoUpdate", true),
+        ]));
+        // Toggle themeMusic on and insert themeMusicLoop between themeMusic and autoUpdate.
+        let next = vec![
+            row("posterTags", false),
+            row("themeMusic", true),
+            row("themeMusicLoop", true),
+            row("autoUpdate", true),
+        ];
+        patch_rows(&live, &next);
+        let keys: Vec<(String, bool)> = (0..live.row_count())
+            .filter_map(|i| live.row_data(i).map(|r| (r.key.to_string(), r.on)))
+            .collect();
+        assert_eq!(
+            keys,
+            vec![
+                ("posterTags".into(), false),
+                ("themeMusic".into(), true),
+                ("themeMusicLoop".into(), true),
+                ("autoUpdate".into(), true),
+            ]
+        );
+        // Toggle themeMusic off and remove themeMusicLoop.
+        let back = vec![
+            row("posterTags", false),
+            row("themeMusic", false),
+            row("autoUpdate", true),
+        ];
+        patch_rows(&live, &back);
+        let keys: Vec<(String, bool)> = (0..live.row_count())
+            .filter_map(|i| live.row_data(i).map(|r| (r.key.to_string(), r.on)))
+            .collect();
+        assert_eq!(
+            keys,
+            vec![
+                ("posterTags".into(), false),
+                ("themeMusic".into(), false),
+                ("autoUpdate".into(), true),
+            ]
+        );
     }
 
     #[test]

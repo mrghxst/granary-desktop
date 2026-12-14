@@ -45,10 +45,10 @@ export component Hero inherits Rectangle {
     // The WebView build's min-h-[18rem] / lg:min-h-[24rem].
     property <bool> wide: self.width >= 900px;
     height: max(self.wide ? 384px : 288px, body.preferred-height);
-    border-radius: 16px;
+    border-radius: Theme.radius-lg;
     background: Theme.card;
     border-width: 1px;
-    border-color: Theme.border.with-alpha(0.6);
+    border-color: Theme.border;
     clip: true;
     accessible-role: groupbox;
     accessible-label: card.title;
@@ -57,10 +57,13 @@ export component Hero inherits Rectangle {
         height: parent.height;
         source: root.backdrop;
         image-fit: cover;
-        opacity: 0.6;
+        opacity: 0.65;
     }
     Rectangle {
-        background: @linear-gradient(90deg, Theme.background 0%, Theme.background.with-alpha(0.7) 50%, transparent 100%);
+        background: @linear-gradient(90deg, Theme.background 0%, Theme.background.with-alpha(0.76) 48%, transparent 100%);
+    }
+    Rectangle {
+        background: @linear-gradient(0deg, Theme.background.with-alpha(0.6) 0%, transparent 45%);
     }
     body := VerticalLayout {
         x: root.wide ? 40px : 24px;
@@ -108,7 +111,7 @@ export component Hero inherits Rectangle {
 // Hide, show and reorder the home rows, as Settings > Home Screen does in the web app. Renaming rows and building
 // new ones stay in the web app; whatever it saved is kept.
 component RowsEditor inherits Rectangle {
-    border-radius: Theme.radius;
+    border-radius: Theme.radius-lg;
     background: Theme.card;
     border-width: 1px;
     border-color: Theme.border;

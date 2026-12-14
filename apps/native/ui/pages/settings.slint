@@ -283,7 +283,7 @@ component Row inherits VerticalLayout {
         Rectangle {
             y: 0;
             height: 1px;
-            background: Theme.border.with-alpha(0.6);
+            background: Theme.border-subtle;
         }
     }
     if setting.kind == "toggle": Switch {
@@ -301,6 +301,8 @@ component Row inherits VerticalLayout {
         }
         Select {
             y: (parent.height - self.height) / 2;
+            align-right: true;
+            popup-width: 280px;
             text: setting.shown;
             label: setting.label;
             choices: setting.choices;
@@ -416,6 +418,7 @@ export component SettingsPage inherits VerticalLayout {
         text: Prefs.title;
         font-size: Theme.text-3xl;
         font-weight: 700;
+        letter-spacing: -0.7px;
         color: Theme.foreground;
     }
     if Prefs.error != "": Alert {
@@ -427,7 +430,7 @@ export component SettingsPage inherits VerticalLayout {
     }
     for g in Prefs.groups: Rectangle {
         max-width: 760px;
-        border-radius: 14px;
+        border-radius: Theme.radius-lg;
         border-width: 1px;
         border-color: Theme.border;
         background: Theme.card;
@@ -442,6 +445,7 @@ export component SettingsPage inherits VerticalLayout {
                 text: g.title;
                 font-size: Theme.text-lg;
                 font-weight: 600;
+                letter-spacing: -0.25px;
                 color: Theme.foreground;
             }
             if g.intro != "": Muted {

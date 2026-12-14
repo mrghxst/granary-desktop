@@ -1,6 +1,6 @@
 // Shared building blocks. Every control is reachable by Tab (focus ring only for keyboard focus), has an accessible
 // role and label, and follows the theme's single pace for hover and fades.
-import { Theme } from "theme.slint";
+import { Theme, WindowBounds } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Choice } from "data.slint";
 
@@ -79,14 +79,14 @@ export component Button inherits Pressable {
     horizontal-stretch: 0;
     bg := Rectangle {
         border-radius: root.pill ? self.height / 2 : Theme.radius-sm;
-        background: root.variant == "primary" ? (root.pressed ? Theme.primary.darker(15%) : root.hovered ? Theme.primary.darker(8%) : Theme.primary)
-            : root.variant == "destructive" ? (root.hovered ? Theme.destructive.darker(10%) : Theme.destructive)
-            : root.variant == "ghost" ? (root.hovered ? Theme.surface-hover : transparent)
-            : (root.hovered ? Theme.surface-hover : Theme.secondary);
+        background: root.variant == "primary" ? (root.pressed ? Theme.primary.darker(15%) : root.hovered ? Theme.primary.darker(7%) : Theme.primary)
+            : root.variant == "destructive" ? (root.pressed ? Theme.destructive.darker(15%) : root.hovered ? Theme.destructive.darker(8%) : Theme.destructive)
+            : root.variant == "ghost" ? (root.pressed ? Theme.surface-raised : root.hovered ? Theme.surface-hover : transparent)
+            : (root.pressed ? Theme.surface-raised : root.hovered ? Theme.surface-hover : Theme.secondary);
         border-width: root.variant == "secondary" ? 1px : 0;
-        border-color: Theme.border;
-        opacity: root.enabled ? 1 : 0.5;
-        animate background { duration: Theme.pace; }
+        border-color: root.hovered ? Theme.border-strong : Theme.border;
+        opacity: root.enabled ? 1 : 0.45;
+        animate background, border-color { duration: Theme.pace; }
         content := HorizontalLayout {
             alignment: center;
             spacing: 8px;
@@ -127,8 +127,12 @@ export component IconButton inherits Pressable {
     height: size;
     Rectangle {
         border-radius: self.height / 2;
-        background: root.filled && root.active ? (root.hovered ? Theme.primary.darker(8%) : Theme.primary) : root.filled ? (root.hovered ? Theme.surface-raised : Theme.surface-hover) : root.active || root.hovered ? Theme.surface-hover : transparent;
-        animate background { duration: Theme.pace; }
+        background: root.filled && root.active ? (root.pressed ? Theme.primary.darker(15%) : root.hovered ? Theme.primary.darker(7%) : Theme.primary)
+            : root.filled ? (root.pressed ? Theme.surface-raised : root.hovered ? Theme.surface-raised : Theme.secondary)
+            : root.pressed ? Theme.surface-raised : root.active || root.hovered ? Theme.surface-hover : transparent;
+        border-width: root.filled && !root.active ? 1px : 0;
+        border-color: root.hovered ? Theme.border-strong : Theme.border;
+        animate background, border-color { duration: Theme.pace; }
         Icon {
             source: root.icon;
             size: root.icon-size;
@@ -148,6 +152,7 @@ export component IconButton inherits Pressable {
 // Rounded text field. `password` hides the text, with a show/hide toggle.
 export component Field inherits Rectangle {
     in property <string> placeholder;
+    in property <string> shortcut;
     in property <bool> password: false;
     in property <image> leading;
     in property <bool> has-leading: false;
@@ -162,23 +167,23 @@ export component Field inherits Rectangle {
     callback escape();
     public function focus-input() { input.focus(); }
     public function select-all() { input.select-all(); }
-    height: 38px;
+    height: 36px;
     border-radius: Theme.radius-sm;
     background: Theme.surface;
     border-width: 1px;
-    border-color: input.has-focus ? Theme.foreground.with-alpha(0.5) : Theme.border;
+    border-color: input.has-focus ? Theme.foreground.with-alpha(0.55) : Theme.border;
     animate border-color { duration: Theme.pace; }
     // The TextInput inside is what a screen reader reads and types into.
     accessible-role: none;
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: root.password ? 4px : 12px;
+        padding-left: 11px;
+        padding-right: root.password ? 4px : root.shortcut != "" ? 8px : 11px;
         spacing: 8px;
         if root.has-leading: Icon {
             y: (parent.height - self.height) / 2;
             source: root.leading;
-            size: 16px;
-            tint: Theme.muted-foreground;
+            size: 15px;
+            tint: input.has-focus ? Theme.foreground : Theme.muted-foreground;
         }
         Rectangle {
             horizontal-stretch: 1;
@@ -188,7 +193,7 @@ export component Field inherits Rectangle {
                 text: root.placeholder;
                 visible: input.text == "";
                 accessible-role: none;
-                color: Theme.muted-foreground;
+                color: Theme.subtle-foreground;
                 font-size: Theme.text-sm;
                 vertical-alignment: center;
                 overflow: elide;
@@ -200,7 +205,7 @@ export component Field inherits Rectangle {
                 vertical-alignment: center;
                 font-size: Theme.text-sm;
                 color: Theme.foreground;
-                selection-background-color: Theme.foreground.with-alpha(0.25);
+                selection-background-color: Theme.foreground.with-alpha(0.22);
                 selection-foreground-color: Theme.foreground;
                 single-line: true;
                 enabled: root.enabled;
@@ -216,10 +221,25 @@ export component Field inherits Rectangle {
                 }
             }
         }
+        if root.shortcut != "" && input.text == "" && !input.has-focus: Rectangle {
+            y: (parent.height - self.height) / 2;
+            height: 20px;
+            width: max(20px, sc.preferred-width + 10px);
+            border-radius: 4px;
+            background: Theme.background;
+            border-width: 1px;
+            border-color: Theme.border;
+            sc := Text {
+                text: root.shortcut;
+                font-size: 11px;
+                font-weight: 600;
+                color: Theme.subtle-foreground;
+            }
+        }
         if root.password: IconButton {
             y: (parent.height - self.height) / 2;
-            size: 30px;
-            icon-size: 16px;
+            size: 28px;
+            icon-size: 15px;
             icon: root.reveal ? Icons.eye-off : Icons.eye;
             label: root.reveal ? @tr("Hide password") : @tr("Show password");
             clicked => { root.reveal = !root.reveal; }
@@ -243,9 +263,10 @@ export component Chip inherits Pressable {
     accessible-checked: selected;
     Rectangle {
         border-radius: self.height / 2;
-        background: root.selected ? Theme.primary : root.hovered ? Theme.surface-hover : transparent;
+        background: root.selected ? Theme.primary : root.pressed ? Theme.surface-raised : root.hovered ? Theme.surface-hover : Theme.surface.with-alpha(0.5);
         border-width: root.selected ? 0 : 1px;
-        border-color: root.hovered ? Theme.foreground.with-alpha(0.4) : Theme.border;
+        border-color: root.hovered ? Theme.border-strong : Theme.border;
+        opacity: root.enabled ? 1 : 0.45;
         animate background, border-color { duration: Theme.pace; }
         row := HorizontalLayout {
             alignment: center;
@@ -340,9 +361,9 @@ export component Alert inherits Rectangle {
 // Small uppercase heading for sidebar groups and settings sections.
 export component Overline inherits Text {
     font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 1.5px;
-    color: Theme.muted-foreground;
+    font-weight: 600;
+    letter-spacing: 1.2px;
+    color: Theme.subtle-foreground;
 }
 
 export component Muted inherits Text {
@@ -355,6 +376,7 @@ export component Heading inherits Text {
     color: Theme.foreground;
     font-size: Theme.text-2xl;
     font-weight: 700;
+    letter-spacing: -0.5px;
     wrap: word-wrap;
     accessible-role: text;
 }
@@ -398,8 +420,11 @@ export component Switch inherits Pressable {
             height: 22px;
             y: (parent.height - self.height) / 2;
             border-radius: 11px;
-            background: root.checked ? Theme.primary : Theme.surface-raised;
-            animate background { duration: Theme.pace; }
+            background: root.checked ? Theme.primary : root.hovered ? Theme.surface-raised : Theme.secondary;
+            border-width: root.checked ? 0 : 1px;
+            border-color: root.hovered ? Theme.border-strong : Theme.border;
+            opacity: root.enabled ? 1 : 0.45;
+            animate background, border-color { duration: Theme.pace; }
             Rectangle {
                 width: 16px;
                 height: 16px;
@@ -407,7 +432,7 @@ export component Switch inherits Pressable {
                 x: root.checked ? parent.width - self.width - 3px : 3px;
                 border-radius: 8px;
                 background: root.checked ? Theme.primary-foreground : Theme.muted-foreground;
-                animate x { duration: Theme.pace; }
+                animate x, background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
             }
             FocusRing {
                 target-width: parent.width;
@@ -435,30 +460,40 @@ export component Bar inherits Rectangle {
     }
 }
 
-// A chip that opens a list of choices below it. `text` is what the chip shows (the choice made, or the filter's name).
+// A chip that opens a list of choices anchored to it, clamped inside WindowBounds and flipping upward near the
+// bottom edge so popups never clip off-screen or jump in height.
 export component Select inherits Chip {
     in property <[Choice]> choices;
+    in property <bool> align-right: false;
+    in property <length> popup-width: 0px;
     callback chosen(string /* value */);
+    property <length> menu-w: popup-width > 0 ? popup-width : max(240px, root.width);
+    property <length> menu-h: min(max(1, root.choices.length) * 34px + 10px, 340px);
+    property <length> want-x: root.align-right ? root.width - menu-w : 0px;
+    property <length> clamped-x: clamp(root.absolute-position.x + want-x, 12px, max(12px, WindowBounds.width - menu-w - 12px)) - root.absolute-position.x;
+    property <bool> flip-up: root.absolute-position.y + root.height + 6px + menu-h > WindowBounds.height - 12px && root.absolute-position.y - menu-h - 6px >= 48px;
     caret: true;
     clicked => { menu.show(); }
     menu := PopupWindow {
-        x: 0;
-        y: root.height + 6px;
-        width: max(200px, root.width);
-        height: min(list.preferred-height, 360px);
+        x: root.clamped-x;
+        y: root.flip-up ? -root.menu-h - 6px : root.height + 6px;
+        width: root.menu-w;
+        height: root.menu-h;
         close-policy: close-on-click-outside;
         Rectangle {
-            border-radius: Theme.radius-sm;
+            border-radius: Theme.radius;
             background: Theme.popover;
             border-width: 1px;
-            border-color: Theme.border;
-            drop-shadow-blur: 24px;
-            drop-shadow-color: black.with-alpha(0.5);
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 28px;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-color: black.with-alpha(0.55);
             clip: true;
             Flickable {
-                content-height: list.preferred-height;
-                list := VerticalLayout {
-                    padding: 4px;
+                content-height: root.choices.length * 34px + 10px;
+                VerticalLayout {
+                    padding: 5px;
+                    spacing: 0;
                     for c in root.choices: Pressable {
                         height: 34px;
                         label: c.label;
@@ -469,7 +504,7 @@ export component Select inherits Chip {
                             menu.close();
                         }
                         Rectangle {
-                            border-radius: 6px;
+                            border-radius: Theme.radius-xs;
                             background: parent.hovered || parent.has-focus ? Theme.surface-hover : transparent;
                             HorizontalLayout {
                                 padding-left: 10px;
@@ -481,13 +516,13 @@ export component Select inherits Chip {
                                     overflow: elide;
                                     horizontal-stretch: 1;
                                     font-size: Theme.text-sm;
-                                    color: Theme.foreground;
+                                    color: c.selected ? Theme.foreground : Theme.foreground.with-alpha(0.88);
                                     font-weight: c.selected ? 600 : 400;
                                 }
                                 if c.selected: Icon {
                                     y: (parent.height - self.height) / 2;
                                     source: Icons.check;
-                                    size: 15px;
+                                    size: 14px;
                                     tint: Theme.foreground;
                                 }
                             }

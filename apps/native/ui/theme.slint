@@ -1,31 +1,41 @@
 // Design tokens: Silo's "midnight-cinema" theme (silo-server/web/src/app.css, AGPL-3.0-or-later, credited in
-// THIRD_PARTY_NOTICES.md) and Granary's OLED "true-black" variant. One pace for every hover and fade.
+// THIRD_PARTY_NOTICES.md) and Granary's OLED "true-black" variant, refined with Dieter Rams / Vercel hairline
+// geometry and optical contrast. One pace for every hover and fade.
 import "fonts/PlusJakartaSans-latin.ttf";
 import "fonts/PlusJakartaSans-latin-ext.ttf";
+
+// Main window logical size, kept up to date by AppWindow so popups never clip off-screen.
+export global WindowBounds {
+    in-out property <length> width: 1440px;
+    in-out property <length> height: 900px;
+}
 
 export global Theme {
     in-out property <bool> true-black: false;
     // Windows "Animation effects" off: no motion anywhere.
     in-out property <bool> reduce-motion: false;
 
-    out property <color> background: true-black ? #000000 : #141417;
-    out property <color> foreground: #e8e8ec;
-    out property <color> card: true-black ? #111113 : #1c1c20;
-    out property <color> popover: true-black ? #0c0c0e : #18181c;
-    out property <color> primary: #e8e8ec;
-    out property <color> primary-foreground: #141417;
-    out property <color> secondary: #232328;
-    out property <color> muted: #232328;
-    out property <color> muted-foreground: #a4a4ae;
-    out property <color> border: #28282e;
-    out property <color> ring: #e8e8ec;
+    out property <color> background: true-black ? #000000 : #121215;
+    out property <color> foreground: #ededf0;
+    out property <color> card: true-black ? #0d0d10 : #18181c;
+    out property <color> popover: true-black ? #0a0a0c : #16161a;
+    out property <color> primary: #ededf0;
+    out property <color> primary-foreground: true-black ? #000000 : #111114;
+    out property <color> secondary: true-black ? #141418 : #1f1f24;
+    out property <color> muted: true-black ? #141418 : #1f1f24;
+    out property <color> muted-foreground: #9a9aa6;
+    out property <color> subtle-foreground: #747480;
+    out property <color> border: true-black ? #1f1f25 : #26262d;
+    out property <color> border-subtle: true-black ? #16161b : #1e1e24;
+    out property <color> border-strong: true-black ? #32323c : #3a3a44;
+    out property <color> ring: #ededf0;
     out property <color> destructive: #ef4444;
-    out property <color> sidebar: true-black ? #000000 : #0f0f12;
-    out property <color> surface: true-black ? #111113 : #1c1c20;
-    out property <color> surface-hover: #232328;
-    out property <color> surface-raised: #28282e;
+    out property <color> sidebar: true-black ? #000000 : #0d0d10;
+    out property <color> surface: true-black ? #0d0d10 : #18181c;
+    out property <color> surface-hover: true-black ? #17171b : #212127;
+    out property <color> surface-raised: true-black ? #1f1f25 : #27272e;
     // The wordmark: grey on grey, just visible.
-    out property <color> wordmark: #3a3a42;
+    out property <color> wordmark: #3c3c45;
     // The Windows close-button hover red.
     out property <color> caption-close: #c42b1c;
     // A favourite heart and the rating star.
@@ -33,14 +43,16 @@ export global Theme {
     out property <color> rating: #fcd34d;
     // Request states: done, waiting, refused; and an error line's text.
     out property <color> success: #34d399;
-    out property <color> waiting: #fcd34d;
+    out property <color> waiting: #fbbf24;
     out property <color> refused: #f87171;
     out property <color> error-text: #fca5a5;
 
-    out property <length> radius: 12px;
+    out property <length> radius-lg: 14px;
+    out property <length> radius: 10px;
     out property <length> radius-sm: 8px;
+    out property <length> radius-xs: 6px;
     out property <string> font: "Plus Jakarta Sans";
-    out property <duration> pace: reduce-motion ? 0ms : 160ms;
+    out property <duration> pace: reduce-motion ? 0ms : 150ms;
 
     out property <length> text-xs: 12px;
     out property <length> text-sm: 13px;

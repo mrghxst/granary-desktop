@@ -221,6 +221,7 @@ component OfferCard inherits VerticalLayout {
 component OfferStrip inherits VerticalLayout {
     in property <string> title;
     in property <[Offer]> offers;
+    property <bool> smooth: false;
     spacing: 10px;
     accessible-role: list;
     accessible-label: title;
@@ -230,6 +231,7 @@ component OfferStrip inherits VerticalLayout {
             text: root.title;
             font-size: Theme.text-lg;
             font-weight: 700;
+            letter-spacing: -0.25px;
             color: Theme.foreground;
             vertical-alignment: center;
             horizontal-stretch: 1;
@@ -239,20 +241,27 @@ component OfferStrip inherits VerticalLayout {
             size: 32px;
             label: @tr("Scroll left");
             enabled: flick.content-x < 0;
-            clicked => { flick.content-x = min(0px, flick.content-x + flick.width * 0.85); }
+            clicked => {
+                root.smooth = true;
+                flick.content-x = min(0px, flick.content-x + flick.width * 0.85);
+            }
         }
         IconButton {
             icon: Icons.chevron-right;
             size: 32px;
             label: @tr("Scroll right");
             enabled: flick.content-x > flick.width - flick.content-width;
-            clicked => { flick.content-x = max(flick.width - flick.content-width, flick.content-x - flick.width * 0.85); }
+            clicked => {
+                root.smooth = true;
+                flick.content-x = max(flick.width - flick.content-width, flick.content-x - flick.width * 0.85);
+            }
         }
     }
     flick := Flickable {
         height: cards.preferred-height;
         content-width: cards.preferred-width;
-        animate content-x { duration: Theme.reduce-motion ? 0ms : 280ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+        animate content-x { duration: root.smooth && !Theme.reduce-motion ? 240ms : 0ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+        flicked => { root.smooth = false; }
         cards := HorizontalLayout {
             y: 0;
             spacing: 16px;
@@ -267,8 +276,10 @@ component OfferStrip inherits VerticalLayout {
 component AskLine inherits Rectangle {
     in property <Ask> ask;
     height: 84px;
-    border-radius: 14px;
+    border-radius: Theme.radius;
     background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.border;
     HorizontalLayout {
         padding: 12px;
         spacing: 14px;
@@ -341,8 +352,10 @@ component AskLine inherits Rectangle {
 component Empty inherits Rectangle {
     in property <string> text;
     height: 240px;
-    border-radius: 16px;
+    border-radius: Theme.radius-lg;
     background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.border;
     VerticalLayout {
         alignment: center;
         spacing: 10px;
@@ -375,6 +388,7 @@ export component RequestsPage inherits VerticalLayout {
                 text: @tr("Requests");
                 font-size: Theme.text-3xl;
                 font-weight: 700;
+                letter-spacing: -0.7px;
                 color: Theme.foreground;
             }
             Muted {

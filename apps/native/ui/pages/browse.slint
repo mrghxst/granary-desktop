@@ -64,6 +64,10 @@ export global Strings {
         if (key == "kind:all") { return @tr("All"); }
         if (key == "kind:movie") { return @tr("Movies"); }
         if (key == "kind:series") { return @tr("Series"); }
+        if (key == "kind:episode") { return @tr("Episodes"); }
+        if (key == "kind:audiobook") { return @tr("Audiobooks"); }
+        if (key == "kind:ebook") { return @tr("Ebooks"); }
+        if (key == "kind:manga") { return @tr("Manga"); }
         return key;
     }
     public pure function born(date: string) -> string {
@@ -165,10 +169,10 @@ component LetterRail inherits Rectangle {
     property <[string]> letters: ["#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"];
     // Placed by hand: a layout here would size the rail from its letters and the letters from the rail.
     property <length> step: min(22px, (self.height - 8px) / 27);
-    width: 26px;
+    width: 28px;
     accessible-role: list;
     accessible-label: @tr("Jump to letter");
-    for l[i] in letters: Pressable {
+    for l[i] in letters: btn := Pressable {
         x: 0;
         width: root.width;
         y: (root.height - 27 * root.step) / 2 + i * root.step;
@@ -176,18 +180,26 @@ component LetterRail inherits Rectangle {
         label: l;
         accessible-checked: Browse.letter == l;
         clicked => { Browse.jump(Browse.letter == l ? "" : l); }
-        Text {
-            text: l;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            font-size: Theme.text-xs;
-            font-weight: Browse.letter == l ? 800 : 600;
-            color: Browse.letter == l ? Theme.foreground : parent.hovered ? Theme.foreground : Theme.muted-foreground;
+        Rectangle {
+            x: 3px;
+            width: parent.width - 6px;
+            border-radius: 5px;
+            background: Browse.letter == l ? Theme.primary : btn.hovered ? Theme.surface-hover : transparent;
+            animate background { duration: Theme.pace; }
+            Text {
+                text: l;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                font-size: 11px;
+                font-weight: Browse.letter == l ? 700 : 600;
+                color: Browse.letter == l ? Theme.primary-foreground : btn.hovered ? Theme.foreground : Theme.subtle-foreground;
+            }
         }
         FocusRing {
             target-width: parent.width;
             target-height: parent.height;
-            shown: parent.has-focus;
+            shown: btn.has-focus;
+            radius: 5px;
         }
     }
 }
@@ -313,16 +325,31 @@ export component BrowsePage inherits Rectangle {
                 horizontal-stretch: 1;
                 vertical-alignment: center;
                 font-size: Theme.text-3xl;
+                letter-spacing: -0.7px;
                 text: Browse.title;
                 overflow: elide;
             }
             if Nav.library-tab != "": LibraryTabs {
                 y: (parent.height - self.height) / 2;
             }
-            if Browse.tabs.length > 0: Segmented {
+            if Browse.tabs.length > 0 && Browse.tabs.length <= 3: Segmented {
                 y: (parent.height - self.height) / 2;
                 choices: Browse.tabs;
                 picked(v) => { Browse.tab(v); }
+            }
+        }
+        // Longer tab sets (Search type filters: All, Movies, Series, Episodes, Audiobooks, Ebooks, Manga).
+        if !Browse.has-hero && Browse.tabs.length > 3: Flickable {
+            height: 36px;
+            content-width: kind-chips.preferred-width;
+            kind-chips := HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                for t in Browse.tabs: Chip {
+                    text: t.label;
+                    selected: t.selected;
+                    clicked => { Browse.tab(t.value); }
+                }
             }
         }
         // The WebView build's order: Shuffle first, then sort and filters, then the count.
@@ -390,8 +417,9 @@ export component BrowsePage inherits Rectangle {
             Rectangle {
                 horizontal-stretch: 1;
                 if Browse.loading && Browse.lines.length == 0: Spinner {
-                    y: 40px;
-                    size: 28px;
+                    x: (parent.width - self.width) / 2;
+                    y: 48px;
+                    size: 26px;
                 }
                 if Browse.error != "": Alert {
                     y: 0;

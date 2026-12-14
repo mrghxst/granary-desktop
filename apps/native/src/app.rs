@@ -94,6 +94,15 @@ pub fn spawn_page<T: Send + 'static>(
     });
 }
 
+pub fn set_offline(offline: bool) {
+    on_ui(move |w| {
+        let nav = w.global::<Nav>();
+        if nav.get_offline() != offline {
+            nav.set_offline(offline);
+        }
+    });
+}
+
 pub fn toast(text: impl Into<slint::SharedString>) {
     static SHOWN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let text = text.into();
@@ -332,11 +341,22 @@ pub fn run(version: String, libmpv: crate::commands::LibmpvStatus) -> Result<(),
             a
         }
     }
-    let backend = slint::BackendSelector::new()
-        .backend_name("winit".into())
-        .renderer_name("skia-opengl".into())
-        .with_winit_window_attributes_hook(attributes)
-        .select();
+    let want_software = std::env::var("GRANARY_RENDERER")
+        .map(|v| v.eq_ignore_ascii_case("software"))
+        .unwrap_or(false);
+    let backend = if want_software {
+        slint::BackendSelector::new()
+            .backend_name("winit".into())
+            .renderer_name("software".into())
+            .with_winit_window_attributes_hook(attributes)
+            .select()
+    } else {
+        slint::BackendSelector::new()
+            .backend_name("winit".into())
+            .renderer_name("skia-opengl".into())
+            .with_winit_window_attributes_hook(attributes)
+            .select()
+    };
     if let Err(e) = backend {
         tracing::warn!(error = %e, "GPU renderer unavailable; using the software renderer");
         slint::BackendSelector::new()
@@ -379,14 +399,9 @@ pub fn run(version: String, libmpv: crate::commands::LibmpvStatus) -> Result<(),
 
     let settings = async_runtime::block_on(app.state::<crate::settings::SettingsStore>().get());
     crate::pages::settings::apply(&win, &settings);
+    win.global::<crate::Theme>()
+        .set_reduce_motion(crate::window::reduced_motion());
 
-    if let Some(p) = crate::winstate::load() {
-        win.window().set_position(slint::PhysicalPosition::new(p.x, p.y));
-        win.window().set_size(slint::PhysicalSize::new(p.width, p.height));
-        if p.maximized {
-            win.window().set_maximized(true);
-        }
-    }
     crate::pages::wire(&win);
     win.show()?;
 
@@ -459,6 +474,9 @@ fn attach(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let main = hwnd_of(win.window()).ok_or("main window handle")?;
     crate::window::attach_main(main);
+    if let Some(p) = crate::winstate::load() {
+        crate::window::apply_placement(p.x, p.y, p.width, p.height, p.maximized);
+    }
     {
         // Seen now and then: the UI keeps the size from before the frame change (a white strip at the edge).
         let weak = win.as_weak();
@@ -485,6 +503,8 @@ fn attach(
                     let nav = w.global::<Nav>();
                     nav.set_maximized(crate::window::is_maximized());
                     nav.set_fullscreen(crate::window::is_fullscreen());
+                    w.global::<crate::Theme>()
+                        .set_reduce_motion(crate::window::reduced_motion());
                     ctx()
                         .scale
                         .store(w.window().scale_factor().to_bits(), Ordering::Relaxed);

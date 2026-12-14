@@ -119,8 +119,31 @@ pub fn wire(w: &AppWindow) {
     calendar::wire(w);
     settings::wire(w);
 
+    let weak = w.as_weak();
+    w.on_key(move |e| {
+        if e.modifiers.alt && e.text.starts_with(char::from(slint::platform::Key::LeftArrow)) {
+            crate::app::back();
+            return true;
+        }
+        if e.text == "/"
+            && !e.modifiers.control
+            && !e.modifiers.alt
+            && !e.modifiers.meta
+            && let Some(w) = weak.upgrade()
+            && w.global::<Nav>().get_signed_in()
+        {
+            w.invoke_focus_search();
+            return true;
+        }
+        false
+    });
+
     let nav = w.global::<Nav>();
     nav.on_back(crate::app::back);
+    nav.on_retry_offline(|| {
+        crate::app::set_offline(false);
+        crate::app::reload();
+    });
     nav.on_go(|id| {
         let route = match id.as_str() {
             "home" => Route::Home,
@@ -153,13 +176,15 @@ pub fn wire(w: &AppWindow) {
             } else {
                 tab.to_string()
             };
+            library::remember_tab(&id, &tab);
             crate::app::navigate_replace(Route::Library { id, tab });
         }
     });
     nav.on_open_library(|id| {
+        let tab = library::tab_for(&id);
         crate::app::navigate(Route::Library {
             id: id.to_string(),
-            tab: String::new(),
+            tab,
         });
     });
     nav.on_search(|q| {
@@ -235,7 +260,10 @@ pub fn wire(w: &AppWindow) {
         };
         let server = ctx().server();
         crate::app::spawn(crate::catalog::home_dismiss(ctx().state(), server, d), |_, r| match r {
-            Ok(()) => crate::app::reload(),
+            Ok(()) => {
+                home::forget_cache();
+                crate::app::reload();
+            }
             Err(e) => crate::app::toast_error(&e),
         });
     });

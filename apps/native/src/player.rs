@@ -98,6 +98,9 @@ struct Live {
     browse_fullscreen: bool,
     mini: bool,
     fullscreen: bool,
+    /// Hold a user-released seek target briefly so the seek bar never snaps back while mpv seeks (0.7.6 useSeekHold).
+    seek_hold: Option<(f64, Instant)>,
+    book_hold: Option<(f64, Instant)>,
     /// The last plan, for the stats overlay.
     plan: Option<serde_json::Value>,
     toast_gen: u64,
@@ -129,6 +132,8 @@ impl Default for Live {
             browse_fullscreen: false,
             mini: false,
             fullscreen: false,
+            seek_hold: None,
+            book_hold: None,
             plan: None,
             toast_gen: 0,
         }
@@ -283,8 +288,28 @@ fn set(name: &str, value: String) {
 }
 
 fn seek_to(seconds: f64) {
-    if !party::gate(party::Request::Seek(seconds)) {
-        room_seek(seconds);
+    let target = seconds.max(0.0);
+    if !party::gate(party::Request::Seek(target)) {
+        LIVE.with(|l| {
+            let mut l = l.borrow_mut();
+            let clamped = if l.duration > 0.0 {
+                target.min(l.duration)
+            } else {
+                target
+            };
+            l.position = clamped;
+            l.seek_hold = Some((clamped, Instant::now() + Duration::from_millis(1500)));
+        });
+        let dur = LIVE.with(|l| l.borrow().duration);
+        with_global(|p| {
+            let clamped = if dur > 0.0 { target.min(dur) } else { target };
+            p.set_position(clamped as f32);
+            p.set_position_text(format_time(clamped).into());
+            if dur > 0.0 {
+                p.set_remaining_text(format!("-{}", format_time(dur - clamped)).into());
+            }
+        });
+        room_seek(target);
     }
 }
 
@@ -1434,6 +1459,12 @@ fn active_changed(active: bool) {
         p.set_help_open(false);
         p.set_menu(SharedString::default());
         p.set_context_open(false);
+        p.set_hovered(0);
+    });
+    LIVE.with(|l| {
+        let mut l = l.borrow_mut();
+        l.seek_hold = None;
+        l.book_hold = None;
     });
 }
 
@@ -1458,11 +1489,20 @@ fn state(p: &serde_json::Value) {
     let aspect = prop_str("video-aspect-override")
         .filter(|a| a != "no" && !a.parse::<f64>().is_ok_and(|n| n < 0.0))
         .unwrap_or_else(|| "no".into());
-    let was_active = LIVE.with(|l| {
+    let (was_active, shown_position) = LIVE.with(|l| {
         let mut l = l.borrow_mut();
         let was = l.active;
         l.active = active;
-        l.position = position;
+        let now = Instant::now();
+        let effective_pos = match l.seek_hold {
+            Some((target, until)) if now < until && (position - target).abs() > 1.5 => target,
+            Some(_) => {
+                l.seek_hold = None;
+                position
+            }
+            None => position,
+        };
+        l.position = effective_pos;
         l.duration = duration;
         l.volume = volume;
         l.muted = muted;
@@ -1481,7 +1521,6 @@ fn state(p: &serde_json::Value) {
             l.starting = false;
         }
         // The sleep timer counts down while the video plays and pauses it when it runs out.
-        let now = Instant::now();
         let playing = active && phase == "playing";
         if let Sleep::Time(left) = l.sleep {
             if playing {
@@ -1492,7 +1531,7 @@ fn state(p: &serde_json::Value) {
                     drop(l);
                     crate::playback::commands::player_pause(host(), Some(true));
                     with_global(|p| toast(p.get_word_sleep_paused()));
-                    return was;
+                    return (was, effective_pos);
                 }
                 l.sleep = Sleep::Time(left - spent);
                 l.sleep_seen = Some(now);
@@ -1501,7 +1540,7 @@ fn state(p: &serde_json::Value) {
             }
         }
         l.phase = phase;
-        was
+        (was, effective_pos)
     });
     show_sleep();
     let (speed, sub_delay, sub_scale, sub_visible, aspect, zoom) = LIVE.with(|l| {
@@ -1516,7 +1555,7 @@ fn state(p: &serde_json::Value) {
         )
     });
     with_global(|p| {
-        p.set_position(position as f32);
+        p.set_position(shown_position as f32);
         p.set_duration(duration as f32);
         p.set_paused(paused);
         p.set_buffering(buffering);
@@ -1528,9 +1567,9 @@ fn state(p: &serde_json::Value) {
         p.set_sub_visible(sub_visible);
         p.set_aspect(aspect.into());
         p.set_zoom(zoom as f32);
-        p.set_position_text(format_time(position).into());
+        p.set_position_text(format_time(shown_position).into());
         p.set_remaining_text(if duration > 0.0 {
-            format!("-{}", format_time(duration - position)).into()
+            format!("-{}", format_time(duration - shown_position)).into()
         } else {
             SharedString::default()
         });
@@ -1630,8 +1669,18 @@ fn book_now() -> Option<BookNow> {
 
 /// Seek the book: inside the part playing, or start the part that holds `to`.
 fn book_seek(to: f64) {
-    let Some((id, parts, _, i, _)) = book_now() else { return };
+    let Some((id, parts, chapters, i, _)) = book_now() else {
+        return;
+    };
     let to = to.clamp(0.0, (crate::audiobook::duration(&parts) - 1.0).max(0.0));
+    LIVE.with(|l| {
+        l.borrow_mut().book_hold = Some((to, Instant::now() + Duration::from_millis(2000)));
+    });
+    let current = crate::audiobook::chapter_at(&chapters, to).map_or(-1, |c| c as i32);
+    with_global(|p| {
+        p.set_book_at(to as f32);
+        p.set_book_current(current);
+    });
     match crate::audiobook::part_at(&parts, to) {
         Some((part, local)) if part == i => seek_to(local),
         Some(_) => play_at(id, to),
@@ -1689,9 +1738,21 @@ fn book_details(server: String, id: String) {
 
 /// The audiobook screen's position, part and chapter, after each report.
 fn book_tick() {
-    let Some((_, parts, chapters, i, at)) = book_now() else {
+    let Some((_, parts, chapters, i, raw_at)) = book_now() else {
         return;
     };
+    let at = LIVE.with(|l| {
+        let mut l = l.borrow_mut();
+        let now = Instant::now();
+        match l.book_hold {
+            Some((target, until)) if now < until && (raw_at - target).abs() > 2.0 => target,
+            Some(_) => {
+                l.book_hold = None;
+                raw_at
+            }
+            None => raw_at,
+        }
+    });
     let current = crate::audiobook::chapter_at(&chapters, at).map_or(-1, |c| c as i32);
     with_global(|p| {
         p.set_book_at(at as f32);

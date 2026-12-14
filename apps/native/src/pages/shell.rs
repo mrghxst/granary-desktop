@@ -19,6 +19,9 @@ fn icon(kind: &str) -> slint::Image {
 pub fn enter(server: &str) {
     ctx().set_server(server);
     crate::cards::forget_items();
+    super::home::forget_cache();
+    super::library::forget_tabs();
+    crate::app::set_offline(false);
     let id = server.to_owned();
     on_ui(|w| {
         let nav = w.global::<Nav>();
@@ -95,6 +98,9 @@ pub fn refresh_unread() {
 
 /// Leaving the server (server list, sign-out): no more live updates for it.
 pub fn leave() {
+    super::home::forget_cache();
+    super::library::forget_tabs();
+    crate::app::set_offline(false);
     crate::shim::async_runtime::spawn(async {
         let _ = crate::playback::events::events_disconnect(ctx().state()).await;
     });

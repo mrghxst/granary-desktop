@@ -56,9 +56,11 @@ component NoticeRow inherits Pressable {
     label: notice.unread ? @tr("Unread: {}", notice.title) : notice.title;
     clicked => { Inbox.open(notice.id); }
     Rectangle {
-        border-radius: 14px;
+        border-radius: Theme.radius;
         background: root.hovered ? Theme.surface-hover : notice.unread ? Theme.card : Theme.card.with-alpha(0.5);
-        animate background { duration: Theme.pace; }
+        border-width: 1px;
+        border-color: root.hovered ? Theme.border-strong : notice.unread ? Theme.border : Theme.border-subtle;
+        animate background, border-color { duration: Theme.pace; }
         HorizontalLayout {
             padding: 12px;
             spacing: 14px;
@@ -129,6 +131,7 @@ export component NotificationsPage inherits VerticalLayout {
                 text: @tr("Notifications");
                 font-size: Theme.text-3xl;
                 font-weight: 700;
+                letter-spacing: -0.7px;
                 color: Theme.foreground;
             }
             Muted {
@@ -155,8 +158,10 @@ export component NotificationsPage inherits VerticalLayout {
     }
     if !Inbox.loading && Inbox.error == "" && Inbox.items.length == 0: Rectangle {
         height: 240px;
-        border-radius: 16px;
+        border-radius: Theme.radius-lg;
         background: Theme.card;
+        border-width: 1px;
+        border-color: Theme.border;
         VerticalLayout {
             alignment: center;
             spacing: 10px;

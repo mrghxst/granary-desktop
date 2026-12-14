@@ -1,6 +1,6 @@
 // A title's page: the hero (artwork, facts, play and track choices, the user's flags), a series' episodes, the cast,
 // the box set and similar titles.
-import { Theme } from "../theme.slint";
+import { Theme, WindowBounds } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Choice, Person, Fact, Section, EpisodeRow } from "../data.slint";
 import { Icon, Pressable, FocusRing, Button, IconButton, Select, Chip, Alert, Muted, Spinner, Bar, Badge, Field } from "../widgets.slint";
@@ -215,21 +215,29 @@ component RoundAction inherits IconButton {
 component More inherits RoundAction {
     icon: Icons.ellipsis;
     label: @tr("More");
+    property <int> count: 2 + (Item.party ? 1 : 0) + (Item.markers-editable ? 1 : 0);
+    property <length> menu-w: 240px;
+    property <length> menu-h: root.count * 36px + 10px;
+    property <length> clamped-x: clamp(root.absolute-position.x, 12px, max(12px, WindowBounds.width - menu-w - 12px)) - root.absolute-position.x;
+    property <bool> flip-up: root.absolute-position.y + root.height + 6px + menu-h > WindowBounds.height - 12px && root.absolute-position.y - menu-h - 6px >= 48px;
     clicked => { menu.show(); }
     menu := PopupWindow {
-        x: 0;
-        y: root.height + 6px;
-        width: 240px;
+        x: root.clamped-x;
+        y: root.flip-up ? -root.menu-h - 6px : root.height + 6px;
+        width: root.menu-w;
+        height: root.menu-h;
         close-policy: close-on-click-outside;
         Rectangle {
-            border-radius: Theme.radius-sm;
+            border-radius: Theme.radius;
             background: Theme.popover;
             border-width: 1px;
-            border-color: Theme.border;
-            drop-shadow-blur: 24px;
-            drop-shadow-color: black.with-alpha(0.5);
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 28px;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-color: black.with-alpha(0.55);
+            clip: true;
             VerticalLayout {
-                padding: 4px;
+                padding: 5px;
                 for entry[i] in [
                     Item.watchlist ? @tr("Remove from watchlist") : @tr("Add to watchlist"),
                     Item.not-interested ? @tr("Undo not interested") : @tr("Not interested"),
@@ -254,10 +262,11 @@ component More inherits RoundAction {
                         menu.close();
                     }
                     Rectangle {
-                        border-radius: 6px;
+                        border-radius: Theme.radius-xs;
                         background: parent.hovered || parent.has-focus ? Theme.surface-hover : transparent;
                         HorizontalLayout {
                             padding-left: 10px;
+                            padding-right: 10px;
                             Text {
                                 text: entry;
                                 vertical-alignment: center;
@@ -429,14 +438,14 @@ component PlayButton inherits Pressable {
 }
 
 component Hero inherits Rectangle {
-    border-radius: 16px;
+    border-radius: Theme.radius-lg;
     background: Theme.card;
     border-width: 1px;
-    border-color: Theme.border.with-alpha(0.6);
+    border-color: Theme.border;
     min-height: max(448px, body.preferred-height);
     // Artwork clipped to the box; the track menus are not.
     Rectangle {
-        border-radius: 16px;
+        border-radius: Theme.radius-lg;
         clip: true;
         Image {
             x: Item.blurred ? 0 : parent.width * 0.2;
@@ -444,13 +453,13 @@ component Hero inherits Rectangle {
             height: parent.height;
             source: Item.backdrop;
             image-fit: cover;
-            opacity: Item.blurred ? 0.35 : 1;
+            opacity: Item.blurred ? 0.35 : 0.92;
         }
         Rectangle {
-            background: @linear-gradient(90deg, Theme.card 20%, Theme.card.with-alpha(0.8) 50%, Theme.card.with-alpha(0) 100%);
+            background: @linear-gradient(90deg, Theme.card 20%, Theme.card.with-alpha(0.82) 52%, Theme.card.with-alpha(0) 100%);
         }
         Rectangle {
-            background: @linear-gradient(0deg, Theme.card 0%, Theme.card.with-alpha(0.2) 45%, transparent 100%);
+            background: @linear-gradient(0deg, Theme.card 0%, Theme.card.with-alpha(0.25) 45%, transparent 100%);
         }
     }
     body := HorizontalLayout {
@@ -464,9 +473,12 @@ component Hero inherits Rectangle {
                 height: Item.square-poster ? 260px : 300px;
                 border-radius: Theme.radius;
                 background: Theme.surface-raised;
+                border-width: 1px;
+                border-color: white.with-alpha(0.1);
                 clip: true;
-                drop-shadow-blur: 30px;
-                drop-shadow-color: black.with-alpha(0.5);
+                drop-shadow-blur: 36px;
+                drop-shadow-offset-y: 16px;
+                drop-shadow-color: black.with-alpha(0.55);
                 Image {
                     source: Item.poster;
                     width: parent.width;
@@ -512,6 +524,7 @@ component Hero inherits Rectangle {
                     text: Item.title;
                     font-size: root.width >= 900px ? Theme.text-5xl : Theme.text-3xl;
                     font-weight: 800;
+                    letter-spacing: root.width >= 900px ? -1.1px : -0.7px;
                     color: Theme.foreground;
                     wrap: word-wrap;
                     accessible-role: AccessibleRole.text;
@@ -982,8 +995,8 @@ component EpisodeLine inherits Rectangle {
     // A card per episode, as in the WebView build.
     background: open.hovered ? Theme.surface-hover : Theme.card;
     border-width: 1px;
-    border-color: Theme.border;
-    animate background { duration: Theme.pace; }
+    border-color: open.hovered ? Theme.border-strong : Theme.border;
+    animate background, border-color { duration: Theme.pace; }
     open := Pressable {
         label: e.title;
         clicked => { Item.open-episode(e.id); }
@@ -1299,7 +1312,8 @@ export component ItemView inherits VerticalLayout {
             }
         }
     }
-    if Item.cast.length > 0: VerticalLayout {
+    if Item.cast.length > 0: cast-sec := VerticalLayout {
+        property <bool> smooth: false;
         spacing: 14px;
         accessible-role: list;
         accessible-label: @tr("Cast & crew");
@@ -1310,6 +1324,7 @@ export component ItemView inherits VerticalLayout {
                 text: @tr("Cast & crew");
                 font-size: Theme.text-lg;
                 font-weight: 700;
+                letter-spacing: -0.25px;
                 color: Theme.foreground;
                 vertical-alignment: center;
             }
@@ -1321,7 +1336,10 @@ export component ItemView inherits VerticalLayout {
                 size: 32px;
                 label: @tr("Scroll left");
                 enabled: people-flick.content-x < 0;
-                clicked => { people-flick.content-x = min(0px, people-flick.content-x + people-flick.width * 0.85); }
+                clicked => {
+                    cast-sec.smooth = true;
+                    people-flick.content-x = min(0px, people-flick.content-x + people-flick.width * 0.85);
+                }
             }
             IconButton {
                 icon: Icons.chevron-right;
@@ -1329,6 +1347,7 @@ export component ItemView inherits VerticalLayout {
                 label: @tr("Scroll right");
                 enabled: people-flick.content-x > people-flick.width - people-flick.content-width;
                 clicked => {
+                    cast-sec.smooth = true;
                     people-flick.content-x = max(people-flick.width - people-flick.content-width, people-flick.content-x - people-flick.width * 0.85);
                 }
             }
@@ -1336,7 +1355,8 @@ export component ItemView inherits VerticalLayout {
         people-flick := Flickable {
             height: people.preferred-height;
             content-width: people.preferred-width;
-            animate content-x { duration: Theme.reduce-motion ? 0ms : 280ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+            animate content-x { duration: cast-sec.smooth && !Theme.reduce-motion ? 240ms : 0ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+            flicked => { cast-sec.smooth = false; }
             people := HorizontalLayout {
                 y: 0;
                 spacing: 16px;

@@ -143,6 +143,45 @@ pub fn attach_main(main: isize) {
     nudge();
 }
 
+/// True when Windows "Animation effects" (client-area animations) are turned off.
+pub fn reduced_motion() -> bool {
+    let mut enabled: BOOL = true.into();
+    // SAFETY: read-only SPI query for a BOOL out-param.
+    let ok = unsafe {
+        SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            Some((&mut enabled as *mut BOOL).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+        .is_ok()
+    };
+    ok && !enabled.as_bool()
+}
+
+/// Apply saved outer placement after `WM_NCCALCSIZE` is installed so the window keeps its exact size across runs.
+pub fn apply_placement(x: i32, y: i32, width: u32, height: u32, maximized: bool) {
+    let h = main_hwnd();
+    if h.is_invalid() {
+        return;
+    }
+    // SAFETY: our own top-level window on its UI thread.
+    unsafe {
+        let _ = SetWindowPos(
+            h,
+            None,
+            x,
+            y,
+            width as i32,
+            height as i32,
+            SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
+        if maximized {
+            let _ = ShowWindow(h, SW_MAXIMIZE);
+        }
+    }
+}
+
 pub fn is_maximized() -> bool {
     // SAFETY: read-only query.
     unsafe { IsZoomed(main_hwnd()).as_bool() }
@@ -262,6 +301,7 @@ unsafe extern "system" fn main_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _
             }
             return LRESULT(0);
         }
+        WM_ERASEBKGND => return LRESULT(1),
         WM_NCHITTEST => return LRESULT(hit_test(h, lp) as isize),
         WM_NCMOUSEMOVE => {
             set_max_hover(wp.0 == HTMAXBUTTON as usize);
@@ -297,6 +337,9 @@ unsafe extern "system" fn main_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _
         WM_SIZE | WM_WINDOWPOSCHANGED | WM_MOVE => {
             crate::playback::video::fit_video();
             fit_overlay();
+            changed();
+        }
+        WM_SETTINGCHANGE => {
             changed();
         }
         _ => {}

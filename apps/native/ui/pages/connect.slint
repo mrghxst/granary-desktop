@@ -71,7 +71,7 @@ export global Connect {
 }
 
 component Panel inherits Rectangle {
-    border-radius: 16px;
+    border-radius: Theme.radius-lg;
     background: Theme.card;
     border-width: 1px;
     border-color: Theme.border;
@@ -187,26 +187,32 @@ export component ServersPage inherits Centered {
             }
         }
         if !Connect.loading && Connect.servers.length == 0: VerticalLayout {
-            spacing: 10px;
+            spacing: 12px;
             Text {
-                text: @tr("Welcome to Granary");
+                text: @tr("Get started");
                 font-size: Theme.text-lg;
-                font-weight: 700;
+                font-weight: 600;
+                letter-spacing: -0.25px;
                 color: Theme.foreground;
             }
-            Muted {
-                text: "1. " + @tr("Add your Silo server by its address (for example https://media.example.com).");
-            }
-            Muted {
-                text: "2. " + @tr("Sign in and pick your profile.");
-            }
-            Muted {
-                text: "3. " + @tr("Browse your libraries and play: video runs in the native player with HDR and refresh-rate matching for your monitor.");
+            VerticalLayout {
+                spacing: 8px;
+                Muted {
+                    text: "1. " + @tr("Add your Silo server by its address (for example https://media.example.com).");
+                }
+                Muted {
+                    text: "2. " + @tr("Sign in and pick your profile.");
+                }
+                Muted {
+                    text: "3. " + @tr("Browse your libraries and play: video runs in the native player with HDR and refresh-rate matching for your monitor.");
+                }
             }
             Muted {
                 text: @tr("Your password is never stored; Granary keeps only the server's session token in Windows Credential Manager.");
                 font-size: Theme.text-xs;
+                color: Theme.subtle-foreground;
             }
+            Rectangle { height: 2px; }
             Button {
                 text: @tr("Connect to a server");
                 variant: "primary";
@@ -399,8 +405,8 @@ component ProfileTile inherits Pressable {
         border-radius: Theme.radius;
         background: root.hovered ? Theme.surface-hover : Theme.card;
         border-width: 1px;
-        border-color: root.chosen ? Theme.ring : Theme.border;
-        animate background { duration: Theme.pace; }
+        border-color: root.chosen ? Theme.ring : root.hovered ? Theme.border-strong : Theme.border;
+        animate background, border-color { duration: Theme.pace; }
         VerticalLayout {
             padding: 16px;
             spacing: 10px;

@@ -1,7 +1,7 @@
 // Granary's main window: title bar, sidebar and the page on screen. Pages without a sidebar (server list, sign-in,
 // profiles) fill the window under the title bar.
 import { ScrollView } from "std-widgets.slint";
-import { Theme } from "theme.slint";
+import { Theme, WindowBounds } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Errors } from "errors.slint";
 import { Card, Section, GridLine, NavEntry, Choice, Person, Fact, EpisodeRow } from "data.slint";
@@ -21,7 +21,7 @@ import { Party, PartyMember, PartyPage } from "pages/party.slint";
 import { Reader, ReadBlock, TocLine, ReaderPage } from "pages/reader.slint";
 import { Connect, ServersPage, AddServerPage, LoginPage, ProfilesPage, ServerRow, ProfileRow } from "pages/connect.slint";
 
-export { Theme, Errors, Card, Section, GridLine, NavEntry, Choice, Person, Fact, CardActions, Nav, HomePage, EditRow, Connect, ServerRow, ProfileRow, Browse, FilterControl, Strings, Player, PlayerWindow, Span, Reason, QualityRung, FindResult, BookMark, Item, ItemText, EpisodeRow, Rows, TagLine, Inbox, Notice, Requests, Offer, OfferRow, Ask, Agenda, WeekDay, Prefs, Setting, SettingGroup, Party, PartyMember, Reader, ReadBlock, TocLine, BookChapter, MarkerField }
+export { Theme, WindowBounds, Errors, Card, Section, GridLine, NavEntry, Choice, Person, Fact, CardActions, Nav, HomePage, EditRow, Connect, ServerRow, ProfileRow, Browse, FilterControl, Strings, Player, PlayerWindow, Span, Reason, QualityRung, FindResult, BookMark, Item, ItemText, EpisodeRow, Rows, TagLine, Inbox, Notice, Requests, Offer, OfferRow, Ask, Agenda, WeekDay, Prefs, Setting, SettingGroup, Party, PartyMember, Reader, ReadBlock, TocLine, BookChapter, MarkerField }
 
 // The scroll position of the page on screen; the Rust side keeps one per history entry (Back returns to it).
 export global PageScroll {
@@ -61,10 +61,19 @@ export component AppWindow inherits Window {
     default-font-family: Theme.font;
     default-font-size: Theme.text-base;
 
-    out property <length> sidebar-width: !shell ? 0 : self.width >= 1024px ? 260px : 64px;
+    out property <length> sidebar-width: !shell ? 0 : self.width >= 1024px ? 256px : 64px;
     property <bool> shell: Nav.signed-in && Nav.page != "servers" && Nav.page != "add-server" && Nav.page != "login" && Nav.page != "profiles" && Nav.page != "reader";
+    property <length> offline-h: Nav.offline ? 34px : 0px;
 
     callback key(KeyEvent) -> bool;
+    public function focus-search() { titlebar.focus-search(); }
+
+    init => {
+        WindowBounds.width = self.width;
+        WindowBounds.height = self.height;
+    }
+    changed width => { WindowBounds.width = self.width; }
+    changed height => { WindowBounds.height = self.height; }
 
     fs := FocusScope {
         key-pressed(e) => {
@@ -89,11 +98,50 @@ export component AppWindow inherits Window {
                 height: parent.height - 40px;
                 compact: root.sidebar-width < 100px;
             }
-            Rectangle {
+            if Nav.offline: Rectangle {
                 x: root.sidebar-width;
                 y: 40px;
                 width: parent.width - root.sidebar-width;
-                height: parent.height - 40px;
+                height: 34px;
+                background: Theme.waiting.with-alpha(0.12);
+                accessible-role: text;
+                accessible-label: @tr("You appear to be offline.");
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 10px;
+                    Icon {
+                        y: (parent.height - self.height) / 2;
+                        source: Icons.triangle-alert;
+                        size: 14px;
+                        tint: Theme.waiting;
+                    }
+                    Text {
+                        text: @tr("Server unreachable. Showing cached content where available.");
+                        vertical-alignment: center;
+                        font-size: Theme.text-xs;
+                        font-weight: 500;
+                        color: Theme.foreground;
+                    }
+                    Button {
+                        y: (parent.height - self.height) / 2;
+                        height: 24px;
+                        pad: 10px;
+                        variant: "secondary";
+                        text: @tr("Try again");
+                        clicked => { Nav.retry-offline(); }
+                    }
+                }
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    background: Theme.waiting.with-alpha(0.3);
+                }
+            }
+            Rectangle {
+                x: root.sidebar-width;
+                y: 40px + root.offline-h;
+                width: parent.width - root.sidebar-width;
+                height: parent.height - 40px - root.offline-h;
                 if Nav.page == "servers": ServersPage { }
                 if Nav.page == "add-server": AddServerPage { }
                 if Nav.page == "login": LoginPage { }
@@ -125,7 +173,7 @@ export component AppWindow inherits Window {
                     RowsPage { }
                 }
             }
-            TitleBar {
+            titlebar := TitleBar {
                 y: 0;
                 width: parent.width;
                 sidebar-width: root.sidebar-width;
@@ -133,14 +181,15 @@ export component AppWindow inherits Window {
             if Toast.shown: Rectangle {
                 x: (parent.width - self.width) / 2;
                 y: parent.height - self.height - 28px;
-                width: min(520px, t.preferred-width + 40px);
-                height: max(44px, t.preferred-height + 24px);
-                border-radius: 22px;
+                width: min(520px, t.preferred-width + 36px);
+                height: max(40px, t.preferred-height + 20px);
+                border-radius: 20px;
                 background: Theme.popover;
                 border-width: 1px;
-                border-color: Theme.border;
-                drop-shadow-blur: 24px;
-                drop-shadow-color: black.with-alpha(0.5);
+                border-color: Theme.border-strong;
+                drop-shadow-blur: 28px;
+                drop-shadow-offset-y: 8px;
+                drop-shadow-color: black.with-alpha(0.55);
                 accessible-role: text;
                 accessible-label: Toast.text;
                 t := Text {

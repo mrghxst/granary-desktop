@@ -3006,3 +3006,27 @@ msgstr "Empfohlen"
 
 msgid "Library"
 msgstr "Bibliothek"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Audiobooks"
+msgstr "Hörbücher"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Ebooks"
+msgstr "E-Books"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Manga"
+msgstr "Manga"
+
+#: apps/native/ui/app.slint
+msgid "You appear to be offline."
+msgstr "Du bist offenbar offline."
+
+#: apps/native/ui/app.slint
+msgid "Server unreachable. Showing cached content where available."
+msgstr "Server nicht erreichbar. Zwischengespeicherte Inhalte werden angezeigt, sofern verfügbar."
+
+#: apps/native/ui/pages/connect.slint
+msgid "Get started"
+msgstr "Erste Schritte"

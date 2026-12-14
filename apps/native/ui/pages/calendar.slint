@@ -123,6 +123,7 @@ export component CalendarPage inherits VerticalLayout {
                 text: @tr("Calendar");
                 font-size: Theme.text-3xl;
                 font-weight: 700;
+                letter-spacing: -0.7px;
                 color: Theme.foreground;
             }
             Muted {
@@ -204,8 +205,10 @@ export component CalendarPage inherits VerticalLayout {
     }
     if Agenda.nothing-on != "": Rectangle {
         height: 44px;
-        border-radius: 14px;
+        border-radius: Theme.radius;
         background: Theme.card;
+        border-width: 1px;
+        border-color: Theme.border;
         Muted {
             x: 16px;
             text: @tr("Nothing scheduled for {}.", Agenda.nothing-on);
@@ -213,8 +216,10 @@ export component CalendarPage inherits VerticalLayout {
     }
     if !Agenda.loading && Agenda.error == "" && Agenda.rows.length == 0 && Agenda.nothing-on == "": Rectangle {
         height: 240px;
-        border-radius: 16px;
+        border-radius: Theme.radius-lg;
         background: Theme.card;
+        border-width: 1px;
+        border-color: Theme.border;
         VerticalLayout {
             alignment: center;
             spacing: 10px;

@@ -1,7 +1,7 @@
 // The reader: an EPUB reflowed into text one chapter at a time, or a PDF or comic one page at a time. The bar on top
 // closes it, sizes the text and picks the page colours (EPUB), flips comics for right-to-left reading, shows how far
 // along the book is and opens a manga's next chapter.
-import { Theme } from "../theme.slint";
+import { Theme, WindowBounds } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Alert, Spinner, IconButton, Pressable, Select, Chip } from "../widgets.slint";
 import { Choice } from "../data.slint";
@@ -106,24 +106,29 @@ component TextBlock inherits Rectangle {
 component Contents inherits IconButton {
     icon: Icons.list-tree;
     label: @tr("Contents");
+    property <length> menu-w: 320px;
+    property <length> menu-h: min(480px, max(1, Reader.toc.length) * 34px + 10px);
+    property <length> clamped-x: clamp(root.absolute-position.x + root.width - menu-w, 12px, max(12px, WindowBounds.width - menu-w - 12px)) - root.absolute-position.x;
     clicked => { list.show(); }
     list := PopupWindow {
-        // Anchored at the button's right edge: the button sits near the window's right side.
-        x: root.width - self.width;
+        x: root.clamped-x;
         y: root.height + 6px;
-        width: 320px;
-        height: min(480px, lines.preferred-height + 8px);
+        width: root.menu-w;
+        height: root.menu-h;
         close-policy: close-on-click-outside;
         Rectangle {
-            border-radius: Theme.radius-sm;
+            border-radius: Theme.radius;
             background: Theme.popover;
             border-width: 1px;
-            border-color: Theme.border;
-            drop-shadow-blur: 24px;
-            drop-shadow-color: black.with-alpha(0.5);
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 28px;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-color: black.with-alpha(0.55);
+            clip: true;
             Flickable {
+                content-height: Reader.toc.length * 34px + 10px;
                 lines := VerticalLayout {
-                    padding: 4px;
+                    padding: 5px;
                     for t in Reader.toc: Pressable {
                         height: 34px;
                         label: t.label;
@@ -133,7 +138,7 @@ component Contents inherits IconButton {
                             list.close();
                         }
                         Rectangle {
-                            border-radius: 6px;
+                            border-radius: Theme.radius-xs;
                             background: parent.hovered || parent.has-focus ? Theme.surface-hover : transparent;
                             Text {
                                 x: 10px + t.depth * 14px;
@@ -318,6 +323,8 @@ export component ReaderPage inherits Rectangle {
                     }
                     if Reader.format == "epub": Select {
                         y: (parent.height - self.height) / 2;
+                        align-right: true;
+                        popup-width: 160px;
                         text: Reader.theme-name(Reader.theme);
                         label: @tr("Page colours: {}", Reader.theme-name(Reader.theme));
                         choices: [
