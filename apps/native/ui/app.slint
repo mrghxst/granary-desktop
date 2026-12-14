@@ -10,7 +10,7 @@ import { CardActions } from "cards.slint";
 import { Nav, TitleBar, Sidebar } from "shell.slint";
 import { HomePage, Home, EditRow } from "pages/home.slint";
 import { Browse, BrowsePage, FilterControl, Strings } from "pages/browse.slint";
-import { Player, PlayerWindow, Span, Reason, QualityRung, FindResult } from "player.slint";
+import { Player, PlayerWindow, Span, Reason, QualityRung, FindResult, BookMark } from "player.slint";
 import { Item, ItemText, ItemView, BookChapter, MarkerField } from "pages/item.slint";
 import { Rows, RowsPage, TagLine } from "pages/rows.slint";
 import { Inbox, Notice, NotificationsPage } from "pages/notifications.slint";
@@ -21,7 +21,7 @@ import { Party, PartyMember, PartyPage } from "pages/party.slint";
 import { Reader, ReadBlock, TocLine, ReaderPage } from "pages/reader.slint";
 import { Connect, ServersPage, AddServerPage, LoginPage, ProfilesPage, ServerRow, ProfileRow } from "pages/connect.slint";
 
-export { Theme, Errors, Card, Section, GridLine, NavEntry, Choice, Person, Fact, CardActions, Nav, HomePage, EditRow, Connect, ServerRow, ProfileRow, Browse, FilterControl, Strings, Player, PlayerWindow, Span, Reason, QualityRung, FindResult, Item, ItemText, EpisodeRow, Rows, TagLine, Inbox, Notice, Requests, Offer, OfferRow, Ask, Agenda, WeekDay, Prefs, Setting, SettingGroup, Party, PartyMember, Reader, ReadBlock, TocLine, BookChapter, MarkerField }
+export { Theme, Errors, Card, Section, GridLine, NavEntry, Choice, Person, Fact, CardActions, Nav, HomePage, EditRow, Connect, ServerRow, ProfileRow, Browse, FilterControl, Strings, Player, PlayerWindow, Span, Reason, QualityRung, FindResult, BookMark, Item, ItemText, EpisodeRow, Rows, TagLine, Inbox, Notice, Requests, Offer, OfferRow, Ask, Agenda, WeekDay, Prefs, Setting, SettingGroup, Party, PartyMember, Reader, ReadBlock, TocLine, BookChapter, MarkerField }
 
 // The scroll position of the page on screen; the Rust side keeps one per history entry (Back returns to it).
 export global PageScroll {

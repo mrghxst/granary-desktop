@@ -9,7 +9,7 @@ use crate::play::{self, format_time, track_label};
 use crate::playback::controller::SubtitleChoice;
 use crate::playback::host::PlayerHost;
 use crate::silo::{CommandError, SiloState};
-use crate::{AppWindow, Choice, Player as PlayerGlobal, PlayerWindow, Span};
+use crate::{AppWindow, BookMark, Choice, Player as PlayerGlobal, PlayerWindow, Span};
 use granary_silo_api::catalog::{Episode, FileVersion, MarkerOccurrence, WatchDetail};
 use granary_silo_api::playback::SubtitleInventoryItem;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -264,6 +264,8 @@ fn wire(w: &PlayerWindow) {
         LIVE.with(|l| l.borrow_mut().cancelled = true);
         tick();
     });
+    p.on_book_seek(|s| book_seek(f64::from(s)));
+    p.on_book_chapter(book_chapter);
 }
 
 /// Run a player command; its failure is a toast.
@@ -424,6 +426,24 @@ fn action(a: &str) {
         )
     });
     let step = f64::from(settings().player.seek_step.max(1));
+    // A book skips 30 s and moves by chapters across its parts.
+    if let Some((.., at)) = book_now() {
+        let to = match a {
+            "seek-back" => Some(at - 30.0),
+            "seek-forward" => Some(at + 30.0),
+            "seek-back-large" => Some(at - 60.0),
+            "seek-forward-large" => Some(at + 60.0),
+            _ => None,
+        };
+        if let Some(to) = to {
+            book_seek(to);
+            return;
+        }
+        if a == "chapter-previous" || a == "chapter-next" {
+            book_chapter(a == "chapter-next");
+            return;
+        }
+    }
     match a {
         "toggle-pause" => {
             if !party::gate(party::Request::TogglePause) {
@@ -1132,10 +1152,34 @@ async fn prepare_and_play(server: &str, id: &str, opts: &Start, mine: u64) -> Re
     let mode = crate::buffering::Mode::parse(prefs.as_ref().and_then(|p| p.buffering_mode.as_deref()));
     let title_id = now.watch.content_id.clone();
     launch_art(server, now.watch.backdrop_url.clone());
+    let book = (now.watch.kind == "audiobook").then(|| {
+        let parts = crate::audiobook::parts(&now.watch.versions);
+        crate::audiobook::chapters(&now.watch.versions, &parts)
+            .into_iter()
+            .map(|c| BookMark {
+                title: c.title.into(),
+                start: c.start as f32,
+            })
+            .collect::<Vec<_>>()
+    });
+    if book.is_some() {
+        book_details(server.to_owned(), title_id.clone());
+    }
     let _ = slint::invoke_from_event_loop(move || {
         crate::quality_view::begin(&title_id, !party::active(), mode);
         crate::seek_preview::reset();
+        let same = playing_id().as_deref() == Some(title_id.as_str());
         NOW.with(|n| *n.borrow_mut() = Some(now));
+        with_global(|p| {
+            p.set_book(book.is_some());
+            if !same {
+                p.set_has_book_cover(false);
+                p.set_book_authors(SharedString::default());
+                p.set_book_narrators(SharedString::default());
+                p.set_book_list_open(false);
+            }
+            p.set_book_chapters(ModelRc::new(VecModel::from(book.unwrap_or_default())));
+        });
         LIVE.with(|l| l.borrow_mut().plan = None);
         with_global(|p| {
             p.set_title(title.into());
@@ -1562,8 +1606,105 @@ fn book_progress(position: Option<f64>, paused: bool, force: bool) {
     }
 }
 
+/// The audiobook playing: its id, parts, chapters, the part playing and the book second now.
+type BookNow = (
+    String,
+    Vec<crate::audiobook::Part>,
+    Vec<crate::audiobook::BookChapter>,
+    usize,
+    f64,
+);
+
+fn book_now() -> Option<BookNow> {
+    let position = LIVE.with(|l| l.borrow().position);
+    NOW.with(|n| {
+        let n = n.borrow();
+        let n = n.as_ref().filter(|n| n.watch.kind == "audiobook")?;
+        let parts = crate::audiobook::parts(&n.watch.versions);
+        let i = n.watch.versions.iter().position(|v| v.file_id == n.file_id)?;
+        let at = (parts[i].start + position.max(0.0)).min(crate::audiobook::duration(&parts));
+        let chapters = crate::audiobook::chapters(&n.watch.versions, &parts);
+        Some((n.watch.content_id.clone(), parts, chapters, i, at))
+    })
+}
+
+/// Seek the book: inside the part playing, or start the part that holds `to`.
+fn book_seek(to: f64) {
+    let Some((id, parts, _, i, _)) = book_now() else { return };
+    let to = to.clamp(0.0, (crate::audiobook::duration(&parts) - 1.0).max(0.0));
+    match crate::audiobook::part_at(&parts, to) {
+        Some((part, local)) if part == i => seek_to(local),
+        Some(_) => play_at(id, to),
+        None => {}
+    }
+}
+
+/// The next chapter, or back to this chapter's start (the one before within its first 3 s).
+fn book_chapter(forward: bool) {
+    let Some((_, _, chapters, _, at)) = book_now() else {
+        return;
+    };
+    let starts: Vec<f64> = chapters.iter().map(|c| c.start).collect();
+    match chapter_target(&starts, at, forward) {
+        Some(t) => book_seek(t),
+        None if !forward => book_seek(0.0),
+        None => {}
+    }
+}
+
+/// The book's cover, its blurred backdrop (the cover a few pixels wide, stretched), authors and narrators.
+fn book_details(server: String, id: String) {
+    let app = ctx().app.clone();
+    crate::shim::async_runtime::spawn(async move {
+        let Ok(d) = catalog::catalog_item(ctx().state::<SiloState>(), server.clone(), id.clone()).await else {
+            return;
+        };
+        let names = |l: &[granary_silo_api::catalog::AudiobookPerson]| {
+            l.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join(", ")
+        };
+        let (authors, narrators) = d
+            .audiobook
+            .as_ref()
+            .map(|b| (names(&b.authors), names(&b.narrators)))
+            .unwrap_or_default();
+        let poster = d.poster_url.unwrap_or_default();
+        let cover = crate::art::load(&app, &server, &poster, 640, 640).await;
+        let glow = crate::art::load(&app, &server, &poster, 12, 12).await;
+        let _ = slint::invoke_from_event_loop(move || {
+            if playing_id().as_deref() != Some(id.as_str()) {
+                return;
+            }
+            with_global(|p| {
+                p.set_book_authors(authors.into());
+                p.set_book_narrators(narrators.into());
+                if let (Some(cover), Some(glow)) = (cover, glow) {
+                    p.set_book_cover(slint::Image::from_rgba8(cover));
+                    p.set_book_glow(slint::Image::from_rgba8(glow));
+                    p.set_has_book_cover(true);
+                }
+            });
+        });
+    });
+}
+
+/// The audiobook screen's position, part and chapter, after each report.
+fn book_tick() {
+    let Some((_, parts, chapters, i, at)) = book_now() else {
+        return;
+    };
+    let current = crate::audiobook::chapter_at(&chapters, at).map_or(-1, |c| c as i32);
+    with_global(|p| {
+        p.set_book_at(at as f32);
+        p.set_book_total(crate::audiobook::duration(&parts) as f32);
+        p.set_book_part(i as i32 + 1);
+        p.set_book_parts(parts.len() as i32);
+        p.set_book_current(current);
+    });
+}
+
 /// Seek bar marks, the chapter playing, skip buttons and the up-next countdown, after each report.
 fn tick() {
+    book_tick();
     let s = settings();
     let party = party::active();
     let (position, duration, playing, laid_out, sleep, streak) = LIVE.with(|l| {

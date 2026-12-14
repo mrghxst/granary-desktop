@@ -5,6 +5,20 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Native app: the audiobook player screen is back. Cover, authors and narrators, the chapter playing with the time
+  left in it, one seek bar across all parts with chapter ticks, 30 s skips, previous and next chapter, a chapter list,
+  volume, speed and sleep timer. The arrow keys skip 30 s and Page Up/Down move by chapter across parts.
+
+### Fixed
+- Native app: quality tags on posters no longer overlap on narrow posters (one tag per line).
+- Native app: the keyboard shortcut list showed garbled arrow characters.
+- Native app: an audiobook's cover on its title page is square, and the chapter progress bar sits next to its
+  percentage instead of in the middle of the row.
+- Native app: profile pictures are centred on the "Who is watching?" cards; the server list is wider so the address
+  is not cut off next to its buttons.
+- Native app: the More menu's entries are buttons to screen readers.
+
 ## [2.0.0-beta.2] - 2026-12-14
 
 ### Added

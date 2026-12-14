@@ -38,6 +38,8 @@ export global Item {
     in property <bool> blurred;
     in property <image> poster;
     in property <bool> has-poster;
+    // An audiobook cover is square.
+    in property <bool> square-poster;
     in property <image> logo;
     in property <bool> has-logo;
     // Play: a movie or an episode has track choices; a series or season plays the episode the server names.
@@ -218,7 +220,8 @@ component More inherits RoundAction {
                     visible: entry != "";
                     height: entry != "" ? 36px : 0;
                     label: entry;
-                    accessible-role: list-item;
+                    // An action, not a choice: a button to screen readers.
+                    accessible-role: button;
                     clicked => {
                         if (i == 0) {
                             Item.toggle-watchlist();
@@ -314,6 +317,7 @@ component ChapterLine inherits Pressable {
                 color: Theme.foreground;
             }
             if c.progress >= 0.999: HorizontalLayout {
+                horizontal-stretch: 0;
                 spacing: 4px;
                 Icon {
                     y: (parent.height - self.height) / 2;
@@ -329,6 +333,7 @@ component ChapterLine inherits Pressable {
                 }
             }
             if c.progress > 0 && c.progress < 0.999: HorizontalLayout {
+                horizontal-stretch: 0;
                 spacing: 8px;
                 Rectangle {
                     y: (parent.height - self.height) / 2;
@@ -436,8 +441,8 @@ component Hero inherits Rectangle {
         if Item.has-poster && root.width >= 900px: VerticalLayout {
             alignment: end;
             Rectangle {
-                width: 200px;
-                height: 300px;
+                width: Item.square-poster ? 260px : 200px;
+                height: Item.square-poster ? 260px : 300px;
                 border-radius: Theme.radius;
                 background: Theme.surface-raised;
                 clip: true;

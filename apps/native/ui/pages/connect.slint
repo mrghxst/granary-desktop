@@ -98,6 +98,8 @@ component Centered inherits Rectangle {
 }
 
 export component ServersPage inherits Centered {
+    // Room for the address beside Open, Sign out and Remove.
+    column-width: 680px;
     Heading {
         text: @tr("Welcome to Granary");
         font-size: Theme.text-3xl;
@@ -403,23 +405,26 @@ component ProfileTile inherits Pressable {
             padding: 16px;
             spacing: 10px;
             alignment: center;
-            Rectangle {
-                width: 80px;
-                height: 80px;
-                border-radius: 40px;
-                background: Theme.surface-raised;
-                clip: true;
-                if root.p.has-avatar: Image {
-                    source: root.p.avatar;
-                    image-fit: cover;
-                    width: parent.width;
-                    height: parent.height;
-                }
-                if !root.p.has-avatar: Text {
-                    text: root.p.initial;
-                    font-size: 32px;
-                    font-weight: 700;
-                    color: Theme.foreground;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 80px;
+                    height: 80px;
+                    border-radius: 40px;
+                    background: Theme.surface-raised;
+                    clip: true;
+                    if root.p.has-avatar: Image {
+                        source: root.p.avatar;
+                        image-fit: cover;
+                        width: parent.width;
+                        height: parent.height;
+                    }
+                    if !root.p.has-avatar: Text {
+                        text: root.p.initial;
+                        font-size: 32px;
+                        font-weight: 700;
+                        color: Theme.foreground;
+                    }
                 }
             }
             Text {

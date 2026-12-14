@@ -255,6 +255,7 @@ fn book(w: &AppWindow, d: &CatalogItemDetail) {
     let p = w.global::<Item>();
     let (ebook, manga) = (d.kind == "ebook", d.kind == "manga");
     p.set_book(ebook || manga);
+    p.set_square_poster(d.kind == "audiobook");
     p.set_manga(manga);
     p.set_read_progress(0.0);
     p.set_read_finished(false);

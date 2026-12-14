@@ -2903,3 +2903,35 @@ msgid "{n} download"
 msgid_plural "{n} downloads"
 msgstr[0] "{n} Download"
 msgstr[1] "{n} Downloads"
+
+#: apps/native/ui/player.slint
+msgid "End of this part"
+msgstr "Ende dieses Teils"
+
+#: apps/native/ui/player.slint
+msgid "Position in the book"
+msgstr "Position im Buch"
+
+#: apps/native/ui/player.slint
+msgid "NOW LISTENING"
+msgstr "JETZT ZU HÖREN"
+
+#: apps/native/ui/player.slint
+msgid "Narrated by {}"
+msgstr "Gelesen von {}"
+
+#: apps/native/ui/player.slint
+msgid "· {} left"
+msgstr "· noch {}"
+
+#: apps/native/ui/player.slint
+msgid "Part {} of {}"
+msgstr "Teil {} von {}"
+
+#: apps/native/ui/player.slint
+msgid "Back 30 seconds"
+msgstr "30 Sekunden zurück"
+
+#: apps/native/ui/player.slint
+msgid "Forward 30 seconds"
+msgstr "30 Sekunden vor"

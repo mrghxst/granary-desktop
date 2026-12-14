@@ -15,6 +15,14 @@ Last updated: 2026-11-08 | Current phase: done | Last commit: 6a14e97 before the
 - [x] 10 Final verification & handoff — DONE — gate: clean clone of dd9b7a8 (pnpm install --frozen-lockfile, fetch-libmpv, verify.ps1 12 steps, release build) all exit 0 (docs/evidence/phase-10/clean-clone.txt), reviewer docs/reviews/final.md PASS WITH FINDINGS → M1 + L1–L5 resolved, security review docs/security.md (cargo audit 0 vulnerabilities, pnpm audit clean), docs complete, CI green, FINAL REPORT printed
 
 ## Current step
+After 2.0.0-beta.2 (2026-12-14, owner's request "port the audiobook player screen ... check every screen"): the
+audiobook player screen (`BookView` in `ui/player.slint`, `book_*` in `src/player.rs`) is ported and checked in mock
+mode on screen: cover, chapter chip, next chapter across parts, chapter list pick across parts, speed 1.5× with the
+remaining times scaled. Every sidebar page, servers, profiles, title pages, search and Settings were looked at in
+mock mode; fixes: poster tags stacked, shortcut-list arrows, square audiobook cover, chapter row bar, centred profile
+avatars, wider server list. Not checked on screen: the marker editor (popup rows only take real mouse input in the
+background), theme music, sleep timer menu choices, mini player while a book plays.
+
 After 2.0.0-beta.1 (2026-12-14, owner's request "port the remaining screens"): subtitle search/download/translate
 and style panels (`subtitle_tools.rs`), theme music (`theme_music.rs`, second audio-only libmpv), marker editor
 (`pages/markers.rs`), trailers and extras row, launch artwork and ambient letterbox (`seek_preview::ambient`)

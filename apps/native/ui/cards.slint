@@ -100,24 +100,29 @@ export component PosterCard inherits Rectangle {
                     border-color: white.with-alpha(press.hovered ? 0.16 : 0.07);
                     animate border-color { duration: Theme.pace; }
                 }
-                if CardActions.show-tags && card.tags.length > 0: HorizontalLayout {
+                // One tag per line: long ones ("TrueHD Atmos 7.1") would overlap side by side on a narrow poster.
+                if CardActions.show-tags && card.tags.length > 0: VerticalLayout {
                     x: 8px;
                     y: 8px;
-                    width: parent.width - 40px;
-                    height: 18px;
-                    spacing: 4px;
-                    alignment: start;
-                    for tag in card.tags: Rectangle {
-                        border-radius: 4px;
-                        background: black.with-alpha(0.75);
-                        width: t.preferred-width + 10px;
-                        t := Text {
-                            text: tag;
-                            // shortcut: 10px so three tags fit a 160px poster; larger would need fewer tags.
-                            font-size: 10px;
-                            font-weight: 700;
-                            letter-spacing: 0.3px;
-                            color: white;
+                    width: parent.width - 48px;
+                    height: self.preferred-height;
+                    spacing: 3px;
+                    for tag in card.tags: HorizontalLayout {
+                        alignment: start;
+                        Rectangle {
+                            height: 16px;
+                            border-radius: 4px;
+                            background: black.with-alpha(0.75);
+                            width: min(t.preferred-width + 10px, root.width - 48px);
+                            t := Text {
+                                width: parent.width - 10px;
+                                text: tag;
+                                font-size: 10px;
+                                font-weight: 700;
+                                letter-spacing: 0.3px;
+                                color: white;
+                                overflow: elide;
+                            }
                         }
                     }
                 }
