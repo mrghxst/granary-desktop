@@ -1651,7 +1651,7 @@ component BookView inherits Rectangle {
                         }
                         Text {
                             vertical-alignment: center;
-                            text: @tr("· {} left", Player.time-text(max(0, root.chapter-end - Player.book-at) / root.speed));
+                            text: @tr("· {} left in this chapter", Player.time-text(max(0, root.chapter-end - Player.book-at) / root.speed));
                             color: white.with-alpha(0.55);
                             font-size: Theme.text-sm;
                         }

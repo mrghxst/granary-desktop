@@ -14,6 +14,27 @@ export global CardActions {
     in-out property <bool> show-tags: false;
 }
 
+// One quality tag on a poster: small, bold, upper case on a dark plate.
+component TagPill inherits Rectangle {
+    in property <string> tag;
+    in property <length> room;
+    x: 0;
+    y: 0;
+    height: 15px;
+    width: min(label.preferred-width + 12px, room);
+    border-radius: 4px;
+    background: black.with-alpha(0.75);
+    label := Text {
+        width: parent.width - 12px;
+        text: root.tag;
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.4px;
+        color: white;
+        overflow: elide;
+    }
+}
+
 export component PosterCard inherits Rectangle {
     in property <Card> card;
     // Width of the artwork; height follows the shape.
@@ -100,30 +121,33 @@ export component PosterCard inherits Rectangle {
                     border-color: white.with-alpha(press.hovered ? 0.16 : 0.07);
                     animate border-color { duration: Theme.pace; }
                 }
-                // One tag per line: long ones ("TrueHD Atmos 7.1") would overlap side by side on a narrow poster.
-                if CardActions.show-tags && card.tags.length > 0: VerticalLayout {
+                // Up to three tags that wrap like the WebView build's flex row: a tag that does not fit starts a new line.
+                if CardActions.show-tags && card.tags.length > 0: Rectangle {
+                    property <length> room: parent.width - 48px;
+                    property <bool> fit1: t0.width + 4px + t1.width <= room;
+                    property <length> x2: fit1 ? t0.width + 4px + t1.width + 4px : t1.width + 4px;
+                    property <bool> fit2: x2 + t2.width <= room;
                     x: 8px;
                     y: 8px;
-                    width: parent.width - 48px;
-                    height: self.preferred-height;
-                    spacing: 3px;
-                    for tag in card.tags: HorizontalLayout {
-                        alignment: start;
-                        Rectangle {
-                            height: 16px;
-                            border-radius: 4px;
-                            background: black.with-alpha(0.75);
-                            width: min(t.preferred-width + 10px, root.width - 48px);
-                            t := Text {
-                                width: parent.width - 10px;
-                                text: tag;
-                                font-size: 10px;
-                                font-weight: 700;
-                                letter-spacing: 0.3px;
-                                color: white;
-                                overflow: elide;
-                            }
-                        }
+                    width: room;
+                    height: 0;
+                    t0 := TagPill {
+                        tag: card.tags[0];
+                        room: parent.room;
+                    }
+                    t1 := TagPill {
+                        visible: card.tags.length > 1;
+                        tag: card.tags.length > 1 ? card.tags[1] : "";
+                        room: parent.room;
+                        x: parent.fit1 ? t0.width + 4px : 0;
+                        y: parent.fit1 ? 0 : 19px;
+                    }
+                    t2 := TagPill {
+                        visible: card.tags.length > 2;
+                        tag: card.tags.length > 2 ? card.tags[2] : "";
+                        room: parent.room;
+                        x: parent.fit2 ? parent.x2 : 0;
+                        y: t1.y + (parent.fit2 ? 0 : 19px);
                     }
                 }
                 if card.played: Rectangle {

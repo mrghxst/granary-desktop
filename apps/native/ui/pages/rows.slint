@@ -2,9 +2,63 @@
 // profile's taste). A row title opens its full list when there is one.
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { Section } from "../data.slint";
+import { Section, Choice } from "../data.slint";
 import { Alert, Muted, Spinner, Icon, Overline } from "../widgets.slint";
 import { MediaRow } from "../cards.slint";
+import { Nav } from "../shell.slint";
+import { Pressable, FocusRing } from "../widgets.slint";
+
+// Views of one page as a segmented control (the WebView build's rounded tab bar).
+export component Segmented inherits Rectangle {
+    in property <[Choice]> choices;
+    callback picked(string);
+    height: 40px;
+    width: tabs.preferred-width + 8px;
+    border-radius: 20px;
+    border-width: 1px;
+    border-color: Theme.border;
+    accessible-role: tab-list;
+    tabs := HorizontalLayout {
+        x: 4px;
+        y: 4px;
+        height: 32px;
+        spacing: 4px;
+        for t in root.choices: pill := Pressable {
+            width: name.preferred-width + 32px;
+            label: t.label;
+            accessible-role: tab;
+            accessible-item-selected: t.selected;
+            clicked => { root.picked(t.value); }
+            Rectangle {
+                border-radius: 16px;
+                background: t.selected ? Theme.foreground : transparent;
+                animate background { duration: Theme.pace; }
+                name := Text {
+                    text: t.label;
+                    font-size: Theme.text-sm;
+                    font-weight: 500;
+                    color: t.selected ? Theme.background : pill.hovered ? Theme.foreground : Theme.muted-foreground;
+                }
+            }
+            FocusRing {
+                target-width: parent.width;
+                target-height: parent.height;
+                shown: pill.has-focus;
+                radius: 16px;
+            }
+        }
+    }
+}
+
+// A library's three views: Recommended, Library (the grid) and Collections.
+export component LibraryTabs inherits Segmented {
+    choices: [
+        { value: "recommended", label: @tr("Recommended"), selected: Nav.library-tab == "recommended" },
+        { value: "library", label: @tr("Library"), selected: Nav.library-tab == "library" },
+        { value: "collections", label: @tr("Collections"), selected: Nav.library-tab == "collections" },
+    ];
+    picked(v) => { Nav.open-library-tab(v); }
+}
 
 // A labelled line of tags ("Top genres: Drama, Mystery").
 export struct TagLine {
@@ -13,8 +67,10 @@ export struct TagLine {
 }
 
 export global Rows {
-    // "collections" or "recommendations": picks the words below.
+    // "collections", "recommendations" or "library" (a library's Recommended or Collections view).
     in property <string> kind;
+    // The library's name on its views.
+    in property <string> title;
     in property <string> subtitle;
     in property <bool> loading;
     in property <string> error;
@@ -35,19 +91,28 @@ export global Rows {
 }
 
 export component RowsPage inherits VerticalLayout {
-    property <bool> collections: Rows.kind == "collections";
+    property <bool> collections: Rows.kind == "collections" || Nav.library-tab == "collections";
     spacing: 36px;
     VerticalLayout {
         spacing: 14px;
         VerticalLayout {
             spacing: 4px;
-            Text {
-                text: root.collections ? @tr("Collections") : @tr("For You");
-                font-size: Theme.text-3xl;
-                font-weight: 700;
-                color: Theme.foreground;
+            HorizontalLayout {
+                spacing: 16px;
+                Text {
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    text: Rows.kind == "library" ? Rows.title : root.collections ? @tr("Collections") : @tr("For You");
+                    font-size: Theme.text-3xl;
+                    font-weight: 700;
+                    color: Theme.foreground;
+                    overflow: elide;
+                }
+                if Rows.kind == "library": LibraryTabs {
+                    y: (parent.height - self.height) / 2;
+                }
             }
-            if root.collections || Rows.subtitle != "": Muted {
+            if Rows.kind != "library" && (root.collections || Rows.subtitle != ""): Muted {
                 text: root.collections ? @tr("Your collections, shared ones and the server's. Collections are made in the web app.") : Rows.subtitle;
                 wrap: word-wrap;
             }

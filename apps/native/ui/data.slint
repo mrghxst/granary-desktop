@@ -61,6 +61,11 @@ export struct Person {
     role: string,
     image: image,
     has-image: bool,
+    // Initials shown while there is no photo.
+    initials: string,
+    // "direction", "writers" or "cast" on the first card of its group (it carries the group's label), else empty.
+    group: string,
+    group-of: string,
 }
 
 export struct Fact {

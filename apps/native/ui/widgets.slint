@@ -227,6 +227,8 @@ export component Field inherits Rectangle {
 
 // A filter or tab pill. `selected` is the light fill.
 export component Chip inherits Pressable {
+    // A muted name before the value ("Sort by", "Audio").
+    in property <string> prefix;
     in property <string> text;
     in property <bool> selected;
     in property <image> icon;
@@ -251,6 +253,12 @@ export component Chip inherits Pressable {
                 source: root.icon;
                 size: 15px;
                 tint: root.selected ? Theme.primary-foreground : Theme.foreground;
+            }
+            if root.prefix != "": Text {
+                text: root.prefix;
+                vertical-alignment: center;
+                font-size: Theme.text-sm;
+                color: root.selected ? Theme.primary-foreground : Theme.muted-foreground;
             }
             Text {
                 text: root.text;

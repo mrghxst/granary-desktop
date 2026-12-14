@@ -5,6 +5,8 @@ import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Card, GridLine, Choice } from "../data.slint";
 import { GridRow } from "../cards.slint";
+import { Nav } from "../shell.slint";
+import { LibraryTabs, Segmented } from "rows.slint";
 import { Chip, Select, Spinner, Alert, Heading, Muted, Pressable, FocusRing, Icon, Button, Badge } from "../widgets.slint";
 
 // One filter control: a choice list ("genre") or an on/off chip ("4k").
@@ -51,7 +53,12 @@ export global Strings {
         if (key == "history") { return @tr("History"); }
         if (key == "emptyLibrary") { return @tr("This library is empty."); }
         if (key == "emptyCollection") { return @tr("This collection is empty."); }
-        if (key == "emptyList") { return @tr("Nothing here yet."); }
+        if (key == "empty:watchlist") { return @tr("Your watchlist is empty. Add titles from their page."); }
+        if (key == "empty:favorites") { return @tr("No favorites yet. Mark titles with the heart on their page."); }
+        if (key == "empty:history") { return @tr("Nothing watched yet."); }
+        if (key == "about:watchlist") { return @tr("Titles you saved to watch later."); }
+        if (key == "about:favorites") { return @tr("Titles you marked as favorites."); }
+        if (key == "about:history") { return @tr("What you watched, most recent first."); }
         if (key == "emptyPerson") { return @tr("Nothing from this person on your server."); }
         if (key == "filmography") { return @tr("Filmography"); }
         if (key == "kind:all") { return @tr("All"); }
@@ -188,13 +195,17 @@ component LetterRail inherits Rectangle {
 // The header of a person, collection or box set: picture (or initials), name, facts, a line and a text that opens.
 component Hero inherits HorizontalLayout {
     property <bool> long: Browse.about.character-count > 360;
-    spacing: 28px;
+    property <bool> wide: self.width >= 900px;
+    spacing: 32px;
     if Browse.has-hero-image || Browse.hero-initials != "": Rectangle {
-        width: 150px;
-        height: 225px;
-        border-radius: 14px;
+        width: root.wide ? 240px : 192px;
+        height: self.width * 1.5;
+        border-radius: 16px;
         clip: true;
         background: Theme.surface-raised;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 20px;
+        drop-shadow-color: black.with-alpha(0.5);
         if Browse.has-hero-image: Image {
             width: parent.width;
             height: parent.height;
@@ -204,19 +215,20 @@ component Hero inherits HorizontalLayout {
         }
         if !Browse.has-hero-image: Text {
             text: Browse.hero-initials;
-            font-size: 44px;
+            font-size: 48px;
             font-weight: 600;
             color: Theme.muted-foreground;
         }
     }
     VerticalLayout {
         horizontal-stretch: 1;
-        alignment: center;
-        spacing: 12px;
+        alignment: start;
+        spacing: 16px;
         Text {
             text: Browse.title;
-            font-size: 40px;
-            font-weight: 800;
+            font-size: root.wide ? 48px : 36px;
+            font-weight: 700;
+            letter-spacing: -1px;
             color: Theme.foreground;
             wrap: word-wrap;
         }
@@ -239,8 +251,8 @@ component Hero inherits HorizontalLayout {
                 wrap: word-wrap;
                 overflow: elide;
                 max-width: 760px;
-                height: Browse.about-open ? self.preferred-height : min(self.preferred-height, 5 * Theme.text-sm * 1.6);
-                font-size: Theme.text-sm;
+                height: Browse.about-open ? self.preferred-height : min(self.preferred-height, 6 * Theme.text-base * 1.6);
+                font-size: root.wide ? Theme.text-base : Theme.text-sm;
                 color: Theme.foreground.with-alpha(0.85);
             }
             if root.long: more := Pressable {
@@ -279,7 +291,7 @@ export component BrowsePage inherits Rectangle {
         padding-top: 20px;
         spacing: 16px;
         if Browse.has-hero: Hero { }
-        if Browse.tabs.length > 0 || Browse.grid-title != "": HorizontalLayout {
+        if Browse.has-hero && (Browse.tabs.length > 0 || Browse.grid-title != ""): HorizontalLayout {
             spacing: 8px;
             Text {
                 text: Browse.grid-title;
@@ -289,42 +301,45 @@ export component BrowsePage inherits Rectangle {
                 vertical-alignment: center;
                 horizontal-stretch: 1;
             }
-            for t in Browse.tabs: Chip {
-                text: t.label;
-                selected: t.selected;
-                accessible-role: tab;
-                clicked => { Browse.tab(t.value); }
+            if Browse.tabs.length > 0: Segmented {
+                y: (parent.height - self.height) / 2;
+                choices: Browse.tabs;
+                picked(v) => { Browse.tab(v); }
             }
         }
         if !Browse.has-hero: HorizontalLayout {
-            spacing: 12px;
-            VerticalLayout {
+            spacing: 16px;
+            Heading {
                 horizontal-stretch: 1;
-                spacing: 2px;
-                Heading {
-                    text: Browse.title;
-                    overflow: elide;
-                }
-                if Browse.subtitle != "": Muted {
-                    text: Browse.subtitle;
-                }
+                vertical-alignment: center;
+                font-size: Theme.text-3xl;
+                text: Browse.title;
+                overflow: elide;
             }
-            if Browse.has-shuffle: Button {
+            if Nav.library-tab != "": LibraryTabs {
                 y: (parent.height - self.height) / 2;
-                variant: "secondary";
+            }
+            if Browse.tabs.length > 0: Segmented {
+                y: (parent.height - self.height) / 2;
+                choices: Browse.tabs;
+                picked(v) => { Browse.tab(v); }
+            }
+        }
+        // The WebView build's order: Shuffle first, then sort and filters, then the count.
+        if Browse.has-shuffle || Browse.has-sort || Browse.has-filters: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            if Browse.has-shuffle: Button {
+                variant: "primary";
+                height: 34px;
                 text: @tr("Shuffle");
                 icon: Icons.shuffle;
                 has-icon: true;
                 clicked => { Browse.shuffle(); }
             }
-        }
-        if Browse.has-sort || Browse.has-filters: HorizontalLayout {
-            spacing: 8px;
-            alignment: start;
             if Browse.has-sort: Select {
+                prefix: @tr("Sort by");
                 text: Browse.sort-label;
-                icon: Icons.arrow-up-down;
-                has-icon: true;
                 choices: Browse.sorts;
                 chosen(v) => { Browse.sort(v); }
             }
@@ -341,6 +356,9 @@ export component BrowsePage inherits Rectangle {
                 has-icon: true;
                 clicked => { Browse.clear-filters(); }
             }
+        }
+        if !Browse.has-hero && Browse.subtitle != "": Muted {
+            text: Browse.subtitle;
         }
         if Browse.has-filters && Browse.filters-open: Flickable {
             height: 40px;

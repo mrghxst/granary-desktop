@@ -77,6 +77,7 @@ impl Route {
             Self::Login { .. } => "login",
             Self::Profiles { .. } => "profiles",
             Self::Home => "home",
+            Self::Library { tab, .. } if tab == "recommended" || tab == "collections" => "library-rows",
             Self::Library { .. } => "library-grid",
             Self::Explore { .. } => "explore",
             Self::Search { .. } => "search",

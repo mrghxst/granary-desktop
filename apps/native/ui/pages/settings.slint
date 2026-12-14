@@ -271,8 +271,19 @@ component Extra inherits Button {
 
 component Row inherits VerticalLayout {
     in property <Setting> setting;
-    padding-top: 6px;
-    padding-bottom: 6px;
+    // The first row of a card, or one after a heading, has no divider above it.
+    in property <bool> first;
+    property <bool> ruled: !first && setting.kind != "heading" && setting.kind != "note" && setting.kind != "code";
+    padding-top: root.ruled ? 0 : setting.kind == "heading" || setting.kind == "note" ? 4px : 12px;
+    padding-bottom: setting.kind == "heading" || setting.kind == "note" ? 4px : 12px;
+    if root.ruled: Rectangle {
+        height: 12px;
+        Rectangle {
+            y: 0;
+            height: 1px;
+            background: Theme.border.with-alpha(0.6);
+        }
+    }
     if setting.kind == "toggle": Switch {
         text: setting.label;
         hint: setting.hint;
@@ -359,18 +370,16 @@ component Row inherits VerticalLayout {
         wrap: word-wrap;
         font-size: Theme.text-xs;
     }
-    if setting.kind == "fact": HorizontalLayout {
-        spacing: 16px;
-        Muted {
-            width: 140px;
-            text: setting.label;
-        }
+    if setting.kind == "fact": Labelled {
+        setting: setting;
         Text {
-            horizontal-stretch: 1;
+            max-width: 320px;
+            vertical-alignment: center;
+            horizontal-alignment: right;
             text: setting.value;
             wrap: word-wrap;
             font-size: Theme.text-sm;
-            color: Theme.foreground;
+            color: Theme.muted-foreground;
         }
     }
     if setting.kind == "code": Rectangle {
@@ -438,9 +447,10 @@ export component SettingsPage inherits VerticalLayout {
                 wrap: word-wrap;
                 font-size: Theme.text-xs;
             }
-            Rectangle { height: 6px; }
-            for r in g.rows: Row {
+            Rectangle { height: 8px; }
+            for r[i] in g.rows: Row {
                 setting: r;
+                first: i == 0 || g.rows[i - 1].kind == "heading";
             }
         }
     }

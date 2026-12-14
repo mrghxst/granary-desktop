@@ -24,6 +24,11 @@ pub fn load(w: &AppWindow, route: &Route) {
     if !matches!(route, Route::Reader { .. }) {
         reader::left();
     }
+    w.global::<Nav>().set_library_tab(match route {
+        Route::Library { tab, .. } if tab.is_empty() => "library".into(),
+        Route::Library { tab, .. } => tab.as_str().into(),
+        _ => "".into(),
+    });
     match route {
         Route::Servers => {
             shell::leave();
@@ -37,6 +42,7 @@ pub fn load(w: &AppWindow, route: &Route) {
         Route::Profiles { server, auto } => connect::load_profiles(w, server, *auto),
         Route::Home => home::load(w),
         Route::Item { id } => item::load(w, id),
+        Route::Library { id, tab } if tab == "recommended" || tab == "collections" => rows::load_library(w, id, tab),
         Route::Explore { .. }
         | Route::List { .. }
         | Route::Search { .. }
@@ -138,6 +144,16 @@ pub fn wire(w: &AppWindow) {
             crate::app::navigate_reset(route);
         } else {
             crate::app::navigate(route);
+        }
+    });
+    nav.on_open_library_tab(|tab| {
+        if let Some(Route::Library { id, .. }) = crate::app::current() {
+            let tab = if tab == "library" {
+                String::new()
+            } else {
+                tab.to_string()
+            };
+            crate::app::navigate_replace(Route::Library { id, tab });
         }
     });
     nav.on_open_library(|id| {

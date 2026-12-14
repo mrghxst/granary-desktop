@@ -373,8 +373,8 @@ fn streaming(r: &mut Rows, w: &AppWindow, p: &Prefs, page: &Page, q: &QualitySet
             r.button("q:resetLearned", label, hint.into(), b).enabled = !page.busy;
         }
         None => {
-            let value = format!("{} · {}", r.word("q.noLearned"), budget);
-            r.fact(label, value);
+            let value = r.word("q.noLearned");
+            r.push("fact", "", label, budget).value = value;
         }
     }
 }

@@ -2921,8 +2921,8 @@ msgid "Narrated by {}"
 msgstr "Gelesen von {}"
 
 #: apps/native/ui/player.slint
-msgid "· {} left"
-msgstr "· noch {}"
+msgid "· {} left in this chapter"
+msgstr "· noch {} in diesem Kapitel"
 
 #: apps/native/ui/player.slint
 msgid "Part {} of {}"
@@ -2935,3 +2935,66 @@ msgstr "30 Sekunden zurück"
 #: apps/native/ui/player.slint
 msgid "Forward 30 seconds"
 msgstr "30 Sekunden vor"
+
+msgid "Your watchlist is empty. Add titles from their page."
+msgstr "Deine Merkliste ist leer. Füge Titel auf ihrer Seite hinzu."
+
+msgid "No favorites yet. Mark titles with the heart on their page."
+msgstr "Noch keine Favoriten. Markiere Titel mit dem Herz auf ihrer Seite."
+
+msgid "Nothing watched yet."
+msgstr "Noch nichts gesehen."
+
+msgid "Titles you saved to watch later."
+msgstr "Titel, die du dir für später gemerkt hast."
+
+msgid "Titles you marked as favorites."
+msgstr "Titel, die du als Favoriten markiert hast."
+
+msgid "What you watched, most recent first."
+msgstr "Was du gesehen hast, das Neueste zuerst."
+
+msgid "Sort by"
+msgstr "Sortieren nach"
+
+msgid "{}, Book {}"
+msgstr "{}, Band {}"
+
+msgid "{} left in this chapter"
+msgstr "noch {} in diesem Kapitel"
+
+msgid "Length"
+msgstr "Länge"
+
+msgid "Released"
+msgstr "Erschienen"
+
+msgid "Publisher"
+msgstr "Verlag"
+
+msgid "Listen"
+msgstr "Anhören"
+
+msgid "{}% listened"
+msgstr "{} % gehört"
+
+msgid "Listen from the start"
+msgstr "Von vorne hören"
+
+msgid "by {}"
+msgstr "von {}"
+
+msgid "DIRECTION"
+msgstr "REGIE"
+
+msgid "WRITERS"
+msgstr "DREHBUCH"
+
+msgid "CAST"
+msgstr "BESETZUNG"
+
+msgid "Recommended"
+msgstr "Empfohlen"
+
+msgid "Library"
+msgstr "Bibliothek"

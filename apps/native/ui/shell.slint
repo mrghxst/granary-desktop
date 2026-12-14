@@ -19,6 +19,9 @@ export global Nav {
     in property <string> update-phase;
     in property <string> update-version;
     in-out property <string> search-text;
+    // On a library's page: which view is shown ("recommended", "library", "collections"); "" elsewhere.
+    in property <string> library-tab;
+    callback open-library-tab(string);
     in property <bool> maximized: false;
     in property <bool> max-hover: false;
     in property <bool> fullscreen: false;

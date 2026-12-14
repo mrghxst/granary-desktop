@@ -462,14 +462,10 @@ pub fn load(w: &AppWindow, route: &Route) {
         }
         Route::List { source } => {
             reset_header(w, &label(w, source));
-            b.set_empty_text(label(w, "emptyList"));
-            restart(
-                w,
-                CatalogQueryArgs {
-                    source: Some(source.clone()),
-                    ..CatalogQueryArgs::default()
-                },
-            );
+            b.set_subtitle(label(w, &format!("about:{source}")));
+            b.set_tabs(person_tabs(w, "all"));
+            b.set_empty_text(label(w, &format!("empty:{source}")));
+            restart(w, list_query(source, "all"));
         }
         Route::Search { q } => {
             reset_header(w, q);
@@ -537,6 +533,15 @@ fn person_tabs(w: &AppWindow, kind: &str) -> ModelRc<Choice> {
         .map(|k| (k.to_string(), label(w, &format!("kind:{k}"))))
         .collect();
     choices(list, kind)
+}
+
+/// Favorites, watchlist or history, in the list's own order, of one kind or all.
+fn list_query(source: &str, kind: &str) -> CatalogQueryArgs {
+    CatalogQueryArgs {
+        source: Some(source.to_owned()),
+        kind: (kind != "all").then(|| kind.to_owned()),
+        ..CatalogQueryArgs::default()
+    }
 }
 
 fn person_query(id: &str, kind: &str) -> CatalogQueryArgs {
@@ -834,13 +839,20 @@ pub fn wire(w: &AppWindow) {
     let weak = w.as_weak();
     b.on_tab(move |kind| {
         let Some(w) = weak.upgrade() else { return };
-        let Some(id) = GRID.with(|g| g.borrow().query.person_id.clone()) else {
+        if !KINDS.contains(&kind.as_str()) {
             return;
-        };
-        if KINDS.contains(&kind.as_str()) {
-            w.global::<Browse>().set_tabs(person_tabs(&w, &kind));
-            restart(&w, person_query(&id, &kind));
         }
+        let (person, source) = GRID.with(|g| {
+            let q = &g.borrow().query;
+            (q.person_id.clone(), q.source.clone().unwrap_or_default())
+        });
+        let query = match person {
+            Some(id) => person_query(&id, &kind),
+            None if ["favorites", "watchlist", "history"].contains(&source.as_str()) => list_query(&source, &kind),
+            None => return,
+        };
+        w.global::<Browse>().set_tabs(person_tabs(&w, &kind));
+        restart(&w, query);
     });
     let weak = w.as_weak();
     b.on_clear_filters(move || {

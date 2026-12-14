@@ -256,15 +256,49 @@ fn book(w: &AppWindow, d: &CatalogItemDetail) {
     let (ebook, manga) = (d.kind == "ebook", d.kind == "manga");
     p.set_book(ebook || manga);
     p.set_square_poster(d.kind == "audiobook");
+    p.set_audiobook(d.kind == "audiobook");
+    p.set_genres(ModelRc::new(VecModel::from(
+        d.genres
+            .iter()
+            .map(|g| SharedString::from(g.as_str()))
+            .collect::<Vec<_>>(),
+    )));
+    if let Some(b) = &d.audiobook {
+        let names = |l: &[granary_silo_api::catalog::AudiobookPerson]| {
+            l.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ")
+        };
+        p.set_book_narrators(names(&b.narrators).into());
+        let series = b.series.as_ref().and_then(|s| {
+            let name = s.name.clone()?;
+            let index = s
+                .entries
+                .iter()
+                .find(|e| e.content_id == d.content_id)
+                .and_then(|e| e.series_index);
+            Some(match index {
+                Some(n) => w
+                    .global::<ItemText>()
+                    .invoke_series_book(name.into(), n as i32)
+                    .to_string(),
+                None => name,
+            })
+        });
+        p.set_book_series(series.unwrap_or_default().into());
+    } else {
+        p.set_book_narrators(SharedString::default());
+        p.set_book_series(SharedString::default());
+    }
+    p.set_book_facts(ModelRc::default());
+    p.set_resume_at(SharedString::default());
     p.set_manga(manga);
     p.set_read_progress(0.0);
     p.set_read_finished(false);
     p.set_read_next(SharedString::default());
-    let authors = d
-        .ebook
-        .as_ref()
-        .map(|e| e.authors.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", "))
-        .unwrap_or_default();
+    let authors = match (&d.ebook, &d.audiobook) {
+        (Some(e), _) => e.authors.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", "),
+        (None, Some(b)) => b.authors.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", "),
+        _ => String::new(),
+    };
     p.set_book_authors(authors.into());
     let format = super::reader::reader_file(&d.versions)
         .map(|v| v.container.trim().trim_start_matches('.').to_uppercase())
@@ -292,6 +326,7 @@ fn book(w: &AppWindow, d: &CatalogItemDetail) {
                 title: c.title.clone().into(),
                 volume: if first { shown.into() } else { SharedString::default() },
                 progress: if c.read { 1.0 } else { c.progress.unwrap_or(0.0) as f32 },
+                ..BookChapter::default()
             }
         })
         .collect();
@@ -387,43 +422,50 @@ fn artwork(d: &CatalogItemDetail, generation: u64) {
 }
 
 fn cast(w: &AppWindow, d: &CatalogItemDetail, generation: u64) {
-    let mut people: Vec<(Person, Option<String>)> = d
-        .cast
-        .iter()
-        .take(20)
-        .map(|c| {
-            (
-                Person {
-                    id: c.person_id.clone().unwrap_or_default().into(),
-                    name: c.name.clone().into(),
-                    role: c.character.clone().into(),
-                    ..Person::default()
-                },
-                c.photo_url.clone(),
-            )
-        })
-        .collect();
-    for c in d.crew.iter().filter(|c| c.job == "Director" || c.job == "Creator") {
-        if !people.iter().any(|(p, _)| p.name == c.name.as_str()) {
-            people.push((
-                Person {
-                    id: c.person_id.clone().unwrap_or_default().into(),
-                    name: c.name.clone().into(),
-                    role: c.job.clone().into(),
-                    ..Person::default()
-                },
-                c.photo_url.clone(),
-            ));
+    let mut people: Vec<(Person, Option<String>)> = Vec::new();
+    // Direction, writers, then the cast in billing order; `group` marks the first card of each group.
+    let mut add = |group: &str, id: &Option<String>, name: &str, role: &str, photo: &Option<String>| {
+        if group != "cast" && people.iter().any(|(p, _)| p.group_of == group && p.name == name) {
+            return;
         }
+        let first = !people.iter().any(|(p, _)| p.group_of == group);
+        people.push((
+            Person {
+                id: id.clone().unwrap_or_default().into(),
+                name: name.into(),
+                role: role.into(),
+                initials: name
+                    .split_whitespace()
+                    .filter_map(|w| w.chars().next())
+                    .take(2)
+                    .collect::<String>()
+                    .into(),
+                group: if first { group.into() } else { "".into() },
+                group_of: group.into(),
+                ..Person::default()
+            },
+            photo.clone(),
+        ));
+    };
+    for c in d.crew.iter().filter(|c| c.job == "Director" || c.job == "Creator") {
+        add("direction", &c.person_id, &c.name, &c.job, &c.photo_url);
+    }
+    for c in d.crew.iter().filter(|c| WRITER_JOBS.contains(&c.job.as_str())) {
+        add("writers", &c.person_id, &c.name, &c.job, &c.photo_url);
+    }
+    let mut cast: Vec<_> = d.cast.iter().collect();
+    cast.sort_by_key(|c| c.order);
+    for c in cast.into_iter().take(30) {
+        add("cast", &c.person_id, &c.name, &c.character, &c.photo_url);
     }
     let (rows, refs): (Vec<Person>, Vec<Option<String>>) = people.into_iter().unzip();
     let model = Rc::new(VecModel::from(rows));
     w.global::<Item>().set_cast(ModelRc::from(model.clone()));
     PAGE.with(|pg| pg.borrow_mut().cast = Some(model));
-    let size = (112.0 * ctx().scale()) as u32;
+    let (pw, ph) = ((112.0 * ctx().scale()) as u32, (168.0 * ctx().scale()) as u32);
     for (i, r) in refs.into_iter().enumerate() {
         let Some(reference) = r else { continue };
-        fill(reference, size, size, move |pg, image| {
+        fill(reference, pw, ph, move |pg, image| {
             if pg.generation != generation {
                 return;
             }
@@ -779,6 +821,41 @@ fn book_timeline(p: &Item, t: &ItemText, watch: &WatchDetail) {
     let current = (resume > 0.0)
         .then(|| audiobook::chapter_at(&chapters, resume))
         .flatten();
+    let hm = |secs: f64| cards::runtime_label((secs / 60.0).round().max(1.0) as i64).unwrap_or_default();
+    p.set_resume_at(
+        if resume > 0.0 {
+            play::format_time(resume)
+        } else {
+            String::new()
+        }
+        .into(),
+    );
+    // Length, chapters, released, publisher: the facts row under the title.
+    let detail = PAGE.with(|pg| pg.borrow().detail.clone());
+    let facts: Vec<Fact> = [
+        (t.invoke_word("length".into()), (total > 0.0).then(|| hm(total))),
+        (
+            t.invoke_word("chapters".into()),
+            (!chapters.is_empty()).then(|| chapters.len().to_string()),
+        ),
+        (
+            t.invoke_word("released".into()),
+            detail.as_ref().and_then(|d| d.year).map(|y| y.to_string()),
+        ),
+        (
+            t.invoke_word("publisher".into()),
+            detail.as_ref().and_then(|d| d.audiobook.as_ref()?.publisher.clone()),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(label, v)| {
+        v.filter(|v| !v.is_empty()).map(|value| Fact {
+            label,
+            value: value.into(),
+        })
+    })
+    .collect();
+    p.set_book_facts(ModelRc::new(VecModel::from(facts)));
     let rows: Vec<BookChapter> = chapters
         .iter()
         .enumerate()
@@ -797,6 +874,19 @@ fn book_timeline(p: &Item, t: &ItemText, watch: &WatchDetail) {
                     Some(k) if i == k && end > c.start => ((resume - c.start) / (end - c.start)).clamp(0.0, 1.0) as f32,
                     _ => 0.0,
                 },
+                start: play::format_time(c.start).into(),
+                length: if end > c.start {
+                    hm(end - c.start)
+                } else {
+                    String::new()
+                }
+                .into(),
+                left: if current == Some(i) && end > resume {
+                    t.invoke_left_in_chapter(hm(end - resume).into())
+                } else {
+                    SharedString::default()
+                },
+                current: current == Some(i),
             }
         })
         .collect();

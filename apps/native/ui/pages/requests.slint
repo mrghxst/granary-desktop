@@ -2,6 +2,7 @@
 // request provider; "My requests" follows the account's own and can withdraw open ones.
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
+import { Segmented } from "rows.slint";
 import { Alert, Muted, Spinner, Icon, Pressable, FocusRing, Chip, Field, IconButton } from "../widgets.slint";
 
 // A title of the request provider.
@@ -380,20 +381,17 @@ export component RequestsPage inherits VerticalLayout {
                 text: @tr("Ask the server for films and series it does not have yet.");
             }
         }
-        if Requests.status == "ready": HorizontalLayout {
-            spacing: 6px;
-            alignment: end;
-            accessible-role: tab-list;
+        if Requests.status == "ready": Segmented {
+            y: (parent.height - self.height) / 2;
             accessible-label: @tr("Requests");
-            for t in [{ v: "discover", l: @tr("Discover") }, { v: "search", l: @tr("Search") }, { v: "mine", l: @tr("My requests") }]: Chip {
-                y: (parent.height - self.height) / 2;
-                text: t.l;
-                selected: Requests.tab == t.v;
-                accessible-role: tab;
-                clicked => {
-                    Requests.tab = t.v;
-                    Requests.tab-changed(t.v);
-                }
+            choices: [
+                { value: "discover", label: @tr("Discover"), selected: Requests.tab == "discover" },
+                { value: "search", label: @tr("Search"), selected: Requests.tab == "search" },
+                { value: "mine", label: @tr("My requests"), selected: Requests.tab == "mine" },
+            ];
+            picked(v) => {
+                Requests.tab = v;
+                Requests.tab-changed(v);
             }
         }
     }

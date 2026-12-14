@@ -5,6 +5,13 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Native app: screens look like the WebView build again. Audiobooks get their own title page (cover with Listen or
+  Resume, progress, Length, Chapters, Released and Publisher, chapters with start, length and time left). Cast is
+  grouped under Direction, Writers and Cast. Episodes are cards. Libraries have the Recommended, Library and
+  Collections tabs. Person, Requests, Calendar, Favorites, Watchlist and History use the rounded tab bar, lists have
+  their subtitles and All, Movies and Series. Poster tags wrap. Settings rows have the original spacing and dividers.
+
 ## [2.0.0-beta.3] - 2026-12-14
 
 ### Added

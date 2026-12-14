@@ -13,6 +13,11 @@ export struct BookChapter {
     // Set on the first chapter of a volume.
     volume: string,
     progress: float,
+    // An audiobook chapter: where it starts, how long it is, the time left in it when it is playing.
+    start: string,
+    length: string,
+    left: string,
+    current: bool,
 }
 
 // One segment's times in the marker editor.
@@ -54,6 +59,14 @@ export global Item {
     in property <string> book-meta;
     in property <bool> read-finished;
     in property <[BookChapter]> chapters;
+    // An audiobook gets its own layout: cover and listening controls beside the title, facts and chapters.
+    in property <bool> audiobook;
+    in property <string> book-narrators;
+    in property <string> book-series;
+    in property <[Fact]> book-facts;
+    in property <[string]> genres;
+    // Where listening resumes ("1:02:03"); "" when the book was not started.
+    in property <string> resume-at;
     callback read();
     callback read-chapter(string);
     in property <bool> track-choices;
@@ -136,6 +149,8 @@ export global ItemText {
     public pure function left(time: string) -> string { return @tr("{} left", time); }
     public pure function part-of(title: string) -> string { return @tr("Part of {}", title); }
     public pure function chapter(n: int) -> string { return @tr("Chapter {}", n); }
+    public pure function series-book(series: string, n: int) -> string { return @tr("{}, Book {}", series, n); }
+    public pure function left-in-chapter(time: string) -> string { return @tr("{} left in this chapter", time); }
     public pure function word(key: string) -> string {
         if (key == "directed") { return @tr("Directed by"); }
         if (key == "created") { return @tr("Created by"); }
@@ -149,6 +164,10 @@ export global ItemText {
         if (key == "similar") { return @tr("More like this"); }
         if (key == "trailers") { return @tr("Trailers and more"); }
         if (key == "specials") { return @tr("Specials"); }
+        if (key == "length") { return @tr("Length"); }
+        if (key == "chapters") { return @tr("Chapters"); }
+        if (key == "released") { return @tr("Released"); }
+        if (key == "publisher") { return @tr("Publisher"); }
         return key;
     }
 }
@@ -380,7 +399,7 @@ component PlayButton inherits Pressable {
             spacing: 10px;
             Icon {
                 y: (parent.height - self.height) / 2;
-                source: Icons.play;
+                source: Icons.play-filled;
                 size: 20px;
                 tint: Theme.primary-foreground;
             }
@@ -600,6 +619,7 @@ component Hero inherits Rectangle {
                 spacing: 8px;
                 alignment: start;
                 if Item.versions.length > 1: Select {
+                    prefix: @tr("Version");
                     text: Item.version-text;
                     label: @tr("Version: {}", Item.version-text);
                     choices: Item.versions;
@@ -608,24 +628,21 @@ component Hero inherits Rectangle {
                 if Item.audio.length > 0: Select {
                     text: Item.audio-text;
                     label: @tr("Audio: {}", Item.audio-text);
-                    has-icon: true;
-                    icon: Icons.audio-lines;
+                    prefix: @tr("Audio");
                     choices: Item.audio;
                     chosen(v) => { Item.choose-audio(v); }
                 }
                 Select {
                     text: Item.quality-text;
                     label: @tr("Quality: {}", Item.quality-text);
-                    has-icon: true;
-                    icon: Icons.gauge;
+                    prefix: @tr("Quality");
                     choices: Item.qualities;
                     chosen(v) => { Item.choose-quality(v); }
                 }
                 Select {
                     text: Item.subtitle-text;
                     label: @tr("Subtitles: {}", Item.subtitle-text);
-                    has-icon: true;
-                    icon: Icons.subtitles;
+                    prefix: @tr("Subtitles");
                     choices: Item.subtitles;
                     chosen(v) => { Item.choose-subtitle(v); }
                 }
@@ -634,22 +651,348 @@ component Hero inherits Rectangle {
     }
 }
 
+// An audiobook chapter: its number, title (and the time left in it while it plays), start and length.
+component BookChapterLine inherits Pressable {
+    in property <BookChapter> c;
+    in property <int> n;
+    property <bool> done: c.progress >= 0.999;
+    label: c.title + ", " + c.start;
+    accessible-item-selected: c.current;
+    height: max(40px, row.preferred-height);
+    clicked => { Item.read-chapter(c.id); }
+    Rectangle {
+        border-radius: Theme.radius-sm;
+        background: c.current ? (root.hovered ? Theme.primary.with-alpha(0.2) : Theme.primary.with-alpha(0.15)) : root.hovered ? Theme.muted.with-alpha(0.5) : transparent;
+        animate background { duration: Theme.pace; }
+        row := HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            padding-top: 10px;
+            padding-bottom: 10px;
+            spacing: 16px;
+            Text {
+                width: 32px;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                text: root.n;
+                font-size: Theme.text-xs;
+                font-weight: c.current ? 600 : 400;
+                color: c.current ? Theme.foreground : Theme.muted-foreground;
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text {
+                    text: c.title;
+                    overflow: elide;
+                    font-size: Theme.text-sm;
+                    font-weight: c.current ? 600 : root.done ? 400 : 500;
+                    color: root.done ? Theme.muted-foreground : Theme.foreground;
+                }
+                if c.left != "": Text {
+                    text: c.left;
+                    font-size: Theme.text-xs;
+                    color: Theme.muted-foreground;
+                }
+            }
+            Text {
+                vertical-alignment: center;
+                text: c.start;
+                font-size: Theme.text-xs;
+                color: Theme.muted-foreground;
+            }
+            HorizontalLayout {
+                width: 64px;
+                spacing: 6px;
+                alignment: end;
+                if root.done: Icon {
+                    y: (parent.height - self.height) / 2;
+                    source: Icons.check;
+                    size: 14px;
+                    tint: Theme.success;
+                }
+                Text {
+                    vertical-alignment: center;
+                    text: c.length;
+                    font-size: Theme.text-xs;
+                    color: Theme.muted-foreground;
+                }
+            }
+        }
+    }
+    FocusRing {
+        target-width: parent.width;
+        target-height: parent.height;
+        shown: root.has-focus;
+        radius: Theme.radius-sm;
+    }
+}
+
+// An audiobook's page head, as in the WebView build: the cover with the listening controls beside the series,
+// title, author and narrator, then the facts row, the overview, genres and the chapters.
+component BookHero inherits HorizontalLayout {
+    property <bool> wide: self.width >= 900px;
+    spacing: self.wide ? 56px : 28px;
+    padding-top: 16px;
+    alignment: stretch;
+    side := VerticalLayout {
+        width: root.wide ? 260px : 176px;
+        alignment: start;
+        spacing: 16px;
+        Rectangle {
+            height: self.width;
+            border-radius: 16px;
+            background: Theme.surface-raised;
+            border-width: 1px;
+            border-color: white.with-alpha(0.1);
+            clip: true;
+            drop-shadow-blur: 48px;
+            drop-shadow-offset-y: 24px;
+            drop-shadow-color: black.with-alpha(0.7);
+            if Item.has-poster: Image {
+                width: parent.width;
+                height: parent.height;
+                source: Item.poster;
+                image-fit: cover;
+                accessible-role: none;
+            }
+            if !Item.has-poster: Icon {
+                source: Icons.headphones;
+                size: 48px;
+                tint: Theme.muted-foreground;
+            }
+        }
+        if Item.can-play: listen := Pressable {
+            height: 44px;
+            label: Item.resume-at != "" ? @tr("Resume") + " · " + Item.resume-at : @tr("Listen");
+            clicked => { Item.play(false); }
+            Rectangle {
+                border-radius: 22px;
+                background: listen.pressed ? Theme.primary.darker(15%) : listen.hovered ? Theme.primary.darker(6%) : Theme.primary;
+                drop-shadow-blur: 16px;
+                drop-shadow-offset-y: 6px;
+                drop-shadow-color: black.with-alpha(0.35);
+                animate background { duration: Theme.pace; }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    Icon {
+                        y: (parent.height - self.height) / 2;
+                        source: Icons.play-filled;
+                        size: 16px;
+                        tint: Theme.primary-foreground;
+                    }
+                    Text {
+                        vertical-alignment: center;
+                        text: listen.label;
+                        overflow: elide;
+                        font-size: Theme.text-base;
+                        font-weight: 600;
+                        color: Theme.primary-foreground;
+                    }
+                }
+            }
+            FocusRing {
+                target-width: parent.width;
+                target-height: parent.height;
+                shown: listen.has-focus;
+                radius: 22px;
+            }
+        }
+        if Item.progress > 0 && !Item.watched: VerticalLayout {
+            spacing: 6px;
+            Rectangle {
+                height: 6px;
+                border-radius: 3px;
+                background: Theme.foreground.with-alpha(0.15);
+                Rectangle {
+                    x: 0;
+                    width: parent.width * clamp(Item.progress, 0, 1);
+                    border-radius: 3px;
+                    background: Theme.primary;
+                }
+            }
+            HorizontalLayout {
+                Text {
+                    horizontal-stretch: 1;
+                    text: @tr("{}% listened", Math.round(Item.progress * 100));
+                    overflow: elide;
+                    font-size: Theme.text-xs;
+                    color: Theme.muted-foreground;
+                }
+                Text {
+                    text: Item.resume-left;
+                    font-size: Theme.text-xs;
+                    font-weight: 600;
+                    color: Theme.foreground;
+                }
+            }
+        }
+        if Item.can-play && Item.resume-at != "": Button {
+            height: 40px;
+            text: @tr("Listen from the start");
+            icon: Icons.rotate-ccw;
+            has-icon: true;
+            clicked => { Item.play(true); }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            RoundAction {
+                icon: Icons.check;
+                label: Item.watched ? @tr("Mark as unwatched") : @tr("Mark as watched");
+                active: Item.watched;
+                tint: Item.watched ? Theme.primary-foreground : Theme.foreground;
+                accessible-checked: Item.watched;
+                clicked => { Item.toggle-watched(); }
+            }
+            RoundAction {
+                icon: Item.favorite ? Icons.heart-filled : Icons.heart;
+                label: Item.favorite ? @tr("Remove from favorites") : @tr("Add to favorites");
+                active: Item.favorite;
+                tint: Item.favorite ? Theme.favorite : Theme.foreground;
+                accessible-checked: Item.favorite;
+                clicked => { Item.toggle-favorite(); }
+            }
+            More { }
+        }
+        Stars { }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: start;
+        spacing: 32px;
+        VerticalLayout {
+            spacing: 8px;
+            padding-top: 12px;
+            if Item.book-series != "": Text {
+                text: Item.book-series;
+                font-size: Theme.text-sm;
+                font-weight: 600;
+                color: Theme.foreground.with-alpha(0.8);
+            }
+            Text {
+                text: Item.title;
+                wrap: word-wrap;
+                font-size: root.wide ? 48px : Theme.text-3xl;
+                font-weight: 800;
+                letter-spacing: root.wide ? -1.4px : -0.9px;
+                color: Theme.foreground;
+                accessible-role: AccessibleRole.text;
+            }
+            if Item.book-authors != "": Text {
+                text: @tr("by {}", Item.book-authors);
+                wrap: word-wrap;
+                font-size: Theme.text-base;
+                color: Theme.foreground.with-alpha(0.8);
+            }
+            if Item.book-narrators != "": Text {
+                text: @tr("Narrated by {}", Item.book-narrators);
+                wrap: word-wrap;
+                font-size: Theme.text-base;
+                color: Theme.foreground.with-alpha(0.8);
+            }
+        }
+        VerticalLayout {
+            spacing: 24px;
+            if Item.book-facts.length > 0: VerticalLayout {
+                Rectangle { height: 1px; background: Theme.border.with-alpha(0.6); }
+                HorizontalLayout {
+                    padding-top: 16px;
+                    padding-bottom: 16px;
+                    spacing: 36px;
+                    alignment: start;
+                    for f in Item.book-facts: VerticalLayout {
+                        spacing: 2px;
+                        Text {
+                            text: f.label;
+                            font-size: Theme.text-xs;
+                            color: Theme.muted-foreground;
+                        }
+                        Text {
+                            text: f.value;
+                            font-size: Theme.text-base;
+                            font-weight: 600;
+                            color: Theme.foreground;
+                        }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.border.with-alpha(0.6); }
+            }
+            // A plain box, so the text's measure does not cap the column's width.
+            if Item.overview != "": Rectangle {
+                height: ov.preferred-height;
+                ov := Text {
+                    x: 0;
+                    width: min(parent.width, 640px);
+                    text: Item.overview;
+                    wrap: word-wrap;
+                    font-size: Theme.text-base;
+                    color: Theme.foreground.with-alpha(0.9);
+                }
+            }
+            if Item.genres.length > 0: HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                for g in Item.genres: Rectangle {
+                    height: 26px;
+                    width: gt.preferred-width + 24px;
+                    border-radius: 13px;
+                    background: Theme.secondary.with-alpha(0.5);
+                    border-width: 1px;
+                    border-color: Theme.border.with-alpha(0.7);
+                    gt := Text {
+                        text: g;
+                        font-size: Theme.text-xs;
+                        font-weight: 500;
+                        color: Theme.foreground.with-alpha(0.85);
+                    }
+                }
+            }
+        }
+        if Item.chapters.length > 0: VerticalLayout {
+            spacing: 12px;
+            accessible-role: list;
+            accessible-label: @tr("Chapters");
+            Text {
+                text: @tr("Chapters");
+                font-size: Theme.text-xl;
+                font-weight: 600;
+                color: Theme.foreground;
+            }
+            VerticalLayout {
+                spacing: 2px;
+                for c[i] in Item.chapters: BookChapterLine {
+                    c: c;
+                    n: i + 1;
+                }
+            }
+        }
+    }
+}
+
 component EpisodeLine inherits Rectangle {
     in property <EpisodeRow> e;
-    height: max(row.preferred-height, 100px);
+    height: row.preferred-height;
     border-radius: Theme.radius;
-    background: open.hovered ? Theme.surface-hover : transparent;
+    // A card per episode, as in the WebView build.
+    background: open.hovered ? Theme.surface-hover : Theme.card;
+    border-width: 1px;
+    border-color: Theme.border;
     animate background { duration: Theme.pace; }
     open := Pressable {
         label: e.title;
         clicked => { Item.open-episode(e.id); }
     }
     row := HorizontalLayout {
-        padding: 8px;
-        spacing: 18px;
+        padding: 12px;
+        spacing: 16px;
         play := Pressable {
-            width: 176px;
-            height: 99px;
+            width: 192px;
+            height: 108px;
             label: @tr("Play {}", e.title);
             clicked => { Item.play-episode(e.id); }
             Rectangle {
@@ -670,7 +1013,7 @@ component EpisodeLine inherits Rectangle {
                         border-radius: 20px;
                         background: white.with-alpha(0.9);
                         Icon {
-                            source: Icons.play;
+                            source: Icons.play-filled;
                             size: 18px;
                             tint: black;
                         }
@@ -691,32 +1034,33 @@ component EpisodeLine inherits Rectangle {
             }
         }
         VerticalLayout {
-            alignment: center;
-            spacing: 4px;
+            alignment: start;
+            spacing: 2px;
+            Text {
+                text: e.title;
+                font-size: Theme.text-base;
+                font-weight: 600;
+                color: Theme.foreground;
+                overflow: elide;
+            }
             HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
-                Text {
-                    text: e.title;
-                    font-size: Theme.text-base;
-                    font-weight: 700;
-                    color: Theme.foreground;
-                    overflow: elide;
+                if e.meta != "": Text {
+                    text: e.meta;
+                    font-size: Theme.text-xs;
+                    color: Theme.muted-foreground;
                 }
                 if e.played: Icon {
                     y: (parent.height - self.height) / 2;
                     source: Icons.check;
-                    size: 15px;
+                    size: 14px;
                     tint: Theme.muted-foreground;
                     accessible-role: AccessibleRole.text;
                     accessible-label: @tr("Watched");
                 }
             }
-            if e.meta != "": Text {
-                text: e.meta;
-                font-size: Theme.text-xs;
-                color: Theme.muted-foreground;
-            }
+            Rectangle { height: 2px; }
             if e.overview != "": Text {
                 text: e.overview;
                 wrap: word-wrap;
@@ -729,55 +1073,79 @@ component EpisodeLine inherits Rectangle {
     }
 }
 
-component PersonTile inherits Pressable {
+// A credit: a portrait card (initials while there is no photo), the name and the role. The first card of a group
+// carries the group's label, written upwards beside it.
+component PersonTile inherits HorizontalLayout {
     in property <Person> person;
-    width: 112px;
-    height: col.preferred-height;
-    label: person.role != "" ? person.name + ", " + person.role : person.name;
-    enabled: person.id != "";
-    cursor: person.id != "" ? MouseCursor.pointer : MouseCursor.default;
-    clicked => { Item.open-person(person.id); }
-    col := VerticalLayout {
-        spacing: 8px;
+    spacing: 16px;
+    if person.group != "": Rectangle {
+        width: 20px;
         Rectangle {
-            width: 112px;
-            height: 112px;
-            border-radius: 56px;
-            background: Theme.surface-raised;
-            clip: true;
-            if person.has-image: Image {
-                source: person.image;
-                width: parent.width;
-                height: parent.height;
-                image-fit: cover;
-            }
-            if !person.has-image: Icon {
-                source: Icons.user-round;
-                size: 36px;
-                tint: Theme.muted-foreground;
-            }
+            x: 0;
+            width: 1px;
+            background: Theme.border;
         }
         Text {
-            text: person.name;
-            horizontal-alignment: center;
-            font-size: Theme.text-sm;
+            x: (parent.width - self.width) / 2 + 1px;
+            y: (parent.height - self.height) / 2;
+            transform-rotation: 270deg;
+            text: person.group == "direction" ? @tr("DIRECTION") : person.group == "writers" ? @tr("WRITERS") : @tr("CAST");
+            font-size: 10px;
             font-weight: 600;
-            color: root.hovered ? Theme.foreground : Theme.foreground.with-alpha(0.9);
-            overflow: elide;
-        }
-        if person.role != "": Text {
-            text: person.role;
-            horizontal-alignment: center;
-            font-size: Theme.text-xs;
+            letter-spacing: 2.5px;
             color: Theme.muted-foreground;
-            overflow: elide;
+            accessible-role: none;
         }
     }
-    FocusRing {
-        target-width: 112px;
-        target-height: 112px;
-        shown: root.has-focus;
-        radius: 56px;
+    card := Pressable {
+        width: 112px;
+        height: col.preferred-height;
+        label: person.role != "" ? person.name + ", " + person.role : person.name;
+        enabled: person.id != "";
+        cursor: person.id != "" ? MouseCursor.pointer : MouseCursor.default;
+        clicked => { Item.open-person(person.id); }
+        col := VerticalLayout {
+            spacing: 0;
+            Rectangle {
+                width: 112px;
+                height: 168px;
+                border-radius: Theme.radius;
+                background: Theme.surface-raised;
+                clip: true;
+                if person.has-image: Image {
+                    source: person.image;
+                    width: parent.width;
+                    height: parent.height;
+                    image-fit: cover;
+                }
+                if !person.has-image: Text {
+                    text: person.initials;
+                    font-size: Theme.text-2xl;
+                    font-weight: 600;
+                    color: Theme.muted-foreground;
+                }
+            }
+            Rectangle { height: 8px; }
+            Text {
+                text: person.name;
+                font-size: Theme.text-sm;
+                font-weight: 600;
+                color: card.hovered && card.enabled ? Theme.foreground : Theme.foreground.with-alpha(0.9);
+                overflow: elide;
+            }
+            if person.role != "": Text {
+                text: person.role;
+                font-size: Theme.text-xs;
+                color: Theme.muted-foreground;
+                overflow: elide;
+            }
+        }
+        FocusRing {
+            target-width: 112px;
+            target-height: 168px;
+            shown: card.has-focus;
+            radius: Theme.radius;
+        }
     }
 }
 
@@ -873,7 +1241,8 @@ export component ItemView inherits VerticalLayout {
         background: Theme.card;
         Spinner { }
     }
-    if Item.title != "": Hero { }
+    if Item.title != "" && !Item.audiobook: Hero { }
+    if Item.title != "" && Item.audiobook: BookHero { }
     if Item.markers-open: MarkerCard { }
     if Item.seasons.length > 0: VerticalLayout {
         spacing: 16px;
@@ -898,7 +1267,7 @@ export component ItemView inherits VerticalLayout {
             e: e;
         }
     }
-    if Item.chapters.length > 0: VerticalLayout {
+    if Item.chapters.length > 0 && !Item.audiobook: VerticalLayout {
         spacing: 12px;
         accessible-role: list;
         accessible-label: @tr("Chapters");
@@ -969,7 +1338,7 @@ export component ItemView inherits VerticalLayout {
             animate content-x { duration: Theme.reduce-motion ? 0ms : 280ms; easing: cubic-bezier(0.2, 0, 0, 1); }
             people := HorizontalLayout {
                 y: 0;
-                spacing: 20px;
+                spacing: 16px;
                 for p in Item.cast: PersonTile {
                     person: p;
                 }

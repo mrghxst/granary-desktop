@@ -4,6 +4,7 @@ import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Section } from "../data.slint";
 import { Alert, Muted, Spinner, Icon, Pressable, FocusRing, Chip, IconButton } from "../widgets.slint";
+import { Segmented } from "rows.slint";
 import { MediaRow } from "../cards.slint";
 
 export struct WeekDay {
@@ -130,20 +131,17 @@ export component CalendarPage inherits VerticalLayout {
                     : @tr("New episodes and releases of what you watch or saved.");
             }
         }
-        HorizontalLayout {
-            spacing: 6px;
-            alignment: end;
-            accessible-role: tab-list;
+        Segmented {
+            y: (parent.height - self.height) / 2;
             accessible-label: @tr("Show");
-            for f in [{ v: "following", l: @tr("Following") }, { v: "trending", l: @tr("Trending") }, { v: "everything", l: @tr("Everything") }]: Chip {
-                y: (parent.height - self.height) / 2;
-                text: f.l;
-                selected: Agenda.filter == f.v;
-                accessible-role: tab;
-                clicked => {
-                    Agenda.filter = f.v;
-                    Agenda.filter-changed(f.v);
-                }
+            choices: [
+                { value: "following", label: @tr("Following"), selected: Agenda.filter == "following" },
+                { value: "trending", label: @tr("Trending"), selected: Agenda.filter == "trending" },
+                { value: "everything", label: @tr("Everything"), selected: Agenda.filter == "everything" },
+            ];
+            picked(v) => {
+                Agenda.filter = v;
+                Agenda.filter-changed(v);
             }
         }
     }

@@ -172,10 +172,82 @@ pub fn load_recommendations(w: &AppWindow) {
     });
 }
 
+/// A library's Recommended view (its rows) or Collections view (its collections as one row).
+pub fn load_library(w: &AppWindow, id: &str, tab: &str) {
+    begin(w, "library");
+    let name = super::library::library(id).map(|l| l.name).unwrap_or_default();
+    w.global::<Rows>().set_title(name.into());
+    let server = ctx().server();
+    if tab == "collections" {
+        let library = id.to_owned();
+        spawn_page(
+            crate::catalog::library_collections(ctx().state(), server, id.to_owned()),
+            move |w, r| match r {
+                Ok(list) => {
+                    let p = w.global::<Rows>();
+                    p.set_loading(false);
+                    // shortcut: one scrolling row, not the WebView build's wrapping grid; fine for tens of collections.
+                    let (cards, refs): (Vec<Card>, Vec<Option<String>>) = list
+                        .iter()
+                        .map(|c| {
+                            (
+                                collection_card(&c.id, &c.title, c.item_count, &library, w),
+                                c.poster_url.clone(),
+                            )
+                        })
+                        .unzip();
+                    let rows = if cards.is_empty() {
+                        Vec::new()
+                    } else {
+                        vec![row("", "", false, cards, refs)]
+                    };
+                    p.set_sections(ModelRc::new(VecModel::from(rows)));
+                    crate::commands::app_ready();
+                }
+                Err(e) => failed(w, &e),
+            },
+        );
+        return;
+    }
+    spawn_page(
+        crate::catalog::library_sections(ctx().state(), server, id.to_owned()),
+        |w, r| match r {
+            Ok(list) => {
+                let p = w.global::<Rows>();
+                p.set_loading(false);
+                let rows: Vec<Section> = list
+                    .iter()
+                    .filter(|s| !s.items.is_empty())
+                    .map(|s| {
+                        let wide = !super::home::surface(&s.section_type).is_empty();
+                        let m = crate::cards::new_model(&s.items, wide, super::home::surface(&s.section_type));
+                        crate::cards::section(&s.id, &s.title, wide, super::home::has_more(s), &m)
+                    })
+                    .collect();
+                p.set_sections(ModelRc::new(VecModel::from(rows)));
+                crate::commands::app_ready();
+            }
+            Err(e) => failed(w, &e),
+        },
+    );
+}
+
 pub fn wire(w: &AppWindow) {
     let r = w.global::<Rows>();
     r.on_retry(crate::app::reload);
     r.on_explore(|s| {
+        // A library's own row opens as that library's section list.
+        if let Some(Route::Library { id, .. }) = crate::app::current() {
+            if !s.id.is_empty() {
+                crate::app::navigate(Route::Explore {
+                    source: "section".into(),
+                    id: s.id.to_string(),
+                    library: id,
+                    title: s.title.to_string(),
+                });
+            }
+            return;
+        }
         let (kind, key) = match s.id.split_once('|') {
             Some((k, key)) => (k.to_owned(), key.to_owned()),
             None => (s.id.to_string(), String::new()),
