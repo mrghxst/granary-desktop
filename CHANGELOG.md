@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.0-beta.2] - 2026-12-14
+
 ### Added
 
 - Player: find, download and translate subtitles from the server's providers, and a subtitle style panel (size,
