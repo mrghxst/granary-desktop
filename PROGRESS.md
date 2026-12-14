@@ -15,7 +15,16 @@ Last updated: 2026-11-08 | Current phase: done | Last commit: 6a14e97 before the
 - [x] 10 Final verification & handoff — DONE — gate: clean clone of dd9b7a8 (pnpm install --frozen-lockfile, fetch-libmpv, verify.ps1 12 steps, release build) all exit 0 (docs/evidence/phase-10/clean-clone.txt), reviewer docs/reviews/final.md PASS WITH FINDINGS → M1 + L1–L5 resolved, security review docs/security.md (cargo audit 0 vulnerabilities, pnpm audit clean), docs complete, CI green, FINAL REPORT printed
 
 ## Current step
-Native UI (ADR-0017, 2026-12-13, owner's request): rebuilding every screen in Slint in `apps/native`, next to the
+2.0.0-beta.1 (2026-12-14, owner's request "Finish, then release"): the native Slint app (`apps/native`) replaces the
+WebView app in the installer. `scripts/release-build.ps1` builds `granary-native` and packages it with `tauri bundle`
+under the old installer (same install folder, registry keys, hooks, updater switches and signing key), so installed
+0.8.x apps update in place; WebView2 is no longer installed. Ported since the list below: every page, player menus and
+shortcuts, up next, sleep timer, streaming quality menu, home rows editor, audiobooks (parts, chapters, book
+progress), German translation (`apps/native/translations`, Settings → Language), seek previews (Seekr, else local
+frames; `src/seek_preview.rs`). Still not in the native app: ambient letterbox, subtitle search/appearance/translation, marker editor, trailers/extras, theme
+music, launch screen artwork, a dedicated audiobook player screen (books play in the video player). `apps/desktop`
+stays for the bundler config and its tests until those are ported.
+Earlier (ADR-0017, 2026-12-13, owner's request): rebuilding every screen in Slint in `apps/native`, next to the
 Tauri app until parity. Done: shell (title bar, fixed-bottom sidebar), servers, add server, sign-in, profiles, home
 with rows; row titles open "explore all" (`source=section`); explore, library grid (sort, filters, A–Z, shuffle),
 lists and search; title page (hero, track/version/quality choices, flags, rating, episodes, cast, box set, similar);

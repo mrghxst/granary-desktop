@@ -42,6 +42,9 @@ export global Prefs {
         if (key == "general") { return @tr("General"); }
         if (key == "language") { return @tr("Language"); }
         if (key == "languageSystem") { return @tr("System default"); }
+        // Language names stay in their own language.
+        if (key == "languageEn") { return "English"; }
+        if (key == "languageDe") { return "Deutsch"; }
         if (key == "theme") { return @tr("Theme"); }
         if (key == "themeHint") { return @tr("True black turns the background fully off on OLED screens."); }
         if (key == "themeDefault") { return @tr("Midnight cinema"); }

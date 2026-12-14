@@ -255,6 +255,10 @@ fn wire(w: &PlayerWindow) {
     });
     p.on_pick_quality(|l| crate::quality_view::pick(&l));
     p.on_pill_act(|k| crate::quality_view::pill_act(&k));
+    p.on_want_preview(|s| {
+        let duration = with_global_ret(|p| f64::from(p.get_duration()));
+        crate::seek_preview::want(f64::from(s), duration);
+    });
     p.on_cancel_up_next(|| {
         LIVE.with(|l| l.borrow_mut().cancelled = true);
         tick();
@@ -1053,6 +1057,7 @@ async fn prepare_and_play(server: &str, id: &str, opts: &Start, mine: u64) -> Re
     let title_id = now.watch.content_id.clone();
     let _ = slint::invoke_from_event_loop(move || {
         crate::quality_view::begin(&title_id, !party::active(), mode);
+        crate::seek_preview::reset();
         NOW.with(|n| *n.borrow_mut() = Some(now));
         LIVE.with(|l| l.borrow_mut().plan = None);
         with_global(|p| {
@@ -1212,6 +1217,7 @@ pub fn on_event(event: &str, payload: serde_json::Value) {
             let _ = slint::invoke_from_event_loop(move || state(&payload));
         }
         crate::playback::host::EVENT_NOTICE => notice(payload),
+        crate::playback::preview::EVENT_PREVIEW => crate::seek_preview::pushed(&payload),
         crate::playback::host::EVENT_MEDIA_KEY => {
             let key = payload.as_str().unwrap_or_default().to_owned();
             let _ = slint::invoke_from_event_loop(move || match key.as_str() {

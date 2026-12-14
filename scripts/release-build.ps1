@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Build the Granary NSIS installer (per-user install) with the pinned libmpv bundled next to granary.exe.
+  Build the Granary NSIS installer (per-user install) of the native app with the pinned libmpv bundled next to granary.exe.
   Writes target/release/bundle/nsis/<installer>.exe plus a .sha256 file and prints both. Idempotent.
   Runs on Windows PowerShell 5.1 and PowerShell 7; CI release.yml calls the same script.
 .PARAMETER Install
@@ -28,7 +28,15 @@ function Run([string]$Exe, [string[]]$CmdArgs) {
 $ps = (Get-Process -Id $PID).Path
 Run $ps @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'scripts/fetch-libmpv.ps1')
 if ($Install) { Run 'pnpm' @('install', '--frozen-lockfile') }
-Run 'pnpm' @('--filter', 'desktop', 'tauri', 'build', '--bundles', 'nsis')
+# The native app (ADR-0017) goes into the same NSIS installer the Tauri build made (install folder, registry keys,
+# hooks and the updater's /P /R switches unchanged, so installed apps update in place). `tauri bundle` packages the
+# binary named in tauri.conf.json without building the WebView app; WebView2 is not needed any more.
+Run 'cargo' @('build', '--release', '--locked', '-p', 'granary-native')
+$release = Join-Path $root 'target\release'
+Copy-Item (Join-Path $release 'granary-native.exe') (Join-Path $release 'granary.exe') -Force
+Get-ChildItem (Join-Path $root 'target\release\bundle\nsis') -Filter '*-setup.exe*' -ErrorAction SilentlyContinue | Remove-Item -Force
+$conf = Join-Path $root 'apps\desktop\src-tauri\tauri.native.conf.json'
+Run 'pnpm' @('--filter', 'desktop', 'tauri', 'bundle', '--bundles', 'nsis', '--config', $conf)
 
 $out = Join-Path $root 'target\release\bundle\nsis'
 $installer = Get-ChildItem $out -Filter '*-setup.exe' | Sort-Object LastWriteTime | Select-Object -Last 1

@@ -1,0 +1,2699 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: de\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: apps/native/ui/cards.slint
+msgid "Details"
+msgstr "Details"
+
+#: apps/native/ui/cards.slint
+msgid "Explore all"
+msgstr "Alle entdecken"
+
+#: apps/native/ui/cards.slint
+msgid "Mark as unwatched"
+msgstr "Als ungesehen markieren"
+
+#: apps/native/ui/cards.slint
+msgid "Mark as watched"
+msgstr "Als gesehen markieren"
+
+#: apps/native/ui/cards.slint
+msgid "Play"
+msgstr "Abspielen"
+
+#: apps/native/ui/cards.slint
+msgid "Play from the beginning"
+msgstr "Von vorne abspielen"
+
+#: apps/native/ui/cards.slint
+msgid "Remove from Continue Watching"
+msgstr "Aus „Weiterschauen“ entfernen"
+
+#: apps/native/ui/cards.slint
+msgid "Remove from Next Up"
+msgstr "Aus „Als Nächstes“ entfernen"
+
+#: apps/native/ui/cards.slint
+msgid "Scroll left"
+msgstr "Nach links blättern"
+
+#: apps/native/ui/cards.slint
+msgid "Scroll right"
+msgstr "Nach rechts blättern"
+
+#: apps/native/ui/cards.slint
+msgid "Watched"
+msgstr "Gesehen"
+
+#: apps/native/ui/cards.slint
+msgid "{} left"
+msgstr "noch {}"
+
+#: apps/native/ui/cards.slint
+msgid "{} – explore all"
+msgstr "{} – alle entdecken"
+
+#: apps/native/ui/errors.slint
+msgid "A secure connection to the server could not be established."
+msgstr "Es konnte keine sichere Verbindung zum Server aufgebaut werden."
+
+#: apps/native/ui/errors.slint
+msgid "Choose a profile first."
+msgstr "Wähle zuerst ein Profil."
+
+#: apps/native/ui/errors.slint
+msgid "Connection lost. Reconnecting…"
+msgstr "Verbindung verloren. Neue Verbindung wird aufgebaut…"
+
+#: apps/native/ui/errors.slint
+msgid "Granary sent an invalid request. Please try again."
+msgstr "Granary hat eine ungültige Anfrage gesendet. Bitte versuche es erneut."
+
+#: apps/native/ui/errors.slint
+msgid "Internal error."
+msgstr "Interner Fehler."
+
+#: apps/native/ui/errors.slint
+msgid "No Silo server (API v2) answers at this address."
+msgstr "Unter dieser Adresse antwortet kein Silo-Server (API v2)."
+
+#: apps/native/ui/errors.slint
+msgid "Not authorized."
+msgstr "Nicht berechtigt."
+
+#: apps/native/ui/errors.slint
+msgid "Not found on the server."
+msgstr "Auf dem Server nicht gefunden."
+
+#: apps/native/ui/errors.slint
+msgid "Not running inside Granary."
+msgstr "Läuft nicht innerhalb von Granary."
+
+#: apps/native/ui/errors.slint
+msgid "Please sign in."
+msgstr "Bitte melde dich an."
+
+#: apps/native/ui/errors.slint
+msgid "Settings could not be saved."
+msgstr "Einstellungen konnten nicht gespeichert werden."
+
+#: apps/native/ui/errors.slint
+msgid "Something went wrong."
+msgstr "Etwas ist schiefgelaufen."
+
+#: apps/native/ui/errors.slint
+msgid "That is not a valid server address."
+msgstr "Das ist keine gültige Serveradresse."
+
+#: apps/native/ui/errors.slint
+msgid "The book was closed. Open it again."
+msgstr "Das Buch wurde geschlossen. Öffne es erneut."
+
+#: apps/native/ui/errors.slint
+msgid "The server could not be reached. Check the address and your network."
+msgstr "Der Server ist nicht erreichbar. Prüfe die Adresse und dein Netzwerk."
+
+#: apps/native/ui/errors.slint
+msgid "The server did not answer in time."
+msgstr "Der Server hat nicht rechtzeitig geantwortet."
+
+#: apps/native/ui/errors.slint
+msgid "The server ended this playback session."
+msgstr "Der Server hat diese Wiedergabe beendet."
+
+#: apps/native/ui/errors.slint
+msgid "The server is temporarily unavailable. Try again shortly."
+msgstr "Der Server ist vorübergehend nicht verfügbar. Versuche es gleich noch einmal."
+
+#: apps/native/ui/errors.slint
+msgid "The server redirects to another address. Enter the final address instead."
+msgstr "Der Server leitet auf eine andere Adresse weiter. Gib stattdessen die endgültige Adresse ein."
+
+#: apps/native/ui/errors.slint
+msgid "The server rejected the request (HTTP {})."
+msgstr "Der Server hat die Anfrage abgelehnt (HTTP {})."
+
+#: apps/native/ui/errors.slint
+msgid "The server reported an error."
+msgstr "Der Server hat einen Fehler gemeldet."
+
+#: apps/native/ui/errors.slint
+msgid "The server requires a newer Granary."
+msgstr "Der Server benötigt eine neuere Granary-Version."
+
+#: apps/native/ui/errors.slint
+msgid "The server sent a response Granary does not understand."
+msgstr "Der Server hat eine Antwort gesendet, die Granary nicht versteht."
+
+#: apps/native/ui/errors.slint
+msgid "The server was reconfigured; progress may not be saved for this playback."
+msgstr "Der Server wurde neu eingerichtet; der Fortschritt dieser Wiedergabe wird eventuell nicht gespeichert."
+
+#: apps/native/ui/errors.slint
+msgid "The server's certificate does not match this address."
+msgstr "Das Zertifikat des Servers passt nicht zu dieser Adresse."
+
+#: apps/native/ui/errors.slint
+msgid "The server's certificate has been revoked."
+msgstr "Das Zertifikat des Servers wurde widerrufen."
+
+#: apps/native/ui/errors.slint
+msgid "The server's certificate has expired."
+msgstr "Das Zertifikat des Servers ist abgelaufen."
+
+#: apps/native/ui/errors.slint
+msgid "The server's certificate is not trusted by Windows. If it uses your own certificate authority, install that authority in Windows first."
+msgstr "Windows vertraut dem Zertifikat des Servers nicht. Wenn er eine eigene Zertifizierungsstelle verwendet, installiere diese zuerst in Windows."
+
+#: apps/native/ui/errors.slint
+msgid "The server's certificate is not valid yet. Check the date and time of this PC."
+msgstr "Das Zertifikat des Servers ist noch nicht gültig. Prüfe Datum und Uhrzeit dieses PCs."
+
+#: apps/native/ui/errors.slint
+msgid "The sign-in provider accepted you, but the server has no account for you. Ask an administrator."
+msgstr "Der Anmeldedienst hat dich akzeptiert, aber der Server hat kein Konto für dich. Wende dich an einen Administrator."
+
+#: apps/native/ui/errors.slint
+msgid "The stream could not be recovered."
+msgstr "Der Stream konnte nicht wiederhergestellt werden."
+
+#: apps/native/ui/errors.slint
+msgid "The video player could not be started ({})."
+msgstr "Der Videoplayer konnte nicht gestartet werden ({})."
+
+#: apps/native/ui/errors.slint
+msgid "The video player reported an error ({})."
+msgstr "Der Videoplayer hat einen Fehler gemeldet ({})."
+
+#: apps/native/ui/errors.slint
+msgid "The video player stopped unexpectedly."
+msgstr "Der Videoplayer wurde unerwartet beendet."
+
+#: apps/native/ui/errors.slint
+msgid "This account is disabled."
+msgstr "Dieses Konto ist deaktiviert."
+
+#: apps/native/ui/errors.slint
+msgid "This account must change its password first. Use the Silo web app."
+msgstr "Dieses Konto muss zuerst sein Passwort ändern. Verwende die Silo-Web-App."
+
+#: apps/native/ui/errors.slint
+msgid "This book format can't be opened in Granary yet (EPUB, PDF and CBZ can)."
+msgstr "Dieses Buchformat kann Granary noch nicht öffnen (EPUB, PDF und CBZ gehen)."
+
+#: apps/native/ui/errors.slint
+msgid "This book is too large to open here."
+msgstr "Dieses Buch ist zu groß, um es hier zu öffnen."
+
+#: apps/native/ui/errors.slint
+msgid "This file cannot be played ({})."
+msgstr "Diese Datei kann nicht abgespielt werden ({})."
+
+#: apps/native/ui/errors.slint
+msgid "This image cannot be loaded."
+msgstr "Dieses Bild kann nicht geladen werden."
+
+#: apps/native/ui/errors.slint
+msgid "This profile needs its PIN."
+msgstr "Dieses Profil benötigt seine PIN."
+
+#: apps/native/ui/errors.slint
+msgid "This server does not offer the playback protocol Granary needs."
+msgstr "Dieser Server bietet das von Granary benötigte Wiedergabeprotokoll nicht an."
+
+#: apps/native/ui/errors.slint
+msgid "This server is no longer saved."
+msgstr "Dieser Server ist nicht mehr gespeichert."
+
+#: apps/native/ui/errors.slint
+msgid "This server speaks an API version Granary does not support."
+msgstr "Dieser Server spricht eine API-Version, die Granary nicht unterstützt."
+
+#: apps/native/ui/errors.slint
+msgid "Too many attempts. Wait a moment and try again."
+msgstr "Zu viele Versuche. Warte kurz und versuche es erneut."
+
+#: apps/native/ui/errors.slint
+msgid "Windows Credential Manager could not be used."
+msgstr "Die Windows-Anmeldeinformationsverwaltung konnte nicht verwendet werden."
+
+#: apps/native/ui/errors.slint
+msgid "Wrong PIN."
+msgstr "Falsche PIN."
+
+#: apps/native/ui/errors.slint
+msgid "Wrong username or password."
+msgstr "Falscher Benutzername oder falsches Passwort."
+
+#: apps/native/ui/errors.slint
+msgid "You are not allowed to do this."
+msgstr "Das darfst du nicht."
+
+#: apps/native/ui/errors.slint
+msgid "Your session ended. Please sign in again."
+msgstr "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an."
+
+#: apps/native/ui/pages/browse.slint
+msgid "Added"
+msgstr "Hinzugefügt"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Age rating"
+msgstr "Altersfreigabe"
+
+#: apps/native/ui/pages/browse.slint
+msgid "All"
+msgstr "Alle"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Any"
+msgstr "Alle"
+
+#: apps/native/ui/pages/browse.slint
+msgid "April"
+msgstr "April"
+
+#: apps/native/ui/pages/browse.slint
+msgid "August"
+msgstr "August"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Born {}"
+msgstr "Geboren am {}"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Clear"
+msgstr "Leeren"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Country"
+msgstr "Land"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Decade"
+msgstr "Jahrzehnt"
+
+#: apps/native/ui/pages/browse.slint
+msgid "December"
+msgstr "Dezember"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Died {}"
+msgstr "Gestorben am {}"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Favorites"
+msgstr "Favoriten"
+
+#: apps/native/ui/pages/browse.slint
+msgid "February"
+msgstr "Februar"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Filmography"
+msgstr "Filmografie"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Filters"
+msgstr "Filter"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Filters ({})"
+msgstr "Filter ({})"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Genre"
+msgstr "Genre"
+
+#: apps/native/ui/pages/browse.slint
+msgid "History"
+msgstr "Verlauf"
+
+#: apps/native/ui/pages/browse.slint
+msgid "IMDb rating"
+msgstr "IMDb-Bewertung"
+
+#: apps/native/ui/pages/browse.slint
+msgid "In progress"
+msgstr "Angefangen"
+
+#: apps/native/ui/pages/browse.slint
+msgid "January"
+msgstr "Januar"
+
+#: apps/native/ui/pages/browse.slint
+msgid "July"
+msgstr "Juli"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Jump to letter"
+msgstr "Zu Buchstabe springen"
+
+#: apps/native/ui/pages/browse.slint
+msgid "June"
+msgstr "Juni"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Last {} days"
+msgstr "Letzte {} Tage"
+
+#: apps/native/ui/pages/browse.slint
+msgid "March"
+msgstr "März"
+
+#: apps/native/ui/pages/browse.slint
+msgid "May"
+msgstr "Mai"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Movies"
+msgstr "Filme"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Network"
+msgstr "Sender"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Nothing found for “{}”."
+msgstr "Nichts gefunden für „{}“."
+
+#: apps/native/ui/pages/browse.slint
+msgid "Nothing from this person on your server."
+msgstr "Von dieser Person ist nichts auf deinem Server."
+
+#: apps/native/ui/pages/browse.slint
+msgid "Nothing here yet."
+msgstr "Hier ist noch nichts."
+
+#: apps/native/ui/pages/browse.slint
+msgid "November"
+msgstr "November"
+
+#: apps/native/ui/pages/browse.slint
+msgid "October"
+msgstr "Oktober"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Original language"
+msgstr "Originalsprache"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Random"
+msgstr "Zufällig"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Rating"
+msgstr "Bewertung"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Read more"
+msgstr "Weiterlesen"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Recently added"
+msgstr "Zuletzt hinzugefügt"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Release date"
+msgstr "Erscheinungsdatum"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Runtime"
+msgstr "Laufzeit"
+
+#: apps/native/ui/pages/browse.slint
+msgid "September"
+msgstr "September"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Series"
+msgstr "Serien"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Show less"
+msgstr "Weniger"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Shuffle"
+msgstr "Zufällig"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Studio"
+msgstr "Studio"
+
+#: apps/native/ui/pages/browse.slint
+msgid "This collection is empty."
+msgstr "Diese Sammlung ist leer."
+
+#: apps/native/ui/pages/browse.slint
+msgid "This library is empty."
+msgstr "Diese Mediathek ist leer."
+
+#: apps/native/ui/pages/browse.slint
+msgid "Title"
+msgstr "Titel"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Unwatched"
+msgstr "Ungesehen"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Watch state"
+msgstr "Gesehen-Status"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Watchlist"
+msgstr "Merkliste"
+
+#: apps/native/ui/pages/browse.slint
+msgid "Year"
+msgstr "Jahr"
+
+#: apps/native/ui/pages/browse.slint
+msgid "{0} {1} {2}"
+msgstr "{0} {1} {2}"
+
+#: apps/native/ui/pages/browse.slint
+msgid "{n} item"
+msgid_plural "{n} items"
+msgstr[0] "{n} Eintrag"
+msgstr[1] "{n} Einträge"
+
+#: apps/native/ui/pages/browse.slint
+msgid "{n} movie"
+msgid_plural "{n} movies"
+msgstr[0] "{n} Film"
+msgstr[1] "{n} Filme"
+
+#: apps/native/ui/pages/browse.slint
+msgid "{n} year"
+msgid_plural "{n} years"
+msgstr[0] "{n} Jahr"
+msgstr[1] "{n} Jahre"
+
+#: apps/native/ui/pages/browse.slint
+msgid "{} of {} watched"
+msgstr "{0} von {1} gesehen"
+
+#: apps/native/ui/pages/browse.slint
+msgid "{}+"
+msgstr "ab {}"
+
+#: apps/native/ui/pages/browse.slint
+msgid "{}s"
+msgstr "{} s"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Calendar"
+msgstr "Kalender"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Digital"
+msgstr "Digital"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Disc"
+msgstr "Disc"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Everything"
+msgstr "Alles"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Everything airing or released among the server's titles."
+msgstr "Alles, was bei den Titeln des Servers läuft oder erscheint."
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Film"
+msgstr "Film"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Finale"
+msgstr "Finale"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Following"
+msgstr "Verfolgt"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Fri"
+msgstr "Fr"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Friday"
+msgstr "Freitag"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Mon"
+msgstr "Mo"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Monday"
+msgstr "Montag"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "New episodes and releases of what you watch or saved."
+msgstr "Neue Folgen und Veröffentlichungen von dem, was du schaust oder gemerkt hast."
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Next week"
+msgstr "Nächste Woche"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Nothing is scheduled this week for the titles you follow."
+msgstr "Diese Woche steht für deine verfolgten Titel nichts an."
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Nothing is scheduled this week."
+msgstr "Diese Woche steht nichts an."
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Nothing scheduled for {}."
+msgstr "Für {} steht nichts an."
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Nothing trending is scheduled this week."
+msgstr "Diese Woche steht nichts aus den Trends an."
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Previous week"
+msgstr "Vorherige Woche"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Sat"
+msgstr "Sa"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Saturday"
+msgstr "Samstag"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Season premiere"
+msgstr "Staffelpremiere"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Season {}"
+msgstr "Staffel {}"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Series premiere"
+msgstr "Serienpremiere"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Show"
+msgstr "Anzeigen"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Sun"
+msgstr "So"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Sunday"
+msgstr "Sonntag"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "S{0} · E{1}"
+msgstr "S{0} · E{1}"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "This week"
+msgstr "Diese Woche"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Thu"
+msgstr "Do"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Thursday"
+msgstr "Donnerstag"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Today · {}"
+msgstr "Heute · {}"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Trending"
+msgstr "Im Trend"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Tue"
+msgstr "Di"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Tuesday"
+msgstr "Dienstag"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Wed"
+msgstr "Mi"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Wednesday"
+msgstr "Mittwoch"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "Week of {}"
+msgstr "Woche vom {}"
+
+#: apps/native/ui/pages/calendar.slint
+msgid "What is airing among the titles popular right now."
+msgstr "Was bei den gerade beliebten Titeln läuft."
+
+#: apps/native/ui/pages/calendar.slint
+msgid "{0}, {1} title"
+msgid_plural "{0}, {1} titles"
+msgstr[0] "{0}, {1} Titel"
+msgstr[1] "{0}, {1} Titel"
+
+#: apps/native/ui/pages/connect.slint
+msgid "About"
+msgstr "Über"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Add a server"
+msgstr "Server hinzufügen"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Add server"
+msgstr "Server hinzufügen"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Add your Silo server by its address (for example https://media.example.com)."
+msgstr "Füge deinen Silo-Server mit seiner Adresse hinzu (zum Beispiel https://media.example.com)."
+
+#: apps/native/ui/pages/connect.slint
+msgid "Browse your libraries and play: video runs in the native player with HDR and refresh-rate matching for your monitor."
+msgstr "Durchsuche deine Bibliotheken und spiele ab: Videos laufen im nativen Player mit HDR und Bildwiederholrate passend zu deinem Monitor."
+
+#: apps/native/ui/pages/connect.slint
+msgid "Cancel"
+msgstr "Abbrechen"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Check"
+msgstr "Prüfen"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Checking…"
+msgstr "Prüfe…"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Connect to a server"
+msgstr "Mit einem Server verbinden"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Found a Silo server"
+msgstr "Silo-Server gefunden"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Granary has not been tested with this server version. Most things should work; report anything that does not."
+msgstr "Granary wurde mit dieser Serverversion nicht getestet. Das meiste sollte funktionieren; melde, was nicht geht."
+
+#: apps/native/ui/pages/connect.slint
+msgid "Kids"
+msgstr "Kinder"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Not signed in"
+msgstr "Nicht angemeldet"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Open"
+msgstr "Öffnen"
+
+#: apps/native/ui/pages/connect.slint
+msgid "PIN"
+msgstr "PIN"
+
+#: apps/native/ui/pages/connect.slint
+msgid "PIN for {}"
+msgstr "PIN für {}"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Password"
+msgstr "Passwort"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Remove"
+msgstr "Entfernen"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Remove and forget sign-in"
+msgstr "Entfernen und Anmeldung vergessen"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Server address"
+msgstr "Serveradresse"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Servers"
+msgstr "Server"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Settings"
+msgstr "Einstellungen"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Sign in"
+msgstr "Anmelden"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Sign in and pick your profile."
+msgstr "Melde dich an und wähle dein Profil."
+
+#: apps/native/ui/pages/connect.slint
+msgid "Sign in to {}"
+msgstr "Bei {} anmelden"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Sign out"
+msgstr "Abmelden"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Signed in as {}"
+msgstr "Angemeldet als {}"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Signing in…"
+msgstr "Melde an…"
+
+#: apps/native/ui/pages/connect.slint
+msgid "The address you use for the Silo web app. Without a scheme, https:// is assumed."
+msgstr "Die Adresse, die du für die Silo-Web-App verwendest. Ohne Schema wird https:// angenommen."
+
+#: apps/native/ui/pages/connect.slint
+msgid "The server reports that it was reached as {}. If that is unexpected, a proxy or redirect sits in between."
+msgstr "Der Server meldet, dass er als {} erreicht wurde. Falls das unerwartet ist, liegt ein Proxy oder eine Weiterleitung dazwischen."
+
+#: apps/native/ui/pages/connect.slint
+msgid "This account has a temporary password. Change it in the Silo web app, then sign in here again."
+msgstr "Dieses Konto hat ein vorläufiges Passwort. Ändere es in der Silo-Web-App und melde dich dann hier erneut an."
+
+#: apps/native/ui/pages/connect.slint
+msgid "This address uses plain http. Your password and everything you watch travel unencrypted. Use https if the server offers it."
+msgstr "Diese Adresse verwendet unverschlüsseltes http. Passwort und alles, was du schaust, werden unverschlüsselt übertragen. Verwende https, wenn der Server es anbietet."
+
+#: apps/native/ui/pages/connect.slint
+msgid "This server is already saved; adding it again updates its address."
+msgstr "Dieser Server ist bereits gespeichert; erneutes Hinzufügen aktualisiert seine Adresse."
+
+#: apps/native/ui/pages/connect.slint
+msgid "Unencrypted (http)"
+msgstr "Unverschlüsselt (http)"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Unlock"
+msgstr "Entsperren"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Untested server version"
+msgstr "Ungetestete Serverversion"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Update address"
+msgstr "Adresse aktualisieren"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Username"
+msgstr "Benutzername"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Welcome to Granary"
+msgstr "Willkommen bei Granary"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Who is watching?"
+msgstr "Wer schaut?"
+
+#: apps/native/ui/pages/connect.slint
+msgid "Your password is never stored; Granary keeps only the server's session token in Windows Credential Manager."
+msgstr "Dein Passwort wird nie gespeichert; Granary behält nur das Sitzungstoken des Servers in der Windows-Anmeldeinformationsverwaltung."
+
+#: apps/native/ui/pages/home.slint
+msgid "Choose which rows the home page shows and in which order. Renaming rows and adding new ones stay in the web app."
+msgstr "Wähle, welche Zeilen die Startseite zeigt und in welcher Reihenfolge. Zeilen umbenennen und neue anlegen geht weiterhin in der Web-App."
+
+#: apps/native/ui/pages/home.slint
+msgid "Click again to reset"
+msgstr "Zum Zurücksetzen erneut klicken"
+
+#: apps/native/ui/pages/home.slint
+msgid "Edit home rows"
+msgstr "Startseiten-Reihen bearbeiten"
+
+#: apps/native/ui/pages/home.slint
+msgid "Hide {}"
+msgstr "{} ausblenden"
+
+#: apps/native/ui/pages/home.slint
+msgid "Home rows"
+msgstr "Reihen der Startseite"
+
+#: apps/native/ui/pages/home.slint
+msgid "Loading…"
+msgstr "Lädt…"
+
+#: apps/native/ui/pages/home.slint
+msgid "Move {} down"
+msgstr "{} nach unten"
+
+#: apps/native/ui/pages/home.slint
+msgid "Move {} up"
+msgstr "{} nach oben"
+
+#: apps/native/ui/pages/home.slint
+msgid "Nothing here yet. Once your server has titles, they show up here."
+msgstr "Hier ist noch nichts. Sobald dein Server Titel hat, erscheinen sie hier."
+
+#: apps/native/ui/pages/home.slint
+msgid "Reset to default"
+msgstr "Auf Standard zurücksetzen"
+
+#: apps/native/ui/pages/home.slint
+msgid "Save"
+msgstr "Speichern"
+
+#: apps/native/ui/pages/home.slint
+msgid "Show {}"
+msgstr "{} anzeigen"
+
+#: apps/native/ui/pages/home.slint
+msgid "{} (hidden)"
+msgstr "{} (ausgeblendet)"
+
+#: apps/native/ui/pages/home.slint
+msgid "{} · Featured"
+msgstr "{} · Hervorgehoben"
+
+#: apps/native/ui/pages/item.slint
+msgid "Add to favorites"
+msgstr "Zu Favoriten hinzufügen"
+
+#: apps/native/ui/pages/item.slint
+msgid "Add to watchlist"
+msgstr "Auf die Merkliste"
+
+#: apps/native/ui/pages/item.slint
+msgid "Audio: {}"
+msgstr "Audio: {}"
+
+#: apps/native/ui/pages/item.slint
+msgid "Auto"
+msgstr "Automatisch"
+
+#: apps/native/ui/pages/item.slint
+msgid "By"
+msgstr "Von"
+
+#: apps/native/ui/pages/item.slint
+msgid "Cast & crew"
+msgstr "Besetzung & Crew"
+
+#: apps/native/ui/pages/item.slint
+msgid "Chapter {}"
+msgstr "Kapitel {}"
+
+#: apps/native/ui/pages/item.slint
+msgid "Chapters"
+msgstr "Kapitel"
+
+#: apps/native/ui/pages/item.slint
+msgid "Continue"
+msgstr "Weiterschauen"
+
+#: apps/native/ui/pages/item.slint
+msgid "Continue · {}"
+msgstr "Weiter · {}"
+
+#: apps/native/ui/pages/item.slint
+msgid "Continue · {}%"
+msgstr "Weiter · {} %"
+
+#: apps/native/ui/pages/item.slint
+msgid "Created by"
+msgstr "Erfunden von"
+
+#: apps/native/ui/pages/item.slint
+msgid "Directed by"
+msgstr "Regie:"
+
+#: apps/native/ui/pages/item.slint
+msgid "Episode {}"
+msgstr "Episode {}"
+
+#: apps/native/ui/pages/item.slint
+msgid "Episodes"
+msgstr "Episoden"
+
+#: apps/native/ui/pages/item.slint
+msgid "Finished"
+msgstr "Gelesen"
+
+#: apps/native/ui/pages/item.slint
+msgid "Forced"
+msgstr "Erzwungen"
+
+#: apps/native/ui/pages/item.slint
+msgid "More"
+msgstr "Mehr"
+
+#: apps/native/ui/pages/item.slint
+msgid "More like this"
+msgstr "Ähnliche Titel"
+
+#: apps/native/ui/pages/item.slint
+msgid "Narrated by"
+msgstr "Gelesen von"
+
+#: apps/native/ui/pages/item.slint
+msgid "Not interested"
+msgstr "Kein Interesse"
+
+#: apps/native/ui/pages/item.slint
+msgid "Off"
+msgstr "Aus"
+
+#: apps/native/ui/pages/item.slint
+msgid "Part of {}"
+msgstr "Teil von {}"
+
+#: apps/native/ui/pages/item.slint
+msgid "Play {}"
+msgstr "{} abspielen"
+
+#: apps/native/ui/pages/item.slint
+msgid "Quality: {}"
+msgstr "Qualität: {}"
+
+#: apps/native/ui/pages/item.slint
+msgid "Read"
+msgstr "Lesen"
+
+#: apps/native/ui/pages/item.slint
+msgid "Remove from favorites"
+msgstr "Aus Favoriten entfernen"
+
+#: apps/native/ui/pages/item.slint
+msgid "Remove from watchlist"
+msgstr "Von der Merkliste entfernen"
+
+#: apps/native/ui/pages/item.slint
+msgid "Resume"
+msgstr "Fortsetzen"
+
+#: apps/native/ui/pages/item.slint
+msgid "Resume, {}"
+msgstr "Fortsetzen, {}"
+
+#: apps/native/ui/pages/item.slint
+msgid "SDH"
+msgstr "SDH"
+
+#: apps/native/ui/pages/item.slint
+msgid "Specials"
+msgstr "Specials"
+
+#: apps/native/ui/pages/item.slint
+msgid "Subtitles: {}"
+msgstr "Untertitel: {}"
+
+#: apps/native/ui/pages/item.slint
+msgid "Undo not interested"
+msgstr "Kein Interesse aufheben"
+
+#: apps/native/ui/pages/item.slint
+msgid "Version: {}"
+msgstr "Version: {}"
+
+#: apps/native/ui/pages/item.slint
+msgid "Volume {}"
+msgstr "Band {}"
+
+#: apps/native/ui/pages/item.slint
+msgid "Watch together"
+msgstr "Gemeinsam schauen"
+
+#: apps/native/ui/pages/item.slint
+msgid "Written by"
+msgstr "Drehbuch:"
+
+#: apps/native/ui/pages/item.slint
+msgid "Your rating"
+msgstr "Deine Bewertung"
+
+#: apps/native/ui/pages/item.slint
+msgid "{n} chapter"
+msgid_plural "{n} chapters"
+msgstr[0] "{n} Kapitel"
+msgstr[1] "{n} Kapitel"
+
+#: apps/native/ui/pages/item.slint
+msgid "{n} season"
+msgid_plural "{n} seasons"
+msgstr[0] "{n} Staffel"
+msgstr[1] "{n} Staffeln"
+
+#: apps/native/ui/pages/item.slint
+msgid "{} of 5 stars"
+msgstr "{} von 5 Sternen"
+
+#: apps/native/ui/pages/item.slint
+msgid "{}, finished"
+msgstr "{}, fertig"
+
+#: apps/native/ui/pages/item.slint
+msgid "{}, {}% read"
+msgstr "{0}, {1} % gelesen"
+
+#: apps/native/ui/pages/notifications.slint
+msgid "Mark all read"
+msgstr "Alle als gelesen markieren"
+
+#: apps/native/ui/pages/notifications.slint
+msgid "New episode"
+msgstr "Neue Folge"
+
+#: apps/native/ui/pages/notifications.slint
+msgid "New episodes of what you follow and answers to your requests."
+msgstr "Neue Folgen von dem, was du verfolgst, und Antworten auf deine Anfragen."
+
+#: apps/native/ui/pages/notifications.slint
+msgid "No notifications."
+msgstr "Keine Mitteilungen."
+
+#: apps/native/ui/pages/notifications.slint
+msgid "Notification"
+msgstr "Mitteilung"
+
+#: apps/native/ui/pages/notifications.slint
+msgid "Notifications"
+msgstr "Mitteilungen"
+
+#: apps/native/ui/pages/notifications.slint
+msgid "Request"
+msgstr "Anfragen"
+
+#: apps/native/ui/pages/notifications.slint
+msgid "Unread: {}"
+msgstr "Ungelesen: {}"
+
+#: apps/native/ui/pages/notifications.slint
+msgid "Your request is now available."
+msgstr "Deine Anfrage ist jetzt verfügbar."
+
+#: apps/native/ui/pages/notifications.slint
+msgid "Your request was approved."
+msgstr "Deine Anfrage wurde genehmigt."
+
+#: apps/native/ui/pages/notifications.slint
+msgid "Your request was declined."
+msgstr "Deine Anfrage wurde abgelehnt."
+
+#: apps/native/ui/pages/notifications.slint
+msgid "Your request was declined: {}"
+msgstr "Deine Anfrage wurde abgelehnt: {}"
+
+#: apps/native/ui/pages/notifications.slint
+msgid "just now"
+msgstr "gerade eben"
+
+#: apps/native/ui/pages/notifications.slint
+msgid "yesterday"
+msgstr "gestern"
+
+#: apps/native/ui/pages/notifications.slint
+msgid "{n} day ago"
+msgid_plural "{n} days ago"
+msgstr[0] "vor {n} Tag"
+msgstr[1] "vor {n} Tagen"
+
+#: apps/native/ui/pages/notifications.slint
+msgid "{n} hour ago"
+msgid_plural "{n} hours ago"
+msgstr[0] "vor {n} Stunde"
+msgstr[1] "vor {n} Stunden"
+
+#: apps/native/ui/pages/notifications.slint
+msgid "{n} minute ago"
+msgid_plural "{n} minutes ago"
+msgstr[0] "vor {n} Minute"
+msgstr[1] "vor {n} Minuten"
+
+#: apps/native/ui/pages/party.slint
+msgid "Code"
+msgstr "Code"
+
+#: apps/native/ui/pages/party.slint
+msgid "End party"
+msgstr "Party beenden"
+
+#: apps/native/ui/pages/party.slint
+msgid "Enter the code a friend shares to watch in sync with them."
+msgstr "Gib den Code ein, den dir jemand schickt, um synchron mitzuschauen."
+
+#: apps/native/ui/pages/party.slint
+msgid "Join"
+msgstr "Beitreten"
+
+#: apps/native/ui/pages/party.slint
+msgid "Leave party"
+msgstr "Party verlassen"
+
+#: apps/native/ui/pages/party.slint
+msgid "Only the host controls playback in this Watch Party."
+msgstr "In dieser Watch Party steuert nur der Gastgeber die Wiedergabe."
+
+#: apps/native/ui/pages/party.slint
+msgid "Room code"
+msgstr "Raumcode"
+
+#: apps/native/ui/pages/party.slint
+msgid "The Watch Party connection was lost."
+msgstr "Die Verbindung zur Watch Party ist verloren."
+
+#: apps/native/ui/pages/party.slint
+msgid "The Watch Party has ended."
+msgstr "Die Watch Party ist beendet."
+
+#: apps/native/ui/pages/party.slint
+msgid "The Watch Party's title could not be played here."
+msgstr "Der Titel der Watch Party konnte hier nicht abgespielt werden."
+
+#: apps/native/ui/pages/party.slint
+msgid "This profile joined the Watch Party on another device."
+msgstr "Dieses Profil ist der Watch Party auf einem anderen Gerät beigetreten."
+
+#: apps/native/ui/pages/party.slint
+msgid "To start a party, open a movie or episode and choose More → Watch together. Friends can join from any app with the code."
+msgstr "Um eine Party zu starten, öffne einen Film oder eine Folge und wähle Mehr → Gemeinsam schauen. Andere treten mit dem Code aus jeder App bei."
+
+#: apps/native/ui/pages/party.slint
+msgid "Waiting for the host to pick something to watch."
+msgstr "Warte, bis der Gastgeber etwas auswählt."
+
+#: apps/native/ui/pages/party.slint
+msgid "Watch Party"
+msgstr "Watch Party"
+
+#: apps/native/ui/pages/party.slint
+msgid "Watch Together is not available on this server for this profile."
+msgstr "Gemeinsam schauen ist auf diesem Server für dieses Profil nicht verfügbar."
+
+#: apps/native/ui/pages/party.slint
+msgid "You are in a Watch Party. Share this code:"
+msgstr "Du bist in einer Watch Party. Teile diesen Code:"
+
+#: apps/native/ui/pages/party.slint
+msgid "connected"
+msgstr "verbunden"
+
+#: apps/native/ui/pages/party.slint
+msgid "connecting"
+msgstr "verbindet"
+
+#: apps/native/ui/pages/party.slint
+msgid "disconnected"
+msgstr "getrennt"
+
+#: apps/native/ui/pages/party.slint
+msgid "host"
+msgstr "Gastgeber"
+
+#: apps/native/ui/pages/party.slint
+msgid "you are a guest"
+msgstr "du bist Gast"
+
+#: apps/native/ui/pages/party.slint
+msgid "you host"
+msgstr "du bist Gastgeber"
+
+#: apps/native/ui/pages/party.slint
+msgid "{n} viewer"
+msgid_plural "{n} viewers"
+msgstr[0] "{n} Zuschauer"
+msgstr[1] "{n} Zuschauer"
+
+#: apps/native/ui/pages/reader.slint
+msgid "Close the reader"
+msgstr "Leseansicht schließen"
+
+#: apps/native/ui/pages/reader.slint
+msgid "Contents"
+msgstr "Inhalt"
+
+#: apps/native/ui/pages/reader.slint
+msgid "Dark"
+msgstr "Dunkel"
+
+#: apps/native/ui/pages/reader.slint
+msgid "Illustration"
+msgstr "Illustration"
+
+#: apps/native/ui/pages/reader.slint
+msgid "Larger text"
+msgstr "Größere Schrift"
+
+#: apps/native/ui/pages/reader.slint
+msgid "Light"
+msgstr "Hell"
+
+#: apps/native/ui/pages/reader.slint
+msgid "Next chapter"
+msgstr "Nächstes Kapitel"
+
+#: apps/native/ui/pages/reader.slint
+msgid "Next page"
+msgstr "Nächste Seite"
+
+#: apps/native/ui/pages/reader.slint
+msgid "Opening the book…"
+msgstr "Buch wird geöffnet…"
+
+#: apps/native/ui/pages/reader.slint
+msgid "Page colours: {}"
+msgstr "Seitenfarben: {}"
+
+#: apps/native/ui/pages/reader.slint
+msgid "Page {} of {}"
+msgstr "Seite {0} von {1}"
+
+#: apps/native/ui/pages/reader.slint
+msgid "Previous chapter"
+msgstr "Vorheriges Kapitel"
+
+#: apps/native/ui/pages/reader.slint
+msgid "Previous page"
+msgstr "Vorherige Seite"
+
+#: apps/native/ui/pages/reader.slint
+msgid "Right to left"
+msgstr "Von rechts nach links"
+
+#: apps/native/ui/pages/reader.slint
+msgid "Sepia"
+msgstr "Sepia"
+
+#: apps/native/ui/pages/reader.slint
+msgid "Smaller text"
+msgstr "Kleinere Schrift"
+
+#: apps/native/ui/pages/reader.slint
+msgid "This book has no file this reader can open."
+msgstr "Dieses Buch hat keine Datei, die der Reader öffnen kann."
+
+#: apps/native/ui/pages/requests.slint
+msgid "Approved"
+msgstr "Genehmigt"
+
+#: apps/native/ui/pages/requests.slint
+msgid "Ask the server for films and series it does not have yet."
+msgstr "Bitte den Server um Filme und Serien, die er noch nicht hat."
+
+#: apps/native/ui/pages/requests.slint
+msgid "Available"
+msgstr "Verfügbar"
+
+#: apps/native/ui/pages/requests.slint
+msgid "Cancelled"
+msgstr "Zurückgezogen"
+
+#: apps/native/ui/pages/requests.slint
+msgid "Declined"
+msgstr "Abgelehnt"
+
+#: apps/native/ui/pages/requests.slint
+msgid "Discover"
+msgstr "Entdecken"
+
+#: apps/native/ui/pages/requests.slint
+msgid "Failed"
+msgstr "Fehlgeschlagen"
+
+#: apps/native/ui/pages/requests.slint
+msgid "In library"
+msgstr "In der Mediathek"
+
+#: apps/native/ui/pages/requests.slint
+msgid "In library: {}"
+msgstr "In der Mediathek: {}"
+
+#: apps/native/ui/pages/requests.slint
+msgid "My requests"
+msgstr "Meine Anfragen"
+
+#: apps/native/ui/pages/requests.slint
+msgid "Not requestable"
+msgstr "Nicht anfragbar"
+
+#: apps/native/ui/pages/requests.slint
+msgid "Partly available"
+msgstr "Teilweise verfügbar"
+
+#: apps/native/ui/pages/requests.slint
+msgid "Pending"
+msgstr "Ausstehend"
+
+#: apps/native/ui/pages/requests.slint
+msgid "Processing"
+msgstr "In Arbeit"
+
+#: apps/native/ui/pages/requests.slint
+msgid "Request {}"
+msgstr "{} anfragen"
+
+#: apps/native/ui/pages/requests.slint
+msgid "Requesting…"
+msgstr "Wird angefragt…"
+
+#: apps/native/ui/pages/requests.slint
+msgid "Requests"
+msgstr "Anfragen"
+
+#: apps/native/ui/pages/requests.slint
+msgid "Requests are not set up on this server. The server's administrator can turn them on."
+msgstr "Anfragen sind auf diesem Server nicht eingerichtet. Die Verwaltung des Servers kann sie einschalten."
+
+#: apps/native/ui/pages/requests.slint
+msgid "Requests are turned off on this server."
+msgstr "Anfragen sind auf diesem Server ausgeschaltet."
+
+#: apps/native/ui/pages/requests.slint
+msgid "Search"
+msgstr "Suche"
+
+#: apps/native/ui/pages/requests.slint
+msgid "Search films and series to request"
+msgstr "Filme und Serien zum Anfragen suchen"
+
+#: apps/native/ui/pages/requests.slint
+msgid "Seasons {}"
+msgstr "Staffeln {}"
+
+#: apps/native/ui/pages/requests.slint
+msgid "The server has no titles to suggest right now. Use the search to find one."
+msgstr "Der Server hat gerade keine Vorschläge. Nutze die Suche, um einen Titel zu finden."
+
+#: apps/native/ui/pages/requests.slint
+msgid "This profile is not allowed to make requests."
+msgstr "Dieses Profil darf keine Anfragen stellen."
+
+#: apps/native/ui/pages/requests.slint
+msgid "Type a title to search the catalogue the server requests from."
+msgstr "Gib einen Titel ein, um den Katalog zu durchsuchen, aus dem der Server anfragt."
+
+#: apps/native/ui/pages/requests.slint
+msgid "Withdraw"
+msgstr "Zurückziehen"
+
+#: apps/native/ui/pages/requests.slint
+msgid "Withdraw the request for {}"
+msgstr "Anfrage für {} zurückziehen"
+
+#: apps/native/ui/pages/requests.slint
+msgid "You have not requested anything yet."
+msgstr "Du hast noch nichts angefragt."
+
+#: apps/native/ui/pages/requests.slint
+msgid "requested {}"
+msgstr "angefragt am {}"
+
+#: apps/native/ui/pages/rows.slint
+msgid "Collections"
+msgstr "Sammlungen"
+
+#: apps/native/ui/pages/rows.slint
+msgid "Directors"
+msgstr "Regie"
+
+#: apps/native/ui/pages/rows.slint
+msgid "For You"
+msgstr "Für dich"
+
+#: apps/native/ui/pages/rows.slint
+msgid "No collections yet."
+msgstr "Noch keine Sammlungen."
+
+#: apps/native/ui/pages/rows.slint
+msgid "No recommendations yet"
+msgstr "Noch keine Empfehlungen"
+
+#: apps/native/ui/pages/rows.slint
+msgid "Picked from what you watch and like."
+msgstr "Ausgewählt nach dem, was du schaust und magst."
+
+#: apps/native/ui/pages/rows.slint
+msgid "Popular and new on this server. Rows picked for you appear once you have watched a few titles."
+msgstr "Beliebtes und Neues auf diesem Server. Reihen für dich erscheinen, sobald du ein paar Titel gesehen hast."
+
+#: apps/native/ui/pages/rows.slint
+msgid "Shared with you"
+msgstr "Mit dir geteilt"
+
+#: apps/native/ui/pages/rows.slint
+msgid "They appear once the server has titles and has worked out what to suggest."
+msgstr "Sie erscheinen, sobald der Server Titel hat und Vorschläge berechnet hat."
+
+#: apps/native/ui/pages/rows.slint
+msgid "Top genres"
+msgstr "Top-Genres"
+
+#: apps/native/ui/pages/rows.slint
+msgid "Your collections"
+msgstr "Deine Sammlungen"
+
+#: apps/native/ui/pages/rows.slint
+msgid "Your collections, shared ones and the server's. Collections are made in the web app."
+msgstr "Deine Sammlungen, geteilte und die des Servers. Sammlungen werden in der Web-App angelegt."
+
+#: apps/native/ui/pages/rows.slint
+msgid "{n} title"
+msgid_plural "{n} titles"
+msgstr[0] "{n} Titel"
+msgstr[1] "{n} Titel"
+
+#: apps/native/ui/pages/settings.slint
+msgid "About Granary"
+msgstr "Über Granary"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Add, sign in to or remove servers."
+msgstr "Server hinzufügen, anmelden oder entfernen."
+
+#: apps/native/ui/pages/settings.slint
+msgid "After this many episodes in a row started on their own, the next one waits for you."
+msgstr "Nach so vielen Folgen, die von selbst nacheinander gestartet sind, wartet die nächste auf dich."
+
+#: apps/native/ui/pages/settings.slint
+msgid "After {n} episode"
+msgid_plural "After {n} episodes"
+msgstr[0] "Nach {n} Folge"
+msgstr[1] "Nach {n} Folgen"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Ambient letterbox"
+msgstr "Leuchtende Balken"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Artwork cache"
+msgstr "Bilder-Cache"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Ask \"Are you still watching?\""
+msgstr "„Schaust du noch?“ fragen"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Ask first"
+msgstr "Zuerst fragen"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Audio"
+msgstr "Audio"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Audio and display settings apply immediately, also during playback."
+msgstr "Audio- und Anzeigeeinstellungen gelten sofort, auch während der Wiedergabe."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Audio passthrough"
+msgstr "Audio-Passthrough"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Auto plays the original when the connection allows it. A fixed quality has the server convert anything above it."
+msgstr "Automatisch spielt das Original, wenn die Verbindung es erlaubt. Bei einer festen Qualität wandelt der Server alles darüber um."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Auto streams the original when nothing limits it."
+msgstr "Automatisch streamt das Original, wenn nichts begrenzt."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Auto streams up to {} here."
+msgstr "Automatisch streamt hier bis {}."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Automatic"
+msgstr "Automatisch"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Automatic (copy-back)"
+msgstr "Automatisch (Copy-back)"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Automatic (desktop)"
+msgstr "Automatisch (Desktop)"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Automatic keeps VRR or the current rate when it fits, otherwise picks an exact multiple near the current rate, else resamples smoothly. Always restored."
+msgstr "Automatisch behält VRR oder die aktuelle Rate, wenn sie passt, wählt sonst ein exaktes Vielfaches nahe der aktuellen Rate und gleicht andernfalls weich an. Wird immer wiederhergestellt."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Automatically"
+msgstr "Automatisch"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Balanced"
+msgstr "Ausgewogen"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Black level (nits)"
+msgstr "Schwarzwert (Nits)"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Check for updates"
+msgstr "Nach Updates suchen"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Checking for a new version…"
+msgstr "Suche nach einer neuen Version …"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Decode video on the GPU. Turn off only to troubleshoot."
+msgstr "Video auf der GPU dekodieren. Nur zur Fehlersuche ausschalten."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Did not work, try again"
+msgstr "Hat nicht geklappt, nochmals versuchen"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Dismiss"
+msgstr "Schließen"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Display"
+msgstr "Anzeige"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Dolby Vision"
+msgstr "Dolby Vision"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Download updates automatically"
+msgstr "Updates automatisch laden"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Downloading version {}"
+msgstr "Version {} wird geladen"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Empty = automatic ({})."
+msgstr "Leer = automatisch ({})."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Exclusive audio mode"
+msgstr "Exklusiver Audiomodus"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Export logs"
+msgstr "Protokolle exportieren"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Fast"
+msgstr "Schnell"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Files above it are converted by the server to fit."
+msgstr "Dateien darüber wandelt der Server passend um."
+
+#: apps/native/ui/pages/settings.slint
+msgid "For HDR videos only"
+msgstr "Nur für HDR-Videos"
+
+#: apps/native/ui/pages/settings.slint
+msgid "For all videos"
+msgstr "Für alle Videos"
+
+#: apps/native/ui/pages/settings.slint
+msgid "For this profile on this computer. Other computers keep their own."
+msgstr "Für dieses Profil auf diesem Computer. Andere Computer behalten ihre eigenen Werte."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Formats your receiver can decode"
+msgstr "Formate, die dein Receiver dekodiert"
+
+#: apps/native/ui/pages/settings.slint
+msgid "General"
+msgstr "Allgemein"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Generate locally"
+msgstr "Lokal erzeugen"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Granary checks for new versions and downloads them in the background. Installing waits until you choose Restart to update."
+msgstr "Granary sucht nach neuen Versionen und lädt sie im Hintergrund. Installiert wird erst, wenn du «Neu starten und aktualisieren» wählst."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Granary is an independent desktop client compatible with Silo media servers. It is not affiliated with or endorsed by the Silo project."
+msgstr "Granary ist ein unabhängiger Desktop-Client, kompatibel mit Silo-Medienservern. Es steht in keiner Verbindung zum Silo-Projekt und wird von diesem nicht unterstützt."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Granary is free software under the GNU Affero General Public License v3 or later. Its complete source code is available from the repository."
+msgstr "Granary ist freie Software unter der GNU Affero General Public License v3 oder neuer. Der vollständige Quellcode ist im Repository verfügbar."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Granary is up to date."
+msgstr "Granary ist auf dem neuesten Stand."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Granary looks for new versions in the background."
+msgstr "Granary sucht im Hintergrund nach neuen Versionen."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Granary reads frames from the file itself. Uses some extra bandwidth while you hover the seek bar."
+msgstr "Granary liest Bilder direkt aus der Datei. Braucht beim Überfahren der Zeitleiste etwas zusätzliche Bandbreite."
+
+#: apps/native/ui/pages/settings.slint
+msgid "HDR off"
+msgstr "HDR aus"
+
+#: apps/native/ui/pages/settings.slint
+msgid "HDR on"
+msgstr "HDR an"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Hardware decoding"
+msgstr "Hardware-Dekodierung"
+
+#: apps/native/ui/pages/settings.slint
+msgid "High"
+msgstr "Hoch"
+
+#: apps/native/ui/pages/settings.slint
+msgid "How much GPU work goes into scaling and HDR. Automatic is Balanced on this integrated GPU: no debanding, slightly cheaper HDR peak detection. Applies from the next title."
+msgstr "Wie viel GPU-Arbeit in Skalierung und HDR fließt. Automatisch ist auf dieser integrierten GPU Ausgewogen: kein Debanding, etwas günstigere HDR-Spitzenmessung. Gilt ab dem nächsten Titel."
+
+#: apps/native/ui/pages/settings.slint
+msgid "How much GPU work goes into scaling and HDR. Automatic is High on this PC. Applies from the next title."
+msgstr "Wie viel GPU-Arbeit in Skalierung und HDR fließt. Automatisch ist auf diesem PC Hoch. Gilt ab dem nächsten Titel."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Intel Video Super Resolution"
+msgstr "Intel Video Super Resolution"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Keeps surround sound mixed down to stereo or headphones from clipping."
+msgstr "Verhindert Übersteuern, wenn Surround-Ton auf Stereo oder Kopfhörer heruntergemischt wird."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Key saved"
+msgstr "Schlüssel gespeichert"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Language"
+msgstr "Sprache"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Licence"
+msgstr "Lizenz"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Licence text"
+msgstr "Lizenztext"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Limited to {0} after buffering on {1}"
+msgstr "Nach Puffern am {1} auf {0} begrenzt"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Logs"
+msgstr "Protokolle"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Logs saved to {}"
+msgstr "Protokolle gespeichert unter {}"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Logs stay on this PC. Tokens, passwords and signed URLs are removed before they are written and again when shown or exported."
+msgstr "Protokolle bleiben auf diesem PC. Tokens, Passwörter und signierte URLs werden vor dem Schreiben und erneut beim Anzeigen oder Exportieren entfernt."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Lower quality when buffering"
+msgstr "Qualität beim Puffern senken"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Manage servers"
+msgstr "Server verwalten"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Match the video exactly (TV)"
+msgstr "Exakt an das Video anpassen (TV)"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Maximum"
+msgstr "Maximal"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Maximum bitrate"
+msgstr "Maximale Bitrate"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Midnight cinema"
+msgstr "Midnight Cinema"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Monitors"
+msgstr "Bildschirme"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Move down"
+msgstr "Nach unten"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Move up"
+msgstr "Nach oben"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Never"
+msgstr "Nie"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Never (tone-map to SDR)"
+msgstr "Nie (auf SDR abbilden)"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Never change"
+msgstr "Nie ändern"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Never change the quality because of buffering."
+msgstr "Die Qualität nie wegen Pufferns ändern."
+
+#: apps/native/ui/pages/settings.slint
+msgid "New versions download in the background and are checked against Granary's signing key. Nothing is installed until you choose Restart to update; playback stops first and Granary reopens by itself."
+msgstr "Neue Versionen werden im Hintergrund geladen und mit dem Signaturschlüssel von Granary geprüft. Installiert wird erst, wenn du «Neu starten und aktualisieren» wählst; die Wiedergabe stoppt vorher und Granary öffnet sich von selbst wieder."
+
+#: apps/native/ui/pages/settings.slint
+msgid "No key saved"
+msgstr "Kein Schlüssel gespeichert"
+
+#: apps/native/ui/pages/settings.slint
+msgid "No limit"
+msgstr "Keine Grenze"
+
+#: apps/native/ui/pages/settings.slint
+msgid "No limit learned"
+msgstr "Keine Grenze gelernt"
+
+#: apps/native/ui/pages/settings.slint
+msgid "No log entries yet."
+msgstr "Noch keine Protokolleinträge."
+
+#: apps/native/ui/pages/settings.slint
+msgid "No monitor information available."
+msgstr "Keine Bildschirminformationen verfügbar."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Normalise downmix"
+msgstr "Downmix normalisieren"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Open log folder"
+msgstr "Protokollordner öffnen"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Output device"
+msgstr "Ausgabegerät"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Overrides per monitor. Peak and black level come from Windows (DXGI) unless set here."
+msgstr "Einstellungen pro Bildschirm. Spitzenhelligkeit und Schwarzwert kommen von Windows (DXGI), sofern hier nicht gesetzt."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Peak brightness (nits)"
+msgstr "Spitzenhelligkeit (Nits)"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Play the next episode automatically"
+msgstr "Nächste Episode automatisch abspielen"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Player"
+msgstr "Player"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Plays a title's theme tune quietly on its page, when the server has one."
+msgstr "Spielt die Titelmelodie leise auf der Seite eines Titels, wenn der Server eine hat."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Posters and backgrounds are kept on this PC for faster browsing and offline use. Never grows past {}; artwork of titles you are still watching is kept longest."
+msgstr "Poster und Hintergründe werden auf diesem PC zwischengespeichert – für schnelleres Stöbern und offline. Wird nie größer als {}; Bilder von Titeln, die du gerade schaust, bleiben am längsten."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Prefer subtitles for the hard of hearing"
+msgstr "Untertitel für Hörgeschädigte bevorzugen"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Preview images the server generated for the file."
+msgstr "Vom Server für die Datei erzeugte Vorschaubilder."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Preview sources"
+msgstr "Quellen für Vorschaubilder"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Quality"
+msgstr "Qualität"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Quality tags on posters"
+msgstr "Qualitäts-Tags auf Postern"
+
+#: apps/native/ui/pages/settings.slint
+msgid "RTX Video HDR"
+msgstr "RTX Video HDR"
+
+#: apps/native/ui/pages/settings.slint
+msgid "RTX Video Super Resolution"
+msgstr "RTX Video Super Resolution"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Ready-made previews from seekr.tv for movies and episodes it knows, with your own API key. Sends the title’s TMDB/IMDb id and runtime to Seekr."
+msgstr "Fertige Vorschaubilder von seekr.tv für bekannte Filme und Episoden, mit deinem eigenen API-Schlüssel. Sendet die TMDB-/IMDb-ID und Laufzeit des Titels an Seekr."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Refresh"
+msgstr "Aktualisieren"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Refresh rate"
+msgstr "Bildwiederholrate"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Release notes"
+msgstr "Versionshinweise"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Remove this computer's value so the profile's setting applies"
+msgstr "Den Wert dieses Computers entfernen, damit die Einstellung des Profils gilt"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Rendering quality"
+msgstr "Darstellungsqualität"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Repeat theme music"
+msgstr "Titelmusik wiederholen"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Reset"
+msgstr "Zurücksetzen"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Restart to update"
+msgstr "Neu starten und aktualisieren"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Restarting to update…"
+msgstr "Wird neu gestartet …"
+
+#: apps/native/ui/pages/settings.slint
+msgid "See what's new"
+msgstr "Neuerungen ansehen"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Seek step"
+msgstr "Sprungweite"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Seek-bar previews"
+msgstr "Vorschaubilder in der Zeitleiste"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Seekr"
+msgstr "Seekr"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Seekr API key"
+msgstr "Seekr-API-Schlüssel"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Seekr did not accept this key."
+msgstr "Seekr hat diesen Schlüssel nicht akzeptiert."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Send Dolby/DTS audio unchanged to an AV receiver."
+msgstr "Dolby-/DTS-Ton unverändert an einen AV-Receiver senden."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Server previews"
+msgstr "Vorschaubilder vom Server"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Show recent log"
+msgstr "Aktuelles Protokoll anzeigen"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Shows 4K, HDR and audio badges on poster cards."
+msgstr "Zeigt 4K-, HDR- und Audio-Badges auf den Postern."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Source code"
+msgstr "Quellcode"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Speaker layout"
+msgstr "Lautsprecher-Layout"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Starts the tune again when it ends, for as long as the page is open."
+msgstr "Startet die Melodie neu, wenn sie endet, solange die Seite offen ist."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Stereo"
+msgstr "Stereo"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Stored in Windows Credential Manager. Get one at seekr.tv."
+msgstr "Wird in der Windows-Anmeldeinformationsverwaltung gespeichert. Erhältlich auf seekr.tv."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Streaming quality"
+msgstr "Streaming-Qualität"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Subtitle size"
+msgstr "Untertitelgröße"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Subtitles"
+msgstr "Untertitel"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Switch Windows HDR on"
+msgstr "Windows-HDR einschalten"
+
+#: apps/native/ui/pages/settings.slint
+msgid "System default"
+msgstr "Systemstandard"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Takes over the audio device during playback (WASAPI exclusive)."
+msgstr "Übernimmt das Audiogerät während der Wiedergabe (WASAPI exklusiv)."
+
+#: apps/native/ui/pages/settings.slint
+msgid "The GPU driver upscales SDR video that is smaller than the screen. Uses more power; needs hardware decoding."
+msgstr "Der GPU-Treiber skaliert SDR-Videos hoch, die kleiner als der Bildschirm sind. Braucht mehr Strom und Hardware-Dekodierung."
+
+#: apps/native/ui/pages/settings.slint
+msgid "The update did not work: {}"
+msgstr "Das Update hat nicht geklappt: {}"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Theme"
+msgstr "Design"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Theme music"
+msgstr "Titelmusik"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Third-party notices"
+msgstr "Hinweise zu Drittanbietern"
+
+#: apps/native/ui/pages/settings.slint
+msgid "This connection"
+msgstr "Diese Verbindung"
+
+#: apps/native/ui/pages/settings.slint
+msgid "This is a development build: updates come with the installer."
+msgstr "Dies ist ein Entwicklungs-Build: Updates kommen mit dem Installer."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Thumbnails while you hover the seek bar. Sources are tried in the order below; the first one that has previews for the file is used."
+msgstr "Vorschaubilder beim Überfahren der Zeitleiste. Die Quellen werden in der Reihenfolge unten versucht; die erste mit Vorschaubildern für die Datei wird verwendet."
+
+#: apps/native/ui/pages/settings.slint
+msgid "True black (OLED)"
+msgstr "Echtes Schwarz (OLED)"
+
+#: apps/native/ui/pages/settings.slint
+msgid "True black turns the background fully off on OLED screens."
+msgstr "Echtes Schwarz schaltet den Hintergrund auf OLED-Bildschirmen ganz ab."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Turns SDR video into HDR while Windows HDR is on."
+msgstr "Macht aus SDR-Videos HDR, während Windows-HDR an ist."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Updates"
+msgstr "Updates"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Use Dolby Vision metadata. Off plays the HDR10 base layer of profile 7 and 8 files; profile 5 always uses Dolby Vision."
+msgstr "Dolby-Vision-Metadaten verwenden. Aus spielt die HDR10-Basisschicht von Profil-7- und -8-Dateien; Profil 5 nutzt immer Dolby Vision."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Use profile setting"
+msgstr "Profilwert verwenden"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Use the global setting"
+msgstr "Globale Einstellung verwenden"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Uses VRR (G-SYNC/FreeSync) for video"
+msgstr "Nutzt VRR (G-SYNC/FreeSync) für Videos"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Version"
+msgstr "Version"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Version {}"
+msgstr "Version {}"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Version {} is ready. Restart Granary to finish updating."
+msgstr "Version {} ist bereit. Starte Granary neu, um das Update abzuschließen."
+
+#: apps/native/ui/pages/settings.slint
+msgid "When Windows HDR is already on, video is shown in HDR without any switching. Changes are always restored after playback."
+msgstr "Ist Windows-HDR bereits an, wird das Video ohne Umschalten in HDR gezeigt. Änderungen werden nach der Wiedergabe immer wiederhergestellt."
+
+#: apps/native/ui/pages/settings.slint
+msgid "When playback keeps buffering, ask before lowering the quality."
+msgstr "Puffert die Wiedergabe immer wieder, vor dem Senken fragen."
+
+#: apps/native/ui/pages/settings.slint
+msgid "When playback keeps buffering, lower the quality and offer to undo it."
+msgstr "Puffert die Wiedergabe immer wieder, die Qualität senken und Rückgängig anbieten."
+
+#: apps/native/ui/pages/settings.slint
+msgid "While the controls show, the black bars of wide films take a soft glow of the picture. Uses the seek previews of the current scene."
+msgstr "Solange die Steuerung sichtbar ist, nehmen die schwarzen Balken breiter Filme einen sanften Schein des Bildes an. Nutzt die Vorschaubilder der aktuellen Szene."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Windows cannot report VRR; when set, the refresh rate is never switched on this monitor."
+msgstr "Windows kann VRR nicht melden; ist dies gesetzt, wird die Bildwiederholrate auf diesem Bildschirm nie umgeschaltet."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Windows default device"
+msgstr "Windows-Standardgerät"
+
+#: apps/native/ui/pages/settings.slint
+msgid "no HDR"
+msgstr "kein HDR"
+
+#: apps/native/ui/pages/settings.slint
+msgid "player window"
+msgstr "Player-Fenster"
+
+#: apps/native/ui/pages/settings.slint
+msgid "sk_live_…"
+msgstr "sk_live_…"
+
+#: apps/native/ui/pages/settings.slint
+msgid "{0} Hz · peak {1} nits · SDR white {2} nits · {3}"
+msgstr "{0} Hz · Spitze {1} Nits · SDR-Weiß {2} Nits · {3}"
+
+#: apps/native/ui/pages/settings.slint
+msgid "{n} second"
+msgid_plural "{n} seconds"
+msgstr[0] "{n} Sekunde"
+msgstr[1] "{n} Sekunden"
+
+#: apps/native/ui/pages/settings.slint
+msgid "{} used"
+msgstr "{} belegt"
+
+#: apps/native/ui/player.slint
+msgid "Applies to this playback. Set the default in Settings → Streaming quality."
+msgstr "Gilt für diese Wiedergabe. Den Standard legst du unter Einstellungen → Streaming-Qualität fest."
+
+#: apps/native/ui/player.slint
+msgid "Are you still watching?"
+msgstr "Schaust du noch?"
+
+#: apps/native/ui/player.slint
+msgid "Aspect ratio"
+msgstr "Seitenverhältnis"
+
+#: apps/native/ui/player.slint
+msgid "Audio converted to AAC"
+msgstr "Ton in AAC umgewandelt"
+
+#: apps/native/ui/player.slint
+msgid "Auto keeps to {} on this connection after it buffered."
+msgstr "Automatisch bleibt auf dieser Verbindung nach dem Puffern bei {}."
+
+#: apps/native/ui/player.slint
+msgid "Auto · now {}"
+msgstr "Auto · jetzt {}"
+
+#: apps/native/ui/player.slint
+msgid "Auto: the connection allows the original."
+msgstr "Automatisch: Die Verbindung erlaubt das Original."
+
+#: apps/native/ui/player.slint
+msgid "Back"
+msgstr "Zurück"
+
+#: apps/native/ui/player.slint
+msgid "Back 10 seconds"
+msgstr "10 Sekunden zurück"
+
+#: apps/native/ui/player.slint
+msgid "Back or forward (seek step)"
+msgstr "Zurück oder vor (Sprungweite)"
+
+#: apps/native/ui/player.slint
+msgid "Back or forward 1 minute"
+msgstr "1 Minute zurück oder vor"
+
+#: apps/native/ui/player.slint
+msgid "Back or forward 1 second"
+msgstr "1 Sekunde zurück oder vor"
+
+#: apps/native/ui/player.slint
+msgid "Bitrate {0} → {1}"
+msgstr "Bitrate {0} → {1}"
+
+#: apps/native/ui/player.slint
+msgid "Changed: {}"
+msgstr "Geändert: {}"
+
+#: apps/native/ui/player.slint
+msgid "Close"
+msgstr "Schließen"
+
+#: apps/native/ui/player.slint
+msgid "Close, leave full screen"
+msgstr "Schließen, Vollbild verlassen"
+
+#: apps/native/ui/player.slint
+msgid "Delay"
+msgstr "Verzögerung"
+
+#: apps/native/ui/player.slint
+msgid "Direct Play"
+msgstr "Direktwiedergabe"
+
+#: apps/native/ui/player.slint
+msgid "Direct Stream"
+msgstr "Direktstream"
+
+#: apps/native/ui/player.slint
+msgid "Dolby Vision cannot be removed from this file."
+msgstr "Dolby Vision lässt sich aus dieser Datei nicht entfernen."
+
+#: apps/native/ui/player.slint
+msgid "Dolby Vision converted to HDR10"
+msgstr "Dolby Vision in HDR10 umgewandelt"
+
+#: apps/native/ui/player.slint
+msgid "Dolby Vision profile 7 converted to 8.1"
+msgstr "Dolby Vision Profil 7 in 8.1 umgewandelt"
+
+#: apps/native/ui/player.slint
+msgid "End of this episode"
+msgstr "Ende dieser Folge"
+
+#: apps/native/ui/player.slint
+msgid "Exit full screen"
+msgstr "Vollbild beenden"
+
+#: apps/native/ui/player.slint
+msgid "Forward 10 seconds"
+msgstr "10 Sekunden vor"
+
+#: apps/native/ui/player.slint
+msgid "Full screen"
+msgstr "Vollbild"
+
+#: apps/native/ui/player.slint
+msgid "HDR tone-mapped to SDR"
+msgstr "HDR auf SDR tonemapped"
+
+#: apps/native/ui/player.slint
+msgid "In a Watch Party everyone plays the original; quality cannot be changed here."
+msgstr "In einer Watch Party spielen alle das Original; die Qualität lässt sich hier nicht ändern."
+
+#: apps/native/ui/player.slint
+msgid "Keep quality"
+msgstr "Qualität behalten"
+
+#: apps/native/ui/player.slint
+msgid "Keep watching"
+msgstr "Weiterschauen"
+
+#: apps/native/ui/player.slint
+msgid "Keyboard shortcuts"
+msgstr "Tastenkürzel"
+
+#: apps/native/ui/player.slint
+msgid "Leave the mini player"
+msgstr "Mini-Player verlassen"
+
+#: apps/native/ui/player.slint
+msgid "Limited to {} after buffering on this connection"
+msgstr "Nach Puffern auf dieser Verbindung auf {} begrenzt"
+
+#: apps/native/ui/player.slint
+msgid "Lower quality"
+msgstr "Qualität senken"
+
+#: apps/native/ui/player.slint
+msgid "Lower the quality so it plays smoothly?"
+msgstr "Qualität senken, damit sie flüssig läuft?"
+
+#: apps/native/ui/player.slint
+msgid "Lowered after buffering: {}"
+msgstr "Nach Puffern gesenkt: {}"
+
+#: apps/native/ui/player.slint
+msgid "Mini player"
+msgstr "Miniplayer"
+
+#: apps/native/ui/player.slint
+msgid "Mute"
+msgstr "Stumm"
+
+#: apps/native/ui/player.slint
+msgid "Next aspect ratio"
+msgstr "Nächstes Seitenverhältnis"
+
+#: apps/native/ui/player.slint
+msgid "Next audio track"
+msgstr "Nächste Tonspur"
+
+#: apps/native/ui/player.slint
+msgid "Next episode"
+msgstr "Nächste Folge"
+
+#: apps/native/ui/player.slint
+msgid "Next or previous episode"
+msgstr "Nächste oder vorherige Folge"
+
+#: apps/native/ui/player.slint
+msgid "Next subtitle track"
+msgstr "Nächste Untertitelspur"
+
+#: apps/native/ui/player.slint
+msgid "Next: {}"
+msgstr "Als Nächstes: {}"
+
+#: apps/native/ui/player.slint
+msgid "No lower quality is available for this file."
+msgstr "Für diese Datei gibt es keine niedrigere Qualität."
+
+#: apps/native/ui/player.slint
+msgid "Normal"
+msgstr "Normal"
+
+#: apps/native/ui/player.slint
+msgid "Not now"
+msgstr "Jetzt nicht"
+
+#: apps/native/ui/player.slint
+msgid "OK"
+msgstr "OK"
+
+#: apps/native/ui/player.slint
+msgid "Original"
+msgstr "Original"
+
+#: apps/native/ui/player.slint
+msgid "Pause"
+msgstr "Pause"
+
+#: apps/native/ui/player.slint
+msgid "Picture"
+msgstr "Bild"
+
+#: apps/native/ui/player.slint
+msgid "Play at"
+msgstr "Abspielen in"
+
+#: apps/native/ui/player.slint
+msgid "Play now"
+msgstr "Jetzt abspielen"
+
+#: apps/native/ui/player.slint
+msgid "Play or pause"
+msgstr "Abspielen oder pausieren"
+
+#: apps/native/ui/player.slint
+msgid "Playback is buffering, but there is no lower quality to switch to."
+msgstr "Die Wiedergabe puffert, aber es gibt keine niedrigere Qualität."
+
+#: apps/native/ui/player.slint
+msgid "Playback keeps buffering"
+msgstr "Die Wiedergabe puffert immer wieder"
+
+#: apps/native/ui/player.slint
+msgid "Player menu"
+msgstr "Player-Menü"
+
+#: apps/native/ui/player.slint
+msgid "Playing"
+msgstr "Wiedergabe"
+
+#: apps/native/ui/player.slint
+msgid "Plays the original file"
+msgstr "Spielt die Originaldatei"
+
+#: apps/native/ui/player.slint
+msgid "Position"
+msgstr "Position"
+
+#: apps/native/ui/player.slint
+msgid "Previous episode"
+msgstr "Vorherige Folge"
+
+#: apps/native/ui/player.slint
+msgid "Previous or next chapter"
+msgstr "Vorheriges oder nächstes Kapitel"
+
+#: apps/native/ui/player.slint
+msgid "Quality lowered after buffering"
+msgstr "Qualität nach Puffern gesenkt"
+
+#: apps/native/ui/player.slint
+msgid "Repackaged only: picture and sound unchanged"
+msgstr "Nur neu verpackt: Bild und Ton unverändert"
+
+#: apps/native/ui/player.slint
+msgid "Reset {}"
+msgstr "{} zurücksetzen"
+
+#: apps/native/ui/player.slint
+msgid "Resolution {0} → {1}"
+msgstr "Auflösung {0} → {1}"
+
+#: apps/native/ui/player.slint
+msgid "Restore quality"
+msgstr "Qualität wiederherstellen"
+
+#: apps/native/ui/player.slint
+msgid "Server decision: {}"
+msgstr "Entscheidung des Servers: {}"
+
+#: apps/native/ui/player.slint
+msgid "Show or hide subtitles"
+msgstr "Untertitel ein- oder ausblenden"
+
+#: apps/native/ui/player.slint
+msgid "Show the controls"
+msgstr "Steuerung einblenden"
+
+#: apps/native/ui/player.slint
+msgid "Size"
+msgstr "Größe"
+
+#: apps/native/ui/player.slint
+msgid "Skip credits"
+msgstr "Abspann überspringen"
+
+#: apps/native/ui/player.slint
+msgid "Skip intro"
+msgstr "Intro überspringen"
+
+#: apps/native/ui/player.slint
+msgid "Skip recap"
+msgstr "Rückblick überspringen"
+
+#: apps/native/ui/player.slint
+msgid "Sleep timer"
+msgstr "Sleep-Timer"
+
+#: apps/native/ui/player.slint
+msgid "Sleep timer · {}"
+msgstr "Sleep-Timer · {}"
+
+#: apps/native/ui/player.slint
+msgid "Sleep timer, {} left"
+msgstr "Sleep-Timer, noch {}"
+
+#: apps/native/ui/player.slint
+msgid "Sleep timer: playback paused."
+msgstr "Sleep-Timer: angehalten."
+
+#: apps/native/ui/player.slint
+msgid "Slower, faster, normal speed"
+msgstr "Langsamer, schneller, normale Geschwindigkeit"
+
+#: apps/native/ui/player.slint
+msgid "Speed"
+msgstr "Geschwindigkeit"
+
+#: apps/native/ui/player.slint
+msgid "Stats"
+msgstr "Statistik"
+
+#: apps/native/ui/player.slint
+msgid "Stop"
+msgstr "Stopp"
+
+#: apps/native/ui/player.slint
+msgid "Subtitles are burned into the picture."
+msgstr "Untertitel sind ins Bild eingebrannt."
+
+#: apps/native/ui/player.slint
+msgid "Subtitles earlier or later"
+msgstr "Untertitel früher oder später"
+
+#: apps/native/ui/player.slint
+msgid "Switching quality…"
+msgstr "Qualität wird gewechselt…"
+
+#: apps/native/ui/player.slint
+msgid "The Dolby Vision enhancement layer is dropped."
+msgstr "Die Dolby-Vision-Erweiterungsebene entfällt."
+
+#: apps/native/ui/player.slint
+msgid "The connection is too slow for the original, so Auto picked {}."
+msgstr "Die Verbindung ist für das Original zu langsam, daher hat Automatisch {} gewählt."
+
+#: apps/native/ui/player.slint
+msgid "The file's container needs repackaging for the player."
+msgstr "Der Container der Datei muss für den Player neu verpackt werden."
+
+#: apps/native/ui/player.slint
+msgid "The original file plays untouched, at full quality. The server only sends it."
+msgstr "Die Originaldatei läuft unverändert in voller Qualität. Der Server sendet sie nur."
+
+#: apps/native/ui/player.slint
+msgid "The original fits the quality you chose."
+msgstr "Das Original passt zur gewählten Qualität."
+
+#: apps/native/ui/player.slint
+msgid "The original plays; Granary shows its HDR or Dolby Vision itself."
+msgstr "Das Original läuft; Granary stellt HDR oder Dolby Vision selbst dar."
+
+#: apps/native/ui/player.slint
+msgid "The original when the connection allows it"
+msgstr "Das Original, wenn die Verbindung es erlaubt"
+
+#: apps/native/ui/player.slint
+msgid "The player cannot play this audio track as it is."
+msgstr "Der Player kann diese Tonspur nicht direkt abspielen."
+
+#: apps/native/ui/player.slint
+msgid "The selected subtitles have to be burned into the picture."
+msgstr "Die gewählten Untertitel müssen ins Bild eingebrannt werden."
+
+#: apps/native/ui/player.slint
+msgid "The server adjusted the requested quality."
+msgstr "Der Server hat die gewünschte Qualität angepasst."
+
+#: apps/native/ui/player.slint
+msgid "The server assumed HDR10 for this file."
+msgstr "Der Server hat für diese Datei HDR10 angenommen."
+
+#: apps/native/ui/player.slint
+msgid "The server converts the sound while it plays. The picture is not re-encoded."
+msgstr "Der Server wandelt den Ton während der Wiedergabe um. Das Bild wird nicht neu kodiert."
+
+#: apps/native/ui/player.slint
+msgid "The server converts the video"
+msgstr "Der Server wandelt das Video um"
+
+#: apps/native/ui/player.slint
+msgid "The server converts this video while it plays."
+msgstr "Der Server wandelt dieses Video während der Wiedergabe um."
+
+#: apps/native/ui/player.slint
+msgid "The server could not confirm the original plays here."
+msgstr "Der Server konnte nicht bestätigen, dass das Original hier läuft."
+
+#: apps/native/ui/player.slint
+msgid "The server now sends a lower quality that fits the connection."
+msgstr "Der Server sendet jetzt eine niedrigere Qualität, die zur Verbindung passt."
+
+#: apps/native/ui/player.slint
+msgid "The server offers no other quality for this file."
+msgstr "Der Server bietet für diese Datei keine andere Qualität an."
+
+#: apps/native/ui/player.slint
+msgid "The server repackages the file for the player. Picture and sound are not re-encoded."
+msgstr "Der Server verpackt die Datei für den Player neu. Bild und Ton werden nicht neu kodiert."
+
+#: apps/native/ui/player.slint
+msgid "This delivery needs the server's streaming format."
+msgstr "Diese Auslieferung braucht das Streaming-Format des Servers."
+
+#: apps/native/ui/player.slint
+msgid "This device cannot play the original's resolution or bitrate."
+msgstr "Dieses Gerät kann die Auflösung oder Bitrate des Originals nicht abspielen."
+
+#: apps/native/ui/player.slint
+msgid "This list"
+msgstr "Diese Liste"
+
+#: apps/native/ui/player.slint
+msgid "This title has no playable file."
+msgstr "Dieser Titel hat keine abspielbare Datei."
+
+#: apps/native/ui/player.slint
+msgid "Transcoding"
+msgstr "Transkodierung"
+
+#: apps/native/ui/player.slint
+msgid "Transcoding audio"
+msgstr "Audio wird transkodiert"
+
+#: apps/native/ui/player.slint
+msgid "Unmute"
+msgstr "Ton an"
+
+#: apps/native/ui/player.slint
+msgid "Up next"
+msgstr "Als Nächstes"
+
+#: apps/native/ui/player.slint
+msgid "Up next in {}"
+msgstr "Als Nächstes in {}"
+
+#: apps/native/ui/player.slint
+msgid "Up to {} (your maximum bitrate)"
+msgstr "Bis {} (deine maximale Bitrate)"
+
+#: apps/native/ui/player.slint
+msgid "Video converted to H.264"
+msgstr "Video in H.264 umgewandelt"
+
+#: apps/native/ui/player.slint
+msgid "Video converted to HEVC"
+msgstr "Video in HEVC umgewandelt"
+
+#: apps/native/ui/player.slint
+msgid "Volume"
+msgstr "Lautstärke"
+
+#: apps/native/ui/player.slint
+msgid "Volume down or up"
+msgstr "Leiser oder lauter"
+
+#: apps/native/ui/player.slint
+msgid "Warning: {}"
+msgstr "Warnung: {}"
+
+#: apps/native/ui/player.slint
+msgid "Why"
+msgstr "Warum"
+
+#: apps/native/ui/player.slint
+msgid "You picked {}."
+msgstr "Du hast {} gewählt."
+
+#: apps/native/ui/player.slint
+msgid "Your maximum bitrate ({0}) is below the file's {1}."
+msgstr "Deine maximale Bitrate ({0}) liegt unter den {1} der Datei."
+
+#: apps/native/ui/player.slint
+msgid "Your maximum bitrate lowers this video."
+msgstr "Deine maximale Bitrate senkt die Qualität dieses Videos."
+
+#: apps/native/ui/player.slint
+msgid "Zoom"
+msgstr "Zoom"
+
+#: apps/native/ui/player.slint
+msgid "{} %"
+msgstr "{} %"
+
+#: apps/native/ui/player.slint
+msgid "{} minutes"
+msgstr "{} Minuten"
+
+#: apps/native/ui/player.slint
+msgid "{} s"
+msgstr "{} s"
+
+#: apps/native/ui/player.slint
+msgid "{} · Original"
+msgstr "{} · Original"
+
+#: apps/native/ui/player.slint
+msgid "{}. Quality and how this plays"
+msgstr "{}. Qualität und Wiedergabeart"
+
+#: apps/native/ui/player.slint
+msgid "{}×"
+msgstr "{}×"
+
+#: apps/native/ui/shell.slint
+msgid "DISCOVER"
+msgstr "ENTDECKEN"
+
+#: apps/native/ui/shell.slint
+msgid "Downloading update {}"
+msgstr "Update {} wird geladen"
+
+#: apps/native/ui/shell.slint
+msgid "Downloading update…"
+msgstr "Update wird geladen…"
+
+#: apps/native/ui/shell.slint
+msgid "Home"
+msgstr "Start"
+
+#: apps/native/ui/shell.slint
+msgid "Installing…"
+msgstr "Wird installiert…"
+
+#: apps/native/ui/shell.slint
+msgid "LIBRARIES"
+msgstr "MEDIATHEKEN"
+
+#: apps/native/ui/shell.slint
+msgid "Maximise"
+msgstr "Maximieren"
+
+#: apps/native/ui/shell.slint
+msgid "Minimise"
+msgstr "Minimieren"
+
+#: apps/native/ui/shell.slint
+msgid "Profile"
+msgstr "Profil"
+
+#: apps/native/ui/shell.slint
+msgid "Restart to update to {}"
+msgstr "Neu starten für {}"
+
+#: apps/native/ui/shell.slint
+msgid "Restore"
+msgstr "Wiederherstellen"
+
+#: apps/native/ui/shell.slint
+msgid "YOUR STUFF"
+msgstr "DEINE SACHEN"
+
+#: apps/native/ui/widgets.slint
+msgid "Hide password"
+msgstr "Passwort verbergen"
+
+#: apps/native/ui/widgets.slint
+msgid "Loading"
+msgstr "Wird geladen"
+
+#: apps/native/ui/widgets.slint
+msgid "Show password"
+msgstr "Passwort anzeigen"
+
+#: apps/native/ui/widgets.slint
+msgid "Try again"
+msgstr "Erneut versuchen"

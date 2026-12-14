@@ -32,6 +32,7 @@ pub mod quality;
 pub mod quality_view;
 pub mod reader;
 pub mod redact;
+pub mod seek_preview;
 pub mod seekr;
 pub mod settings;
 pub mod shim;

@@ -874,21 +874,21 @@ impl PreviewState {
 #[serde(rename_all = "camelCase")]
 pub struct NearFrame {
     /// The time the frame shows, in seconds (a keyframe time in index mode).
-    at: f64,
-    url: String,
+    pub at: f64,
+    pub url: String,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WantReply {
     /// Identifies the source; pushed frames of another generation belong to an earlier file.
-    generation: u64,
+    pub generation: u64,
     /// The time the exact preview shows (the keyframe at or before the request), once the source is open.
-    key: Option<f64>,
+    pub key: Option<f64>,
     /// The exact preview, when it was made before.
-    url: Option<String>,
+    pub url: Option<String>,
     /// Otherwise the closest frame made so far, as a stand-in.
-    near: Option<NearFrame>,
+    pub near: Option<NearFrame>,
 }
 
 #[derive(Serialize, Clone)]

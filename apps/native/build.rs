@@ -5,7 +5,11 @@ use std::path::{Path, PathBuf};
 fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default());
 
-    let config = slint_build::CompilerConfiguration::new().with_style("fluent-dark".into());
+    // German strings: translations/de/LC_MESSAGES/granary-native.po, keyed by the English text alone (no context).
+    let config = slint_build::CompilerConfiguration::new()
+        .with_style("fluent-dark".into())
+        .with_bundled_translations("translations")
+        .with_default_translation_context(slint_build::DefaultTranslationContext::None);
     if let Err(e) = slint_build::compile_with_config("ui/app.slint", config) {
         println!("cargo:warning=slint compile failed: {e}");
         std::process::exit(1);

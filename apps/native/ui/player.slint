@@ -223,6 +223,10 @@ export global Player {
     callback set-sleep(int);
     callback skip-marker();
     callback cancel-up-next();
+    // Seek-bar preview for the time the pointer is over (Seekr tiles or frames of the file).
+    in property <image> preview;
+    in property <bool> has-preview;
+    callback want-preview(float /* seconds */);
     pure callback time-text(float) -> string;
 }
 
@@ -572,13 +576,25 @@ component SeekBar inherits Rectangle {
     }
     if drag.has-hover || drag.pressed: Rectangle {
         property <float> at: clamp(drag.mouse-x / root.width, 0, 1);
+        property <length> frame-w: Player.has-preview ? 240px : 0;
         x: clamp(root.width * at - self.width / 2, 0, root.width - self.width);
         y: -self.height - 8px;
-        width: hint.preferred-width + 16px;
-        height: 26px;
+        width: max(hint.preferred-width + 16px, self.frame-w);
+        height: Player.has-preview ? 135px + 26px : 26px;
         border-radius: 6px;
         background: #0c0c0ee6;
+        clip: true;
+        if Player.has-preview: Image {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: 135px;
+            source: Player.preview;
+            image-fit: contain;
+            accessible-role: none;
+        }
         hint := Text {
+            y: parent.height - 26px + (26px - self.preferred-height) / 2;
             text: Player.time-text(at * Player.duration);
             color: white;
             font-size: Theme.text-xs;
@@ -596,6 +612,11 @@ component SeekBar inherits Rectangle {
         moved => {
             if (self.pressed) {
                 root.drag-value = clamp(self.mouse-x / root.width, 0, 1);
+            }
+        }
+        changed mouse-x => {
+            if (self.has-hover || self.pressed) {
+                Player.want-preview(clamp(self.mouse-x / root.width, 0, 1) * Player.duration);
             }
         }
         clicked => {

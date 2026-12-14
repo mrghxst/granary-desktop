@@ -46,10 +46,25 @@ fn window() -> Option<AppWindow> {
     ctx().win.upgrade()
 }
 
-/// Apply the settings that change the whole UI (theme, poster tags).
+/// Apply the settings that change the whole UI (language, theme, poster tags).
 pub fn apply(w: &AppWindow, s: &Settings) {
     w.global::<Theme>().set_true_black(s.theme == "true-black");
     w.global::<CardActions>().set_show_tags(s.poster_tags);
+    let _ = slint::select_bundled_translation(ui_language(&s.language, sys_locale::get_locale().as_deref()));
+}
+
+/// The bundled language to show: German for a German choice or system, English ("en" = the source strings) otherwise.
+fn ui_language(setting: &str, system: Option<&str>) -> &'static str {
+    let lang = if setting == "system" {
+        system.unwrap_or("")
+    } else {
+        setting
+    };
+    if lang.split(['-', '_']).next() == Some("de") {
+        "de"
+    } else {
+        "en"
+    }
 }
 
 /// The updater moved on: draw the page again if it shows the update card.
@@ -245,7 +260,13 @@ fn settings_groups(w: &AppWindow, p: &Prefs, page: &Page) -> Vec<SettingGroup> {
 }
 
 fn general(r: &mut Rows, s: &Settings) {
-    // shortcut: no Language row until the native build bundles translations; the saved choice is kept.
+    r.pick(
+        "language",
+        "language",
+        None,
+        &s.language,
+        &[("system", "languageSystem"), ("en", "languageEn"), ("de", "languageDe")],
+    );
     r.pick(
         "theme",
         "theme",
@@ -874,6 +895,7 @@ fn chosen(key: &str, v: String) {
     }
     let key = key.to_owned();
     change(move |s| match key.as_str() {
+        "language" => s.language = v,
         "theme" => s.theme = v,
         "player.hwdec" => s.player.hwdec = v,
         "player.renderQuality" => s.player.render_quality = v,
@@ -1055,6 +1077,15 @@ pub fn wire(w: &AppWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn language_follows_the_choice_then_the_system() {
+        assert_eq!(ui_language("system", Some("de-CH")), "de");
+        assert_eq!(ui_language("system", Some("fr-FR")), "en");
+        assert_eq!(ui_language("system", None), "en");
+        assert_eq!(ui_language("en", Some("de-DE")), "en");
+        assert_eq!(ui_language("de", Some("en-US")), "de");
+    }
 
     #[test]
     fn rates_sizes_and_numbers_read_like_the_web_app() {

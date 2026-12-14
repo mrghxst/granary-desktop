@@ -5,6 +5,24 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.0-beta.1] - 2026-12-14
+
+A beta of the rebuilt Granary. Every screen is now drawn natively instead of in a web view, so WebView2 is no longer
+needed. It installs over 0.8.x in the same place and keeps your servers and settings.
+
+### Added
+
+- German interface. Settings → Language picks System default, English or Deutsch.
+- Seek-bar previews in the native player (Seekr tiles when you saved a key, otherwise frames from the file).
+- Audiobooks play across their parts, with chapters, "Resume … left" and the series and author rows on the book page.
+- Edit home rows from the home page (order, hide, reset).
+- Player menus, keyboard shortcuts, up next, sleep timer and the streaming quality menu.
+
+### Not yet in this beta
+
+- Subtitle search, subtitle appearance and AI translation; the marker editor; theme music; trailers and extras; the
+  ambient letterbox; the launch screen artwork; a dedicated audiobook player screen (books play in the video player).
+
 ## [0.8.3] - 2026-12-13
 
 ### Fixed

@@ -20,6 +20,8 @@ embed-resource = "3"
 # context can be created (docs/research/native-ui.md). `unstable-winit-030` gives the window handle for the title bar.
 slint = { version = "1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-skia-opengl", "renderer-software", "accessibility", "compat-1-2", "raw-window-handle-06", "unstable-winit-030"] }
 raw-window-handle = "0.6.2"
+# The system language for the "System default" choice (Slint itself reads it the same way at startup).
+sys-locale = "0.3.2"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
 # rc: Arc<str> fields in host payloads (the Tauri build got it through tauri).
 serde = { workspace = true, features = ["rc"] }
