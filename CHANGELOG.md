@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.0-beta.3] - 2026-12-14
+
 ### Added
 - Native app: the audiobook player screen is back. Cover, authors and narrators, the chapter playing with the time
   left in it, one seek bar across all parts with chapter ticks, 30 s skips, previous and next chapter, a chapter list,
