@@ -5,10 +5,15 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.0-beta.4] - 2026-12-14
+
 ### Added
 - Settings: "Include beta versions" lets automatic updates offer pre-releases. The site now publishes a
   second update feed, `updates/beta.json`, with the newest release of any kind; `latest.json` lists only stable
   releases.
+- Native app: restored search type filters (All, Movies, Series, Episodes, Audiobooks, Ebooks, Manga), offline
+  status banner, remembered per-library tab, instant stale-while-revalidate Home cache, and global shortcuts
+  (`Alt+Left` for Back and `/` to focus Search).
 
 ### Changed
 - Native app: screens look like the WebView build again. Audiobooks get their own title page (cover with Listen or
@@ -17,6 +22,19 @@ follow [Semantic Versioning](https://semver.org/).
   Collections tabs. Person, Requests, Calendar, Favorites, Watchlist and History use the rounded tab bar, lists have
   their subtitles and All, Movies and Series. Poster tags wrap. Settings rows have the original spacing and dividers.
   The home hero has the full backdrop and size again, and buttons have the original 8px corners.
+- Native app: refined Midnight Cinema / True Black surface hierarchy, 1px hairline borders, unified corner radii,
+  cleaner sidebar active indicator, hover play badges on trailers/wide cards, volume slider knob, and Windows
+  reduced-motion support (`SPI_GETCLIENTAREAANIMATION`), with English and German translations.
+
+### Fixed
+- Native app: eliminated settings screen flicker when changing options by patching rows in place and avoiding
+  redundant translation reloads and redraws.
+- Native app: fixed white startup flash (`WM_ERASEBKGND`) and window size growth across restarts on frameless
+  Windows windows.
+- Native app: clamped select dropdowns and player context menus within window bounds so menus never clip or jump
+  off-screen near edges.
+- Native app: prevented poster card hover jitter, stopped drag-scrolling in rows from fighting scroll animation,
+  clamped player hover state, and held the seek position smoothly while scrubbing or skipping.
 
 ## [2.0.0-beta.3] - 2026-12-14
 
