@@ -15,6 +15,12 @@ Last updated: 2026-11-08 | Current phase: done | Last commit: 6a14e97 before the
 - [x] 10 Final verification & handoff — DONE — gate: clean clone of dd9b7a8 (pnpm install --frozen-lockfile, fetch-libmpv, verify.ps1 12 steps, release build) all exit 0 (docs/evidence/phase-10/clean-clone.txt), reviewer docs/reviews/final.md PASS WITH FINDINGS → M1 + L1–L5 resolved, security review docs/security.md (cargo audit 0 vulnerabilities, pnpm audit clean), docs complete, CI green, FINAL REPORT printed
 
 ## Current step
+After 2.0.0-beta.1 (2026-12-14, owner's request "port the remaining screens"): subtitle search/download/translate
+and style panels (`subtitle_tools.rs`), theme music (`theme_music.rs`, second audio-only libmpv), marker editor
+(`pages/markers.rs`), trailers and extras row, launch artwork and ambient letterbox (`seek_preview::ambient`)
+are ported. Unit-tested; not checked on screen (synthetic mouse input on the test machine left frames stale and
+popup clicks unreliable, also on the released build).
+
 2.0.0-beta.1 (2026-12-14, owner's request "Finish, then release"): the native Slint app (`apps/native`) replaces the
 WebView app in the installer. `scripts/release-build.ps1` builds `granary-native` and packages it with `tauri bundle`
 under the old installer (same install folder, registry keys, hooks, updater switches and signing key), so installed

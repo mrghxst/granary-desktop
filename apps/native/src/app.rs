@@ -166,6 +166,9 @@ fn scroll_now(w: &AppWindow) -> f32 {
 /// Show `route` (UI thread): the page, its sidebar entry, Back, then load its data.
 fn show(w: &AppWindow, route: &Route, scroll: f32) {
     ctx().page_gen.fetch_add(1, Ordering::SeqCst);
+    if !matches!(route, Route::Item { .. }) {
+        crate::theme_music::stop(false);
+    }
     let nav = w.global::<Nav>();
     nav.set_page(route.page().into());
     nav.set_section(route.section().into());

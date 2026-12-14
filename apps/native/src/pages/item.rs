@@ -83,6 +83,7 @@ fn clear(w: &AppWindow) {
     p.set_cast(ModelRc::default());
     p.set_has_box_set(false);
     p.set_has_similar(false);
+    p.set_has_trailers(false);
     p.set_track_choices(false);
     p.set_can_play(false);
     p.set_credits(ModelRc::default());
@@ -97,6 +98,10 @@ fn clear(w: &AppWindow) {
 }
 
 fn show(w: &AppWindow, d: CatalogItemDetail, first: bool) {
+    crate::theme_music::title(d.themes.as_ref());
+    if first {
+        super::markers::offer(w, &d.content_id, &d.kind);
+    }
     let p = w.global::<Item>();
     let t = w.global::<ItemText>();
     let episode = d.kind == "episode";
@@ -221,6 +226,7 @@ fn show(w: &AppWindow, d: CatalogItemDetail, first: bool) {
         if let Some(series) = series {
             load_seasons(series, season);
         }
+        trailers(w, &d);
         if d.kind == "movie" {
             box_set(&d.content_id);
         }
@@ -844,6 +850,63 @@ fn book_rails(w: &AppWindow, id: &str, b: &granary_silo_api::catalog::AudiobookD
         ));
         p.set_has_similar(true);
     }
+}
+
+/// "Trailers and more": the title's local extras (they play like any item) and its YouTube videos (opened in the
+/// browser), as the WebView build's `TrailersAndMore`.
+fn trailers(w: &AppWindow, d: &CatalogItemDetail) {
+    let p = w.global::<Item>();
+    let card = |id: String, kind: &str, title: String, subtitle: String, play: bool| crate::Card {
+        play_id: id.clone().into(),
+        id: id.into(),
+        kind: kind.into(),
+        title: title.into(),
+        subtitle: subtitle.into(),
+        wide: true,
+        can_play: play,
+        ..crate::Card::default()
+    };
+    let mut cards_out = Vec::new();
+    let mut refs = Vec::new();
+    for x in &d.extras {
+        let kind = x.kind.replace('_', " ");
+        let minutes = x.duration_seconds.filter(|s| *s > 0).map(|s| (s + 59) / 60);
+        let sub = match minutes.and_then(cards::runtime_label) {
+            Some(m) => format!("{kind} · {m}"),
+            None => kind.clone(),
+        };
+        cards_out.push(card(
+            x.content_id.clone(),
+            "extra",
+            x.title.clone().unwrap_or_else(|| kind.clone()),
+            sub,
+            true,
+        ));
+        refs.push(x.still_url.clone());
+    }
+    for v in d
+        .videos
+        .iter()
+        .filter(|v| v.site.eq_ignore_ascii_case("youtube") && !v.site_key.is_empty())
+    {
+        cards_out.push(card(
+            v.site_key.clone(),
+            "trailer",
+            v.name.clone().unwrap_or_else(|| v.kind.clone()),
+            format!("YouTube · {}", v.kind),
+            false,
+        ));
+        refs.push(Some(format!("https://i.ytimg.com/vi/{}/hqdefault.jpg", v.site_key)));
+    }
+    if cards_out.is_empty() {
+        p.set_has_trailers(false);
+        return;
+    }
+    let model = Rc::new(VecModel::from(cards_out));
+    cards::fill(&model, refs);
+    let title = w.global::<ItemText>().invoke_word("trailers".into()).to_string();
+    p.set_trailers(cards::section("trailers", &title, true, false, &model));
+    p.set_has_trailers(true);
 }
 
 fn box_set(id: &str) {

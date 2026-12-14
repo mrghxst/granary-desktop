@@ -4,9 +4,16 @@
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Choice } from "data.slint";
-import { Icon, Pressable, FocusRing, Spinner } from "widgets.slint";
+import { Icon, Pressable, FocusRing, Spinner, Button } from "widgets.slint";
 
 // A stretch of the seek bar (a marker), as fractions of the duration.
+// A subtitle search result.
+export struct FindResult {
+    title: string,
+    detail: string,
+    downloads: int,
+}
+
 export struct Span {
     from: float,
     to: float,
@@ -137,6 +144,15 @@ export global Player {
         return a;
     }
     in property <string> title;
+    // From Play until the first frame: the title's backdrop behind the spinner.
+    in-out property <bool> launching;
+    in property <image> launch-art;
+    in property <bool> has-launch-art;
+    // Ambient letterbox: mpv's display aspect and the two bands (tiny pictures of the edges, drawn stretched).
+    in property <float> video-aspect;
+    in property <bool> has-ambient;
+    in property <image> ambient-top;
+    in property <image> ambient-bottom;
     in property <string> subtitle;
     in property <float> position;
     in property <float> duration;
@@ -227,6 +243,36 @@ export global Player {
     in property <image> preview;
     in property <bool> has-preview;
     callback want-preview(float /* seconds */);
+    // Find subtitles: "loading", "ready" or "unavailable"; the language searched and translated into.
+    in property <string> find-state;
+    in property <bool> can-search;
+    in property <bool> can-translate;
+    in property <bool> find-busy;
+    in property <bool> find-searched;
+    in property <bool> find-has-source;
+    in property <string> find-warnings;
+    in property <string> find-language-name;
+    in property <[Choice]> find-languages;
+    in property <[FindResult]> find-results;
+    // "", "running", "done" or "failed".
+    in property <string> translate-status;
+    in property <int> translate-percent;
+    out property <string> word-subtitle-added: @tr("Subtitle added; switching to it.");
+    callback open-find();
+    callback find-language(string);
+    callback find-search();
+    callback find-download(int);
+    callback find-translate();
+    // Subtitle style for this computer (members of the stored appearance, lower case).
+    in property <bool> style-loaded;
+    in property <string> style-size;
+    in property <string> style-color;
+    in property <string> style-background;
+    in property <string> style-position;
+    in property <bool> style-override;
+    callback open-style();
+    callback style-set(string /* member */, string /* value */);
+    callback style-reset();
     pure callback time-text(float) -> string;
 }
 
@@ -327,8 +373,23 @@ component Panel inherits Rectangle {
     }
 }
 
-component MenuHeading inherits Text {
-    height: 30px;
+// A line of help text in a menu.
+component Note inherits HorizontalLayout {
+    in property <string> text;
+    in property <color> color: white.with-alpha(0.6);
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-top: 2px;
+    padding-bottom: 4px;
+    Text {
+        text: root.text;
+        wrap: word-wrap;
+        color: root.color;
+        font-size: Theme.text-sm;
+    }
+}
+
+component MenuHeading inherits Text {    height: 30px;
     vertical-alignment: center;
     font-size: Theme.text-xs;
     font-weight: 600;
@@ -452,7 +513,7 @@ component StepButton inherits Pressable {
     }
 }
 
-// Label, then âˆ’ value + (the value resets).
+// Label, then − value + (the value resets).
 component Stepper inherits HorizontalLayout {
     in property <string> text;
     in property <string> value;
@@ -472,8 +533,8 @@ component Stepper inherits HorizontalLayout {
     }
     StepButton {
         y: 5px;
-        text: "âˆ’";
-        label: root.text + " âˆ’";
+        text: "−";
+        label: root.text + " −";
         clicked => { root.down(); }
     }
     StepButton {
@@ -681,6 +742,188 @@ component Menus inherits Rectangle {
             down => { root.step("sub-scale", Player.sub-scale, -0.1, 0.3, 3); }
             up => { root.step("sub-scale", Player.sub-scale, 0.1, 0.3, 3); }
             reset => { Player.action("sub-scale-reset"); }
+        }
+        Divider { }
+        LinkRow {
+            text: @tr("Find subtitles");
+            label: self.text;
+            clicked => { Player.open-find(); }
+        }
+        LinkRow {
+            text: @tr("Subtitle style");
+            label: self.text;
+            clicked => { Player.open-style(); }
+        }
+    }
+    if Player.menu == "find": Panel {
+        x: parent.width - self.width;
+        y: parent.height - self.height;
+        room: parent.height;
+        heading: @tr("Find subtitles");
+        closed => { root.close(); }
+        if Player.find-state == "loading": Spinner {
+            height: 48px;
+        }
+        if Player.find-state == "unavailable": Note {
+            text: @tr("This server has no subtitle search or translation set up for you.");
+        }
+        if Player.find-state == "ready": LinkRow {
+            text: @tr("Language · {}", Player.find-language-name);
+            label: self.text;
+            clicked => { Player.menu = "find-language"; }
+        }
+        if Player.find-state == "ready" && Player.can-search: VerticalLayout {
+            spacing: 4px;
+            MenuHeading {
+                text: @tr("Search the server's providers");
+            }
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-bottom: 4px;
+                Button {
+                    text: @tr("Search");
+                    busy: Player.find-busy;
+                    enabled: !Player.find-busy;
+                    horizontal-stretch: 1;
+                    clicked => { Player.find-search(); }
+                }
+            }
+            if Player.find-warnings != "": Note {
+                text: Player.find-warnings;
+                color: Player.amber-text;
+            }
+            if Player.find-searched && Player.find-results.length == 0: Note {
+                text: @tr("Nothing found in this language.");
+            }
+            for r[i] in Player.find-results: ChoiceRow {
+                text: r.title;
+                detail: r.downloads > 0 ? r.detail + " · " + @tr("{n} download" | "{n} downloads" % r.downloads) : r.detail;
+                label: self.text + ", " + self.detail;
+                enabled: !Player.find-busy;
+                clicked => { Player.find-download(i); }
+            }
+        }
+        if Player.find-state == "ready" && Player.can-translate: VerticalLayout {
+            spacing: 4px;
+            MenuHeading {
+                text: @tr("Translate the current subtitles");
+            }
+            if !Player.find-has-source: Note {
+                text: @tr("Turn on a subtitle track first; it is the one translated.");
+            }
+            if Player.find-has-source: HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                Button {
+                    text: @tr("Translate into {}", Player.find-language-name);
+                    enabled: !Player.find-busy && Player.translate-status != "running";
+                    horizontal-stretch: 1;
+                    clicked => { Player.find-translate(); }
+                }
+            }
+            if Player.translate-status != "": Note {
+                text: Player.translate-status == "done" ? @tr("Translated.") : Player.translate-status == "failed" ? @tr("The translation failed.") : @tr("Translating… {} %", Player.translate-percent);
+            }
+        }
+    }
+    if Player.menu == "find-language": Panel {
+        x: parent.width - self.width;
+        y: parent.height - self.height;
+        room: parent.height;
+        heading: @tr("Language");
+        closed => { Player.menu = "find"; }
+        for c in Player.find-languages: ChoiceRow {
+            text: c.label;
+            label: c.label;
+            selected: c.selected;
+            clicked => {
+                Player.find-language(c.value);
+                Player.menu = "find";
+            }
+        }
+    }
+    if Player.menu == "style": Panel {
+        x: parent.width - self.width;
+        y: parent.height - self.height;
+        room: parent.height;
+        heading: @tr("Subtitle style");
+        closed => { root.close(); }
+        if !Player.style-loaded: Spinner {
+            height: 48px;
+        }
+        if Player.style-loaded: VerticalLayout {
+            MenuHeading {
+                text: @tr("Size");
+            }
+            for s in [
+                { v: "small", t: @tr("Small") },
+                { v: "medium", t: @tr("Medium") },
+                { v: "large", t: @tr("Large") },
+                { v: "xlarge", t: @tr("Extra large") },
+                { v: "xxlarge", t: @tr("Huge") },
+            ]: ChoiceRow {
+                text: s.t;
+                label: s.t;
+                selected: Player.style-size == s.v;
+                clicked => { Player.style-set("fontSize", s.v); }
+            }
+            MenuHeading {
+                text: @tr("Text colour");
+            }
+            for c in [
+                { v: "#ffffff", t: @tr("White"), c: #ffffff },
+                { v: "#ffff00", t: @tr("Yellow"), c: #ffff00 },
+                { v: "#00ffff", t: @tr("Cyan"), c: #00ffff },
+                { v: "#00ff00", t: @tr("Green"), c: #00ff00 },
+                { v: "#ff00ff", t: @tr("Magenta"), c: #ff00ff },
+            ]: ChoiceRow {
+                text: c.t;
+                label: c.t;
+                swatch: c.c;
+                selected: Player.style-color == c.v;
+                clicked => { Player.style-set("fontColor", c.v); }
+            }
+            MenuHeading {
+                text: @tr("Background");
+            }
+            for b in [
+                { v: "box", t: @tr("Box") },
+                { v: "shadow", t: @tr("Shadow") },
+                { v: "outline", t: @tr("Outline") },
+                { v: "none", t: @tr("None") },
+            ]: ChoiceRow {
+                text: b.t;
+                label: b.t;
+                selected: Player.style-background == b.v;
+                clicked => { Player.style-set("backgroundStyle", b.v); }
+            }
+            MenuHeading {
+                text: @tr("Position");
+            }
+            for p in [
+                { v: "bottom", t: @tr("Bottom") },
+                { v: "lower-third", t: @tr("Lower third") },
+                { v: "top", t: @tr("Top") },
+            ]: ChoiceRow {
+                text: p.t;
+                label: p.t;
+                selected: Player.style-position == p.v;
+                clicked => { Player.style-set("position", p.v); }
+            }
+            Note {
+                text: @tr("Saved for this computer on the server. Applies to plain text subtitles; styled (ASS) subtitles keep their own look.");
+            }
+            if Player.style-override: HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-top: 4px;
+                Button {
+                    text: @tr("Use the profile's style");
+                    horizontal-stretch: 1;
+                    clicked => { Player.style-reset(); }
+                }
+            }
         }
     }
     if Player.menu == "quality": Panel {
@@ -1099,6 +1342,60 @@ export component PlayerWindow inherits Window {
                 root.activity();
                 Player.action(e.delta-y > 0 ? "volume-up" : "volume-down");
                 accept
+            }
+        }
+
+        // The picture's colour in the black bars of a wide film while the controls show.
+        for band in [
+            { top: true, img: Player.ambient-top },
+            { top: false, img: Player.ambient-bottom },
+        ]: Rectangle {
+            property <length> picture: Player.video-aspect > 0 ? parent.width / Player.video-aspect : parent.height;
+            property <length> bar: max(0px, (parent.height - self.picture) / 2);
+            y: band.top ? 0 : parent.height - self.bar;
+            height: self.bar;
+            opacity: Player.has-ambient && Player.bars && self.picture < parent.height - 8px ? 1 : 0;
+            visible: self.opacity > 0;
+            animate opacity { duration: Theme.reduce-motion ? 0ms : 700ms; }
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: band.img;
+                image-fit: fill;
+                opacity: 0.5;
+                accessible-role: none;
+            }
+            // Fades toward the window's edge, strongest next to the picture.
+            Rectangle {
+                background: band.top ? @linear-gradient(180deg, black 0%, black.with-alpha(0.6) 50%, transparent 100%)
+                    : @linear-gradient(0deg, black 0%, black.with-alpha(0.6) 50%, transparent 100%);
+            }
+        }
+
+        // The launch screen fades out when the picture comes.
+        Rectangle {
+            opacity: Player.launching ? 1 : 0;
+            visible: self.opacity > 0;
+            background: black;
+            animate opacity { duration: Theme.reduce-motion ? 0ms : 280ms; }
+            if Player.has-launch-art: Image {
+                width: parent.width;
+                height: parent.height;
+                source: Player.launch-art;
+                image-fit: cover;
+                opacity: 0.45;
+                accessible-role: none;
+            }
+            Text {
+                x: 48px;
+                y: parent.height - self.preferred-height - 64px;
+                width: parent.width - 96px;
+                text: Player.title;
+                wrap: word-wrap;
+                color: white;
+                font-size: 32px;
+                font-weight: 700;
+                accessible-role: none;
             }
         }
 

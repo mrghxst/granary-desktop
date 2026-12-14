@@ -1353,6 +1353,11 @@ mod demo {
                     ..CatalogItemOverlay::default()
                 }),
                 tagline: Some("Every road ends somewhere.".into()),
+                // A (silent) theme tune for the title page's theme music.
+                themes: Some(ThemeSongSet {
+                    owner_id: m.id.into(),
+                    items: vec![ThemeSong { id: "theme-1".into() }],
+                }),
                 content_rating: Some("PG-13".into()),
                 ratings: vec![CatalogRating {
                     source: "tmdb".into(),

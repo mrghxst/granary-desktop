@@ -2697,3 +2697,209 @@ msgstr "Passwort anzeigen"
 #: apps/native/ui/widgets.slint
 msgid "Try again"
 msgstr "Erneut versuchen"
+
+#: apps/native/ui/pages/item.slint
+msgid "{} end"
+msgstr "{} Ende"
+
+#: apps/native/ui/pages/item.slint
+msgid "{} must end after it starts."
+msgstr "{} muss nach dem Anfang enden."
+
+#: apps/native/ui/pages/item.slint
+msgid "{} needs a start and an end, as m:ss or h:mm:ss."
+msgstr "{} braucht Anfang und Ende, als m:ss oder h:mm:ss."
+
+#: apps/native/ui/pages/item.slint
+msgid "{} start"
+msgstr "{} Anfang"
+
+#: apps/native/ui/player.slint
+msgid "Background"
+msgstr "Hintergrund"
+
+#: apps/native/ui/player.slint
+msgid "Bottom"
+msgstr "Unten"
+
+#: apps/native/ui/player.slint
+msgid "Box"
+msgstr "Kasten"
+
+#: apps/native/ui/pages/item.slint
+msgid "Clear {}"
+msgstr "{} leeren"
+
+#: apps/native/ui/pages/item.slint
+msgid "Credits"
+msgstr "Abspann"
+
+#: apps/native/ui/player.slint
+msgid "Cyan"
+msgstr "Cyan"
+
+#: apps/native/ui/pages/item.slint
+msgid "Edit markers"
+msgstr "Marker bearbeiten"
+
+#: apps/native/ui/pages/item.slint
+msgid "End"
+msgstr "Ende"
+
+#: apps/native/ui/player.slint
+msgid "Extra large"
+msgstr "Sehr groß"
+
+#: apps/native/ui/player.slint
+msgid "Find subtitles"
+msgstr "Untertitel suchen"
+
+#: apps/native/ui/player.slint
+msgid "Green"
+msgstr "Grün"
+
+#: apps/native/ui/player.slint
+msgid "Huge"
+msgstr "Riesig"
+
+#: apps/native/ui/pages/item.slint
+msgid "Intro"
+msgstr "Intro"
+
+#: apps/native/ui/player.slint
+msgid "Language · {}"
+msgstr "Sprache · {}"
+
+#: apps/native/ui/player.slint
+msgid "Large"
+msgstr "Groß"
+
+#: apps/native/ui/player.slint
+msgid "Lower third"
+msgstr "Unteres Drittel"
+
+#: apps/native/ui/player.slint
+msgid "Magenta"
+msgstr "Magenta"
+
+#: apps/native/ui/pages/item.slint
+msgid "Markers"
+msgstr "Marker"
+
+#: apps/native/ui/pages/item.slint
+msgid "Markers saved."
+msgstr "Marker gespeichert."
+
+#: apps/native/ui/player.slint
+msgid "Medium"
+msgstr "Mittel"
+
+#: apps/native/ui/player.slint
+msgid "None"
+msgstr "Keiner"
+
+#: apps/native/ui/player.slint
+msgid "Nothing found in this language."
+msgstr "In dieser Sprache nichts gefunden."
+
+#: apps/native/ui/player.slint
+msgid "Outline"
+msgstr "Kontur"
+
+#: apps/native/ui/pages/item.slint
+msgid "Preview"
+msgstr "Vorschau"
+
+#: apps/native/ui/pages/item.slint
+msgid "Recap"
+msgstr "Rückblick"
+
+#: apps/native/ui/player.slint
+msgid "Saved for this computer on the server. Applies to plain text subtitles; styled (ASS) subtitles keep their own look."
+msgstr "Auf dem Server für diesen Computer gespeichert. Gilt für reine Text-Untertitel; gestaltete (ASS-)Untertitel behalten ihr Aussehen."
+
+#: apps/native/ui/player.slint
+msgid "Search the server's providers"
+msgstr "Bei den Anbietern des Servers suchen"
+
+#: apps/native/ui/player.slint
+msgid "Shadow"
+msgstr "Schatten"
+
+#: apps/native/ui/player.slint
+msgid "Small"
+msgstr "Klein"
+
+#: apps/native/ui/pages/item.slint
+msgid "Start"
+msgstr "Anfang"
+
+#: apps/native/ui/player.slint
+msgid "Subtitle added; switching to it."
+msgstr "Untertitel hinzugefügt; wird eingeschaltet."
+
+#: apps/native/ui/player.slint
+msgid "Subtitle style"
+msgstr "Untertitel-Stil"
+
+#: apps/native/ui/player.slint
+msgid "Text colour"
+msgstr "Textfarbe"
+
+#: apps/native/ui/player.slint
+msgid "The translation failed."
+msgstr "Die Übersetzung ist fehlgeschlagen."
+
+#: apps/native/ui/player.slint
+msgid "This server has no subtitle search or translation set up for you."
+msgstr "Dieser Server bietet dir keine Untertitelsuche oder -übersetzung an."
+
+#: apps/native/ui/pages/item.slint
+msgid "Times of the intro, recap, credits and preview, as m:ss or h:mm:ss. Saved markers are used by every app from the next playback on."
+msgstr "Zeiten von Intro, Rückblick, Abspann und Vorschau, als m:ss oder h:mm:ss. Gespeicherte Marker gelten ab der nächsten Wiedergabe in jeder App."
+
+#: apps/native/ui/player.slint
+msgid "Top"
+msgstr "Oben"
+
+#: apps/native/ui/pages/item.slint
+msgid "Trailers and more"
+msgstr "Trailer und mehr"
+
+#: apps/native/ui/player.slint
+msgid "Translate into {}"
+msgstr "Übersetzen nach {}"
+
+#: apps/native/ui/player.slint
+msgid "Translate the current subtitles"
+msgstr "Aktuelle Untertitel übersetzen"
+
+#: apps/native/ui/player.slint
+msgid "Translated."
+msgstr "Übersetzt."
+
+#: apps/native/ui/player.slint
+msgid "Translating… {} %"
+msgstr "Wird übersetzt… {} %"
+
+#: apps/native/ui/player.slint
+msgid "Turn on a subtitle track first; it is the one translated."
+msgstr "Schalte zuerst eine Untertitelspur ein; sie wird übersetzt."
+
+#: apps/native/ui/player.slint
+msgid "Use the profile's style"
+msgstr "Stil des Profils verwenden"
+
+#: apps/native/ui/player.slint
+msgid "White"
+msgstr "Weiß"
+
+#: apps/native/ui/player.slint
+msgid "Yellow"
+msgstr "Gelb"
+
+#: apps/native/ui/player.slint
+msgid "{n} download"
+msgid_plural "{n} downloads"
+msgstr[0] "{n} Download"
+msgstr[1] "{n} Downloads"

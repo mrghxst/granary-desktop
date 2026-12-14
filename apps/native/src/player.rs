@@ -255,6 +255,7 @@ fn wire(w: &PlayerWindow) {
     });
     p.on_pick_quality(|l| crate::quality_view::pick(&l));
     p.on_pill_act(|k| crate::quality_view::pill_act(&k));
+    crate::subtitle_tools::wire(&p);
     p.on_want_preview(|s| {
         let duration = with_global_ret(|p| f64::from(p.get_duration()));
         crate::seek_preview::want(f64::from(s), duration);
@@ -844,9 +845,78 @@ pub fn play_room(server: String, id: String, file: Option<String>, at: f64) {
     );
 }
 
+/// The title's backdrop behind the spinner until the first frame (the WebView build's launch screen).
+fn launch_art(server: &str, backdrop: Option<String>) {
+    let Some(reference) = backdrop else { return };
+    let (server, app) = (server.to_owned(), ctx().app.clone());
+    crate::shim::async_runtime::spawn(async move {
+        let Some(px) = crate::art::load(&app, &server, &reference, 1280, 720).await else {
+            return;
+        };
+        let _ = slint::invoke_from_event_loop(move || {
+            with_global(|p| {
+                if p.get_launching() {
+                    p.set_launch_art(slint::Image::from_rgba8(px));
+                    p.set_has_launch_art(true);
+                }
+            });
+        });
+    });
+}
+
+/// Something is playing or loading.
+pub fn is_active() -> bool {
+    LIVE.with(|l| l.borrow().active)
+}
+
 /// The title playing now (any title opened since start; a party checks it against its live session).
 pub fn playing_id() -> Option<String> {
     NOW.with(|n| n.borrow().as_ref().map(|n| n.watch.content_id.clone()))
+}
+
+/// The playing file for subtitle search and translation: server, file id, the subtitle track on now (the one a
+/// translation starts from) and the position.
+pub(crate) fn subtitle_context() -> Option<(String, String, Option<SubtitleInventoryItem>, f64)> {
+    let position = LIVE.with(|l| l.borrow().position);
+    NOW.with(|n| {
+        let n = n.borrow();
+        let n = n.as_ref()?;
+        let on = n.plan_subtitles.iter().find(|s| n.subtitle == subtitle_key(s)).cloned();
+        Some((n.server.clone(), n.file_id.clone(), on, position))
+    })
+}
+
+fn subtitle_key(s: &SubtitleInventoryItem) -> String {
+    match (s.source.as_str(), s.stream_index) {
+        ("embedded", Some(i)) => format!("e{i}"),
+        _ => format!("x{}", s.track_id),
+    }
+}
+
+/// A subtitle was stored on the server for the playing file: refresh the plan's list and switch to it.
+pub(crate) fn pick_stored(stored_id: String) {
+    crate::shim::async_runtime::spawn(async move {
+        match crate::playback::commands::player_subtitles_refresh(host()).await {
+            Ok(list) => {
+                let _ = slint::invoke_from_event_loop(move || {
+                    let key = list
+                        .iter()
+                        .find(|s| s.stored_subtitle_id.is_some_and(|id| id.to_string() == stored_id))
+                        .map(subtitle_key);
+                    NOW.with(|n| {
+                        if let Some(n) = n.borrow_mut().as_mut() {
+                            n.plan_subtitles = list;
+                        }
+                    });
+                    match key {
+                        Some(k) => choose_subtitle(&k),
+                        None => menus(),
+                    }
+                });
+            }
+            Err(e) => crate::app::toast_error(&e),
+        }
+    });
 }
 
 /// Where the player is, for the room.
@@ -918,6 +988,8 @@ fn start(id: String, opts: Start) {
     show_sleep();
     with_global(|p| {
         p.set_loading(true);
+        p.set_launching(true);
+        p.set_has_launch_art(false);
         p.set_error(SharedString::default());
         p.set_hovered(0);
         p.set_menu(SharedString::default());
@@ -929,6 +1001,9 @@ fn start(id: String, opts: Start) {
     crate::shim::async_runtime::spawn(async move {
         let result = prepare_and_play(&server, &id, &opts, mine).await;
         on_player(|w| w.global::<PlayerGlobal>().set_loading(false));
+        if !matches!(result, Ok(true)) {
+            on_player(|w| w.global::<PlayerGlobal>().set_launching(false));
+        }
         match result {
             Ok(true) => {}
             Ok(false) => on_player(|w| crate::app::toast(w.global::<PlayerGlobal>().get_no_versions())),
@@ -942,6 +1017,7 @@ fn start(id: String, opts: Start) {
 }
 
 async fn prepare_and_play(server: &str, id: &str, opts: &Start, mine: u64) -> Result<bool, CommandError> {
+    crate::theme_music::stop(true);
     let silo = ctx().state::<SiloState>();
     let w = catalog::watch_state(silo, server.to_owned(), id.to_owned()).await?;
     // An audiobook's versions are its parts: the book position picks the part and the place in it.
@@ -1055,6 +1131,7 @@ async fn prepare_and_play(server: &str, id: &str, opts: &Start, mine: u64) -> Re
     let (sub_line, has_prev, has_nxt) = (subtitle.unwrap_or_default(), has_previous, has_next);
     let mode = crate::buffering::Mode::parse(prefs.as_ref().and_then(|p| p.buffering_mode.as_deref()));
     let title_id = now.watch.content_id.clone();
+    launch_art(server, now.watch.backdrop_url.clone());
     let _ = slint::invoke_from_event_loop(move || {
         crate::quality_view::begin(&title_id, !party::active(), mode);
         crate::seek_preview::reset();
@@ -1183,10 +1260,7 @@ fn menus() {
             }));
         } else {
             subs.extend(n.plan_subtitles.iter().map(|s| {
-                let key = match (s.source.as_str(), s.stream_index) {
-                    ("embedded", Some(i)) => format!("e{i}"),
-                    _ => format!("x{}", s.track_id),
-                };
+                let key = subtitle_key(s);
                 Choice {
                     label: track_label(
                         s.language.as_deref(),
@@ -1326,6 +1400,7 @@ fn state(p: &serde_json::Value) {
     let prop_num = |k: &str| props.and_then(|v| v.get(k)).and_then(serde_json::Value::as_f64);
     let prop_str = |k: &str| props.and_then(|v| v.get(k)).and_then(|v| v.as_str()).map(str::to_owned);
     let (position, duration) = (num("position").unwrap_or(0.0), num("duration").unwrap_or(0.0));
+    let video_aspect = prop_num("video-params/aspect").unwrap_or(0.0);
     let (volume, paused, buffering, muted, active) = (
         num("volume").unwrap_or(100.0),
         flag("paused"),
@@ -1334,6 +1409,7 @@ fn state(p: &serde_json::Value) {
         flag("active"),
     );
     let phase = p.get("phase").and_then(|v| v.as_str()).unwrap_or_default().to_owned();
+    let phase_shown = phase.clone();
     // mpv reports its automatic aspect as a negative number; the menu knows it as `no`.
     let aspect = prop_str("video-aspect-override")
         .filter(|a| a != "no" && !a.parse::<f64>().is_ok_and(|n| n < 0.0))
@@ -1417,8 +1493,24 @@ fn state(p: &serde_json::Value) {
         if position > 0.0 {
             p.set_loading(false);
         }
+        if !active || matches!(phase_shown.as_str(), "playing" | "paused") {
+            p.set_launching(false);
+        }
+        p.set_video_aspect(video_aspect as f32);
     });
     let phase_now = LIVE.with(|l| l.borrow().phase.clone());
+    // The ambient letterbox needs mpv's own aspect (no override or zoom) and seek previews on.
+    let ambient = active
+        && video_aspect > 0.0
+        && {
+            let s = ctx().state::<crate::settings::SettingsStore>().current();
+            s.player.ambient_letterbox && s.player.seek_previews
+        }
+        && LIVE.with(|l| {
+            let l = l.borrow();
+            l.aspect == "no" && l.zoom == 0.0
+        });
+    crate::seek_preview::ambient(position, ambient);
     crate::quality_view::on_state(active, paused, &phase_now, buffering);
     if active != was_active {
         active_changed(active);

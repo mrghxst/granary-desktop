@@ -38,6 +38,8 @@ pub mod settings;
 pub mod shim;
 pub mod silo;
 pub mod single;
+pub mod subtitle_tools;
+pub mod theme_music;
 pub mod together;
 pub mod update;
 pub mod window;

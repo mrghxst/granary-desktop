@@ -54,6 +54,12 @@ pub fn apply(w: &AppWindow, s: &Settings) {
 }
 
 /// The bundled language to show: German for a German choice or system, English ("en" = the source strings) otherwise.
+/// The interface language in use now: "de" or "en".
+pub(crate) fn ui_language_now() -> &'static str {
+    let s = ctx().state::<crate::settings::SettingsStore>().current();
+    ui_language(&s.language, sys_locale::get_locale().as_deref())
+}
+
 fn ui_language(setting: &str, system: Option<&str>) -> &'static str {
     let lang = if setting == "system" {
         system.unwrap_or("")

@@ -3,7 +3,7 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Choice, Person, Fact, Section, EpisodeRow } from "../data.slint";
-import { Icon, Pressable, FocusRing, Button, IconButton, Select, Chip, Alert, Muted, Spinner, Bar, Badge } from "../widgets.slint";
+import { Icon, Pressable, FocusRing, Button, IconButton, Select, Chip, Alert, Muted, Spinner, Bar, Badge, Field } from "../widgets.slint";
 import { MediaRow } from "../cards.slint";
 
 // A manga chapter on its series' page.
@@ -13,6 +13,13 @@ export struct BookChapter {
     // Set on the first chapter of a volume.
     volume: string,
     progress: float,
+}
+
+// One segment's times in the marker editor.
+export struct MarkerField {
+    kind: string,
+    start: string,
+    end: string,
 }
 
 export global Item {
@@ -75,6 +82,8 @@ export global Item {
     in property <bool> has-box-set;
     in property <Section> box-set;
     in property <bool> has-similar;
+    in property <bool> has-trailers;
+    in property <Section> trailers;
     in property <Section> similar;
     callback retry();
     callback play(bool /* from start */);
@@ -94,8 +103,29 @@ export global Item {
     callback open-episode(string);
     callback open-person(string);
     callback open-box-set();
+    // The marker editor (movie or episode, when the server allows `marker_edit`).
+    in property <bool> markers-editable;
+    in-out property <bool> markers-open;
+    in property <bool> markers-busy;
+    in property <[MarkerField]> marker-fields;
+    in property <string> marker-error;
+    out property <string> word-markers-saved: @tr("Markers saved.");
+    callback edit-markers();
+    callback marker-edited(int, bool /* start */, string);
+    callback marker-clear(int);
+    callback markers-save();
+    callback markers-cancel();
+    public pure function marker-name(kind: string) -> string {
+        if (kind == "intro") { return @tr("Intro"); }
+        if (kind == "recap") { return @tr("Recap"); }
+        if (kind == "credits") { return @tr("Credits"); }
+        return @tr("Preview");
+    }
+    public pure function marker-problem(kind: string, problem: string) -> string {
+        if (problem == "order") { return @tr("{} must end after it starts.", marker-name(kind)); }
+        return @tr("{} needs a start and an end, as m:ss or h:mm:ss.", marker-name(kind));
+    }
 }
-
 // Words the Rust side puts together (facts, credits, track names).
 export global ItemText {
     public pure function seasons(n: int) -> string { return @tr("{n} season" | "{n} seasons" % n); }
@@ -115,6 +145,7 @@ export global ItemText {
         if (key == "forced") { return @tr("Forced"); }
         if (key == "sdh") { return @tr("SDH"); }
         if (key == "similar") { return @tr("More like this"); }
+        if (key == "trailers") { return @tr("Trailers and more"); }
         if (key == "specials") { return @tr("Specials"); }
         return key;
     }
@@ -182,9 +213,10 @@ component More inherits RoundAction {
                     Item.watchlist ? @tr("Remove from watchlist") : @tr("Add to watchlist"),
                     Item.not-interested ? @tr("Undo not interested") : @tr("Not interested"),
                     Item.party ? @tr("Watch together") : "",
+                    Item.markers-editable ? @tr("Edit markers") : "",
                 ]: Pressable {
                     visible: entry != "";
-                    height: 36px;
+                    height: entry != "" ? 36px : 0;
                     label: entry;
                     accessible-role: list-item;
                     clicked => {
@@ -192,8 +224,10 @@ component More inherits RoundAction {
                             Item.toggle-watchlist();
                         } else if (i == 1) {
                             Item.toggle-not-interested();
-                        } else {
+                        } else if (i == 2) {
                             Item.watch-together();
+                        } else {
+                            Item.edit-markers();
                         }
                         menu.close();
                     }
@@ -742,6 +776,86 @@ component PersonTile inherits Pressable {
     }
 }
 
+// Type the times of the intro, recap, credits and preview.
+component MarkerCard inherits Rectangle {
+    border-radius: 16px;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.border;
+    VerticalLayout {
+        padding: 20px;
+        spacing: 14px;
+        VerticalLayout {
+            spacing: 4px;
+            Text {
+                text: @tr("Markers");
+                font-size: Theme.text-lg;
+                font-weight: 700;
+                color: Theme.foreground;
+            }
+            Muted {
+                text: @tr("Times of the intro, recap, credits and preview, as m:ss or h:mm:ss. Saved markers are used by every app from the next playback on.");
+            }
+        }
+        if Item.marker-fields.length == 0: HorizontalLayout {
+            alignment: start;
+            Spinner { }
+        }
+        for m[i] in Item.marker-fields: HorizontalLayout {
+            spacing: 8px;
+            Text {
+                width: 90px;
+                text: Item.marker-name(m.kind);
+                vertical-alignment: center;
+                font-size: Theme.text-sm;
+                font-weight: 600;
+                color: Theme.foreground;
+            }
+            Field {
+                horizontal-stretch: 1;
+                text: m.start;
+                placeholder: @tr("Start");
+                label: @tr("{} start", Item.marker-name(m.kind));
+                edited(t) => { Item.marker-edited(i, true, t); }
+            }
+            Field {
+                horizontal-stretch: 1;
+                text: m.end;
+                placeholder: @tr("End");
+                label: @tr("{} end", Item.marker-name(m.kind));
+                edited(t) => { Item.marker-edited(i, false, t); }
+            }
+            IconButton {
+                icon: Icons.trash-2;
+                label: @tr("Clear {}", Item.marker-name(m.kind));
+                clicked => { Item.marker-clear(i); }
+            }
+        }
+        if Item.marker-error != "": Text {
+            text: Item.marker-error;
+            wrap: word-wrap;
+            color: Theme.destructive;
+            font-size: Theme.text-sm;
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button {
+                text: @tr("Cancel");
+                variant: "ghost";
+                clicked => { Item.markers-cancel(); }
+            }
+            Button {
+                text: @tr("Save");
+                variant: "primary";
+                busy: Item.markers-busy;
+                enabled: !Item.markers-busy && Item.marker-fields.length > 0;
+                clicked => { Item.markers-save(); }
+            }
+        }
+    }
+}
+
 export component ItemView inherits VerticalLayout {
     spacing: 40px;
     if Item.error != "": Alert {
@@ -755,6 +869,7 @@ export component ItemView inherits VerticalLayout {
         Spinner { }
     }
     if Item.title != "": Hero { }
+    if Item.markers-open: MarkerCard { }
     if Item.seasons.length > 0: VerticalLayout {
         spacing: 16px;
         accessible-role: list;
@@ -855,6 +970,9 @@ export component ItemView inherits VerticalLayout {
                 }
             }
         }
+    }
+    if Item.has-trailers: MediaRow {
+        section: Item.trailers;
     }
     if Item.has-box-set: MediaRow {
         section: Item.box-set;

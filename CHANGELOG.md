@@ -5,6 +5,15 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Player: find, download and translate subtitles from the server's providers, and a subtitle style panel (size,
+  colour, background, position) saved for this computer.
+- Title page: the theme tune plays quietly when theme music is on, an Edit markers form for the intro, recap,
+  credits and preview, and a Trailers and more row.
+- Player: the title's backdrop shows until the first frame, and the optional ambient letterbox lights the black
+  bars of wide films while the controls show.
+
 ## [2.0.0-beta.1] - 2026-12-14
 
 A beta of the rebuilt Granary. Every screen is now drawn natively instead of in a web view, so WebView2 is no longer

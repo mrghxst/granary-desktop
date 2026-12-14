@@ -6,6 +6,7 @@ pub mod home;
 pub mod home_rows;
 pub mod item;
 pub mod library;
+pub mod markers;
 pub mod notifications;
 pub mod reader;
 pub mod requests;
@@ -102,6 +103,7 @@ pub fn wire(w: &AppWindow) {
     home::wire(w);
     home_rows::wire(w);
     item::wire(w);
+    markers::wire(w);
     library::wire(w);
     rows::wire(w);
     notifications::wire(w);
@@ -171,6 +173,17 @@ pub fn wire(w: &AppWindow) {
     let a = w.global::<CardActions>();
     a.on_open(|c| {
         let route = match c.kind.as_str() {
+            // "Trailers and more" on a title page: a YouTube video opens in the browser, a local extra plays.
+            "trailer" => {
+                if let Err(e) = crate::about::open_trailer(c.id.to_string()) {
+                    crate::app::toast_error(&e);
+                }
+                return;
+            }
+            "extra" => {
+                crate::player::play(c.id.to_string(), false);
+                return;
+            }
             "person" => Route::Person { id: c.id.to_string() },
             // A collection card carries its library in `play_id` (pages/rows.rs).
             "user_collection" | "library_collection" => Route::Collection {
