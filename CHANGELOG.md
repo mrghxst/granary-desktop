@@ -5,6 +5,16 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.0-beta.9] - 2026-12-15
+
+### Changed
+
+- Preview chapter names on the timeline before seeking. Increase marker contrast, soften the track outline and hide the Windows frame during fullscreen playback.
+- Keep the audiobook player centered while browsing chapters. Add outlined chapters, compact playback controls and in-place refreshes when marking books complete.
+- Keep library tabs aligned and add a draggable scrollbar to long grids. Increase portrait artwork resolution and add a subtle cast portrait zoom.
+- Refine Back and Search, cap long searchable menus and keep the Seekr API key below preview source preferences.
+- Match Windows setup and removal screens, including the welcome and finish pages.
+
 ## [2.0.0-beta.8] - 2026-12-15
 
 ### Changed
