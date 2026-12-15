@@ -687,7 +687,7 @@ component SeekBar inherits Rectangle {
         property <float> at: clamp(drag.mouse-x / root.width, 0, 1);
         property <length> frame-w: Player.has-preview ? 240px : 0;
         x: clamp(root.width * at - self.width / 2, 0, root.width - self.width);
-        y: -self.height - 8px;
+        y: -self.height - 38px;
         width: max(hint.preferred-width + 16px, self.frame-w);
         height: Player.has-preview ? 135px + 26px : 26px;
         border-radius: 6px;
@@ -1685,12 +1685,12 @@ component BookView inherits Rectangle {
             }
         }
         Rectangle { height: 18px; }
-        BookSeekBar { }
         HorizontalLayout {
             Text {
                 text: Player.time-text(Player.book-at);
-                color: white.with-alpha(0.6);
-                font-size: Theme.text-xs;
+                color: white.with-alpha(0.92);
+                font-size: 17px;
+                font-weight: 700;
             }
             Text {
                 horizontal-stretch: 1;
@@ -1701,10 +1701,12 @@ component BookView inherits Rectangle {
             }
             Text {
                 text: "-" + Player.time-text(max(0, Player.book-total - Player.book-at) / root.speed);
-                color: white.with-alpha(0.6);
-                font-size: Theme.text-xs;
+                color: white.with-alpha(0.92);
+                font-size: 17px;
+                font-weight: 700;
             }
         }
+        BookSeekBar { }
         Rectangle { height: 16px; }
         HorizontalLayout {
             alignment: center;

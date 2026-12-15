@@ -469,7 +469,13 @@ fn general(r: &mut Rows, s: &Settings) {
         );
     }
     r.toggle("autoUpdate", "autoUpdate", Some("autoUpdateHint"), s.auto_update);
-    r.toggle("updateBeta", "updateBeta", Some("updateBetaHint"), s.update_beta);
+    r.pick(
+        "updateChannel",
+        "updateChannel",
+        Some("channelHint"),
+        if s.update_beta { "beta" } else { "stable" },
+        &[("stable", "stableChannel"), ("beta", "betaChannel")],
+    );
 }
 
 fn servers(r: &mut Rows, p: &Prefs, page: &Page) {
@@ -995,6 +1001,7 @@ fn change(f: impl FnOnce(&mut Settings)) {
     let Some(mut s) = PAGE.with(|x| x.borrow().s.clone()) else {
         return;
     };
+    let previous = (s.update_beta, s.auto_update);
     f(&mut s);
     PAGE.with(|x| x.borrow_mut().s = Some(s.clone()));
     if let Some(w) = window() {
@@ -1003,8 +1010,15 @@ fn change(f: impl FnOnce(&mut Settings)) {
     }
     spawn(
         crate::settings::settings_set(ctx().state(), ctx().state(), s),
-        |w, r| match r {
+        move |w, r| match r {
             Ok(saved) => {
+                if previous.0 != saved.update_beta || (!previous.1 && saved.auto_update) {
+                    crate::update::preferences_changed(
+                        ctx().app.clone(),
+                        previous.0 != saved.update_beta,
+                        saved.auto_update,
+                    );
+                }
                 apply(w, &saved);
                 let changed = PAGE.with(|x| {
                     let mut x = x.borrow_mut();
@@ -1065,7 +1079,7 @@ fn toggled(key: &str, on: bool) {
         "themeMusic" => s.theme_music = on,
         "themeMusicLoop" => s.theme_music_loop = on,
         "autoUpdate" => s.auto_update = on,
-        "updateBeta" => s.update_beta = on,
+
         "player.superResolution" => s.player.super_resolution = on,
         "player.rtxHdr" => s.player.rtx_hdr = on,
         "player.dolbyVision" => s.player.dolby_vision = on,
@@ -1099,6 +1113,7 @@ fn chosen(key: &str, v: String) {
     }
     let key = key.to_owned();
     change(move |s| match key.as_str() {
+        "updateChannel" => s.update_beta = v == "beta",
         "language" => s.language = v,
         "theme" => s.theme = v,
         "player.hwdec" => s.player.hwdec = v,

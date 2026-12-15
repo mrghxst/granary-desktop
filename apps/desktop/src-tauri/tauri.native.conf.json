@@ -2,6 +2,11 @@
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
     "windows": {
+      "nsis": {
+        "template": "./windows/installer.nsi",
+        "installerIcon": "../../native/granary.ico",
+        "uninstallerIcon": "../../native/granary.ico"
+      },
       "webviewInstallMode": {
         "type": "skip"
       }

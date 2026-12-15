@@ -47,7 +47,9 @@ pub fn register(model: &Rc<VecModel<Card>>) -> u64 {
         let mut m = m.borrow_mut();
         m.0 += 1;
         let id = m.0;
-        m.1.retain(|_, w| w.strong_count() > 0);
+        if id.is_multiple_of(64) {
+            m.1.retain(|_, w| w.strong_count() > 0);
+        }
         m.1.insert(id, Rc::downgrade(model));
         id
     })
@@ -286,6 +288,11 @@ pub fn fill_range(model: &Rc<VecModel<Card>>, start: usize, refs: Vec<Option<Str
         let app = ctx().app.clone();
         crate::shim::async_runtime::spawn(async move {
             let Some(px) = crate::art::load(&app, &server, &reference, pw, ph).await else {
+                on_ui(move |_| {
+                    if let Some(m) = registered(id) {
+                        crate::pages::home::retry_art(&m, i, reference);
+                    }
+                });
                 return;
             };
             on_ui(move |_| {

@@ -4,7 +4,8 @@
 use crate::shim::{AppHandle, async_runtime};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::collections::{HashMap, VecDeque};
-use std::sync::Mutex;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::{LazyLock, Mutex};
 
 pub type Pixels = SharedPixelBuffer<Rgba8Pixel>;
 
@@ -68,6 +69,9 @@ fn unreachable_url() -> url::Url {
 }
 
 // Leave CPU and disk capacity for scrolling, playback and input during cold starts.
+// Duplicate cards share a fetch and decode. Bounded lock stripes avoid retaining URL keys.
+static FLIGHTS: LazyLock<[tokio::sync::Mutex<()>; 128]> =
+    LazyLock::new(|| std::array::from_fn(|_| tokio::sync::Mutex::new(())));
 static LOADS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(8);
 static DECODES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
 
@@ -86,6 +90,12 @@ pub async fn load(app: &AppHandle, server_id: &str, reference: &str, w: u32, h: 
         return None;
     }
     let key = key(server_id, reference, w, h);
+    if let Some(hit) = mem_get(&key) {
+        return Some(hit);
+    }
+    let mut hash = DefaultHasher::new();
+    key.hash(&mut hash);
+    let _flight = FLIGHTS[hash.finish() as usize % FLIGHTS.len()].lock().await;
     if let Some(hit) = mem_get(&key) {
         return Some(hit);
     }

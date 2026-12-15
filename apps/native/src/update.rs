@@ -9,7 +9,6 @@
 use crate::shim::{AppHandle, Emitter, Manager};
 use serde::Serialize;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::silo::CommandError;
@@ -56,8 +55,9 @@ pub enum UpdateStatus {
 pub struct UpdateState {
     status: Mutex<UpdateStatus>,
     /// The verified update and its installer, kept until the restart.
-    ready: Mutex<Option<(Update, Vec<u8>)>>,
-    busy: AtomicBool,
+    ready: Mutex<Option<(bool, Update, Vec<u8>)>>,
+    checking: tokio::sync::Mutex<()>,
+    cancel: tokio::sync::Notify,
 }
 
 impl UpdateState {
@@ -88,6 +88,30 @@ fn updates_possible() -> bool {
     !crate::mock_mode() && (!cfg!(debug_assertions) || test_feed().is_some())
 }
 
+/// Stop an in-flight download before exposing a new channel or checking its feed.
+pub fn preferences_changed(app: AppHandle, changed: bool, automatic: bool) {
+    crate::shim::async_runtime::spawn(async move {
+        let Some(state) = app.try_state::<UpdateState>() else {
+            return;
+        };
+        if changed {
+            state.cancel.notify_waiters();
+            let _guard = state.checking.lock().await;
+            if let Ok(mut ready) = state.ready.lock() {
+                *ready = None;
+            }
+            set(&app, UpdateStatus::Idle);
+        }
+        if automatic {
+            check(&app).await;
+        }
+    });
+}
+
+fn endpoint(beta: bool) -> &'static str {
+    if beta { feed::BETA_ENDPOINT } else { feed::ENDPOINT }
+}
+
 /// Check the feed and, when a newer version is listed, download and verify it. One run at a time; a downloaded update
 /// is kept, so later checks only report it.
 pub async fn check(app: &AppHandle) -> UpdateStatus {
@@ -98,11 +122,18 @@ pub async fn check(app: &AppHandle) -> UpdateStatus {
         set(app, UpdateStatus::Unavailable);
         return UpdateStatus::Unavailable;
     }
-    if state.ready.lock().map(|r| r.is_some()).unwrap_or(false) || state.busy.swap(true, Ordering::SeqCst) {
+    let Ok(_guard) = state.checking.try_lock() else {
+        return state.status();
+    };
+    let cancelled = state.cancel.notified();
+    if state.ready.lock().map(|r| r.is_some()).unwrap_or(false) {
         return state.status();
     }
-    let result = check_and_download(app).await;
-    state.busy.store(false, Ordering::SeqCst);
+    let result = tokio::select! {
+        biased;
+        _ = cancelled => return UpdateStatus::Idle,
+        result = check_and_download(app) => result,
+    };
     let status = match result {
         Ok(s) => s,
         Err(message) => {
@@ -120,7 +151,7 @@ async fn check_and_download(app: &AppHandle) -> Result<UpdateStatus, String> {
         Some(store) => store.get().await.update_beta,
         None => false,
     };
-    let url = test_feed().unwrap_or_else(|| (if beta { feed::BETA_ENDPOINT } else { feed::ENDPOINT }).to_owned());
+    let url = test_feed().unwrap_or_else(|| endpoint(beta).to_owned());
     let Some(update) = feed::check(&url, app.version()).await? else {
         tracing::info!("no update available");
         return Ok(UpdateStatus::UpToDate);
@@ -162,7 +193,7 @@ async fn check_and_download(app: &AppHandle) -> Result<UpdateStatus, String> {
     if let Some(state) = app.try_state::<UpdateState>()
         && let Ok(mut r) = state.ready.lock()
     {
-        *r = Some((update, bytes));
+        *r = Some((beta, update, bytes));
     }
     Ok(UpdateStatus::Ready { version, notes })
 }
@@ -203,9 +234,15 @@ pub async fn update_install(app: AppHandle, state: crate::shim::State<'_, Update
         .lock()
         .map_err(|_| CommandError::internal("update state poisoned".into()))?
         .take();
-    let Some((update, bytes)) = taken else {
+    let Some((channel, update, bytes)) = taken else {
         return Err(CommandError::invalid("no downloaded update".into()));
     };
+    if let Some(store) = app.try_state::<crate::settings::SettingsStore>()
+        && store.get().await.update_beta != channel
+    {
+        set(&app, UpdateStatus::Idle);
+        return Err(CommandError::invalid("update channel changed".into()));
+    }
     let version = update.version.clone();
     set(
         &app,
@@ -414,6 +451,12 @@ mod tests {
             assert!(test_feed().is_none());
             assert!(!updates_possible());
         }
+    }
+
+    #[test]
+    fn channel_selects_the_expected_feed() {
+        assert!(super::endpoint(false).ends_with("/latest.json"));
+        assert!(super::endpoint(true).ends_with("/beta.json"));
     }
 
     #[test]

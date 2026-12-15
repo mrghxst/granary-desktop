@@ -161,8 +161,10 @@ export global Prefs {
         if (key == "ambientLetterboxHint") { return @tr("While the controls show, the black bars of wide films take a soft glow of the picture. Uses the seek previews of the current scene."); }
         if (key == "autoUpdate") { return @tr("Download updates automatically"); }
         if (key == "autoUpdateHint") { return @tr("Granary checks for new versions and downloads them in the background. Installing waits until you choose Restart to update."); }
-        if (key == "updateBeta") { return @tr("Include beta versions"); }
-        if (key == "updateBetaHint") { return @tr("Also offer pre-releases. They get new features first and may have more bugs."); }
+        if (key == "updateChannel") { return @tr("Update channel"); }
+        if (key == "channelHint") { return @tr("Stable offers regular releases. Beta also includes pre-releases. Switching channels never downgrades Granary."); }
+        if (key == "stableChannel") { return @tr("Stable"); }
+        if (key == "betaChannel") { return @tr("Beta"); }
         if (key == "q.title") { return @tr("Streaming quality"); }
         if (key == "q.intro") { return @tr("For this profile on this computer. Other computers keep their own."); }
         if (key == "q.preferred") { return @tr("Quality"); }

@@ -84,6 +84,8 @@ fn render() {
         ] {
             nav.set_signed_in(!matches!(page, "servers" | "add-server" | "profiles" | "login"));
             requested.set(0);
+            nav.set_update_phase(if page == "settings" { "downloading" } else { "" }.into());
+            nav.set_update_progress(0.64);
             nav.set_page(page.into());
             ui.global::<Rows>().set_kind(page.into());
             let prefs = ui.global::<Prefs>();

@@ -3030,3 +3030,15 @@ msgstr "Server nicht erreichbar. Zwischengespeicherte Inhalte werden angezeigt, 
 #: apps/native/ui/pages/connect.slint
 msgid "Get started"
 msgstr "Erste Schritte"
+
+msgid "Update channel"
+msgstr "Update-Kanal"
+
+msgid "Stable"
+msgstr "Stabil"
+
+msgid "Beta"
+msgstr "Beta"
+
+msgid "Stable offers regular releases. Beta also includes pre-releases. Switching channels never downgrades Granary."
+msgstr "Stabil bietet reguläre Versionen an, Beta auch Vorabversionen. Beim Wechsel bleibt die installierte Version erhalten."

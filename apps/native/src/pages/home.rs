@@ -30,6 +30,17 @@ fn remember(server: String, sections: Vec<ApiSection>) {
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((server, sections));
 }
 
+/// Restore failed requests only to the original shelf, for retry when it comes back into view.
+pub(crate) fn retry_art(model: &Rc<VecModel<crate::Card>>, index: usize, reference: String) {
+    SHELVES.with(|shelves| {
+        if let Some(shelf) = shelves.borrow_mut().iter_mut().find(|s| Rc::ptr_eq(&s.cards, model))
+            && let Some(slot) = shelf.pending.get_mut(index)
+        {
+            *slot = Some(reference);
+        }
+    });
+}
+
 fn request_art(row: usize, start: usize, count: usize) {
     SHELVES.with(|shelves| {
         let mut shelves = shelves.borrow_mut();
@@ -39,7 +50,9 @@ fn request_art(row: usize, start: usize, count: usize) {
             return;
         }
         let refs = shelf.pending[start..end].iter_mut().map(Option::take).collect();
-        crate::cards::fill_range(&shelf.cards, start, refs);
+        let cards = shelf.cards.clone();
+        drop(shelves);
+        crate::cards::fill_range(&cards, start, refs);
     });
 }
 
@@ -86,6 +99,9 @@ fn apply_sections(w: &AppWindow, server: &str, sections: &[ApiSection]) {
     match &featured {
         Some(f) => {
             let (card, _) = cards::card(f, false, "");
+            if p.get_hero().id != card.id || f.backdrop_url.is_none() {
+                p.set_hero_backdrop(slint::Image::default());
+            }
             p.set_hero(card);
             p.set_hero_overview(f.overview.clone().unwrap_or_default().into());
             p.set_has_hero(true);

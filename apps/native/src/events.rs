@@ -35,9 +35,17 @@ fn update_status(p: &serde_json::Value) {
         _ => "",
     };
     let version = p.get("version").and_then(|v| v.as_str()).unwrap_or_default().to_owned();
+    let progress = match (
+        p.get("received").and_then(|v| v.as_u64()),
+        p.get("total").and_then(|v| v.as_u64()),
+    ) {
+        (Some(received), Some(total)) if total > 0 => (received as f32 / total as f32).min(1.0),
+        _ => 0.0,
+    };
     let (shown, phase) = (shown.to_owned(), phase.to_owned());
     on_ui(move |w| {
         let nav = w.global::<Nav>();
+        nav.set_update_progress(progress);
         nav.set_update_phase(shown.into());
         nav.set_update_version(version.into());
         crate::pages::settings::update_phase(w, &phase);
