@@ -144,6 +144,7 @@ impl Filters {
 
 #[derive(Default)]
 struct Grid {
+    revision: u64,
     query: CatalogQueryArgs,
     cursor: Option<String>,
     done: bool,
@@ -343,50 +344,58 @@ fn fetch(w: &AppWindow) {
         b.set_loading_more(true);
     }
     let server = ctx().server();
-    spawn_page(crate::catalog::catalog_browse(ctx().state(), server, query), |w, r| {
-        let b = w.global::<Browse>();
-        b.set_loading(false);
-        b.set_loading_more(false);
-        GRID.with(|g| {
-            let mut g = g.borrow_mut();
-            g.busy = false;
-            match r {
-                Ok(page) => {
-                    crate::app::set_offline(false);
-                    let from = g.items.len();
-                    g.cursor = page.page.and_then(|p| p.next_cursor);
-                    g.done = g.cursor.is_none() || page.items.is_empty();
-                    if g.items.is_empty() && page.total > 0 && g.library.is_some() {
-                        b.set_subtitle(
-                            w.global::<Strings>()
-                                .invoke_items(page.total.clamp(0, i64::from(i32::MAX)) as i32),
-                        );
-                    }
-                    g.items.extend(page.items);
-                    layout(w, &mut g, from);
-                }
-                Err(e) => {
-                    g.done = true;
-                    if matches!(e.code.as_str(), "network" | "offline" | "timeout") {
-                        crate::app::set_offline(true);
-                    }
-                    if !crate::app::reauth(&e) {
-                        b.set_error(
-                            w.global::<crate::Errors>()
-                                .invoke_message(e.code.clone().into(), error_detail(&e).into()),
-                        );
-                    }
-                }
+    let revision = GRID.with(|g| g.borrow().revision);
+    spawn_page(
+        crate::catalog::catalog_browse(ctx().state(), server, query),
+        move |w, r| {
+            if GRID.with(|g| g.borrow().revision != revision) {
+                return;
             }
-        });
-        crate::commands::app_ready();
-    });
+            let b = w.global::<Browse>();
+            b.set_loading(false);
+            b.set_loading_more(false);
+            GRID.with(|g| {
+                let mut g = g.borrow_mut();
+                g.busy = false;
+                match r {
+                    Ok(page) => {
+                        crate::app::set_offline(false);
+                        let from = g.items.len();
+                        g.cursor = page.page.and_then(|p| p.next_cursor);
+                        g.done = g.cursor.is_none() || page.items.is_empty();
+                        if g.items.is_empty() && page.total > 0 && g.library.is_some() {
+                            b.set_subtitle(
+                                w.global::<Strings>()
+                                    .invoke_items(page.total.clamp(0, i64::from(i32::MAX)) as i32),
+                            );
+                        }
+                        g.items.extend(page.items);
+                        layout(w, &mut g, from);
+                    }
+                    Err(e) => {
+                        g.done = true;
+                        if matches!(e.code.as_str(), "network" | "offline" | "timeout") {
+                            crate::app::set_offline(true);
+                        }
+                        if !crate::app::reauth(&e) {
+                            b.set_error(
+                                w.global::<crate::Errors>()
+                                    .invoke_message(e.code.clone().into(), error_detail(&e).into()),
+                            );
+                        }
+                    }
+                }
+            });
+            crate::commands::app_ready();
+        },
+    );
 }
 
 /// Start over with `query` (a new page, or a sort or filter change).
 fn restart(w: &AppWindow, query: CatalogQueryArgs) {
     GRID.with(|g| {
         let mut g = g.borrow_mut();
+        g.revision = g.revision.wrapping_add(1);
         g.query = query;
         g.cursor = None;
         g.done = false;
@@ -854,10 +863,9 @@ pub fn wire(w: &AppWindow) {
             change(&w, |g| g.sort = s.to_string());
         }
     });
-    let weak = w.as_weak();
-    b.on_shuffle(move || {
-        if let Some(w) = weak.upgrade() {
-            change(&w, |g| g.sort = "random".into());
+    b.on_shuffle(|| {
+        if let Some(library) = GRID.with(|g| g.borrow().library.clone()) {
+            crate::player::shuffle_library(library);
         }
     });
     let weak = w.as_weak();

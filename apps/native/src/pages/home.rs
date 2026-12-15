@@ -48,9 +48,9 @@ fn is_wide(section_type: &str) -> bool {
     matches!(section_type, "continue_watching" | "next_up" | "in_progress")
 }
 
-/// A row with more than it shows has an "explore all" page (the web's `sectionShowsWholeList`).
-pub fn has_more(s: &ApiSection) -> bool {
-    s.has_more == Some(true) || s.total_count > s.items.len() as i64
+/// Counts describe pagination, not whether a section can open as a grid.
+pub fn can_explore(s: &ApiSection) -> bool {
+    !s.id.trim().is_empty()
 }
 
 fn apply_sections(w: &AppWindow, server: &str, sections: Vec<ApiSection>) {
@@ -116,7 +116,7 @@ fn apply_sections(w: &AppWindow, server: &str, sections: Vec<ApiSection>) {
             }
             let wide = is_wide(&s.section_type);
             let m = cards::new_model(&items, wide, surface(&s.section_type));
-            Some(cards::section(&s.id, &s.title, wide, has_more(s), &m))
+            Some(cards::section(&s.id, &s.title, wide, can_explore(s), &m))
         })
         .collect();
     p.set_sections(ModelRc::new(VecModel::from(rows)));
@@ -180,4 +180,19 @@ pub fn wire(w: &AppWindow) {
     });
     p.on_near_end(|_| {});
     p.on_edit_rows(super::home_rows::open);
+}
+
+#[cfg(test)]
+mod explore_tests {
+    use super::*;
+
+    #[test]
+    fn section_links_do_not_require_another_page() {
+        let mut section = ApiSection::default();
+        assert!(!can_explore(&section));
+        section.id = "hidden-gems".into();
+        assert!(can_explore(&section));
+        section.has_more = Some(false);
+        assert!(can_explore(&section));
+    }
 }

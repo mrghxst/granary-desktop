@@ -92,6 +92,20 @@ pub struct CatalogItemOverlay {
     pub multi_sub: Option<bool>,
 }
 
+/// Playback queue selected by SiloServer, independent of catalog sorting.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Shuffle {
+    pub id: String,
+    pub current: ShuffleTitle,
+    pub next: ShuffleTitle,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ShuffleTitle {
+    pub content_id: String,
+    pub title: String,
+}
+
 /// `Section` (home and library rows).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

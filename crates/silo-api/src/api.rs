@@ -99,6 +99,10 @@ pub trait SiloApi: Send + Sync {
     /// `GET /api/v2/catalog` (listCatalogItems), profile-scoped.
     async fn catalog_browse(&self, origin: &str, auth: &Auth, query: &CatalogQuery) -> Result<CatalogBrowseCollection>;
     /// `GET /api/v2/catalog/items/{id}` (getCatalogItem), profile-scoped.
+    async fn shuffle(&self, _origin: &str, _auth: &Auth, _id: &str, _from: Option<&str>) -> Result<Shuffle> {
+        Err(ApiError::Internal("Shuffle unavailable".into()))
+    }
+
     async fn catalog_item(&self, origin: &str, auth: &Auth, id: &str) -> Result<CatalogItemDetail>;
     /// `GET /api/v2/catalog/series/{id}/seasons` (listSeriesSeasons), profile-scoped.
     async fn series_seasons(&self, origin: &str, auth: &Auth, series_id: &str) -> Result<SeasonCollection>;
@@ -572,6 +576,24 @@ impl SiloApi for HttpSiloApi {
 
     async fn catalog_browse(&self, origin: &str, auth: &Auth, query: &CatalogQuery) -> Result<CatalogBrowseCollection> {
         send_json(self.authed(Method::GET, origin, "/api/v2/catalog", auth).query(query)).await
+    }
+
+    async fn shuffle(&self, origin: &str, auth: &Auth, id: &str, from: Option<&str>) -> Result<Shuffle> {
+        let (path, body) = match from {
+            None => (
+                "/api/v2/shuffles".to_owned(),
+                serde_json::json!({"scope":{"kind":"library","id":id}}),
+            ),
+            Some(current) => (
+                format!("/api/v2/shuffles/{}/advance", url_segment(id)),
+                serde_json::json!({"from_content_id":current}),
+            ),
+        };
+        let queue: Shuffle = send_json(self.authed(Method::POST, origin, &path, auth).json(&body)).await?;
+        if queue.id.trim().is_empty() || queue.current.content_id.is_empty() || queue.next.content_id.is_empty() {
+            return Err(ApiError::Decode("Incomplete shuffle queue".into()));
+        }
+        Ok(queue)
     }
 
     async fn catalog_item(&self, origin: &str, auth: &Auth, id: &str) -> Result<CatalogItemDetail> {

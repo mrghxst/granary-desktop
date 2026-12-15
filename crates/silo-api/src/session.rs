@@ -374,6 +374,11 @@ impl Session {
             .await
     }
 
+    pub async fn shuffle(&self, id: &str, from: Option<&str>) -> Result<Shuffle> {
+        self.call_profile(|auth| async move { self.api.shuffle(&self.origin, &auth, id, from).await })
+            .await
+    }
+
     pub async fn catalog_item(&self, id: &str) -> Result<CatalogItemDetail> {
         self.call_profile(|auth| async move { self.api.catalog_item(&self.origin, &auth, id).await })
             .await

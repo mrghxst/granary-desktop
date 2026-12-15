@@ -42,6 +42,7 @@ struct Now {
     audio: Option<u32>,
     /// `off`, `e<stream index>` or `x<track id>`.
     subtitle: String,
+    shuffle_id: Option<String>,
     episodes: Vec<Episode>,
     plan_subtitles: Vec<SubtitleInventoryItem>,
 }
@@ -594,7 +595,7 @@ fn action(a: &str) {
             let by = if a == "next-episode" { 1 } else { -1 };
             let target = NOW.with(|n| n.borrow().as_ref()?.neighbour(by).map(|e| e.content_id.clone()));
             if let Some(id) = target {
-                start(id, Start::default());
+                start(id, next_options(false));
             }
         }
         "show-controls" => with_window(|w| w.invoke_activity()),
@@ -840,6 +841,8 @@ fn plan_lines(plan: &serde_json::Value) -> Vec<String> {
 
 #[derive(Default, Clone)]
 struct Start {
+    // A library id for creation, or a queue id and its current title for advance.
+    shuffle: Option<(String, Option<String>)>,
     from_start: bool,
     /// Autoplay: nobody pressed Play, so a failure is told, not thrown.
     automatic: bool,
@@ -1011,6 +1014,32 @@ pub fn play_choice(id: String, from_start: bool, choice: play::Choice, quality: 
     );
 }
 
+pub fn shuffle_library(library: String) {
+    if !party::active() {
+        start(
+            String::new(),
+            Start {
+                shuffle: Some((library, None)),
+                ..Start::default()
+            },
+        );
+    }
+}
+
+fn next_options(automatic: bool) -> Start {
+    let shuffle = NOW.with(|n| {
+        let n = n.borrow();
+        let now = n.as_ref()?;
+        (now.server == ctx().server()).then_some(())?;
+        Some((now.shuffle_id.clone()?, Some(now.watch.content_id.clone())))
+    });
+    Start {
+        shuffle,
+        automatic,
+        ..Start::default()
+    }
+}
+
 fn start(id: String, opts: Start) {
     let server = ctx().server();
     if server.is_empty() {
@@ -1064,6 +1093,18 @@ fn start(id: String, opts: Start) {
 async fn prepare_and_play(server: &str, id: &str, opts: &Start, mine: u64) -> Result<bool, CommandError> {
     crate::theme_music::stop(true);
     let silo = ctx().state::<SiloState>();
+    let queue = if let Some((key, from)) = opts.shuffle.clone() {
+        Some(
+            silo.with_session(
+                server,
+                |session| async move { session.shuffle(&key, from.as_deref()).await },
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
+    let id = queue.as_ref().map_or(id, |q| q.current.content_id.as_str());
     let w = catalog::watch_state(silo, server.to_owned(), id.to_owned()).await?;
     // An audiobook's versions are its parts: the book position picks the part and the place in it.
     let mut opts = opts.clone();
@@ -1110,9 +1151,19 @@ async fn prepare_and_play(server: &str, id: &str, opts: &Start, mine: u64) -> Re
     let Some(version) = w.versions.iter().find(|v| v.file_id == choice.file_id) else {
         return Ok(false);
     };
-    let episodes = match (&w.series_id, w.season_number) {
-        (Some(series), Some(season)) => episodes_around(server, series, season, &w.content_id).await,
-        _ => Vec::new(),
+    let episodes = if let Some(q) = &queue {
+        [&q.current, &q.next]
+            .map(|item| Episode {
+                content_id: item.content_id.clone(),
+                title: item.title.clone(),
+                ..Episode::default()
+            })
+            .to_vec()
+    } else {
+        match (&w.series_id, w.season_number) {
+            (Some(series), Some(season)) => episodes_around(server, series, season, &w.content_id).await,
+            _ => Vec::new(),
+        }
     };
     let appearance = catalog::subtitle_appearance(silo, server.to_owned())
         .await
@@ -1169,6 +1220,7 @@ async fn prepare_and_play(server: &str, id: &str, opts: &Start, mine: u64) -> Re
         subtitle: choice
             .subtitle_index
             .map_or_else(|| "off".to_owned(), |i| format!("e{i}")),
+        shuffle_id: queue.map(|q| q.id),
         episodes,
         plan_subtitles: Vec::new(),
         watch: w,
@@ -1867,13 +1919,7 @@ fn tick() {
         p.set_asking(asking);
     });
     if start_next && let Some(id) = next {
-        start(
-            id,
-            Start {
-                automatic: true,
-                ..Start::default()
-            },
-        );
+        start(id, next_options(true));
     }
 }
 
@@ -1986,13 +2032,7 @@ fn ended() {
         && !party::active()
         && let Some(id) = next
     {
-        start(
-            id,
-            Start {
-                automatic: true,
-                ..Start::default()
-            },
-        );
+        start(id, next_options(true));
     } else if !LIVE.with(|l| l.borrow().starting) {
         set_sleep(Sleep::Off);
     }

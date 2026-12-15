@@ -221,7 +221,7 @@ pub fn load_library(w: &AppWindow, id: &str, tab: &str) {
                     .map(|s| {
                         let wide = !super::home::surface(&s.section_type).is_empty();
                         let m = crate::cards::new_model(&s.items, wide, super::home::surface(&s.section_type));
-                        crate::cards::section(&s.id, &s.title, wide, super::home::has_more(s), &m)
+                        crate::cards::section(&s.id, &s.title, wide, super::home::can_explore(s), &m)
                     })
                     .collect();
                 p.set_sections(ModelRc::new(VecModel::from(rows)));

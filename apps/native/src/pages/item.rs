@@ -189,11 +189,13 @@ fn show(w: &AppWindow, d: CatalogItemDetail, first: bool) {
     })
     .collect();
     p.set_credits(ModelRc::new(VecModel::from(credits)));
-    flags(w, &d);
+    flags(w, &d, first);
     book(w, &d);
 
     let playable = PLAYABLE.contains(&d.kind.as_str());
-    p.set_track_choices(false);
+    if first || !playable {
+        p.set_track_choices(false);
+    }
     p.set_can_play(playable || d.play_content_id.is_some());
     p.set_continue(!playable && d.user_data.as_ref().is_some_and(|u| u.in_progress_count > 0));
     if !playable {
@@ -353,7 +355,7 @@ fn book(w: &AppWindow, d: &CatalogItemDetail) {
     }
 }
 
-fn flags(w: &AppWindow, d: &CatalogItemDetail) {
+fn flags(w: &AppWindow, d: &CatalogItemDetail, first: bool) {
     let p = w.global::<Item>();
     let s = d.user_state.clone().unwrap_or_default();
     p.set_watched(s.played || d.user_data.as_ref().is_some_and(|u| u.played));
@@ -361,7 +363,9 @@ fn flags(w: &AppWindow, d: &CatalogItemDetail) {
     p.set_watchlist(s.in_watchlist);
     p.set_not_interested(s.not_interested);
     p.set_stars(d.user_rating.unwrap_or(0) as i32);
-    p.set_party(false);
+    if first {
+        p.set_party(false);
+    }
     if d.kind == "movie" || d.kind == "episode" {
         let id = d.content_id.clone();
         crate::party::offered(move |w, yes| {
@@ -1052,12 +1056,15 @@ fn set_flag(w: &AppWindow, flag: UserFlag, on: bool) {
         }
     };
     apply(w, on);
+    let target = id.clone();
     let server = ctx().server();
     crate::app::spawn(
         crate::catalog::catalog_set_flag(ctx().state(), server, id, flag, on),
         move |w, r| {
             if let Err(e) = r {
-                apply(w, !on);
+                if PAGE.with(|pg| pg.borrow().detail.as_ref().is_some_and(|d| d.content_id == target)) {
+                    apply(w, !on);
+                }
                 toast_error(&e);
             } else if flag == UserFlag::Watched {
                 crate::events::refresh_soon(std::time::Duration::from_millis(300), std::time::Duration::from_secs(2));
