@@ -67,13 +67,29 @@ fn unreachable_url() -> url::Url {
     url::Url::parse("http://localhost/").unwrap_or_else(|_| std::process::abort())
 }
 
+// Leave CPU and disk capacity for scrolling, playback and input during cold starts.
+static LOADS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(8);
+static DECODES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+
+fn key(server: &str, reference: &str, w: u32, h: u32) -> String {
+    format!("{}|{w}x{h}", crate::artcache::cache_key(server, reference))
+}
+
+pub fn cached(server: &str, reference: &str, w: u32, h: u32) -> Option<Pixels> {
+    mem_get(&key(server, reference, w, h))
+}
+
 /// Fetch, decode and scale one picture so it covers `w`×`h` physical pixels (aspect kept). `None` when it is missing
 /// or not an image.
 pub async fn load(app: &AppHandle, server_id: &str, reference: &str, w: u32, h: u32) -> Option<Pixels> {
     if reference.is_empty() || server_id.is_empty() {
         return None;
     }
-    let key = format!("{server_id}|{reference}|{w}x{h}");
+    let key = key(server_id, reference, w, h);
+    if let Some(hit) = mem_get(&key) {
+        return Some(hit);
+    }
+    let _load = LOADS.acquire().await.ok()?;
     if let Some(hit) = mem_get(&key) {
         return Some(hit);
     }
@@ -81,6 +97,10 @@ pub async fn load(app: &AppHandle, server_id: &str, reference: &str, w: u32, h: 
     if resp.status() != crate::shim::http::StatusCode::OK {
         tracing::debug!(status = ?resp.status(), "artwork unavailable");
         return None;
+    }
+    let _decode = DECODES.acquire().await.ok()?;
+    if let Some(hit) = mem_get(&key) {
+        return Some(hit);
     }
     let bytes = resp.body;
     let Some(px) = async_runtime::spawn_blocking(move || decode(&bytes, w, h))
@@ -121,6 +141,15 @@ pub fn decode(bytes: &[u8], w: u32, h: u32) -> Option<Pixels> {
 #[allow(clippy::unwrap_used)] // test code
 mod tests {
     use super::*;
+
+    #[test]
+    fn refreshed_signatures_reuse_pixels_but_sizes_and_servers_are_isolated() {
+        let a = key("one", "poster?id=5&sig=old", 160, 240);
+        assert_eq!(a, key("one", "poster?sig=new&id=5", 160, 240));
+        assert_ne!(a, key("two", "poster?id=5", 160, 240));
+        assert_ne!(a, key("one", "poster?id=5", 320, 480));
+        assert_ne!(a, key("one", "poster?id=6", 160, 240));
+    }
 
     #[test]
     fn the_uri_round_trips_through_the_artwork_handler_format() {

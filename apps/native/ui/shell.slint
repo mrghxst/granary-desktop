@@ -41,7 +41,7 @@ export global Nav {
 
 component Caption inherits Pressable {
     in property <image> icon;
-    in property <length> icon-size: 16px;
+    in property <length> icon-size: 17px;
     in property <bool> danger: false;
     in property <bool> forced-hover: false;
     width: 46px;
@@ -136,8 +136,9 @@ export component TitleBar inherits Rectangle {
     if Nav.can-back: IconButton {
         x: max(root.sidebar-width, 100px) + 12px;
         y: (parent.height - self.height) / 2;
-        size: 30px;
-        icon-size: 16px;
+        size: 34px;
+        icon-size: 20px;
+        tint: Theme.foreground;
         filled: true;
         icon: Icons.arrow-left;
         label: @tr("Back");

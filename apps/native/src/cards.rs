@@ -255,12 +255,17 @@ pub fn card(item: &CatalogItem, wide: bool, surface: &str) -> (Card, Option<Stri
 
 /// Load the artwork of `cards` (aligned with `refs`) into `model` as it arrives. UI thread.
 pub fn fill(model: &Rc<VecModel<Card>>, refs: Vec<Option<String>>) {
+    fill_range(model, 0, refs);
+}
+
+pub fn fill_range(model: &Rc<VecModel<Card>>, start: usize, refs: Vec<Option<String>>) {
     let id = register(model);
     let server = ctx().server();
     let scale = ctx().scale();
     for (i, r) in refs.into_iter().enumerate() {
         let Some(reference) = r else { continue };
-        let Some(c) = model.row_data(i) else { continue };
+        let i = start + i;
+        let Some(mut c) = model.row_data(i) else { continue };
         let w = if c.wide { WIDE_W } else { POSTER_W };
         let h = if c.wide {
             w * 9.0 / 16.0
@@ -270,6 +275,12 @@ pub fn fill(model: &Rc<VecModel<Card>>, refs: Vec<Option<String>>) {
             w * 1.5
         };
         let (pw, ph) = ((w * scale).round() as u32, (h * scale).round() as u32);
+        if let Some(px) = crate::art::cached(&server, &reference, pw, ph) {
+            c.image = slint::Image::from_rgba8(px);
+            c.has_image = true;
+            model.set_row_data(i, c);
+            continue;
+        }
         let card_id = c.id.clone().to_string();
         let server = server.clone();
         let app = ctx().app.clone();
@@ -307,9 +318,7 @@ pub fn extend(m: &Rc<VecModel<Card>>, items: &[CatalogItem], wide: bool, surface
         m.push(c);
     }
     // Artwork only for the new rows: earlier rows keep theirs.
-    let mut all = vec![None; start];
-    all.extend(refs);
-    fill(m, all);
+    fill_range(m, start, refs);
 }
 
 pub fn section(id: &str, title: &str, wide: bool, link: bool, cards: &Rc<VecModel<Card>>) -> Section {

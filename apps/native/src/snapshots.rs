@@ -8,10 +8,10 @@ use slint::platform::{
 };
 use std::rc::Rc;
 
-struct Preview(Rc<MinimalSoftwareWindow>);
+struct Preview;
 impl Platform for Preview {
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
-        Ok(self.0.clone())
+        Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
     }
 }
 
@@ -28,8 +28,7 @@ fn native_page_snapshots() {
 }
 
 fn render() {
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(Preview(window.clone()))).unwrap();
+    slint::platform::set_platform(Box::new(Preview)).unwrap();
     let ui = AppWindow::new().unwrap();
     ui.global::<ChoiceSearch>().on_filtered(pages::filter_choices);
     let nav = ui.global::<Nav>();
@@ -37,6 +36,13 @@ fn render() {
     nav.set_profile_name("Alex".into());
     nav.set_server_name("Silo".into());
     nav.set_can_back(true);
+    let requested = Rc::new(std::cell::Cell::new(0));
+    let observed = requested.clone();
+    ui.global::<HomePage>().on_art_range(move |_, first, count| {
+        if first == 0 {
+            observed.set(count);
+        }
+    });
     let grid = ui.global::<Browse>();
     grid.set_has_shuffle(true);
     grid.set_has_letters(true);
@@ -56,7 +62,7 @@ fn render() {
     std::fs::create_dir_all(&dir).unwrap();
     ui.show().unwrap();
     for (width, height) in [(960, 600), (1440, 900)] {
-        window.set_size(slint::PhysicalSize::new(width, height));
+        ui.window().set_size(slint::PhysicalSize::new(width, height));
         for page in [
             "library-grid",
             "home",
@@ -77,6 +83,7 @@ fn render() {
             "search",
         ] {
             nav.set_signed_in(!matches!(page, "servers" | "add-server" | "profiles" | "login"));
+            requested.set(0);
             nav.set_page(page.into());
             ui.global::<Rows>().set_kind(page.into());
             let prefs = ui.global::<Prefs>();
@@ -85,9 +92,11 @@ fn render() {
             prefs.set_groups(slint::ModelRc::new(slint::VecModel::from(vec![SettingGroup {
                 title: if about { "Granary" } else { "General" }.into(),
                 rows: slint::ModelRc::new(slint::VecModel::from(vec![Setting {
-                    label: if about { "Version" } else { "Include beta versions" }.into(),
+                    label: if about { "Version" } else { "Update channel" }.into(),
                     value: env!("CARGO_PKG_VERSION").into(),
-                    kind: if about { "fact" } else { "toggle" }.into(),
+                    kind: if about { "fact" } else { "choice" }.into(),
+                    shown: "Beta".into(),
+                    hint: if about { "" } else { "Stable offers regular releases. Beta also includes pre-releases. Switching channels never downgrades Granary." }.into(),
                     enabled: true,
                     ..Default::default()
                 }])),
@@ -122,7 +131,9 @@ fn render() {
                         id: "gems".into(),
                         title: "Hidden Gems".into(),
                         link: true,
-                        cards: slint::ModelRc::new(slint::VecModel::from(cards.clone())),
+                        cards: slint::ModelRc::new(slint::VecModel::from(
+                            cards.iter().cycle().take(16).cloned().collect::<Vec<_>>(),
+                        )),
                         ..Default::default()
                     }])));
                 grid.set_lines(slint::ModelRc::new(slint::VecModel::from(vec![
@@ -133,6 +144,14 @@ fn render() {
                 ])));
             }
             let pixels = ui.window().take_snapshot().unwrap();
+            if page == "home" {
+                assert!(
+                    (1..16).contains(&requested.get()),
+                    "visible shelf requested {} cards",
+                    requested.get()
+                );
+                println!("{width}px Home requested {} of 16 cards", requested.get());
+            }
             assert_eq!((pixels.width(), pixels.height()), (width, height));
             image::save_buffer(
                 dir.join(format!("{page}-{width}.png")),
@@ -145,4 +164,30 @@ fn render() {
         }
     }
     ui.hide().unwrap();
+    let video = PlayerWindow::new().unwrap();
+    let player = video.global::<Player>();
+    player.set_paused(true);
+    player.set_position(1665.);
+    player.set_duration(7320.);
+    player.set_position_text("27:45".into());
+    player.set_remaining_text("−1:34:15".into());
+    player.set_volume(64.);
+    player.set_title("A day in the mountains".into());
+    player.set_chapter("The ascent".into());
+    player.set_has_next(true);
+    player.set_has_previous(true);
+    video.show().unwrap();
+    for width in [960, 1440] {
+        video.window().set_size(slint::PhysicalSize::new(width, width * 9 / 16));
+        let pixels = video.window().take_snapshot().unwrap();
+        image::save_buffer(
+            dir.join(format!("player-{width}.png")),
+            pixels.as_bytes(),
+            pixels.width(),
+            pixels.height(),
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+    }
+    video.hide().unwrap();
 }

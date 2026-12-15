@@ -497,9 +497,15 @@ fn attach(
         .store(win.window().scale_factor().to_bits(), Ordering::Relaxed);
     {
         let weak = win.as_weak();
+        static QUEUED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         crate::window::on_change(move || {
+            if QUEUED.swap(true, Ordering::Relaxed) {
+                return;
+            }
             let weak = weak.clone();
             let _ = slint::invoke_from_event_loop(move || {
+                QUEUED.store(false, Ordering::Relaxed);
+                crate::playback::video::moved();
                 if let Some(w) = weak.upgrade() {
                     let nav = w.global::<Nav>();
                     nav.set_maximized(crate::window::is_maximized());
@@ -512,7 +518,6 @@ fn attach(
                     crate::pages::title_zones(&w);
                 }
             });
-            crate::playback::video::moved();
         });
         let weak = win.as_weak();
         crate::window::on_max_hover(move |v| {

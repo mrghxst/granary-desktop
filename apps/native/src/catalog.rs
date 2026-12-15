@@ -1057,6 +1057,8 @@ pub async fn artwork_cache_info(app: AppHandle) -> CmdResult<(u64, u64)> {
 
 /// Delete the artwork cache.
 pub async fn artwork_cache_clear(app: AppHandle) -> CmdResult<()> {
+    crate::art::clear_memory();
+    crate::pages::home::forget_cache();
     app.state::<PreviewSheets>().inner().0.clear();
     let _ = crate::shim::async_runtime::spawn_blocking(move || app.state::<ArtCache>().clear(&artwork_dir())).await;
     Ok(())

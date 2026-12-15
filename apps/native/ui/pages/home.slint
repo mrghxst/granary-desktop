@@ -21,6 +21,7 @@ export global HomePage {
     in property <string> hero-overview;
     in property <image> hero-backdrop;
     in property <[Section]> sections;
+    callback art-range(int, int, int);
     callback retry();
     callback explore(Section);
     callback near-end(Section);
@@ -251,7 +252,9 @@ export component Home inherits VerticalLayout {
     if !HomePage.loading && HomePage.error == "" && HomePage.sections.length == 0: Muted {
         text: @tr("Nothing here yet. Once your server has titles, they show up here.");
     }
-    for s in HomePage.sections: MediaRow {
+    for s[i] in HomePage.sections: MediaRow {
+        lazy: true;
+        request-art(start, count) => { HomePage.art-range(i, start, count); }
         section: s;
         open-all(x) => { HomePage.explore(x); }
         near-end(x) => { HomePage.near-end(x); }

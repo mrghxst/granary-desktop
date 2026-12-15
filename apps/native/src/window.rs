@@ -334,9 +334,15 @@ unsafe extern "system" fn main_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _
                 }
             }
         }
-        WM_SIZE | WM_WINDOWPOSCHANGED | WM_MOVE => {
-            crate::playback::video::fit_video();
-            fit_overlay();
+        // DefWindowProc dispatches WM_SIZE / WM_MOVE from WM_WINDOWPOSCHANGED.
+        // Resizing two hidden playback windows is expensive even with no video loaded.
+        WM_SIZE | WM_MOVE => {
+            if VIDEO_UP.load(SeqCst) {
+                if msg == WM_SIZE {
+                    crate::playback::video::fit_video();
+                }
+                fit_overlay();
+            }
             changed();
         }
         WM_SETTINGCHANGE => {

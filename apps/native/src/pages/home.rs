@@ -7,32 +7,40 @@ use crate::nav::Route;
 use crate::{AppWindow, HomePage, Section};
 use granary_silo_api::catalog::Section as ApiSection;
 use slint::{ComponentHandle, ModelRc, VecModel};
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Mutex;
 
-static CACHE: Mutex<Option<HashMap<String, Vec<ApiSection>>>> = Mutex::new(None);
+struct Shelf {
+    cards: Rc<VecModel<crate::Card>>,
+    pending: Vec<Option<String>>,
+}
+thread_local! {
+    static SHELVES: RefCell<Vec<Shelf>> = const { RefCell::new(Vec::new()) };
+}
 
-/// Forget cached home rows (server/profile change or card dismissal).
+// The HomePage global already owns the rendered models. Keep only the last response for comparison.
+static CACHE: Mutex<Option<(String, Vec<ApiSection>)>> = Mutex::new(None);
+
 pub fn forget_cache() {
-    if let Ok(mut c) = CACHE.lock()
-        && let Some(m) = c.as_mut()
-    {
-        m.clear();
-    }
+    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
-fn cached(server: &str) -> Option<Vec<ApiSection>> {
-    CACHE
-        .lock()
-        .ok()
-        .and_then(|c| c.as_ref().and_then(|m| m.get(server).cloned()))
+fn remember(server: String, sections: Vec<ApiSection>) {
+    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((server, sections));
 }
 
-fn store(server: &str, sections: &[ApiSection]) {
-    if let Ok(mut c) = CACHE.lock() {
-        c.get_or_insert_with(HashMap::new)
-            .insert(server.to_owned(), sections.to_vec());
-    }
+fn request_art(row: usize, start: usize, count: usize) {
+    SHELVES.with(|shelves| {
+        let mut shelves = shelves.borrow_mut();
+        let Some(shelf) = shelves.get_mut(row) else { return };
+        let end = start.saturating_add(count).min(shelf.pending.len());
+        if start >= end || !shelf.pending[start..end].iter().any(Option::is_some) {
+            return;
+        }
+        let refs = shelf.pending[start..end].iter_mut().map(Option::take).collect();
+        crate::cards::fill_range(&shelf.cards, start, refs);
+    });
 }
 
 /// Rows of what is being watched: wide cards, and their cards can be removed from the row.
@@ -53,9 +61,9 @@ pub fn can_explore(s: &ApiSection) -> bool {
     !s.id.trim().is_empty()
 }
 
-fn apply_sections(w: &AppWindow, server: &str, sections: Vec<ApiSection>) {
+fn apply_sections(w: &AppWindow, server: &str, sections: &[ApiSection]) {
     let p = w.global::<HomePage>();
-    let sections: Vec<ApiSection> = sections.into_iter().filter(|s| !s.items.is_empty()).collect();
+    let sections: Vec<_> = sections.iter().filter(|s| !s.items.is_empty()).collect();
     // Artwork of what is being watched stays in the artwork cache longest (ADR-0010).
     let keep: Vec<String> = sections
         .iter()
@@ -86,10 +94,15 @@ fn apply_sections(w: &AppWindow, server: &str, sections: Vec<ApiSection>) {
                 let (bw, bh) = ((1600.0 * scale) as u32, (900.0 * scale) as u32);
                 let app = ctx().app.clone();
                 let srv = server.to_owned();
-                spawn_page(
+                let hero_id = f.content_id.clone();
+                let owner = server.to_owned();
+                crate::app::spawn(
                     async move { crate::art::load(&app, &srv, &b, bw, bh).await },
-                    |w, px| {
-                        if let Some(px) = px {
+                    move |w, px| {
+                        if ctx().server() == owner
+                            && w.global::<HomePage>().get_hero().id.as_str() == hero_id
+                            && let Some(px) = px
+                        {
                             w.global::<HomePage>().set_hero_backdrop(slint::Image::from_rgba8(px));
                         }
                     },
@@ -98,27 +111,30 @@ fn apply_sections(w: &AppWindow, server: &str, sections: Vec<ApiSection>) {
         }
         None => p.set_has_hero(false),
     }
+    let mut shelves = Vec::new();
     let rows: Vec<Section> = sections
         .iter()
         .filter_map(|s| {
             // The title in the banner is not shown again below it.
-            let items: Vec<_> = if s.featured {
-                s.items
-                    .iter()
-                    .filter(|i| Some(&i.content_id) != featured.as_ref().map(|f| &f.content_id))
-                    .cloned()
-                    .collect()
-            } else {
-                s.items.clone()
-            };
-            if items.is_empty() {
+            let wide = is_wide(&s.section_type);
+            let (models, pending): (Vec<_>, Vec<_>) = s
+                .items
+                .iter()
+                .filter(|i| !s.featured || Some(&i.content_id) != featured.as_ref().map(|f| &f.content_id))
+                .map(|item| cards::card(item, wide, surface(&s.section_type)))
+                .unzip();
+            if models.is_empty() {
                 return None;
             }
-            let wide = is_wide(&s.section_type);
-            let m = cards::new_model(&items, wide, surface(&s.section_type));
+            let m = Rc::new(VecModel::from(models));
+            shelves.push(Shelf {
+                cards: m.clone(),
+                pending,
+            });
             Some(cards::section(&s.id, &s.title, wide, can_explore(s), &m))
         })
         .collect();
+    SHELVES.with(|s| s.replace(shelves));
     p.set_sections(ModelRc::new(VecModel::from(rows)));
 }
 
@@ -126,14 +142,18 @@ pub fn load(w: &AppWindow) {
     let p = w.global::<HomePage>();
     p.set_error("".into());
     let server = ctx().server();
-    let had_cache = if let Some(prev) = cached(&server) {
-        p.set_loading(false);
-        apply_sections(w, &server, prev);
-        true
-    } else {
-        p.set_loading(true);
-        false
-    };
+    let had_cache = CACHE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(|(id, _)| id == &server);
+    p.set_loading(!had_cache);
+    if !had_cache {
+        p.set_sections(ModelRc::default());
+        p.set_has_hero(false);
+        p.set_hero_backdrop(slint::Image::default());
+        SHELVES.with(|s| s.borrow_mut().clear());
+    }
     spawn_page(
         crate::catalog::home_sections(ctx().state(), server.clone()),
         move |w, r| {
@@ -157,10 +177,15 @@ pub fn load(w: &AppWindow) {
                     return;
                 }
             };
-            let unchanged = had_cache && cached(&server).as_ref() == Some(&sections);
-            store(&server, &sections);
+            let unchanged = had_cache
+                && CACHE
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .as_ref()
+                    .is_some_and(|(id, old)| id == &server && old == &sections);
             if !unchanged {
-                apply_sections(w, &server, sections);
+                apply_sections(w, &server, &sections);
+                remember(server, sections);
             }
             crate::commands::app_ready();
         },
@@ -169,6 +194,7 @@ pub fn load(w: &AppWindow) {
 
 pub fn wire(w: &AppWindow) {
     let p = w.global::<HomePage>();
+    p.on_art_range(|row, start, count| request_art(row as usize, start as usize, count as usize));
     p.on_retry(crate::app::reload);
     p.on_explore(|s| {
         crate::app::navigate(Route::Explore {

@@ -302,7 +302,7 @@ export global Player {
 component Round inherits Pressable {
     in property <image> icon;
     in property <length> size: 44px;
-    in property <length> icon-size: 22px;
+    in property <length> icon-size: 24px;
     in property <bool> active;
     width: size;
     height: size;
@@ -628,6 +628,24 @@ component Prompt inherits Pressable {
     }
 }
 
+component VolumeTrack inherits Rectangle {
+    in property <bool> engaged;
+    height: 10px;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: white.with-alpha(engaged ? 0.92 : 0.60);
+    background: #16161ac9;
+    animate border-color { duration: Theme.pace; }
+    Rectangle {
+        x: 2px;
+        y: 2px;
+        height: parent.height - 4px;
+        width: (parent.width - 4px) * (Player.muted ? 0 : clamp(Player.volume / 100, 0, 1));
+        border-radius: min(self.width, self.height) / 2;
+        background: white;
+    }
+}
+
 component SeekBar inherits Rectangle {
     property <float> shown: drag.pressed ? drag-value : (Player.duration > 0 ? Player.position / Player.duration : 0);
     property <float> drag-value;
@@ -641,9 +659,11 @@ component SeekBar inherits Rectangle {
     accessible-action-decrement => { Player.skip(-10); }
     track := Rectangle {
         y: (parent.height - self.height) / 2;
-        height: drag.has-hover || drag.pressed ? 6px : 4px;
-        border-radius: 3px;
-        background: white.with-alpha(0.25);
+        height: drag.has-hover || drag.pressed ? 12px : 9px;
+        border-radius: self.height / 2;
+        border-width: 1px;
+        border-color: white.with-alpha(drag.has-hover ? 0.82 : 0.48);
+        background: #16161ac9;
         clip: true;
         animate height { duration: Theme.pace; }
         for s in Player.spans: Rectangle {
@@ -654,7 +674,7 @@ component SeekBar inherits Rectangle {
         Rectangle {
             x: 0;
             width: parent.width * clamp(root.shown, 0, 1);
-            border-radius: 3px;
+            border-radius: min(self.width, self.height) / 2;
             background: Theme.primary;
         }
         for t in Player.ticks: Rectangle {
@@ -662,15 +682,6 @@ component SeekBar inherits Rectangle {
             width: 2px;
             background: black.with-alpha(0.7);
         }
-    }
-    Rectangle {
-        x: parent.width * clamp(root.shown, 0, 1) - self.width / 2;
-        y: (parent.height - self.height) / 2;
-        width: drag.has-hover || drag.pressed ? 14px : 0;
-        height: self.width;
-        border-radius: self.width / 2;
-        background: white;
-        animate width { duration: Theme.pace; }
     }
     if drag.has-hover || drag.pressed: Rectangle {
         property <float> at: clamp(drag.mouse-x / root.width, 0, 1);
@@ -1445,9 +1456,11 @@ component BookSeekBar inherits Rectangle {
     accessible-action-decrement => { Player.book-seek(Player.book-at - 30); }
     Rectangle {
         y: (parent.height - self.height) / 2;
-        height: drag.has-hover || drag.pressed ? 8px : 6px;
-        border-radius: 4px;
-        background: white.with-alpha(0.2);
+        height: drag.has-hover || drag.pressed ? 12px : 9px;
+        border-radius: self.height / 2;
+        border-width: 1px;
+        border-color: white.with-alpha(drag.has-hover ? 0.82 : 0.48);
+        background: #16161ac9;
         clip: true;
         animate height { duration: Theme.pace; }
         Rectangle {
@@ -1464,15 +1477,6 @@ component BookSeekBar inherits Rectangle {
                 background: black.with-alpha(0.55);
             }
         }
-    }
-    Rectangle {
-        x: parent.width * clamp(root.shown, 0, 1) - self.width / 2;
-        y: (parent.height - self.height) / 2;
-        width: drag.has-hover || drag.pressed ? 14px : 0;
-        height: self.width;
-        border-radius: self.width / 2;
-        background: white;
-        animate width { duration: Theme.pace; }
     }
     if drag.has-hover || drag.pressed: Rectangle {
         property <float> at: clamp(drag.mouse-x / root.width, 0, 1);
@@ -1793,19 +1797,8 @@ component BookView inherits Rectangle {
                         accessible-value-maximum: 100;
                         accessible-action-increment => { Player.action("volume-up"); }
                         accessible-action-decrement => { Player.action("volume-down"); }
-                        Rectangle {
-                            y: (parent.height - self.height) / 2;
-                            height: 4px;
-                            border-radius: 2px;
-                            background: white.with-alpha(0.25);
-                            Rectangle {
-                                x: 0;
-                                width: parent.width * (Player.muted ? 0 : clamp(Player.volume / 100, 0, 1));
-                                border-radius: 2px;
-                                background: white;
-                            }
-                        }
-                        TouchArea {
+                        VolumeTrack { y: (parent.height - self.height) / 2; engaged: book-volume.has-hover || book-volume.pressed; }
+                        book-volume := TouchArea {
                             mouse-cursor: pointer;
                             clicked => { Player.set-volume(clamp(self.mouse-x / parent.width, 0, 1) * 100); }
                             moved => {
@@ -2057,13 +2050,14 @@ export component PlayerWindow inherits Window {
             height: 96px;
             opacity: Player.bars ? 1 : 0;
             visible: !Player.mini || Player.bars;
-            animate opacity { duration: 220ms; }
+            animate opacity { duration: Theme.reduce-motion ? 0ms : 220ms; }
             background: @linear-gradient(180deg, black.with-alpha(0.7) 0%, transparent 100%);
             HorizontalLayout {
                 padding: 20px;
                 padding-top: 16px;
                 spacing: 12px;
                 Round {
+                    y: (parent.height - self.height) / 2;
                     icon: Icons.arrow-left;
                     label: @tr("Back");
                     clicked => { Player.stop(); }
@@ -2145,10 +2139,10 @@ export component PlayerWindow inherits Window {
         // Bottom bar: seek bar, then the controls.
         Rectangle {
             y: parent.height - self.height;
-            height: Player.mini ? 90px : 150px;
+            height: Player.mini ? 90px : 188px;
             opacity: Player.bars ? 1 : 0;
-            animate opacity { duration: 220ms; }
-            background: @linear-gradient(0deg, black.with-alpha(0.8) 0%, transparent 100%);
+            animate opacity { duration: Theme.reduce-motion ? 0ms : 220ms; }
+            background: @linear-gradient(0deg, black.with-alpha(0.88) 0%, black.with-alpha(0.57) 60%, transparent 100%);
             VerticalLayout {
                 padding-left: Player.mini ? 12px : 28px;
                 padding-right: Player.mini ? 12px : 28px;
@@ -2156,41 +2150,50 @@ export component PlayerWindow inherits Window {
                 alignment: end;
                 spacing: 6px;
                 if !Player.mini: HorizontalLayout {
-                    spacing: 14px;
+                    spacing: 16px;
                     Text {
                         text: Player.position-text;
                         color: white;
-                        font-size: Theme.text-xs;
-                        font-weight: 600;
+                        font-size: 19px;
+                        font-weight: 700;
                         vertical-alignment: center;
-                        min-width: 52px;
                     }
-                    SeekBar {
+                    Text {
+                        text: Player.chapter;
+                        color: white.with-alpha(0.78);
+                        overflow: elide;
                         horizontal-stretch: 1;
+                        min-width: 0;
+                        vertical-alignment: center;
+                        horizontal-alignment: center;
+                        font-size: Theme.text-base;
+                        font-weight: 600;
                     }
                     Text {
                         text: Player.remaining-text;
-                        color: white.with-alpha(0.8);
-                        font-size: Theme.text-xs;
-                        font-weight: 600;
+                        color: white.with-alpha(0.9);
+                        font-size: 19px;
+                        font-weight: 700;
                         vertical-alignment: center;
-                        horizontal-alignment: right;
-                        min-width: 52px;
                     }
                 }
+                if !Player.mini: SeekBar { }
                 HorizontalLayout {
                     spacing: 4px;
                     if Player.has-previous && !Player.mini: Round {
+                        y: (parent.height - self.height) / 2;
                         icon: Icons.skip-back;
                         label: @tr("Previous episode");
                         clicked => { Player.previous(); }
                     }
                     if !Player.mini: Round {
+                        y: (parent.height - self.height) / 2;
                         icon: Icons.rotate-ccw;
                         label: @tr("Back 10 seconds");
                         clicked => { Player.skip(-10); }
                     }
                     Round {
+                        y: (parent.height - self.height) / 2;
                         icon: Player.paused ? Icons.play-filled : Icons.pause-filled;
                         size: 52px;
                         icon-size: 28px;
@@ -2198,22 +2201,25 @@ export component PlayerWindow inherits Window {
                         clicked => { Player.toggle-pause(); }
                     }
                     if !Player.mini: Round {
+                        y: (parent.height - self.height) / 2;
                         icon: Icons.rotate-cw;
                         label: @tr("Forward 10 seconds");
                         clicked => { Player.skip(10); }
                     }
                     if Player.has-next && !Player.mini: Round {
+                        y: (parent.height - self.height) / 2;
                         icon: Icons.skip-forward;
                         label: @tr("Next episode");
                         clicked => { Player.next(); }
                     }
                     if !Player.mini: Round {
+                        y: (parent.height - self.height) / 2;
                         icon: Player.muted || Player.volume <= 0 ? Icons.volume-x : Icons.volume-2;
                         label: Player.muted ? @tr("Unmute") : @tr("Mute");
                         clicked => { Player.toggle-mute(); }
                     }
                     if !Player.mini: vol := Rectangle {
-                        width: 100px;
+                        width: 112px;
                         accessible-role: slider;
                         accessible-label: @tr("Volume");
                         accessible-value: round(Player.volume);
@@ -2221,29 +2227,7 @@ export component PlayerWindow inherits Window {
                         accessible-value-maximum: 100;
                         accessible-action-increment => { Player.action("volume-up"); }
                         accessible-action-decrement => { Player.action("volume-down"); }
-                        property <float> level: Player.muted ? 0 : clamp(Player.volume / 100, 0, 1);
-                        Rectangle {
-                            y: (parent.height - self.height) / 2;
-                            height: vol-touch.has-hover || vol-touch.pressed ? 5px : 4px;
-                            border-radius: 2.5px;
-                            background: white.with-alpha(0.24);
-                            animate height { duration: Theme.pace; }
-                            Rectangle {
-                                x: 0;
-                                width: parent.width * vol.level;
-                                border-radius: 2.5px;
-                                background: white;
-                            }
-                        }
-                        Rectangle {
-                            x: parent.width * vol.level - self.width / 2;
-                            y: (parent.height - self.height) / 2;
-                            width: vol-touch.has-hover || vol-touch.pressed ? 12px : 0;
-                            height: self.width;
-                            border-radius: self.width / 2;
-                            background: white;
-                            animate width { duration: Theme.pace; }
-                        }
+                        VolumeTrack { y: (parent.height - self.height) / 2; engaged: vol-touch.has-hover || vol-touch.pressed; }
                         vol-touch := TouchArea {
                             mouse-cursor: pointer;
                             changed has-hover => { Player.hovered = max(0, Player.hovered + (self.has-hover ? 1 : -1)); }
@@ -2255,17 +2239,8 @@ export component PlayerWindow inherits Window {
                             }
                         }
                     }
-                    if !Player.mini && Player.chapter != "": Text {
-                        text: Player.chapter;
-                        vertical-alignment: center;
-                        color: white.with-alpha(0.6);
-                        font-size: Theme.text-sm;
-                        overflow: elide;
-                        min-width: 0;
-                        horizontal-stretch: 1;
-                    }
                     Rectangle {
-                        horizontal-stretch: Player.chapter != "" && !Player.mini ? 0 : 1;
+                        horizontal-stretch: 1;
                     }
                     if !Player.mini && Player.method != "": res := Pressable {
                         y: (parent.height - self.height) / 2;
@@ -2307,18 +2282,21 @@ export component PlayerWindow inherits Window {
                         }
                     }
                     if !Player.mini && Player.audio.length > 1: Round {
+                        y: (parent.height - self.height) / 2;
                         icon: Icons.audio-lines;
                         label: @tr("Audio");
                         active: Player.menu == "audio";
                         clicked => { Player.menu = Player.menu == "audio" ? "" : "audio"; }
                     }
                     if !Player.mini: Round {
+                        y: (parent.height - self.height) / 2;
                         icon: Icons.subtitles;
                         label: @tr("Subtitles");
                         active: Player.menu == "subtitles";
                         clicked => { Player.menu = Player.menu == "subtitles" ? "" : "subtitles"; }
                     }
                     if !Player.mini: Round {
+                        y: (parent.height - self.height) / 2;
                         icon: Icons.gauge;
                         label: @tr("Speed");
                         active: Player.menu == "speed" || abs(Player.speed - 1) > 0.001;
@@ -2328,6 +2306,7 @@ export component PlayerWindow inherits Window {
                 }
                     }
                     if !Player.mini: Round {
+                        y: (parent.height - self.height) / 2;
                         icon: Icons.moon;
                         label: Player.sleep-kind == "time" ? @tr("Sleep timer, {} left", Player.sleep-left) : @tr("Sleep timer");
                         active: Player.menu == "sleep" || Player.sleep-kind != "off";
@@ -2337,29 +2316,34 @@ export component PlayerWindow inherits Window {
                 }
                     }
                     if !Player.mini: Round {
+                        y: (parent.height - self.height) / 2;
                         icon: Icons.rectangle-horizontal;
                         label: @tr("Picture");
                         active: Player.menu == "picture";
                         clicked => { Player.menu = Player.menu == "picture" ? "" : "picture"; }
                     }
                     if !Player.mini: Round {
+                        y: (parent.height - self.height) / 2;
                         icon: Icons.info;
                         label: @tr("Stats");
                         active: Player.stats-open;
                         clicked => { Player.action("stats"); }
                     }
                     if !Player.mini: Round {
+                        y: (parent.height - self.height) / 2;
                         icon: Icons.keyboard;
                         label: @tr("Keyboard shortcuts");
                         active: Player.help-open;
                         clicked => { Player.help-open = !Player.help-open; }
                     }
                     Round {
+                        y: (parent.height - self.height) / 2;
                         icon: Icons.picture-in-picture-2;
                         label: Player.mini ? @tr("Leave the mini player") : @tr("Mini player");
                         clicked => { Player.action("mini"); }
                     }
                     Round {
+                        y: (parent.height - self.height) / 2;
                         icon: Player.fullscreen ? Icons.minimize : Icons.maximize;
                         label: Player.fullscreen ? @tr("Exit full screen") : @tr("Full screen");
                         clicked => { Player.toggle-fullscreen(); }

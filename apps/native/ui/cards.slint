@@ -241,6 +241,19 @@ export component PosterCard inherits Rectangle {
 // row has one (`link`), as the web app's "explore all".
 export component MediaRow inherits VerticalLayout {
     in property <Section> section;
+    in property <bool> lazy;
+    callback request-art(int, int);
+    property <length> pitch: section.wide ? 304px : 176px;
+    property <bool> nearby: lazy && self.absolute-position.y < WindowBounds.height + 320px
+        && self.absolute-position.y + self.height > -160px;
+    property <int> first: max(0, floor(-flick.content-x / pitch) - 1);
+    property <int> count: ceil(flick.width / pitch) + 3;
+    function load-visible() { if (nearby && flick.width > 0px) { root.request-art(first, count); } }
+    init => { root.load-visible(); }
+    changed nearby => { root.load-visible(); }
+    changed first => { root.load-visible(); }
+    changed count => { root.load-visible(); }
+    changed section => { root.load-visible(); }
     callback open-all(Section);
     callback near-end(Section);
     // Smooth animation applies only to arrow-button paging; dragging stays 1:1 with the pointer.
@@ -250,8 +263,8 @@ export component MediaRow inherits VerticalLayout {
     accessible-label: section.title;
 
     HorizontalLayout {
-        height: 32px;
-        spacing: 4px;
+        height: 40px;
+        spacing: 8px;
         title := Pressable {
             enabled: section.link;
             cursor: section.link ? MouseCursor.pointer : MouseCursor.default;
@@ -299,9 +312,12 @@ export component MediaRow inherits VerticalLayout {
         Rectangle {
             horizontal-stretch: 1;
         }
-        IconButton {
+        if flick.content-width > flick.width + 1px: IconButton {
             icon: Icons.chevron-left;
-            size: 32px;
+            size: 40px;
+            icon-size: 23px;
+            tint: Theme.foreground;
+            filled: true;
             label: @tr("Scroll left");
             enabled: flick.content-x < 0;
             clicked => {
@@ -309,9 +325,12 @@ export component MediaRow inherits VerticalLayout {
                 flick.content-x = min(0px, flick.content-x + flick.width * 0.85);
             }
         }
-        IconButton {
+        if flick.content-width > flick.width + 1px: IconButton {
             icon: Icons.chevron-right;
-            size: 32px;
+            size: 40px;
+            icon-size: 23px;
+            tint: Theme.foreground;
+            filled: true;
             label: @tr("Scroll right");
             enabled: flick.content-x > flick.width - flick.content-width;
             clicked => {
