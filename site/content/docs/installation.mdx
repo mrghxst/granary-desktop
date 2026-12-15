@@ -7,7 +7,6 @@ description: Requirements, the per-user installer, updates and uninstalling.
 
 - Windows 11 x64 with a CPU that supports AVX2 (x86-64-v3): Intel Haswell (2013), AMD Excavator or Zen, or later.
 - A GPU with Direct3D 11 video decoding.
-- The WebView2 runtime. It comes with Windows 11, and the installer downloads it if it is missing.
 
 ## Install
 
@@ -16,7 +15,7 @@ description: Requirements, the per-user installer, updates and uninstalling.
 2. Check the hash in PowerShell and compare it with the `.sha256` file:
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\Granary_0.8.3_x64-setup.exe
+   Get-FileHash -Algorithm SHA256 .\Granary_2.0.0_x64-setup.exe
    ```
 
 3. Run the installer. It installs for your user only, so you need no administrator rights.
@@ -31,7 +30,7 @@ description: Requirements, the per-user installer, updates and uninstalling.
 
 ## Updates
 
-Granary updates itself since version 0.7.0:
+Choose Stable in Settings for regular releases or Beta to include prereleases.
 
 1. It looks for a new version in the background, downloads it and checks it against Granary's signing key.
 2. **Restart to update** then appears in the sidebar and under **About → Updates**. Nothing is installed until you
@@ -43,7 +42,7 @@ for updates** still works. Versions up to 0.6.1 have no updater, so install the 
 
 ## Uninstall
 
-Use **Settings → Apps → Granary** in Windows. Tick **Delete the application data** to also remove settings, logs and
+Use **Settings → Apps → Granary** in Windows. Tick **Also delete settings and local app data** to remove settings, logs and
 the shader cache. Saved sign-ins are in Windows Credential Manager; remove them with **Remove** on Granary's start
 screen.
 

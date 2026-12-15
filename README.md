@@ -102,8 +102,7 @@ For playback, that means:
 
 ## Install
 
-You need Windows 11 x64 with an AVX2 CPU (Intel Haswell, AMD Zen or later), a GPU with D3D11 video decoding, and the
-WebView2 runtime. WebView2 comes with Windows 11, and the installer downloads it if it is missing.
+You need Windows 11 x64 with an AVX2 CPU (Intel Haswell, AMD Zen or later) and a GPU with D3D11 video decoding.
 
 1. Download `Granary_<version>_x64-setup.exe` and its `.sha256` from the
    [releases page](https://github.com/mrghxst/granary-desktop/releases) and check the hash:
@@ -118,10 +117,10 @@ After that, Granary updates itself. New versions download in the background, are
 key, and install when you click Restart to update (in the sidebar or on the About page). You can turn this off in
 Settings → General. Versions up to 0.6.1 have no updater, so they need the next installer once.
 
-To uninstall, use Settings → Apps → Granary in Windows. Tick "Delete the application data" to also remove settings,
+To uninstall, use Settings → Apps → Granary in Windows. Tick "Also delete settings and local app data" to remove settings,
 logs and the shader cache.
 
-> Status: public beta, and the installer is not code-signed. I use Granary with my own server, but it has not been
+> The Windows installer is unsigned. I use Granary with my own server, but it has not been
 > tried on many displays and receivers yet. OLED desktop monitors, VRR, Dolby Vision remuxes and bitstream passthrough
 > still need more hands-on testing; see [`MANUAL_TEST_CHECKLIST.md`](MANUAL_TEST_CHECKLIST.md).
 > [Bug reports are welcome](https://github.com/mrghxst/granary-desktop/issues). Please attach the file from About →
@@ -174,13 +173,13 @@ cd site; pnpm install; pnpm dev
 ## Architecture
 
 ```
-┌──────────────────────── Granary main window (Tauri 2) ────────────────────────┐
-│  WebView2 (React UI, transparent while playing)    ← controls, menus, library │
+┌──────────────────────── Granary main window (Slint) ─────────────────────────┐
+│  Native library and player overlay                 ← controls, menus, library │
 │  ─────────────────────────────────────────────────────────────────────────────│
 │  GranaryVideo child window  ← libmpv renders here (gpu-next, D3D11 swapchain) │
 └───────────────────────────────────────────────────────────────────────────────┘
-        ▲ typed Tauri commands / events (no tokens)
-┌───────┴────────────── Rust host (apps/desktop/src-tauri) ─────────────────────┐
+        ▲ commands / events (no tokens)
+┌───────┴────────────── Rust host (apps/native/src) ────────────────────────────┐
 │ silo.rs / catalog.rs ── crates/silo-api ── HTTPS ──► media server             │
 │ playback/ host · controller · relay (127.0.0.1) ── crates/player ── libmpv    │
 │ crates/display ── HDR / refresh / DXGI luminance / restore marker             │
@@ -190,7 +189,8 @@ cd site; pnpm install; pnpm dev
 
 | Path                                 | What                                                              |
 | ------------------------------------ | ----------------------------------------------------------------- |
-| [`apps/desktop`](apps/desktop)       | Tauri app: React UI (`src/`) and Rust host (`src-tauri/`)         |
+| [`apps/native`](apps/native)         | Granary 2 native Windows app and Slint interface                  |
+| [`apps/desktop`](apps/desktop)       | Legacy client and shared Windows installer configuration          |
 | [`crates/player`](crates/player)     | libmpv wrapper, option layering, state machine, seek previews     |
 | [`crates/display`](crates/display)   | HDR, SDR white, refresh rate, DXGI luminance, restore marker      |
 | [`crates/silo-api`](crates/silo-api) | Typed server client, credential store, events socket, mock server |

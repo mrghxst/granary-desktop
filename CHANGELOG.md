@@ -5,6 +5,16 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-15
+
+Granary 2 brings the native Windows interface, SiloServer libraries and playback, audiobook chapters and separate stable and beta update channels to the stable release.
+
+### Changed
+
+- Reduce startup delay when Windows declines HDR on battery. In Auto mode, use 120 Hz for smoother 23.976 fps video when 119.88 Hz is unavailable and audio can be resampled.
+- Use the Fast rendering profile for 4K video in Auto mode on integrated GPUs running on battery. Explicit quality preferences and custom mpv configurations still take precedence.
+- Align the Windows setup, update and removal screens. Simplify the folder selection, license and completion steps.
+
 ## [2.0.0-beta.10] - 2026-12-15
 
 ### Changed

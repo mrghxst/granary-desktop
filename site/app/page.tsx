@@ -95,7 +95,7 @@ function Hero() {
             className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs text-white/70 backdrop-blur hover:border-white/25"
           >
             <span className="anim-pulse size-1.5 rounded-full bg-white" />
-            Public beta · Windows 11 · compatible with Silo media servers
+            Granary 2 · Windows 11 · compatible with Silo media servers
             <ArrowRight className="size-3" />
           </a>
         </Reveal>
@@ -521,8 +521,8 @@ function Cta() {
         </h2>
         <p className="mx-auto mt-4 max-w-md text-white/50">
           Free and open source under the AGPL, for Windows 11 x64. It installs
-          for your user without admin rights. It is a public beta and not
-          code-signed, so Windows SmartScreen warns you once.
+          for your user without admin rights. The installer is unsigned,
+          so Windows SmartScreen may show a warning.
         </p>
         <div className="mt-10 flex flex-wrap justify-center gap-3">
           <a
