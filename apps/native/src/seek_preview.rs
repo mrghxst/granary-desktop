@@ -1,7 +1,6 @@
-//! Seek-bar previews in the player (the WebView build's `previews.ts` and `useLocalPreview.ts`): Seekr tiles when the
-//! user saved a key and Seekr knows the title (ADR-0011), otherwise frames decoded from the file itself (ADR-0009,
-//! `playback::preview`). Server trickplay is not offered: the owner does not generate it (2026-11-16).
-//! shortcut: Seekr is tried before local whatever order Settings lists, upgrade when someone reorders the sources.
+//! Seek-bar previews in the player (the WebView build's `previews.ts` and `useLocalPreview.ts`): tries the
+//! enabled preview sources (`seekr` tiles, `local` frame decoding) in the order saved in Settings (ADR-0009,
+//! ADR-0011). Server trickplay is not offered: the owner does not generate it (2026-11-16).
 use crate::app::ctx;
 use crate::seekr::SeekrTrack;
 use slint::{Rgba8Pixel, SharedPixelBuffer};
@@ -118,6 +117,23 @@ fn bands(img: &image::RgbaImage) -> Option<(Pixels, Pixels)> {
     Some((band(0), band(h - strip)))
 }
 
+/// Active client-side preview providers (`seekr` and/or `local`) in the order configured in Settings.
+fn ordered_providers(player: &crate::settings::PlayerSettings) -> Vec<&'static str> {
+    if !player.seek_previews {
+        return Vec::new();
+    }
+    player
+        .preview_sources
+        .iter()
+        .filter(|s| s.enabled)
+        .filter_map(|s| match s.id.as_str() {
+            "seekr" => Some("seekr"),
+            "local" => Some("local"),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Ambient letterbox (UI thread, on every player state): while `on`, the bands show the picture of the current
 /// spot, asked for every [`AMBIENT_STEP`] seconds of video.
 pub fn ambient(position: f64, on: bool) {
@@ -131,12 +147,15 @@ pub fn ambient(position: f64, on: bool) {
     if AMBIENT.with(|a| a.replace(Some(spot))) == Some(spot) {
         return;
     }
-    let seekr = LIVE.with(|l| l.borrow().seekr.clone());
+    let providers = ordered_providers(&ctx().state::<crate::settings::SettingsStore>().current().player);
+    let seekr_first = providers.first() == Some(&"seekr");
+    let local_on = providers.contains(&"local");
+    let seekr = seekr_first.then(|| LIVE.with(|l| l.borrow().seekr.clone())).flatten();
     let at = spot as f64 * AMBIENT_STEP;
     crate::shim::async_runtime::spawn(async move {
         let frame = match seekr {
             Some(t) => seekr_tile(&t, at).await,
-            None => {
+            None if local_on => {
                 let reply = crate::playback::preview::player_preview_want(
                     ctx().app.clone(),
                     ctx().state(),
@@ -148,6 +167,7 @@ pub fn ambient(position: f64, on: bool) {
                 let url = reply.ok().flatten().and_then(|r| r.url.or(r.near.map(|n| n.url)));
                 url.as_deref().and_then(decode_rgba)
             }
+            None => None,
         };
         let Some((top, bottom)) = frame.as_ref().and_then(bands) else {
             return;
@@ -182,6 +202,13 @@ pub fn want(seconds: f64, duration: f64) {
     let Some(item) = crate::player::playing_id() else {
         return;
     };
+    let providers = ordered_providers(&ctx().state::<crate::settings::SettingsStore>().current().player);
+    if providers.is_empty() {
+        return;
+    }
+    let seekr_on = providers.contains(&"seekr");
+    let local_on = providers.contains(&"local");
+    let local_first = providers.first() == Some(&"local");
     let server = ctx().server();
     let (seq, seekr, ask_seekr) = LIVE.with(|l| {
         let mut l = l.borrow_mut();
@@ -192,7 +219,7 @@ pub fn want(seconds: f64, duration: f64) {
             };
         }
         l.seq += 1;
-        let ask = !l.seekr_asked && duration >= 1.0;
+        let ask = seekr_on && !local_first && !l.seekr_asked && duration >= 1.0;
         l.seekr_asked |= ask;
         (l.seq, l.seekr.clone(), ask)
     });
@@ -221,38 +248,44 @@ pub fn want(seconds: f64, duration: f64) {
             }
         });
     }
-    match seekr {
-        Some(track) => crate::shim::async_runtime::spawn(async move {
-            if let Some(tile) = seekr_tile(&track, seconds).await {
-                show(seq, pixels(&tile));
-            }
-        }),
-        None => crate::shim::async_runtime::spawn(async move {
-            let reply = crate::playback::preview::player_preview_want(
-                ctx().app.clone(),
-                ctx().state(),
-                ctx().state(),
-                seconds,
-                Some(seq),
-            )
-            .await;
-            let Ok(Some(r)) = reply else { return };
-            let (generation, key) = (r.generation, r.key);
-            let url = r.url.or(r.near.map(|n| n.url));
-            let _ = slint::invoke_from_event_loop(move || {
-                LIVE.with(|l| {
-                    let mut l = l.borrow_mut();
-                    if l.seq == seq {
-                        l.generation = Some(generation);
-                        l.key = key;
-                    }
-                });
+    let use_seekr = seekr_on && !local_first;
+    match (use_seekr, seekr) {
+        (true, Some(track)) => {
+            crate::shim::async_runtime::spawn(async move {
+                if let Some(tile) = seekr_tile(&track, seconds).await {
+                    show(seq, pixels(&tile));
+                }
             });
-            if let Some(px) = url.as_deref().and_then(decode_data_url) {
-                show(seq, px);
-            }
-        }),
-    };
+        }
+        _ if local_on => {
+            crate::shim::async_runtime::spawn(async move {
+                let reply = crate::playback::preview::player_preview_want(
+                    ctx().app.clone(),
+                    ctx().state(),
+                    ctx().state(),
+                    seconds,
+                    Some(seq),
+                )
+                .await;
+                let Ok(Some(r)) = reply else { return };
+                let (generation, key) = (r.generation, r.key);
+                let url = r.url.or(r.near.map(|n| n.url));
+                let _ = slint::invoke_from_event_loop(move || {
+                    LIVE.with(|l| {
+                        let mut l = l.borrow_mut();
+                        if l.seq == seq {
+                            l.generation = Some(generation);
+                            l.key = key;
+                        }
+                    });
+                });
+                if let Some(px) = url.as_deref().and_then(decode_data_url) {
+                    show(seq, px);
+                }
+            });
+        }
+        _ => {}
+    }
 }
 
 /// A local frame finished decoding (`player://preview`): shown when it is the one the pointer waits for.
@@ -331,6 +364,34 @@ mod tests {
         assert!(px(&top, 7).r > px(&top, 0).r);
         assert_eq!(px(&bottom, 0).b, 255);
         assert!(bands(&image::RgbaImage::new(4, 1)).is_none());
+    }
+
+    #[test]
+    fn ordered_providers_respects_saved_order_and_enabled_flags() {
+        use crate::settings::{PlayerSettings, PreviewSource};
+        let mut p = PlayerSettings {
+            seek_previews: true,
+            preview_sources: vec![
+                PreviewSource {
+                    id: "local".into(),
+                    enabled: true,
+                },
+                PreviewSource {
+                    id: "seekr".into(),
+                    enabled: true,
+                },
+                PreviewSource {
+                    id: "server".into(),
+                    enabled: true,
+                },
+            ],
+            ..PlayerSettings::default()
+        };
+        assert_eq!(ordered_providers(&p), vec!["local", "seekr"]);
+        p.preview_sources[0].enabled = false;
+        assert_eq!(ordered_providers(&p), vec!["seekr"]);
+        p.seek_previews = false;
+        assert!(ordered_providers(&p).is_empty());
     }
 
     #[test]

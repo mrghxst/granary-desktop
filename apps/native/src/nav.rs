@@ -163,7 +163,10 @@ impl History {
             }
             last.scroll = scroll;
         }
-        if route.top_level() {
+        if matches!(route, Route::Home) {
+            // Home is the root of navigation: never stack Settings or another page underneath it.
+            self.stack.clear();
+        } else if route.top_level() {
             let keep = self.stack.pop();
             self.stack.clear();
             if let Some(k) = keep.filter(|k| k.route.top_level() && k.route != route) {
@@ -243,6 +246,16 @@ mod tests {
         h.push(Route::Requests, 0.0);
         assert!(h.can_back());
         assert_eq!(h.back().unwrap().route, Route::Calendar);
+    }
+
+    #[test]
+    fn home_is_always_the_root_with_no_back_step() {
+        let mut h = History::default();
+        h.reset(Route::Settings);
+        h.push(Route::Home, 0.0);
+        assert_eq!(h.current(), Some(&Route::Home));
+        assert!(!h.can_back());
+        assert!(h.back().is_none());
     }
 
     #[test]

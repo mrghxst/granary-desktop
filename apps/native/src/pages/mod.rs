@@ -121,7 +121,11 @@ pub fn wire(w: &AppWindow) {
 
     let weak = w.as_weak();
     w.on_key(move |e| {
-        if e.modifiers.alt && e.text.starts_with(char::from(slint::platform::Key::LeftArrow)) {
+        if e.modifiers.alt
+            && e.text.starts_with(char::from(slint::platform::Key::LeftArrow))
+            && let Some(w) = weak.upgrade()
+            && w.global::<Nav>().get_can_back()
+        {
             crate::app::back();
             return true;
         }
@@ -163,7 +167,7 @@ pub fn wire(w: &AppWindow) {
             },
             _ => return,
         };
-        if matches!(route, Route::Servers | Route::Profiles { .. }) {
+        if matches!(route, Route::Home | Route::Servers | Route::Profiles { .. }) {
             crate::app::navigate_reset(route);
         } else {
             crate::app::navigate(route);

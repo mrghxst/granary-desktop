@@ -72,10 +72,10 @@ component DayButton inherits Pressable {
     clicked => { Agenda.pick(day.date); }
     Rectangle {
         border-radius: 12px;
-        border-width: day.today && !on ? 1px : 0;
-        border-color: Theme.border;
-        background: on ? Theme.foreground : day.today || root.hovered ? Theme.surface-hover : transparent;
-        animate background { duration: Theme.pace; }
+        border-width: 1px;
+        border-color: on ? Theme.foreground : day.today || root.hovered ? Theme.border-strong : Theme.border-subtle;
+        background: on ? Theme.foreground : root.pressed ? Theme.surface-raised : day.today || root.hovered ? Theme.surface-hover : Theme.surface.with-alpha(0.6);
+        animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
         VerticalLayout {
             alignment: center;
             spacing: 2px;

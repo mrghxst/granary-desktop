@@ -62,7 +62,7 @@ export global Connect {
     // Profiles
     in property <bool> profiles-loading;
     in property <[ProfileRow]> profiles;
-    in property <string> pin-for;
+    in-out property <string> pin-for;
     in property <string> pin-name;
     in property <bool> profile-busy;
     callback pick(ProfileRow);
@@ -226,15 +226,21 @@ export component ServersPage inherits Centered {
     }
     HorizontalLayout {
         alignment: center;
-        spacing: 8px;
+        spacing: 10px;
         Button {
             text: @tr("Settings");
-            variant: "ghost";
+            variant: "secondary";
+            pill: true;
+            has-icon: true;
+            icon: Icons.settings;
             clicked => { Connect.settings(); }
         }
         Button {
             text: @tr("About");
-            variant: "ghost";
+            variant: "secondary";
+            pill: true;
+            has-icon: true;
+            icon: Icons.info;
             clicked => { Connect.about(); }
         }
     }
@@ -398,27 +404,30 @@ component ProfileTile inherits Pressable {
     in property <ProfileRow> p;
     in property <bool> chosen;
     label: p.name;
-    width: 150px;
-    height: 180px;
+    width: 176px;
+    height: 212px;
     accessible-checked: chosen;
     Rectangle {
-        border-radius: Theme.radius;
-        background: root.hovered ? Theme.surface-hover : Theme.card;
-        border-width: 1px;
+        border-radius: Theme.radius-lg;
+        background: root.pressed ? Theme.surface-raised : root.hovered ? Theme.surface-hover : Theme.card;
+        border-width: root.chosen ? 2px : 1px;
         border-color: root.chosen ? Theme.ring : root.hovered ? Theme.border-strong : Theme.border;
-        animate background, border-color { duration: Theme.pace; }
+        animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
         VerticalLayout {
-            padding: 16px;
-            spacing: 10px;
+            padding: 20px;
+            spacing: 12px;
             alignment: center;
             HorizontalLayout {
                 alignment: center;
                 Rectangle {
-                    width: 80px;
-                    height: 80px;
-                    border-radius: 40px;
+                    width: 88px;
+                    height: 88px;
+                    border-radius: 44px;
                     background: Theme.surface-raised;
+                    border-width: 2px;
+                    border-color: root.chosen ? Theme.primary : root.hovered ? Theme.foreground.with-alpha(0.4) : white.with-alpha(0.1);
                     clip: true;
+                    animate border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
                     if root.p.has-avatar: Image {
                         source: root.p.avatar;
                         image-fit: cover;
@@ -438,14 +447,25 @@ component ProfileTile inherits Pressable {
                 horizontal-alignment: center;
                 overflow: elide;
                 font-weight: 600;
-                font-size: Theme.text-sm;
+                font-size: Theme.text-base;
                 color: Theme.foreground;
             }
-            Text {
-                text: (root.p.kids ? @tr("Kids") : "") + (root.p.kids && root.p.locked ? " · " : "") + (root.p.locked ? @tr("PIN") : "");
-                horizontal-alignment: center;
-                font-size: Theme.text-xs;
-                color: Theme.muted-foreground;
+            if root.p.kids || root.p.locked: HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 22px;
+                    width: tag-t.preferred-width + 16px;
+                    border-radius: 11px;
+                    background: Theme.secondary;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    tag-t := Text {
+                        text: (root.p.kids ? @tr("Kids") : "") + (root.p.kids && root.p.locked ? " · " : "") + (root.p.locked ? @tr("PIN") : "");
+                        font-size: 11px;
+                        font-weight: 600;
+                        color: Theme.muted-foreground;
+                    }
+                }
             }
         }
     }
@@ -453,70 +473,114 @@ component ProfileTile inherits Pressable {
         target-width: parent.width;
         target-height: parent.height;
         shown: root.has-focus;
-        radius: Theme.radius;
+        radius: Theme.radius-lg;
     }
 }
 
-export component ProfilesPage inherits Centered {
-    column-width: 820px;
-    HorizontalLayout {
-        alignment: start;
-        Button {
-            text: @tr("Servers");
-            variant: "ghost";
-            has-icon: true;
-            icon: Icons.arrow-left;
-            clicked => { Connect.back-to-servers(); }
-        }
+export component ProfilesPage inherits Rectangle {
+    // Top-left back-to-servers pill anchored cleanly in the page chrome, independent of the centered picker.
+    Button {
+        x: 28px;
+        y: 20px;
+        text: @tr("Servers");
+        variant: "secondary";
+        pill: true;
+        has-icon: true;
+        icon: Icons.arrow-left;
+        clicked => { Connect.back-to-servers(); }
     }
-    Heading {
-        text: @tr("Who is watching?");
-        font-size: Theme.text-3xl;
-        horizontal-alignment: center;
-    }
-    if Connect.profiles-loading: HorizontalLayout {
-        alignment: center;
-        Spinner { }
-    }
-    HorizontalLayout {
-        alignment: center;
-        spacing: 16px;
-        for p in Connect.profiles: ProfileTile {
-            p: p;
-            chosen: Connect.pin-for == p.id;
-            enabled: !Connect.profile-busy;
-            clicked => { Connect.pick(p); }
-        }
-    }
-    if Connect.pin-for != "": HorizontalLayout {
-        alignment: center;
-        spacing: 8px;
-        pin := Field {
-            width: 220px;
-            label: @tr("PIN for {}", Connect.pin-name);
-            placeholder: @tr("PIN for {}", Connect.pin-name);
-            password: true;
-            type: InputType.number;
-            accepted(t) => {
-                if (t != "") {
-                    Connect.unlock(t);
-                    self.text = "";
+    Flickable {
+        y: 72px;
+        height: parent.height - 72px;
+        content-height: max(self.height, col.preferred-height + 64px);
+        interactive: col.preferred-height + 64px > self.height;
+        col := VerticalLayout {
+            x: (parent.width - self.width) / 2;
+            y: max(24px, (parent.height - self.preferred-height) / 2 - 24px);
+            width: min(880px, parent.width - 56px);
+            height: self.preferred-height;
+            spacing: 28px;
+            VerticalLayout {
+                spacing: 6px;
+                Heading {
+                    text: @tr("Who is watching?");
+                    font-size: Theme.text-3xl;
+                    horizontal-alignment: center;
+                }
+                if Connect.login-server != "": Muted {
+                    text: Connect.login-server;
+                    horizontal-alignment: center;
                 }
             }
-            init => { self.focus-input(); }
-        }
-        Button {
-            text: @tr("Unlock");
-            variant: "primary";
-            enabled: !Connect.profile-busy && pin.text != "";
-            clicked => {
-                Connect.unlock(pin.text);
-                pin.text = "";
+            if Connect.profiles-loading: HorizontalLayout {
+                alignment: center;
+                Spinner { size: 26px; }
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 18px;
+                for p in Connect.profiles: ProfileTile {
+                    p: p;
+                    chosen: Connect.pin-for == p.id;
+                    enabled: !Connect.profile-busy;
+                    clicked => { Connect.pick(p); }
+                }
+            }
+            if Connect.pin-for != "": HorizontalLayout {
+                alignment: center;
+                Panel {
+                    width: min(400px, parent.width);
+                    Text {
+                        text: @tr("PIN for {}", Connect.pin-name);
+                        font-size: Theme.text-sm;
+                        font-weight: 600;
+                        color: Theme.foreground;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        pin := Field {
+                            horizontal-stretch: 1;
+                            label: @tr("PIN for {}", Connect.pin-name);
+                            placeholder: @tr("PIN for {}", Connect.pin-name);
+                            password: true;
+                            type: InputType.number;
+                            accepted(t) => {
+                                if (t != "") {
+                                    Connect.unlock(t);
+                                    self.text = "";
+                                }
+                            }
+                            init => { self.focus-input(); }
+                        }
+                        Button {
+                            text: @tr("Unlock");
+                            variant: "primary";
+                            enabled: !Connect.profile-busy && pin.text != "";
+                            clicked => {
+                                Connect.unlock(pin.text);
+                                pin.text = "";
+                            }
+                        }
+                        Button {
+                            text: @tr("Cancel");
+                            variant: "secondary";
+                            enabled: !Connect.profile-busy;
+                            clicked => {
+                                Connect.pin-for = "";
+                                pin.text = "";
+                            }
+                        }
+                    }
+                }
+            }
+            if Connect.error-code != "": HorizontalLayout {
+                alignment: center;
+                Alert {
+                    width: min(520px, parent.width);
+                    text: Errors.message(Connect.error-code, Connect.error-detail);
+                    retry: false;
+                }
             }
         }
-    }
-    if Connect.error-code != "": Alert {
-        text: Errors.message(Connect.error-code, Connect.error-detail);
-        retry: false;
     }
 }

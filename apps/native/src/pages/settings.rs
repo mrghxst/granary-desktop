@@ -254,6 +254,9 @@ fn same_setting(a: &Setting, b: &Setting) -> bool {
         && a.on == b.on
         && a.enabled == b.enabled
         && a.extra == b.extra
+        && a.order == b.order
+        && a.can_up == b.can_up
+        && a.can_down == b.can_down
         && same_choices(&a.choices, &b.choices)
 }
 
@@ -631,14 +634,21 @@ fn player(r: &mut Rows, p: &Prefs, page: &Page, s: &Settings) {
         pl.seek_previews,
     );
     if pl.seek_previews {
-        // shortcut: sources switch on and off here but cannot be reordered; the saved order is kept.
-        for src in &pl.preview_sources {
+        r.heading(r.word("previewSources"), SharedString::default());
+        let total = pl.preview_sources.len();
+        for (i, src) in pl.preview_sources.iter().enumerate() {
             let (word, hint) = match src.id.as_str() {
                 "server" => ("previewSourceServer", "previewSourceServerHint"),
                 "seekr" => ("previewSourceSeekr", "previewSourceSeekrHint"),
                 _ => ("previewSourceLocal", "previewSourceLocalHint"),
             };
-            r.toggle(&format!("src:{}", src.id), word, Some(hint), src.enabled);
+            let (l, h) = (r.word(word), r.word(hint));
+            let row = r.push("source", &format!("src:{}", src.id), l, h);
+            row.on = src.enabled;
+            row.enabled = !page.busy;
+            row.order = (i + 1) as i32;
+            row.can_up = i > 0;
+            row.can_down = i + 1 < total;
             if src.id == "seekr" && src.enabled {
                 let saved = page.seekr == Some(true);
                 let state = r.word(if saved { "seekrKeySaved" } else { "seekrKeyNone" });
@@ -1260,12 +1270,30 @@ fn pressed(key: &str) {
     }
 }
 
+fn reorder_preview_source(list: &mut [crate::settings::PreviewSource], id: &str, by: i32) {
+    let Some(i) = list.iter().position(|x| x.id == id) else {
+        return;
+    };
+    let next = (i as isize + by as isize).clamp(0, list.len().saturating_sub(1) as isize) as usize;
+    if next != i {
+        list.swap(i, next);
+    }
+}
+
+fn moved(key: &str, by: i32) {
+    if let Some(id) = key.strip_prefix("src:") {
+        let id = id.to_owned();
+        change(move |s| reorder_preview_source(&mut s.player.preview_sources, &id, by));
+    }
+}
+
 pub fn wire(w: &AppWindow) {
     let p = w.global::<Prefs>();
     p.on_toggled(|k, on| toggled(&k, on));
     p.on_chosen(|k, v| chosen(&k, v.to_string()));
     p.on_entered(|k, t| entered(&k, t.to_string()));
     p.on_pressed(|k| pressed(&k));
+    p.on_moved(|k, by| moved(&k, by));
 }
 
 #[cfg(test)]
@@ -1334,6 +1362,36 @@ mod tests {
                 ("autoUpdate".into(), true),
             ]
         );
+    }
+
+    #[test]
+    fn preview_sources_reorder_within_bounds() {
+        use crate::settings::PreviewSource;
+        let mut list = vec![
+            PreviewSource {
+                id: "server".into(),
+                enabled: true,
+            },
+            PreviewSource {
+                id: "seekr".into(),
+                enabled: true,
+            },
+            PreviewSource {
+                id: "local".into(),
+                enabled: true,
+            },
+        ];
+        fn ids(l: &[crate::settings::PreviewSource]) -> Vec<&str> {
+            l.iter().map(|s| s.id.as_str()).collect()
+        }
+        reorder_preview_source(&mut list, "local", -1);
+        assert_eq!(ids(&list), vec!["server", "local", "seekr"]);
+        reorder_preview_source(&mut list, "server", -1);
+        assert_eq!(ids(&list), vec!["server", "local", "seekr"]);
+        reorder_preview_source(&mut list, "seekr", 1);
+        assert_eq!(ids(&list), vec!["server", "local", "seekr"]);
+        reorder_preview_source(&mut list, "local", 1);
+        assert_eq!(ids(&list), vec!["server", "seekr", "local"]);
     }
 
     #[test]

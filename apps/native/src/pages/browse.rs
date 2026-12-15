@@ -237,7 +237,12 @@ fn show_controls(w: &AppWindow, g: &Grid) {
             .unwrap_or_default()
     };
     let ws = w.global::<Strings>();
-    let controls = vec![
+    let toggles = vec![
+        toggle(w, "fourK", f.four_k),
+        toggle(w, "hdr", f.hdr),
+        toggle(w, "dolbyVision", f.dolby_vision),
+    ];
+    let primary: Vec<FilterControl> = vec![
         select(
             w,
             "watch",
@@ -245,9 +250,6 @@ fn show_controls(w: &AppWindow, g: &Grid) {
             (!f.watch.is_empty()).then_some(f.watch.as_str()),
             watch_label,
         ),
-        toggle(w, "fourK", f.four_k),
-        toggle(w, "hdr", f.hdr),
-        toggle(w, "dolbyVision", f.dolby_vision),
         select(w, "genre", &g.facets.genres, f.genre.as_deref(), str::to_owned),
         select(
             w,
@@ -270,6 +272,11 @@ fn show_controls(w: &AppWindow, g: &Grid) {
             f.added_days.map(|d| d.to_string()).as_deref(),
             |v| ws.invoke_added_within(v.parse().unwrap_or(0)).to_string(),
         ),
+    ]
+    .into_iter()
+    .filter(|c| c.choices.row_count() > 1)
+    .collect();
+    let more: Vec<FilterControl> = vec![
         select(
             w,
             "contentRating",
@@ -287,13 +294,13 @@ fn show_controls(w: &AppWindow, g: &Grid) {
         select(w, "country", &g.facets.countries, f.country.as_deref(), str::to_owned),
         select(w, "studio", &g.facets.studios, f.studio.as_deref(), str::to_owned),
         select(w, "network", &g.facets.networks, f.network.as_deref(), str::to_owned),
-    ];
-    // Facets the library has none of are left out.
-    let controls: Vec<FilterControl> = controls
-        .into_iter()
-        .filter(|c| c.toggle || c.choices.row_count() > 1)
-        .collect();
-    b.set_filters(ModelRc::new(VecModel::from(controls)));
+    ]
+    .into_iter()
+    .filter(|c| c.choices.row_count() > 1)
+    .collect();
+    b.set_filter_toggles(ModelRc::new(VecModel::from(toggles)));
+    b.set_filter_primary(ModelRc::new(VecModel::from(primary)));
+    b.set_filter_more(ModelRc::new(VecModel::from(more)));
     b.set_active_filters(f.active() as i32);
 }
 

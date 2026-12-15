@@ -116,20 +116,22 @@ export component PosterCard inherits Rectangle {
                     image-rendering: smooth;
                 }
                 // Play badge on thumbnails that play directly (trailers, extras, continue watching).
-                if press.hovered && (card.kind == "trailer" || card.kind == "extra" || card.wide): Rectangle {
-                    background: black.with-alpha(0.28);
+                if card.kind == "trailer" || card.kind == "extra" || card.wide: Rectangle {
+                    opacity: press.hovered ? 1 : 0;
+                    background: black.with-alpha(0.3);
+                    animate opacity { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
                     Rectangle {
-                        width: 40px;
-                        height: 40px;
-                        border-radius: 20px;
-                        background: white.with-alpha(0.92);
+                        width: 42px;
+                        height: 42px;
+                        border-radius: 21px;
+                        background: white.with-alpha(0.94);
                         drop-shadow-blur: 16px;
                         drop-shadow-offset-y: 4px;
                         drop-shadow-color: black.with-alpha(0.45);
                         Icon {
                             x: (parent.width - self.width) / 2 + 1px;
                             source: Icons.play-filled;
-                            size: 16px;
+                            size: 17px;
                             tint: #111114;
                         }
                     }
@@ -138,8 +140,8 @@ export component PosterCard inherits Rectangle {
                 Rectangle {
                     border-radius: Theme.radius;
                     border-width: 1px;
-                    border-color: white.with-alpha(press.hovered ? 0.22 : 0.07);
-                    animate border-color { duration: Theme.pace; }
+                    border-color: white.with-alpha(press.hovered ? 0.24 : 0.08);
+                    animate border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
                 }
                 // Up to three tags that wrap like the WebView build's flex row: a tag that does not fit starts a new line.
                 if CardActions.show-tags && card.tags.length > 0: Rectangle {
@@ -274,7 +276,7 @@ export component MediaRow inherits VerticalLayout {
                             font-weight: 600;
                             color: title.hovered ? Theme.foreground : Theme.muted-foreground;
                             vertical-alignment: center;
-                            animate color { duration: Theme.pace; }
+                            animate color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
                         }
                         Icon {
                             y: (parent.height - self.height) / 2;

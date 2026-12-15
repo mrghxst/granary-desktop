@@ -133,7 +133,9 @@ export global Browse {
     in property <string> sort-label;
     in property <[Choice]> sorts;
     in property <bool> has-filters;
-    in property <[FilterControl]> filters;
+    in property <[FilterControl]> filter-toggles;
+    in property <[FilterControl]> filter-primary;
+    in property <[FilterControl]> filter-more;
     in property <int> active-filters;
     in-out property <bool> filters-open;
     in property <bool> has-letters;
@@ -167,39 +169,59 @@ export global Browse {
 
 component LetterRail inherits Rectangle {
     property <[string]> letters: ["#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"];
-    // Placed by hand: a layout here would size the rail from its letters and the letters from the rail.
-    property <length> step: min(22px, (self.height - 8px) / 27);
-    width: 28px;
+    property <length> step: min(22px, max(16px, (self.height - 20px) / 27));
+    property <length> pill-h: 27 * root.step + 16px;
+    property <length> dot: min(24px, root.step);
+    width: 36px;
     accessible-role: list;
     accessible-label: @tr("Jump to letter");
-    for l[i] in letters: btn := Pressable {
+    // Silo-style floating pill capsule containing circular letter targets.
+    capsule := Rectangle {
         x: 0;
-        width: root.width;
-        y: (root.height - 27 * root.step) / 2 + i * root.step;
-        height: root.step;
-        label: l;
-        accessible-checked: Browse.letter == l;
-        clicked => { Browse.jump(Browse.letter == l ? "" : l); }
-        Rectangle {
-            x: 3px;
-            width: parent.width - 6px;
-            border-radius: 5px;
-            background: Browse.letter == l ? Theme.primary : btn.hovered ? Theme.surface-hover : transparent;
-            animate background { duration: Theme.pace; }
-            Text {
-                text: l;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                font-size: 11px;
-                font-weight: Browse.letter == l ? 700 : 600;
-                color: Browse.letter == l ? Theme.primary-foreground : btn.hovered ? Theme.foreground : Theme.subtle-foreground;
+        y: max(0px, (parent.height - root.pill-h) / 2);
+        width: 36px;
+        height: min(parent.height, root.pill-h);
+        border-radius: 18px;
+        background: Theme.card;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 22px;
+        drop-shadow-offset-y: 6px;
+        drop-shadow-color: black.with-alpha(0.45);
+        for l[i] in letters: btn := Pressable {
+            x: 0;
+            width: parent.width;
+            y: 8px + i * root.step;
+            height: root.step;
+            label: l;
+            accessible-checked: Browse.letter == l;
+            clicked => { Browse.jump(Browse.letter == l ? "" : l); }
+            Rectangle {
+                x: (parent.width - root.dot) / 2;
+                y: (parent.height - root.dot) / 2;
+                width: root.dot;
+                height: root.dot;
+                border-radius: root.dot / 2;
+                background: Browse.letter == l ? Theme.primary : btn.pressed ? Theme.surface-raised : btn.hovered ? Theme.surface-hover : transparent;
+                animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
+                Text {
+                    text: l;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    font-size: 11px;
+                    font-weight: Browse.letter == l ? 700 : 600;
+                    color: Browse.letter == l ? Theme.primary-foreground : btn.hovered ? Theme.foreground : Theme.muted-foreground;
+                    animate color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
+                }
             }
-        }
-        FocusRing {
-            target-width: parent.width;
-            target-height: parent.height;
-            shown: btn.has-focus;
-            radius: 5px;
+            FocusRing {
+                target-width: root.dot;
+                target-height: root.dot;
+                x: (parent.width - root.dot) / 2 - 3px;
+                y: (parent.height - root.dot) / 2 - 3px;
+                shown: btn.has-focus;
+                radius: root.dot / 2;
+            }
         }
     }
 }
@@ -292,8 +314,9 @@ component Hero inherits HorizontalLayout {
 export component BrowsePage inherits Rectangle {
     // The page's side padding, as the scrolling pages use.
     property <length> pad: self.width >= 1280px ? 48px : self.width >= 1024px ? 40px : 24px;
-    property <length> grid-width: min(1600px, self.width - 2 * pad - (Browse.has-letters ? 34px : 0));
+    property <length> grid-width: min(1600px, self.width - 2 * pad - (Browse.has-letters ? 52px : 0));
     property <int> fit: max(2, floor((grid-width + 16px) / (Browse.card-width + 16px)));
+    property <length> grid-used: root.fit * Browse.card-width + max(0, root.fit - 1) * 16px;
     changed fit => { Browse.columns = self.fit; Browse.relayout(self.fit); }
     init => { Browse.columns = self.fit; Browse.relayout(self.fit); }
 
@@ -340,9 +363,11 @@ export component BrowsePage inherits Rectangle {
         }
         // Longer tab sets (Search type filters: All, Movies, Series, Episodes, Audiobooks, Ebooks, Manga).
         if !Browse.has-hero && Browse.tabs.length > 3: Flickable {
-            height: 36px;
+            height: 38px;
             content-width: kind-chips.preferred-width;
+            interactive: kind-chips.preferred-width > self.width;
             kind-chips := HorizontalLayout {
+                y: 1px;
                 spacing: 8px;
                 alignment: start;
                 for t in Browse.tabs: Chip {
@@ -352,13 +377,13 @@ export component BrowsePage inherits Rectangle {
                 }
             }
         }
-        // The WebView build's order: Shuffle first, then sort and filters, then the count.
+        // The WebView build's order: Shuffle first, then sort and filters, then active letter / clear.
         if Browse.has-shuffle || Browse.has-sort || Browse.has-filters: HorizontalLayout {
             spacing: 8px;
             alignment: start;
             if Browse.has-shuffle: Button {
                 variant: "primary";
-                height: 34px;
+                height: 36px;
                 pill: true;
                 text: @tr("Shuffle");
                 icon: Icons.shuffle;
@@ -375,8 +400,15 @@ export component BrowsePage inherits Rectangle {
                 text: Browse.active-filters > 0 ? @tr("Filters ({})", Browse.active-filters) : @tr("Filters");
                 icon: Icons.sliders-horizontal;
                 has-icon: true;
-                selected: Browse.filters-open;
+                selected: Browse.filters-open || Browse.active-filters > 0;
                 clicked => { Browse.filters-open = !Browse.filters-open; }
+            }
+            if Browse.letter != "": Chip {
+                text: Browse.letter;
+                selected: true;
+                has-icon: true;
+                icon: Icons.x;
+                clicked => { Browse.jump(""); }
             }
             if Browse.active-filters > 0: Chip {
                 text: @tr("Clear");
@@ -388,34 +420,76 @@ export component BrowsePage inherits Rectangle {
         if !Browse.has-hero && Browse.subtitle != "": Muted {
             text: Browse.subtitle;
         }
-        if Browse.has-filters && Browse.filters-open: Flickable {
-            height: 40px;
-            content-width: chips.preferred-width;
-            chips := HorizontalLayout {
-                spacing: 8px;
-                for f in Browse.filters: Rectangle {
-                    width: f.toggle ? t.preferred-width : s.preferred-width;
-                    t := Chip {
-                        visible: f.toggle;
-                        text: f.label;
-                        selected: f.on;
-                        clicked => { Browse.filter(f.id, f.on ? "" : "1"); }
+        if Browse.has-filters && Browse.filters-open: Rectangle {
+            border-radius: Theme.radius;
+            background: Theme.card;
+            border-width: 1px;
+            border-color: Theme.border;
+            height: fpanel.preferred-height;
+            fpanel := VerticalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                padding-top: 12px;
+                padding-bottom: 12px;
+                spacing: 10px;
+                // Row 1: Quality toggles (4K, HDR, Dolby Vision) + core facets (Watch state, Genre, Decade, Rating, Added).
+                Flickable {
+                    height: 36px;
+                    content-width: row1.preferred-width;
+                    interactive: row1.preferred-width > self.width;
+                    row1 := HorizontalLayout {
+                        y: 0;
+                        height: 36px;
+                        spacing: 8px;
+                        alignment: start;
+                        for f in Browse.filter-toggles: Chip {
+                            text: f.label;
+                            selected: f.on;
+                            clicked => { Browse.filter(f.id, f.on ? "" : "1"); }
+                        }
+                        if Browse.filter-toggles.length > 0 && Browse.filter-primary.length > 0: Rectangle {
+                            y: 6px;
+                            width: 1px;
+                            height: 24px;
+                            background: Theme.border;
+                        }
+                        for f in Browse.filter-primary: Select {
+                            prefix: f.value-label != "" ? f.label : "";
+                            text: f.value-label != "" ? f.value-label : f.label;
+                            selected: f.value-label != "";
+                            choices: f.choices;
+                            chosen(v) => { Browse.filter(f.id, v); }
+                        }
                     }
-                    s := Select {
-                        visible: !f.toggle;
-                        text: f.value-label != "" ? f.label + ": " + f.value-label : f.label;
-                        selected: f.value-label != "";
-                        choices: f.choices;
-                        chosen(v) => { Browse.filter(f.id, v); }
+                }
+                // Row 2: Additional server facets (Age rating, Language, Country, Studio, Network).
+                if Browse.filter-more.length > 0: Flickable {
+                    height: 36px;
+                    content-width: row2.preferred-width;
+                    interactive: row2.preferred-width > self.width;
+                    row2 := HorizontalLayout {
+                        y: 0;
+                        height: 36px;
+                        spacing: 8px;
+                        alignment: start;
+                        for f in Browse.filter-more: Select {
+                            prefix: f.value-label != "" ? f.label : "";
+                            text: f.value-label != "" ? f.value-label : f.label;
+                            selected: f.value-label != "";
+                            choices: f.choices;
+                            chosen(v) => { Browse.filter(f.id, v); }
+                        }
                     }
                 }
             }
         }
-        HorizontalLayout {
+        Rectangle {
             vertical-stretch: 1;
-            spacing: 8px;
             Rectangle {
-                horizontal-stretch: 1;
+                x: 0;
+                y: 0;
+                width: Browse.has-letters ? parent.width - 52px : parent.width;
+                height: parent.height;
                 if Browse.loading && Browse.lines.length == 0: Spinner {
                     x: (parent.width - self.width) / 2;
                     y: 48px;
@@ -432,6 +506,8 @@ export component BrowsePage inherits Rectangle {
                     text: Browse.empty-text != "" ? Browse.empty-text : @tr("Nothing here yet.");
                 }
                 list := ListView {
+                    vertical-scrollbar-policy: always-off;
+                    horizontal-scrollbar-policy: always-off;
                     // shortcut: "near the end" is the last 1.5 screens; enough for a 60-card page at 4K.
                     changed content-y => {
                         if (-self.content-y + self.visible-height * 2.5 > self.content-height) {
@@ -449,7 +525,12 @@ export component BrowsePage inherits Rectangle {
                     size: 22px;
                 }
             }
-            if Browse.has-letters: LetterRail { }
+            // Anchored neatly beside the poster grid (shifted left away from the window edge) in a floating capsule.
+            if Browse.has-letters: LetterRail {
+                x: min(parent.width - self.width - 6px, root.grid-used + 16px);
+                y: 0;
+                height: parent.height;
+            }
         }
     }
 }

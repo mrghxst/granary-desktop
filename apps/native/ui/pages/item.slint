@@ -172,35 +172,45 @@ export global ItemText {
     }
 }
 
-component Stars inherits HorizontalLayout {
+component Stars inherits Rectangle {
     property <int> hover: 0;
     property <int> shown: hover > 0 ? hover : Item.stars;
-    spacing: 0;
+    height: 44px;
+    width: star-row.preferred-width + 20px;
+    border-radius: 22px;
+    background: hover > 0 ? Theme.surface-raised : Theme.secondary;
+    border-width: 1px;
+    border-color: hover > 0 ? Theme.border-strong : Theme.border;
+    animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
     accessible-role: groupbox;
     accessible-label: @tr("Your rating");
-    for n in 5: Pressable {
-        width: 30px;
-        height: 44px;
-        label: @tr("{} of 5 stars", n + 1);
-        accessible-checked: Item.stars == n + 1;
-        clicked => { Item.rate(Item.stars == n + 1 ? 0 : n + 1); }
-        changed hovered => {
-            if (self.hovered) {
-                root.hover = n + 1;
-            } else if (root.hover == n + 1) {
-                root.hover = 0;
+    star-row := HorizontalLayout {
+        x: 10px;
+        spacing: 2px;
+        for n in 5: Pressable {
+            width: 28px;
+            height: 44px;
+            label: @tr("{} of 5 stars", n + 1);
+            accessible-checked: Item.stars == n + 1;
+            clicked => { Item.rate(Item.stars == n + 1 ? 0 : n + 1); }
+            changed hovered => {
+                if (self.hovered) {
+                    root.hover = n + 1;
+                } else if (root.hover == n + 1) {
+                    root.hover = 0;
+                }
             }
-        }
-        Icon {
-            source: n < root.shown ? Icons.star-filled : Icons.star;
-            size: 18px;
-            tint: n < root.shown ? Theme.foreground : Theme.foreground.with-alpha(0.35);
-        }
-        FocusRing {
-            target-width: 26px;
-            target-height: 26px;
-            shown: parent.has-focus;
-            radius: 13px;
+            Icon {
+                source: n < root.shown ? Icons.star-filled : Icons.star;
+                size: 18px;
+                tint: n < root.shown ? Theme.rating : Theme.muted-foreground.with-alpha(0.65);
+            }
+            FocusRing {
+                target-width: 26px;
+                target-height: 26px;
+                shown: parent.has-focus;
+                radius: 13px;
+            }
         }
     }
 }
@@ -216,8 +226,8 @@ component More inherits RoundAction {
     icon: Icons.ellipsis;
     label: @tr("More");
     property <int> count: 2 + (Item.party ? 1 : 0) + (Item.markers-editable ? 1 : 0);
-    property <length> menu-w: 240px;
-    property <length> menu-h: root.count * 36px + 10px;
+    property <length> menu-w: 248px;
+    property <length> menu-h: root.count * 36px + 12px;
     property <length> clamped-x: clamp(root.absolute-position.x, 12px, max(12px, WindowBounds.width - menu-w - 12px)) - root.absolute-position.x;
     property <bool> flip-up: root.absolute-position.y + root.height + 6px + menu-h > WindowBounds.height - 12px && root.absolute-position.y - menu-h - 6px >= 48px;
     clicked => { menu.show(); }
@@ -234,16 +244,16 @@ component More inherits RoundAction {
             border-color: Theme.border-strong;
             drop-shadow-blur: 28px;
             drop-shadow-offset-y: 10px;
-            drop-shadow-color: black.with-alpha(0.55);
+            drop-shadow-color: black.with-alpha(0.6);
             clip: true;
             VerticalLayout {
-                padding: 5px;
+                padding: 6px;
                 for entry[i] in [
                     Item.watchlist ? @tr("Remove from watchlist") : @tr("Add to watchlist"),
                     Item.not-interested ? @tr("Undo not interested") : @tr("Not interested"),
                     Item.party ? @tr("Watch together") : "",
                     Item.markers-editable ? @tr("Edit markers") : "",
-                ]: Pressable {
+                ]: row-btn := Pressable {
                     visible: entry != "";
                     height: entry != "" ? 36px : 0;
                     label: entry;
@@ -262,8 +272,9 @@ component More inherits RoundAction {
                         menu.close();
                     }
                     Rectangle {
-                        border-radius: Theme.radius-xs;
-                        background: parent.hovered || parent.has-focus ? Theme.surface-hover : transparent;
+                        border-radius: Theme.radius-sm;
+                        background: row-btn.pressed ? Theme.surface-raised : row-btn.hovered || row-btn.has-focus ? Theme.surface-hover : transparent;
+                        animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
                         HorizontalLayout {
                             padding-left: 10px;
                             padding-right: 10px;
@@ -271,6 +282,7 @@ component More inherits RoundAction {
                                 text: entry;
                                 vertical-alignment: center;
                                 font-size: Theme.text-sm;
+                                font-weight: 500;
                                 color: Theme.foreground;
                             }
                         }
@@ -291,9 +303,12 @@ component ReadButton inherits Pressable {
     clicked => { Item.read(); }
     Rectangle {
         border-radius: self.height / 2;
-        background: root.pressed ? Theme.primary.darker(15%) : root.hovered ? Theme.primary.darker(8%) : Theme.primary;
+        background: root.pressed ? Theme.primary.darker(16%) : root.hovered ? Theme.primary.darker(7%) : Theme.primary;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 6px;
+        drop-shadow-color: black.with-alpha(0.4);
         clip: true;
-        animate background { duration: Theme.pace; }
+        animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
         if !Item.manga && Item.read-progress > 0: Rectangle {
             x: 0;
             width: parent.width * clamp(Item.read-progress, 0, 1);
@@ -332,6 +347,7 @@ component ChapterLine inherits Pressable {
     clicked => { Item.read-chapter(c.id); }
     Rectangle {
         background: root.hovered || root.has-focus ? Theme.surface-hover : transparent;
+        animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
         HorizontalLayout {
             padding-left: 16px;
             padding-right: 16px;
@@ -395,13 +411,16 @@ component PlayButton inherits Pressable {
     clicked => { Item.play(false); }
     Rectangle {
         border-radius: self.height / 2;
-        background: root.pressed ? Theme.primary.darker(15%) : root.hovered ? Theme.primary.darker(8%) : Theme.primary;
+        background: root.pressed ? Theme.primary.darker(16%) : root.hovered ? Theme.primary.darker(7%) : Theme.primary;
+        drop-shadow-blur: 20px;
+        drop-shadow-offset-y: 6px;
+        drop-shadow-color: black.with-alpha(0.42);
         clip: true;
-        animate background { duration: Theme.pace; }
+        animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
         if Item.progress > 0: Rectangle {
             x: 0;
             width: parent.width * clamp(Item.progress, 0, 1);
-            background: black.with-alpha(0.12);
+            background: black.with-alpha(0.14);
         }
         row := HorizontalLayout {
             alignment: center;
@@ -530,33 +549,43 @@ component Hero inherits Rectangle {
                     accessible-role: AccessibleRole.text;
                 }
                 HorizontalLayout {
-                    spacing: 12px;
+                    spacing: 10px;
                     alignment: start;
-                    height: 22px;
+                    height: 24px;
                     if Item.facts != "": Text {
                         text: Item.facts;
                         font-size: Theme.text-sm;
-                        color: Theme.foreground.with-alpha(0.85);
+                        font-weight: 500;
+                        color: Theme.foreground.with-alpha(0.88);
                         vertical-alignment: center;
                     }
                     if Item.content-rating != "": Badge {
                         text: Item.content-rating;
                         strong: true;
                     }
-                    if Item.rating != "": HorizontalLayout {
-                        spacing: 4px;
-                        Icon {
-                            y: (parent.height - self.height) / 2;
-                            source: Icons.star-filled;
-                            size: 14px;
-                            tint: Theme.rating;
-                        }
-                        Text {
-                            text: Item.rating;
-                            font-size: Theme.text-sm;
-                            font-weight: 700;
-                            color: Theme.foreground;
-                            vertical-alignment: center;
+                    if Item.rating != "": Rectangle {
+                        height: 24px;
+                        width: rating-row.preferred-width + 16px;
+                        border-radius: 6px;
+                        background: Theme.rating.with-alpha(0.13);
+                        border-width: 1px;
+                        border-color: Theme.rating.with-alpha(0.32);
+                        rating-row := HorizontalLayout {
+                            x: 8px;
+                            spacing: 5px;
+                            Icon {
+                                y: (parent.height - self.height) / 2;
+                                source: Icons.star-filled;
+                                size: 13px;
+                                tint: Theme.rating;
+                            }
+                            Text {
+                                text: Item.rating;
+                                font-size: Theme.text-xs;
+                                font-weight: 700;
+                                color: Theme.foreground;
+                                vertical-alignment: center;
+                            }
                         }
                     }
                     for t in Item.tags: Badge {
@@ -675,8 +704,8 @@ component BookChapterLine inherits Pressable {
     clicked => { Item.read-chapter(c.id); }
     Rectangle {
         border-radius: Theme.radius-sm;
-        background: c.current ? (root.hovered ? Theme.primary.with-alpha(0.2) : Theme.primary.with-alpha(0.15)) : root.hovered ? Theme.muted.with-alpha(0.5) : transparent;
-        animate background { duration: Theme.pace; }
+        background: c.current ? (root.hovered ? Theme.primary.with-alpha(0.2) : Theme.primary.with-alpha(0.15)) : root.hovered ? Theme.muted.with-alpha(0.6) : transparent;
+        animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
         row := HorizontalLayout {
             padding-left: 12px;
             padding-right: 12px;
@@ -786,7 +815,7 @@ component BookHero inherits HorizontalLayout {
                 drop-shadow-blur: 16px;
                 drop-shadow-offset-y: 6px;
                 drop-shadow-color: black.with-alpha(0.35);
-                animate background { duration: Theme.pace; }
+                animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
                 HorizontalLayout {
                     alignment: center;
                     spacing: 8px;
@@ -996,7 +1025,7 @@ component EpisodeLine inherits Rectangle {
     background: open.hovered ? Theme.surface-hover : Theme.card;
     border-width: 1px;
     border-color: open.hovered ? Theme.border-strong : Theme.border;
-    animate background, border-color { duration: Theme.pace; }
+    animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
     open := Pressable {
         label: e.title;
         clicked => { Item.open-episode(e.id); }
@@ -1019,17 +1048,23 @@ component EpisodeLine inherits Rectangle {
                     height: parent.height;
                     image-fit: cover;
                 }
-                if play.hovered: Rectangle {
+                Rectangle {
+                    opacity: play.hovered ? 1 : 0;
                     background: black.with-alpha(0.35);
+                    animate opacity { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
                     Rectangle {
-                        width: 40px;
-                        height: 40px;
-                        border-radius: 20px;
-                        background: white.with-alpha(0.9);
+                        width: 42px;
+                        height: 42px;
+                        border-radius: 21px;
+                        background: white.with-alpha(0.94);
+                        drop-shadow-blur: 14px;
+                        drop-shadow-offset-y: 4px;
+                        drop-shadow-color: black.with-alpha(0.45);
                         Icon {
+                            x: (parent.width - self.width) / 2 + 1px;
                             source: Icons.play-filled;
-                            size: 18px;
-                            tint: black;
+                            size: 17px;
+                            tint: #111114;
                         }
                     }
                 }
@@ -1049,7 +1084,7 @@ component EpisodeLine inherits Rectangle {
         }
         VerticalLayout {
             alignment: start;
-            spacing: 2px;
+            spacing: 4px;
             Text {
                 text: e.title;
                 font-size: Theme.text-base;
@@ -1063,15 +1098,36 @@ component EpisodeLine inherits Rectangle {
                 if e.meta != "": Text {
                     text: e.meta;
                     font-size: Theme.text-xs;
+                    font-weight: 500;
                     color: Theme.muted-foreground;
+                    vertical-alignment: center;
                 }
-                if e.played: Icon {
-                    y: (parent.height - self.height) / 2;
-                    source: Icons.check;
-                    size: 14px;
-                    tint: Theme.muted-foreground;
+                if e.played: Rectangle {
+                    height: 20px;
+                    width: w-row.preferred-width + 12px;
+                    border-radius: 10px;
+                    background: Theme.secondary;
+                    border-width: 1px;
+                    border-color: Theme.border;
                     accessible-role: AccessibleRole.text;
                     accessible-label: @tr("Watched");
+                    w-row := HorizontalLayout {
+                        x: 6px;
+                        spacing: 4px;
+                        Icon {
+                            y: (parent.height - self.height) / 2;
+                            source: Icons.check;
+                            size: 12px;
+                            tint: Theme.success;
+                        }
+                        Text {
+                            text: @tr("Watched");
+                            vertical-alignment: center;
+                            font-size: 11px;
+                            font-weight: 600;
+                            color: Theme.foreground;
+                        }
+                    }
                 }
             }
             Rectangle { height: 2px; }

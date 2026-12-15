@@ -1,5 +1,5 @@
 // Shared building blocks. Every control is reachable by Tab (focus ring only for keyboard focus), has an accessible
-// role and label, and follows the theme's single pace for hover and fades.
+// role and label, and follows Silo's tactile surfaces and unified 160ms ease-out motion.
 import { Theme, WindowBounds } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Choice } from "data.slint";
@@ -63,8 +63,8 @@ export component FocusRing inherits Rectangle {
     background: transparent;
 }
 
-// Button with the WebView build's 8px corners (`pill` for its few rounded-full ones). `primary` is the light fill,
-// `secondary` the dark fill with a border, `ghost` text only.
+// Tactile button in Silo's visual language (`pill` for rounded-full actions). Every variant has an unmistakable
+// resting surface and border — no invisible buttons floating on the canvas.
 export component Button inherits Pressable {
     in property <bool> pill;
     in property <string> text;
@@ -74,19 +74,20 @@ export component Button inherits Pressable {
     in property <bool> busy: false;
     in property <length> pad: 16px;
     label: text;
-    height: 36px;
+    height: 38px;
     min-width: content.preferred-width + 2 * pad;
     horizontal-stretch: 0;
     bg := Rectangle {
         border-radius: root.pill ? self.height / 2 : Theme.radius-sm;
-        background: root.variant == "primary" ? (root.pressed ? Theme.primary.darker(15%) : root.hovered ? Theme.primary.darker(7%) : Theme.primary)
-            : root.variant == "destructive" ? (root.pressed ? Theme.destructive.darker(15%) : root.hovered ? Theme.destructive.darker(8%) : Theme.destructive)
-            : root.variant == "ghost" ? (root.pressed ? Theme.surface-raised : root.hovered ? Theme.surface-hover : transparent)
-            : (root.pressed ? Theme.surface-raised : root.hovered ? Theme.surface-hover : Theme.secondary);
-        border-width: root.variant == "secondary" ? 1px : 0;
-        border-color: root.hovered ? Theme.border-strong : Theme.border;
+        background: root.variant == "primary" ? (root.pressed ? Theme.primary.darker(16%) : root.hovered ? Theme.primary.darker(7%) : Theme.primary)
+            : root.variant == "destructive" ? (root.pressed ? Theme.destructive.darker(16%) : root.hovered ? Theme.destructive.darker(8%) : Theme.destructive)
+            : root.variant == "ghost" ? (root.pressed ? Theme.surface-raised : root.hovered ? Theme.surface-hover : Theme.surface.with-alpha(0.75))
+            : (root.pressed ? Theme.surface-raised.brighter(5%) : root.hovered ? Theme.surface-raised : Theme.secondary);
+        border-width: root.variant == "primary" || root.variant == "destructive" ? 0 : 1px;
+        border-color: root.variant == "ghost" ? (root.hovered ? Theme.border-strong : Theme.border-subtle)
+            : (root.hovered ? Theme.border-strong : Theme.border);
         opacity: root.enabled ? 1 : 0.45;
-        animate background, border-color { duration: Theme.pace; }
+        animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
         content := HorizontalLayout {
             alignment: center;
             spacing: 8px;
@@ -96,14 +97,21 @@ export component Button inherits Pressable {
                 y: (parent.height - self.height) / 2;
                 source: root.busy ? Icons.loader-circle : root.icon;
                 size: 16px;
-                tint: root.variant == "primary" ? Theme.primary-foreground : Theme.foreground;
+                tint: root.variant == "primary" ? Theme.primary-foreground
+                    : root.variant == "destructive" ? white
+                    : root.variant == "ghost" ? (root.hovered ? Theme.foreground : Theme.muted-foreground)
+                    : Theme.foreground;
             }
             if root.text != "": Text {
                 text: root.text;
                 vertical-alignment: center;
                 font-size: Theme.text-sm;
                 font-weight: 600;
-                color: root.variant == "primary" ? Theme.primary-foreground : root.variant == "destructive" ? white : Theme.foreground;
+                color: root.variant == "primary" ? Theme.primary-foreground
+                    : root.variant == "destructive" ? white
+                    : root.variant == "ghost" ? (root.hovered ? Theme.foreground : Theme.foreground.with-alpha(0.88))
+                    : Theme.foreground;
+                animate color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
             }
         }
     }
@@ -115,7 +123,7 @@ export component Button inherits Pressable {
     }
 }
 
-// Round icon-only button with a tooltip-style label for screen readers.
+// Round icon-only button with consistent surface fill, hairline border and smooth hover transition.
 export component IconButton inherits Pressable {
     in property <image> icon;
     in property <length> size: 36px;
@@ -127,18 +135,19 @@ export component IconButton inherits Pressable {
     height: size;
     Rectangle {
         border-radius: self.height / 2;
-        background: root.filled && root.active ? (root.pressed ? Theme.primary.darker(15%) : root.hovered ? Theme.primary.darker(7%) : Theme.primary)
-            : root.filled ? (root.pressed ? Theme.surface-raised : root.hovered ? Theme.surface-raised : Theme.secondary)
-            : root.pressed ? Theme.surface-raised : root.active || root.hovered ? Theme.surface-hover : transparent;
-        border-width: root.filled && !root.active ? 1px : 0;
-        border-color: root.hovered ? Theme.border-strong : Theme.border;
-        animate background, border-color { duration: Theme.pace; }
+        background: root.filled && root.active ? (root.pressed ? Theme.primary.darker(16%) : root.hovered ? Theme.primary.darker(7%) : Theme.primary)
+            : root.filled ? (root.pressed ? Theme.surface-raised.brighter(5%) : root.hovered ? Theme.surface-raised : Theme.secondary)
+            : root.pressed ? Theme.surface-raised : root.active || root.hovered ? Theme.surface-hover : Theme.surface.with-alpha(0.65);
+        border-width: root.filled && root.active ? 0 : 1px;
+        border-color: root.filled ? (root.hovered ? Theme.border-strong : Theme.border)
+            : (root.active || root.hovered ? Theme.border-strong : Theme.border-subtle);
+        opacity: root.enabled ? 1 : 0.4;
+        animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
         Icon {
             source: root.icon;
             size: root.icon-size;
             // An explicit colour (a favourite heart) wins; otherwise active and hovered read brighter.
             tint: root.tint != Theme.muted-foreground ? root.tint : root.active || root.hovered ? Theme.foreground : root.tint;
-            opacity: root.enabled ? 1 : 0.4;
         }
     }
     FocusRing {
@@ -167,17 +176,17 @@ export component Field inherits Rectangle {
     callback escape();
     public function focus-input() { input.focus(); }
     public function select-all() { input.select-all(); }
-    height: 36px;
+    height: 38px;
     border-radius: Theme.radius-sm;
     background: Theme.surface;
     border-width: 1px;
-    border-color: input.has-focus ? Theme.foreground.with-alpha(0.55) : Theme.border;
-    animate border-color { duration: Theme.pace; }
+    border-color: input.has-focus ? Theme.foreground.with-alpha(0.6) : Theme.border;
+    animate border-color, background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
     // The TextInput inside is what a screen reader reads and types into.
     accessible-role: none;
     HorizontalLayout {
-        padding-left: 11px;
-        padding-right: root.password ? 4px : root.shortcut != "" ? 8px : 11px;
+        padding-left: 12px;
+        padding-right: root.password ? 4px : root.shortcut != "" ? 8px : 12px;
         spacing: 8px;
         if root.has-leading: Icon {
             y: (parent.height - self.height) / 2;
@@ -225,7 +234,7 @@ export component Field inherits Rectangle {
             y: (parent.height - self.height) / 2;
             height: 20px;
             width: max(20px, sc.preferred-width + 10px);
-            border-radius: 4px;
+            border-radius: 5px;
             background: Theme.background;
             border-width: 1px;
             border-color: Theme.border;
@@ -247,7 +256,7 @@ export component Field inherits Rectangle {
     }
 }
 
-// A filter or tab pill. `selected` is the light fill.
+// A selectable oval/pill for filters, search tabs and dropdown triggers. Solid resting surface matching SiloServer.
 export component Chip inherits Pressable {
     // A muted name before the value ("Sort by", "Audio").
     in property <string> prefix;
@@ -257,20 +266,23 @@ export component Chip inherits Pressable {
     in property <bool> has-icon: false;
     in property <bool> caret: false;
     label: text;
-    height: 34px;
+    height: 36px;
     min-width: row.preferred-width + 28px;
     horizontal-stretch: 0;
     accessible-checked: selected;
     Rectangle {
         border-radius: self.height / 2;
-        background: root.selected ? Theme.primary : root.pressed ? Theme.surface-raised : root.hovered ? Theme.surface-hover : Theme.surface.with-alpha(0.5);
+        background: root.selected ? (root.pressed ? Theme.primary.darker(15%) : root.hovered ? Theme.primary.darker(6%) : Theme.primary)
+            : root.pressed ? Theme.surface-raised.brighter(5%)
+            : root.hovered ? Theme.surface-raised
+            : Theme.secondary;
         border-width: root.selected ? 0 : 1px;
         border-color: root.hovered ? Theme.border-strong : Theme.border;
         opacity: root.enabled ? 1 : 0.45;
-        animate background, border-color { duration: Theme.pace; }
+        animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
         row := HorizontalLayout {
             alignment: center;
-            spacing: 6px;
+            spacing: 7px;
             if root.has-icon: Icon {
                 y: (parent.height - self.height) / 2;
                 source: root.icon;
@@ -280,15 +292,17 @@ export component Chip inherits Pressable {
             if root.prefix != "": Text {
                 text: root.prefix;
                 vertical-alignment: center;
-                font-size: Theme.text-sm;
-                color: root.selected ? Theme.primary-foreground : Theme.muted-foreground;
+                font-size: Theme.text-xs;
+                font-weight: 500;
+                color: root.selected ? Theme.primary-foreground.with-alpha(0.75) : Theme.muted-foreground;
             }
             Text {
                 text: root.text;
                 vertical-alignment: center;
                 font-size: Theme.text-sm;
-                font-weight: root.selected ? 600 : 500;
+                font-weight: 600;
                 color: root.selected ? Theme.primary-foreground : Theme.foreground;
+                animate color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
             }
             if root.caret: Icon {
                 y: (parent.height - self.height) / 2;
@@ -352,7 +366,7 @@ export component Alert inherits Rectangle {
         }
         if root.retry: Button {
             text: @tr("Try again");
-            height: 30px;
+            height: 32px;
             clicked => { root.retried(); }
         }
     }
@@ -361,7 +375,7 @@ export component Alert inherits Rectangle {
 // Small uppercase heading for sidebar groups and settings sections.
 export component Overline inherits Text {
     font-size: 11px;
-    font-weight: 600;
+    font-weight: 700;
     letter-spacing: 1.2px;
     color: Theme.subtle-foreground;
 }
@@ -394,7 +408,7 @@ export component Switch inherits Pressable {
         checked = !checked;
         toggled(checked);
     }
-    min-height: max(32px, col.preferred-height);
+    min-height: max(36px, col.preferred-height);
     HorizontalLayout {
         spacing: 16px;
         col := VerticalLayout {
@@ -404,7 +418,7 @@ export component Switch inherits Pressable {
             Text {
                 text: root.text;
                 font-size: Theme.text-sm;
-                font-weight: 500;
+                font-weight: 600;
                 color: Theme.foreground;
                 wrap: word-wrap;
             }
@@ -416,21 +430,21 @@ export component Switch inherits Pressable {
             }
         }
         Rectangle {
-            width: 40px;
-            height: 22px;
+            width: 44px;
+            height: 24px;
             y: (parent.height - self.height) / 2;
-            border-radius: 11px;
+            border-radius: 12px;
             background: root.checked ? Theme.primary : root.hovered ? Theme.surface-raised : Theme.secondary;
             border-width: root.checked ? 0 : 1px;
             border-color: root.hovered ? Theme.border-strong : Theme.border;
             opacity: root.enabled ? 1 : 0.45;
-            animate background, border-color { duration: Theme.pace; }
+            animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
             Rectangle {
-                width: 16px;
-                height: 16px;
+                width: 18px;
+                height: 18px;
                 y: 3px;
                 x: root.checked ? parent.width - self.width - 3px : 3px;
-                border-radius: 8px;
+                border-radius: 9px;
                 background: root.checked ? Theme.primary-foreground : Theme.muted-foreground;
                 animate x, background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
             }
@@ -438,7 +452,7 @@ export component Switch inherits Pressable {
                 target-width: parent.width;
                 target-height: parent.height;
                 shown: root.has-focus;
-                radius: 11px;
+                radius: 12px;
             }
         }
     }
@@ -460,15 +474,15 @@ export component Bar inherits Rectangle {
     }
 }
 
-// A chip that opens a list of choices anchored to it, clamped inside WindowBounds and flipping upward near the
+// A pill chip that opens a list of choices anchored to it, clamped inside WindowBounds and flipping upward near the
 // bottom edge so popups never clip off-screen or jump in height.
 export component Select inherits Chip {
     in property <[Choice]> choices;
     in property <bool> align-right: false;
     in property <length> popup-width: 0px;
     callback chosen(string /* value */);
-    property <length> menu-w: popup-width > 0 ? popup-width : max(240px, root.width);
-    property <length> menu-h: min(max(1, root.choices.length) * 34px + 10px, 340px);
+    property <length> menu-w: popup-width > 0 ? popup-width : max(248px, root.width);
+    property <length> menu-h: min(max(1, root.choices.length) * 36px + 12px, 348px);
     property <length> want-x: root.align-right ? root.width - menu-w : 0px;
     property <length> clamped-x: clamp(root.absolute-position.x + want-x, 12px, max(12px, WindowBounds.width - menu-w - 12px)) - root.absolute-position.x;
     property <bool> flip-up: root.absolute-position.y + root.height + 6px + menu-h > WindowBounds.height - 12px && root.absolute-position.y - menu-h - 6px >= 48px;
@@ -487,15 +501,15 @@ export component Select inherits Chip {
             border-color: Theme.border-strong;
             drop-shadow-blur: 28px;
             drop-shadow-offset-y: 10px;
-            drop-shadow-color: black.with-alpha(0.55);
+            drop-shadow-color: black.with-alpha(0.6);
             clip: true;
             Flickable {
-                content-height: root.choices.length * 34px + 10px;
+                content-height: root.choices.length * 36px + 12px;
                 VerticalLayout {
-                    padding: 5px;
+                    padding: 6px;
                     spacing: 0;
-                    for c in root.choices: Pressable {
-                        height: 34px;
+                    for c in root.choices: item := Pressable {
+                        height: 36px;
                         label: c.label;
                         accessible-role: list-item;
                         accessible-checked: c.selected;
@@ -504,8 +518,12 @@ export component Select inherits Chip {
                             menu.close();
                         }
                         Rectangle {
-                            border-radius: Theme.radius-xs;
-                            background: parent.hovered || parent.has-focus ? Theme.surface-hover : transparent;
+                            border-radius: Theme.radius-sm;
+                            background: item.pressed ? Theme.surface-raised
+                                : item.hovered || item.has-focus ? Theme.surface-hover
+                                : c.selected ? Theme.surface-hover.with-alpha(0.55)
+                                : transparent;
+                            animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
                             HorizontalLayout {
                                 padding-left: 10px;
                                 padding-right: 10px;
@@ -516,8 +534,9 @@ export component Select inherits Chip {
                                     overflow: elide;
                                     horizontal-stretch: 1;
                                     font-size: Theme.text-sm;
-                                    color: c.selected ? Theme.foreground : Theme.foreground.with-alpha(0.88);
-                                    font-weight: c.selected ? 600 : 400;
+                                    color: c.selected || item.hovered ? Theme.foreground : Theme.foreground.with-alpha(0.88);
+                                    font-weight: c.selected ? 600 : 500;
+                                    animate color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
                                 }
                                 if c.selected: Icon {
                                     y: (parent.height - self.height) / 2;
@@ -534,16 +553,16 @@ export component Select inherits Chip {
     }
 }
 
-// A small label: a fact (age rating, born) or a quality tag; `strong` draws an outline.
+// A small label: a fact (age rating, born) or a quality tag; `strong` draws a crisp outline.
 export component Badge inherits Rectangle {
     in property <string> text;
     in property <bool> strong;
-    height: 22px;
-    width: t.preferred-width + 14px;
-    border-radius: 5px;
-    background: strong ? transparent : Theme.foreground.with-alpha(0.08);
-    border-width: strong ? 1px : 0;
-    border-color: Theme.foreground.with-alpha(0.5);
+    height: 24px;
+    width: t.preferred-width + 16px;
+    border-radius: 6px;
+    background: strong ? Theme.secondary : Theme.surface-raised.with-alpha(0.75);
+    border-width: 1px;
+    border-color: strong ? Theme.foreground.with-alpha(0.55) : Theme.border;
     t := Text {
         text: root.text;
         font-size: Theme.text-xs;

@@ -35,6 +35,8 @@ export global Toast {
 }
 
 component Scroller inherits ScrollView {
+    vertical-scrollbar-policy: always-off;
+    horizontal-scrollbar-policy: always-off;
     content-y <=> PageScroll.y;
     content-height: max(self.visible-height, inner.preferred-height);
     content-width: self.visible-width;

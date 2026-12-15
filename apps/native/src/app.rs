@@ -181,11 +181,12 @@ fn show(w: &AppWindow, route: &Route, scroll: f32) {
     let nav = w.global::<Nav>();
     nav.set_page(route.page().into());
     nav.set_section(route.section().into());
-    nav.set_can_back(ctx().history.lock().map(|h| h.can_back()).unwrap_or(false));
     let signed_in = !matches!(
         route,
         Route::Servers | Route::AddServer | Route::Login { .. } | Route::Profiles { .. }
     ) && !ctx().server().is_empty();
+    let can_back = ctx().history.lock().map(|h| h.can_back()).unwrap_or(false) && (!signed_in || !route.top_level());
+    nav.set_can_back(can_back);
     nav.set_signed_in(signed_in);
     if !matches!(route, Route::Search { .. }) && !nav.get_search_text().is_empty() {
         nav.set_search_text("".into());

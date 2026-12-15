@@ -128,17 +128,19 @@ pub fn load_profiles(w: &AppWindow, server: &str, auto: bool) {
     c.set_profiles(ModelRc::default());
     c.set_pin_for("".into());
     c.set_profile_busy(false);
+    c.set_login_server("".into());
     set_error(w, None);
     let id = server.to_owned();
     let app = ctx().app.clone();
     spawn_page(
         async move {
+            let srv = silo::servers_list(ctx().state())
+                .await
+                .ok()
+                .and_then(|l| l.into_iter().find(|s| s.server_id == id));
+            let origin = srv.as_ref().map(|s| s.origin.clone()).unwrap_or_default();
             let last = if auto {
-                silo::servers_list(ctx().state())
-                    .await
-                    .ok()
-                    .and_then(|l| l.into_iter().find(|s| s.server_id == id))
-                    .and_then(|s| s.last_profile_id)
+                srv.and_then(|s| s.last_profile_id)
             } else {
                 None
             };
@@ -154,9 +156,9 @@ pub fn load_profiles(w: &AppWindow, server: &str, auto: bool) {
                 }
                 _ => None,
             };
-            (id, list, again, selected)
+            (id, origin, list, again, selected)
         },
-        |w, (id, list, again, selected)| {
+        |w, (id, origin, list, again, selected)| {
             match selected {
                 Some(Ok(())) => {
                     super::shell::enter(&id);
@@ -174,6 +176,7 @@ pub fn load_profiles(w: &AppWindow, server: &str, auto: bool) {
                 None => {}
             }
             let c = w.global::<Connect>();
+            c.set_login_server(origin.into());
             c.set_profiles_loading(false);
             match list {
                 Ok(p) => {

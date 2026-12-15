@@ -1,5 +1,6 @@
 // The window frame: custom title bar (wordmark, Back, search, caption buttons) and the sidebar. The sidebar's
-// navigation scrolls; its last group (profile, servers, settings, about) stays put at the bottom while it fits.
+// upper navigation scrolls only when it overflows (never scrolling up past top); the bottom user/utility block is
+// independently pinned to the bottom of the sidebar like Segment.
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { NavEntry } from "data.slint";
@@ -46,10 +47,11 @@ component Caption inherits Pressable {
     cursor: MouseCursor.default;
     Rectangle {
         background: (root.hovered || root.forced-hover) ? (root.danger ? Theme.caption-close : Theme.surface-hover) : transparent;
+        animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
         Icon {
             source: root.icon;
             size: root.icon-size;
-            tint: (root.hovered || root.forced-hover) && root.danger ? white : Theme.muted-foreground;
+            tint: (root.hovered || root.forced-hover) && root.danger ? white : (root.hovered || root.forced-hover) ? Theme.foreground : Theme.muted-foreground;
         }
     }
 }
@@ -62,7 +64,10 @@ component UpdatePill inherits Pressable {
     clicked => { Nav.install-update(); }
     Rectangle {
         border-radius: Theme.radius-sm;
-        background: Nav.update-phase == "ready" ? (root.hovered ? Theme.primary.darker(8%) : Theme.primary) : Theme.surface-hover;
+        background: Nav.update-phase == "ready" ? (root.pressed ? Theme.primary.darker(16%) : root.hovered ? Theme.primary.darker(7%) : Theme.primary) : Theme.secondary;
+        border-width: Nav.update-phase == "ready" ? 0 : 1px;
+        border-color: Theme.border;
+        animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
         HorizontalLayout {
             padding-left: 12px;
             padding-right: 10px;
@@ -131,7 +136,8 @@ export component TitleBar inherits Rectangle {
         x: max(root.sidebar-width, 100px) + 12px;
         y: (parent.height - self.height) / 2;
         size: 30px;
-        icon-size: 17px;
+        icon-size: 16px;
+        filled: true;
         icon: Icons.arrow-left;
         label: @tr("Back");
         clicked => { Nav.back(); }
@@ -180,7 +186,6 @@ export component TitleBar inherits Rectangle {
     }
 }
 
-
 component SideItem inherits Pressable {
     in property <string> text;
     in property <image> icon;
@@ -188,14 +193,14 @@ component SideItem inherits Pressable {
     in property <bool> compact;
     in property <int> badge: 0;
     label: text;
-    height: 36px;
+    height: 35px;
     accessible-role: button;
     Rectangle {
         border-radius: Theme.radius-sm;
-        background: root.active ? Theme.surface-hover : root.hovered ? Theme.surface-hover.with-alpha(0.55) : transparent;
-        border-width: root.active ? 1px : 0;
-        border-color: Theme.border;
-        animate background { duration: Theme.pace; }
+        background: root.active ? Theme.surface-hover : root.pressed ? Theme.surface-raised : root.hovered ? Theme.surface-hover.with-alpha(0.65) : transparent;
+        border-width: 1px;
+        border-color: root.active ? Theme.border : root.hovered ? Theme.border-subtle : transparent;
+        animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
         HorizontalLayout {
             padding-left: 12px;
             padding-right: 10px;
@@ -203,8 +208,8 @@ component SideItem inherits Pressable {
             Icon {
                 y: (parent.height - self.height) / 2;
                 source: root.icon;
-                size: 17px;
-                tint: root.active ? Theme.foreground : root.hovered ? Theme.foreground : Theme.muted-foreground;
+                size: 18px;
+                tint: root.active || root.hovered ? Theme.foreground : Theme.muted-foreground;
             }
             if !root.compact: Text {
                 text: root.text;
@@ -214,16 +219,17 @@ component SideItem inherits Pressable {
                 font-weight: root.active ? 600 : 500;
                 color: root.active || root.hovered ? Theme.foreground : Theme.muted-foreground;
                 horizontal-stretch: 1;
+                animate color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
             }
             if root.badge > 0 && !root.compact: Rectangle {
                 y: (parent.height - self.height) / 2;
-                height: 18px;
-                width: max(18px, b.preferred-width + 10px);
-                border-radius: 9px;
+                height: 20px;
+                width: max(20px, b.preferred-width + 10px);
+                border-radius: 10px;
                 background: Theme.primary;
                 b := Text {
                     text: root.badge > 99 ? "99+" : root.badge;
-                    font-size: 12px;
+                    font-size: 11px;
                     font-weight: 700;
                     color: Theme.primary-foreground;
                 }
@@ -231,7 +237,7 @@ component SideItem inherits Pressable {
         }
         if root.badge > 0 && root.compact: Rectangle {
             x: 24px;
-            y: 5px;
+            y: 6px;
             width: 8px;
             height: 8px;
             border-radius: 4px;
@@ -249,149 +255,163 @@ export component Sidebar inherits Rectangle {
     in property <bool> compact;
     background: Theme.sidebar;
 
-    Rectangle {
-        x: parent.width - 1px;
-        width: 1px;
-        background: Theme.border-subtle;
-    }
-    VerticalLayout {
-        padding-top: 8px;
-        padding-bottom: 14px;
-        Flickable {
-            vertical-stretch: 1;
-            content-height: top.preferred-height;
-            top := VerticalLayout {
-                padding-left: root.compact ? 8px : 12px;
-                padding-right: root.compact ? 8px : 12px;
-                spacing: 22px;
-                VerticalLayout {
-                    spacing: 2px;
-                    SideItem {
-                        text: @tr("Home");
-                        icon: Icons.house;
-                        compact: root.compact;
-                        active: Nav.section == "home";
-                        clicked => { Nav.go("home"); }
+    // Independent scrollable upper nav: never scrolls past top or when all items fit.
+    Flickable {
+        x: 0;
+        y: 0;
+        width: parent.width - 1px;
+        height: max(0px, parent.height - footer.height);
+        content-height: max(self.height, top.preferred-height);
+        interactive: top.preferred-height > self.height;
+        top := VerticalLayout {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: self.preferred-height;
+            padding-top: 8px;
+            padding-bottom: 12px;
+            padding-left: root.compact ? 8px : 12px;
+            padding-right: root.compact ? 8px : 12px;
+            spacing: 14px;
+            VerticalLayout {
+                spacing: 2px;
+                SideItem {
+                    text: @tr("Home");
+                    icon: Icons.house;
+                    compact: root.compact;
+                    active: Nav.section == "home";
+                    clicked => { Nav.go("home"); }
+                }
+            }
+            if Nav.libraries.length > 0: VerticalLayout {
+                spacing: 2px;
+                if !root.compact: HorizontalLayout {
+                    padding-left: 12px;
+                    Overline {
+                        text: @tr("LIBRARIES");
+                        height: 22px;
                     }
                 }
-                if Nav.libraries.length > 0: VerticalLayout {
-                    spacing: 2px;
-                    if !root.compact: HorizontalLayout {
-                        padding-left: 12px;
-                        Overline {
-                            text: @tr("LIBRARIES");
-                            height: 24px;
-                        }
-                    }
-                    for lib in Nav.libraries: SideItem {
-                        text: lib.label;
-                        icon: lib.icon;
-                        compact: root.compact;
-                        active: Nav.section == "library:" + lib.id;
-                        clicked => { Nav.open-library(lib.id); }
+                for lib in Nav.libraries: SideItem {
+                    text: lib.label;
+                    icon: lib.icon;
+                    compact: root.compact;
+                    active: Nav.section == "library:" + lib.id;
+                    clicked => { Nav.open-library(lib.id); }
+                }
+            }
+            VerticalLayout {
+                spacing: 2px;
+                if !root.compact: HorizontalLayout {
+                    padding-left: 12px;
+                    Overline {
+                        text: @tr("DISCOVER");
+                        height: 22px;
                     }
                 }
-                VerticalLayout {
-                    spacing: 2px;
-                    if !root.compact: HorizontalLayout {
-                        padding-left: 12px;
-                        Overline {
-                            text: @tr("DISCOVER");
-                            height: 24px;
-                        }
-                    }
-                    SideItem {
-                        text: @tr("For You");
-                        icon: Icons.sparkles;
-                        compact: root.compact;
-                        active: Nav.section == "recommendations";
-                        clicked => { Nav.go("recommendations"); }
-                    }
-                    SideItem {
-                        text: @tr("Requests");
-                        icon: Icons.send;
-                        compact: root.compact;
-                        active: Nav.section == "requests";
-                        clicked => { Nav.go("requests"); }
-                    }
-                    SideItem {
-                        text: @tr("Calendar");
-                        icon: Icons.calendar-days;
-                        compact: root.compact;
-                        active: Nav.section == "calendar";
-                        clicked => { Nav.go("calendar"); }
-                    }
-                    SideItem {
-                        text: @tr("Notifications");
-                        icon: Icons.bell;
-                        compact: root.compact;
-                        badge: Nav.unread;
-                        active: Nav.section == "notifications";
-                        clicked => { Nav.go("notifications"); }
+                SideItem {
+                    text: @tr("For You");
+                    icon: Icons.sparkles;
+                    compact: root.compact;
+                    active: Nav.section == "recommendations";
+                    clicked => { Nav.go("recommendations"); }
+                }
+                SideItem {
+                    text: @tr("Requests");
+                    icon: Icons.send;
+                    compact: root.compact;
+                    active: Nav.section == "requests";
+                    clicked => { Nav.go("requests"); }
+                }
+                SideItem {
+                    text: @tr("Calendar");
+                    icon: Icons.calendar-days;
+                    compact: root.compact;
+                    active: Nav.section == "calendar";
+                    clicked => { Nav.go("calendar"); }
+                }
+                SideItem {
+                    text: @tr("Notifications");
+                    icon: Icons.bell;
+                    compact: root.compact;
+                    badge: Nav.unread;
+                    active: Nav.section == "notifications";
+                    clicked => { Nav.go("notifications"); }
+                }
+            }
+            VerticalLayout {
+                spacing: 2px;
+                if !root.compact: HorizontalLayout {
+                    padding-left: 12px;
+                    Overline {
+                        text: @tr("YOUR STUFF");
+                        height: 22px;
                     }
                 }
-                VerticalLayout {
-                    spacing: 2px;
-                    if !root.compact: HorizontalLayout {
-                        padding-left: 12px;
-                        Overline {
-                            text: @tr("YOUR STUFF");
-                            height: 24px;
-                        }
-                    }
-                    SideItem {
-                        text: @tr("Favorites");
-                        icon: Icons.heart;
-                        compact: root.compact;
-                        active: Nav.section == "favorites";
-                        clicked => { Nav.go("favorites"); }
-                    }
-                    SideItem {
-                        text: @tr("Watchlist");
-                        icon: Icons.list;
-                        compact: root.compact;
-                        active: Nav.section == "watchlist";
-                        clicked => { Nav.go("watchlist"); }
-                    }
-                    SideItem {
-                        text: @tr("Watch together");
-                        icon: Icons.users;
-                        compact: root.compact;
-                        active: Nav.section == "watch-party";
-                        clicked => { Nav.go("watch-party"); }
-                    }
-                    SideItem {
-                        text: @tr("Collections");
-                        icon: Icons.folder-open;
-                        compact: root.compact;
-                        active: Nav.section == "collections";
-                        clicked => { Nav.go("collections"); }
-                    }
-                    SideItem {
-                        text: @tr("History");
-                        icon: Icons.history;
-                        compact: root.compact;
-                        active: Nav.section == "history";
-                        clicked => { Nav.go("history"); }
-                    }
+                SideItem {
+                    text: @tr("Favorites");
+                    icon: Icons.heart;
+                    compact: root.compact;
+                    active: Nav.section == "favorites";
+                    clicked => { Nav.go("favorites"); }
+                }
+                SideItem {
+                    text: @tr("Watchlist");
+                    icon: Icons.list;
+                    compact: root.compact;
+                    active: Nav.section == "watchlist";
+                    clicked => { Nav.go("watchlist"); }
+                }
+                SideItem {
+                    text: @tr("Watch together");
+                    icon: Icons.users;
+                    compact: root.compact;
+                    active: Nav.section == "watch-party";
+                    clicked => { Nav.go("watch-party"); }
+                }
+                SideItem {
+                    text: @tr("Collections");
+                    icon: Icons.folder-open;
+                    compact: root.compact;
+                    active: Nav.section == "collections";
+                    clicked => { Nav.go("collections"); }
+                }
+                SideItem {
+                    text: @tr("History");
+                    icon: Icons.history;
+                    compact: root.compact;
+                    active: Nav.section == "history";
+                    clicked => { Nav.go("history"); }
                 }
             }
         }
-        // Fixed at the bottom: never scrolls away with the libraries.
-        VerticalLayout {
+    }
+
+    // Independent footer dock sticky to the very bottom of the sidebar (Segment-style user & utility block).
+    footer := Rectangle {
+        x: 0;
+        y: parent.height - self.height;
+        width: parent.width - 1px;
+        height: footer-col.preferred-height;
+        background: Theme.card.with-alpha(0.45);
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: 1px;
+            background: Theme.border;
+        }
+        footer-col := VerticalLayout {
             padding-left: root.compact ? 8px : 12px;
             padding-right: root.compact ? 8px : 12px;
-            padding-top: 10px;
+            padding-top: 8px;
+            padding-bottom: 10px;
             spacing: 2px;
-            Rectangle {
-                height: 1px;
-                background: Theme.border-subtle;
-            }
-            Rectangle {
-                height: 8px;
-            }
-            if Nav.update-phase != "": UpdatePill {
-                compact: root.compact;
+            if Nav.update-phase != "": VerticalLayout {
+                padding-bottom: 4px;
+                UpdatePill {
+                    compact: root.compact;
+                }
             }
             SideItem {
                 text: Nav.profile-name != "" ? Nav.profile-name : @tr("Profile");
@@ -423,5 +443,13 @@ export component Sidebar inherits Rectangle {
             }
         }
     }
-}
 
+    // Right hairline border separating sidebar from main stage.
+    Rectangle {
+        x: parent.width - 1px;
+        y: 0;
+        width: 1px;
+        height: parent.height;
+        background: Theme.border-subtle;
+    }
+}

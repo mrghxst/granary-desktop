@@ -1,12 +1,13 @@
 // Settings and About: titled cards of rows that Rust describes (a switch, a choice, a number, a button, facts,
 // notes, a block of text). One renderer keeps both pages alike and the Slint side small.
 import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
 import { Choice } from "../data.slint";
-import { Alert, Muted, Spinner, Switch, Select, Field, Button } from "../widgets.slint";
+import { Alert, Muted, Spinner, Switch, Select, Field, Button, IconButton } from "../widgets.slint";
 
 export struct Setting {
     key: string,
-    // "toggle", "choice", "number", "secret", "button", "heading", "note", "fact", "code".
+    // "toggle", "source", "choice", "number", "secret", "button", "heading", "note", "fact", "code".
     kind: string,
     label: string,
     hint: string,
@@ -19,6 +20,10 @@ export struct Setting {
     choices: [Choice],
     // A second, quieter button next to a choice or number ("Use profile setting", "Remove").
     extra: string,
+    // For reorderable rows ("source"): 1-based position and whether it can move up or down.
+    order: int,
+    can-up: bool,
+    can-down: bool,
 }
 
 export struct SettingGroup {
@@ -37,6 +42,7 @@ export global Prefs {
     callback chosen(string /* key */, string /* value */);
     callback entered(string /* key */, string /* text */);
     callback pressed(string /* key, or key + "#extra" */);
+    callback moved(string /* key */, int /* by: -1 or 1 */);
     // The words of both pages (from the WebView build).
     pure function word-0(key: string) -> string {
         if (key == "general") { return @tr("General"); }
@@ -275,9 +281,9 @@ component Row inherits VerticalLayout {
     in property <Setting> setting;
     // The first row of a card, or one after a heading, has no divider above it.
     in property <bool> first;
-    property <bool> ruled: !first && setting.kind != "heading" && setting.kind != "note" && setting.kind != "code";
-    padding-top: root.ruled ? 0 : setting.kind == "heading" || setting.kind == "note" ? 4px : 12px;
-    padding-bottom: setting.kind == "heading" || setting.kind == "note" ? 4px : 12px;
+    property <bool> ruled: !first && setting.kind != "heading" && setting.kind != "note" && setting.kind != "code" && setting.kind != "source";
+    padding-top: root.ruled ? 0 : setting.kind == "source" ? 4px : setting.kind == "heading" || setting.kind == "note" ? 4px : 12px;
+    padding-bottom: setting.kind == "source" ? 4px : setting.kind == "heading" || setting.kind == "note" ? 4px : 12px;
     if root.ruled: Rectangle {
         height: 12px;
         Rectangle {
@@ -292,6 +298,66 @@ component Row inherits VerticalLayout {
         checked: setting.on;
         enabled: setting.enabled;
         toggled(v) => { Prefs.toggled(setting.key, v); }
+    }
+    if setting.kind == "source": Rectangle {
+        border-radius: Theme.radius-sm;
+        background: Theme.background;
+        border-width: 1px;
+        border-color: Theme.border;
+        height: src-row.preferred-height;
+        src-row := HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            padding-top: 10px;
+            padding-bottom: 10px;
+            spacing: 10px;
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 26px;
+                height: 26px;
+                border-radius: 13px;
+                background: Theme.secondary;
+                border-width: 1px;
+                border-color: Theme.border;
+                Text {
+                    text: setting.order;
+                    font-size: Theme.text-xs;
+                    font-weight: 700;
+                    color: Theme.foreground;
+                }
+            }
+            Switch {
+                horizontal-stretch: 1;
+                text: setting.label;
+                hint: setting.hint;
+                checked: setting.on;
+                enabled: setting.enabled;
+                toggled(v) => { Prefs.toggled(setting.key, v); }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                IconButton {
+                    y: (parent.height - self.height) / 2;
+                    size: 32px;
+                    icon-size: 16px;
+                    filled: true;
+                    icon: Icons.chevron-up;
+                    label: setting.label + ": " + Prefs.word("moveUp");
+                    enabled: setting.enabled && setting.can-up;
+                    clicked => { Prefs.moved(setting.key, -1); }
+                }
+                IconButton {
+                    y: (parent.height - self.height) / 2;
+                    size: 32px;
+                    icon-size: 16px;
+                    filled: true;
+                    icon: Icons.chevron-down;
+                    label: setting.label + ": " + Prefs.word("moveDown");
+                    enabled: setting.enabled && setting.can-down;
+                    clicked => { Prefs.moved(setting.key, 1); }
+                }
+            }
+        }
     }
     if setting.kind == "choice": Labelled {
         setting: setting;

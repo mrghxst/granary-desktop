@@ -60,7 +60,7 @@ component NoticeRow inherits Pressable {
         background: root.hovered ? Theme.surface-hover : notice.unread ? Theme.card : Theme.card.with-alpha(0.5);
         border-width: 1px;
         border-color: root.hovered ? Theme.border-strong : notice.unread ? Theme.border : Theme.border-subtle;
-        animate background, border-color { duration: Theme.pace; }
+        animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
         HorizontalLayout {
             padding: 12px;
             spacing: 14px;

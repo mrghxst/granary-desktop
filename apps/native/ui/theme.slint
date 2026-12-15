@@ -1,6 +1,6 @@
 // Design tokens: Silo's "midnight-cinema" theme (silo-server/web/src/app.css, AGPL-3.0-or-later, credited in
-// THIRD_PARTY_NOTICES.md) and Granary's OLED "true-black" variant, refined with Dieter Rams / Vercel hairline
-// geometry and optical contrast. One pace for every hover and fade.
+// THIRD_PARTY_NOTICES.md) and Granary's OLED "true-black" variant, with crisp surface elevation and one
+// unified animation pace everywhere.
 import "fonts/PlusJakartaSans-latin.ttf";
 import "fonts/PlusJakartaSans-latin-ext.ttf";
 
@@ -15,27 +15,27 @@ export global Theme {
     // Windows "Animation effects" off: no motion anywhere.
     in-out property <bool> reduce-motion: false;
 
-    out property <color> background: true-black ? #000000 : #121215;
+    out property <color> background: true-black ? #000000 : #141417;
     out property <color> foreground: #ededf0;
-    out property <color> card: true-black ? #0d0d10 : #18181c;
-    out property <color> popover: true-black ? #0a0a0c : #16161a;
+    out property <color> card: true-black ? #111114 : #1c1c20;
+    out property <color> popover: true-black ? #0e0e11 : #1a1a1f;
     out property <color> primary: #ededf0;
-    out property <color> primary-foreground: true-black ? #000000 : #111114;
-    out property <color> secondary: true-black ? #141418 : #1f1f24;
-    out property <color> muted: true-black ? #141418 : #1f1f24;
-    out property <color> muted-foreground: #9a9aa6;
-    out property <color> subtle-foreground: #747480;
-    out property <color> border: true-black ? #1f1f25 : #26262d;
-    out property <color> border-subtle: true-black ? #16161b : #1e1e24;
-    out property <color> border-strong: true-black ? #32323c : #3a3a44;
+    out property <color> primary-foreground: true-black ? #000000 : #141417;
+    out property <color> secondary: true-black ? #19191e : #232328;
+    out property <color> muted: true-black ? #19191e : #232328;
+    out property <color> muted-foreground: #a4a4ae;
+    out property <color> subtle-foreground: #7a7a86;
+    out property <color> border: true-black ? #25252d : #2c2c34;
+    out property <color> border-subtle: true-black ? #191920 : #222229;
+    out property <color> border-strong: true-black ? #3a3a46 : #42424e;
     out property <color> ring: #ededf0;
     out property <color> destructive: #ef4444;
-    out property <color> sidebar: true-black ? #000000 : #0d0d10;
-    out property <color> surface: true-black ? #0d0d10 : #18181c;
-    out property <color> surface-hover: true-black ? #17171b : #212127;
-    out property <color> surface-raised: true-black ? #1f1f25 : #27272e;
+    out property <color> sidebar: true-black ? #000000 : #0f0f12;
+    out property <color> surface: true-black ? #111114 : #1c1c20;
+    out property <color> surface-hover: true-black ? #202027 : #26262d;
+    out property <color> surface-raised: true-black ? #292932 : #2e2e36;
     // The wordmark: grey on grey, just visible.
-    out property <color> wordmark: #3c3c45;
+    out property <color> wordmark: #44444f;
     // The Windows close-button hover red.
     out property <color> caption-close: #c42b1c;
     // A favourite heart and the rating star.
@@ -48,15 +48,16 @@ export global Theme {
     out property <color> error-text: #fca5a5;
 
     out property <length> radius-lg: 14px;
-    out property <length> radius: 10px;
+    out property <length> radius: 12px;
     out property <length> radius-sm: 8px;
     out property <length> radius-xs: 6px;
     out property <string> font: "Plus Jakarta Sans";
-    out property <duration> pace: reduce-motion ? 0ms : 150ms;
+    // Silo's exact transition pace (160ms) across every button, pill, card, tab and menu item.
+    out property <duration> pace: reduce-motion ? 0ms : 160ms;
 
     out property <length> text-xs: 12px;
-    out property <length> text-sm: 13px;
-    out property <length> text-base: 14px;
+    out property <length> text-sm: 13.5px;
+    out property <length> text-base: 14.5px;
     out property <length> text-lg: 18px;
     out property <length> text-xl: 20px;
     out property <length> text-2xl: 24px;

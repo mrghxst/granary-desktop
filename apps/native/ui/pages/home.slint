@@ -89,17 +89,24 @@ export component Hero inherits Rectangle {
             max-height: 3 * 22px;
         }
         HorizontalLayout {
-            spacing: 8px;
+            spacing: 10px;
             alignment: start;
             Button {
                 text: @tr("Play");
                 variant: "primary";
+                pill: true;
+                height: 44px;
+                pad: 22px;
                 has-icon: true;
-                icon: Icons.play;
+                icon: Icons.play-filled;
                 clicked => { CardActions.play(root.card, false); }
             }
             Button {
                 text: @tr("Details");
+                variant: "secondary";
+                pill: true;
+                height: 44px;
+                pad: 20px;
                 has-icon: true;
                 icon: Icons.info;
                 clicked => { CardActions.open(root.card); }
@@ -254,7 +261,8 @@ export component Home inherits VerticalLayout {
         alignment: start;
         Button {
             text: @tr("Edit home rows");
-            variant: "ghost";
+            variant: "secondary";
+            pill: true;
             has-icon: true;
             icon: Icons.sliders-horizontal;
             clicked => { HomePage.edit-rows(); }

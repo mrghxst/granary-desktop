@@ -107,9 +107,10 @@ component Pill inherits Pressable {
     height: 26px;
     width: row.preferred-width + 22px;
     Rectangle {
-        border-radius: 13px;
-        background: root.strong ? (root.hovered ? Theme.foreground.with-alpha(0.88) : Theme.foreground) : (root.hovered ? Theme.success.with-alpha(0.25) : Theme.success.with-alpha(0.15));
+        border-radius: 14px;
+        background: root.strong ? (root.pressed ? Theme.foreground.darker(15%) : root.hovered ? Theme.foreground.with-alpha(0.9) : Theme.foreground) : (root.hovered ? Theme.success.with-alpha(0.25) : Theme.success.with-alpha(0.15));
         opacity: root.enabled ? 1 : 0.5;
+        animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
         row := HorizontalLayout {
             x: 11px;
             spacing: 5px;
