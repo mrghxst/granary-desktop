@@ -3,6 +3,11 @@
 import { Theme, WindowBounds } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Choice } from "data.slint";
+import { ListView } from "std-widgets.slint";
+
+export global ChoiceSearch {
+    pure callback filtered([Choice], string) -> [Choice];
+}
 
 export component Icon inherits Image {
     in property <color> tint: Theme.foreground;
@@ -84,7 +89,7 @@ export component Button inherits Pressable {
             : root.variant == "ghost" ? (root.pressed ? Theme.surface-raised : root.hovered ? Theme.surface-hover : Theme.surface.with-alpha(0.75))
             : (root.pressed ? Theme.surface-raised.brighter(5%) : root.hovered ? Theme.surface-raised : Theme.secondary);
         border-width: root.variant == "primary" || root.variant == "destructive" ? 0 : 1px;
-        border-color: root.variant == "ghost" ? (root.hovered ? Theme.border-strong : Theme.border-subtle)
+        border-color: root.variant == "ghost" ? (root.hovered ? Theme.border-strong : Theme.border)
             : (root.hovered ? Theme.border-strong : Theme.border);
         opacity: root.enabled ? 1 : 0.45;
         animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
@@ -140,7 +145,7 @@ export component IconButton inherits Pressable {
             : root.pressed ? Theme.surface-raised : root.active || root.hovered ? Theme.surface-hover : Theme.surface.with-alpha(0.65);
         border-width: root.filled && root.active ? 0 : 1px;
         border-color: root.filled ? (root.hovered ? Theme.border-strong : Theme.border)
-            : (root.active || root.hovered ? Theme.border-strong : Theme.border-subtle);
+            : (root.active || root.hovered ? Theme.border-strong : Theme.border);
         opacity: root.enabled ? 1 : 0.4;
         animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
         Icon {
@@ -202,7 +207,7 @@ export component Field inherits Rectangle {
                 text: root.placeholder;
                 visible: input.text == "";
                 accessible-role: none;
-                color: Theme.subtle-foreground;
+                color: Theme.muted-foreground;
                 font-size: Theme.text-sm;
                 vertical-alignment: center;
                 overflow: elide;
@@ -481,16 +486,20 @@ export component Select inherits Chip {
     in property <bool> align-right: false;
     in property <length> popup-width: 0px;
     callback chosen(string /* value */);
-    property <length> menu-w: popup-width > 0 ? popup-width : max(248px, root.width);
-    property <length> menu-h: min(max(1, root.choices.length) * 36px + 12px, 348px);
+    property <length> menu-w: min(WindowBounds.width - 24px, popup-width > 0 ? popup-width : max(searchable ? 320px : 248px, root.width));
+    property <bool> searchable: choices.length > 9;
+    property <length> header: searchable ? 44px : 0px;
+    property <length> menu-h: min(max(1, root.choices.length) * 36px + 12px + header, 348px, WindowBounds.height - 72px);
+    property <string> query;
+    property <[Choice]> results: ChoiceSearch.filtered(root.choices, root.query);
     property <length> want-x: root.align-right ? root.width - menu-w : 0px;
     property <length> clamped-x: clamp(root.absolute-position.x + want-x, 12px, max(12px, WindowBounds.width - menu-w - 12px)) - root.absolute-position.x;
     property <bool> flip-up: root.absolute-position.y + root.height + 6px + menu-h > WindowBounds.height - 12px && root.absolute-position.y - menu-h - 6px >= 48px;
     caret: true;
-    clicked => { menu.show(); }
+    clicked => { root.query = ""; menu.show(); }
     menu := PopupWindow {
         x: root.clamped-x;
-        y: root.flip-up ? -root.menu-h - 6px : root.height + 6px;
+        y: clamp(root.absolute-position.y + (root.flip-up ? -root.menu-h - 6px : root.height + 6px), 8px, WindowBounds.height - root.menu-h - 8px) - root.absolute-position.y;
         width: root.menu-w;
         height: root.menu-h;
         close-policy: close-on-click-outside;
@@ -503,12 +512,39 @@ export component Select inherits Chip {
             drop-shadow-offset-y: 10px;
             drop-shadow-color: black.with-alpha(0.6);
             clip: true;
-            Flickable {
-                content-height: root.choices.length * 36px + 12px;
-                VerticalLayout {
-                    padding: 6px;
-                    spacing: 0;
-                    for c in root.choices: item := Pressable {
+            if root.searchable: Field {
+                x: 8px;
+                y: 8px;
+                height: 34px;
+                width: parent.width - 16px;
+                placeholder: @tr("Search");
+                has-leading: true;
+                leading: Icons.search;
+                text <=> root.query;
+                init => { self.focus-input(); }
+                escape => { menu.close(); }
+                accepted(t) => {
+                    if (root.results.length > 0) {
+                        root.chosen(root.results[0].value);
+                        menu.close();
+                    }
+                }
+            }
+            if root.results.length == 0: Text {
+                y: root.header + 18px;
+                height: 32px;
+                horizontal-alignment: center;
+                color: Theme.muted-foreground;
+                text: @tr("No matches");
+            }
+            Rectangle {
+                x: 6px;
+                y: 6px + root.header;
+                width: parent.width - 12px;
+                height: parent.height - root.header - 12px;
+                ListView {
+                    horizontal-scrollbar-policy: always-off;
+                    for c in root.results: item := Pressable {
                         height: 36px;
                         label: c.label;
                         accessible-role: list-item;

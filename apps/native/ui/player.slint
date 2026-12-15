@@ -4,7 +4,7 @@
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Choice } from "data.slint";
-import { Icon, Pressable, FocusRing, Spinner, Button } from "widgets.slint";
+import { ChoiceSearch, Field, Icon, Pressable, FocusRing, Spinner, Button } from "widgets.slint";
 
 // A subtitle search result.
 export struct FindResult {
@@ -338,9 +338,11 @@ component Round inherits Pressable {
 component Panel inherits Rectangle {
     in property <string> heading;
     in property <length> room: 480px;
+    in property <bool> searchable;
+    in-out property <string> query;
     callback closed();
     width: 400px;
-    height: min(body.preferred-height + 52px, root.room);
+    height: min(body.preferred-height + 52px + (root.searchable ? 42px : 0px), root.room);
     border-radius: Theme.radius-lg;
     background: #0e0e12f4;
     border-width: 1px;
@@ -387,6 +389,14 @@ component Panel inherits Rectangle {
                     radius: 16px;
                 }
             }
+        }
+        if root.searchable: Field {
+            height: 36px;
+            placeholder: @tr("Search");
+            has-leading: true;
+            leading: Icons.search;
+            text <=> root.query;
+            escape => { root.closed(); }
         }
         Flickable {
             content-height: body.preferred-height;
@@ -724,13 +734,14 @@ component Menus inherits Rectangle {
     function step(name: string, value: float, by: float, lo: float, hi: float) {
         Player.set-prop(name, round(clamp(value + by, lo, hi) * 10) / 10);
     }
-    if Player.menu == "audio": Panel {
+    if Player.menu == "audio": audio-panel := Panel {
+        searchable: Player.audio.length > 9;
         x: parent.width - self.width;
         y: parent.height - self.height;
         room: parent.height;
         heading: @tr("Audio");
         closed => { root.close(); }
-        for c in Player.audio: ChoiceRow {
+        for c in ChoiceSearch.filtered(Player.audio, audio-panel.query): ChoiceRow {
             text: c.label;
             label: c.label;
             selected: c.selected;
@@ -740,13 +751,14 @@ component Menus inherits Rectangle {
             }
         }
     }
-    if Player.menu == "subtitles": Panel {
+    if Player.menu == "subtitles": subtitles-panel := Panel {
+        searchable: Player.subtitles.length > 9;
         x: parent.width - self.width;
         y: parent.height - self.height;
         room: parent.height;
         heading: @tr("Subtitles");
         closed => { root.close(); }
-        for c in Player.subtitles: ChoiceRow {
+        for c in ChoiceSearch.filtered(Player.subtitles, subtitles-panel.query): ChoiceRow {
             text: c.label;
             label: c.label;
             selected: c.selected;

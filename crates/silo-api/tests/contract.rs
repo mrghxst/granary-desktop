@@ -1943,3 +1943,39 @@ async fn a_slow_book_download_is_not_cut_off() {
     let file = api.ebook_file(&server.uri(), &auth(None), "book-one", "12").await;
     assert!(file.is_ok());
 }
+
+#[tokio::test]
+async fn library_shuffle_creates_and_advances_the_server_queue() {
+    use serde_json::json;
+    use wiremock::matchers::body_json;
+    let server = MockServer::start().await;
+    for (route, body, current, next) in [
+        (
+            "/api/v2/shuffles",
+            json!({"scope":{"kind":"library","id":"7"}}),
+            "a",
+            "b",
+        ),
+        ("/api/v2/shuffles/q1/advance", json!({"from_content_id":"a"}), "b", "c"),
+    ] {
+        Mock::given(method("POST"))
+            .and(path(route))
+            .and(body_json(body))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "id":"q1", "current":{"content_id":current,"title":current},
+                "next":{"content_id":next,"title":next}
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let api = HttpSiloApi::new(device()).unwrap();
+    let a = auth(Some(("2", Some("pvt_fixture"))));
+    let first = api.shuffle(&server.uri(), &a, "7", None).await.unwrap();
+    let second = api
+        .shuffle(&server.uri(), &a, &first.id, Some(&first.current.content_id))
+        .await
+        .unwrap();
+    assert_eq!(first.next.content_id, second.current.content_id);
+    assert_eq!(second.next.content_id, "c");
+}

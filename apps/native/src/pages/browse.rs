@@ -310,12 +310,42 @@ fn layout(w: &AppWindow, g: &mut Grid, from: usize) {
     let cols = g.columns.max(1);
     let lines = g.lines.get_or_insert_with(|| Rc::new(VecModel::default())).clone();
     let first_line = from / cols;
+    // A column change only re-groups existing cards. Keep their decoded GPU images.
+    let mut previous = lines
+        .iter()
+        .skip(first_line)
+        .flat_map(|line| line.cards.iter().collect::<Vec<_>>())
+        .collect::<Vec<_>>()
+        .into_iter();
+    // Replace a full reflow atomically instead of notifying the list on each removal.
+    let lines = if first_line == 0 {
+        let fresh = Rc::new(VecModel::default());
+        g.lines = Some(fresh.clone());
+        fresh
+    } else {
+        lines
+    };
     // Lines from the one holding `from` onwards are (re)built; earlier ones keep their cards and artwork.
     while lines.row_count() > first_line {
         lines.remove(lines.row_count() - 1);
     }
     for chunk in g.items[first_line * cols..].chunks(cols) {
-        let m = crate::cards::new_model(chunk, false, "");
+        let (cards, refs): (Vec<_>, Vec<_>) = chunk
+            .iter()
+            .map(|item| {
+                if let Some(card) = previous.next()
+                    && card.has_image
+                    && card.id.as_str() == item.content_id
+                {
+                    return (card, None);
+                }
+                crate::cards::card(item, false, "")
+            })
+            .unzip();
+        let m = Rc::new(VecModel::from(cards));
+        if refs.iter().any(Option::is_some) {
+            crate::cards::fill(&m, refs);
+        }
         lines.push(GridLine {
             cards: ModelRc::from(m),
         });
@@ -405,6 +435,7 @@ fn restart(w: &AppWindow, query: CatalogQueryArgs) {
     });
     let b = w.global::<Browse>();
     b.set_lines(ModelRc::default());
+    b.set_loading_more(false);
     fetch(w);
 }
 
@@ -500,7 +531,12 @@ pub fn load(w: &AppWindow, route: &Route) {
             b.set_has_sort(true);
             b.set_has_filters(true);
             b.set_has_letters(true);
-            b.set_has_shuffle(true);
+            b.set_has_shuffle(!super::library::library(id).is_some_and(|l| {
+                matches!(
+                    l.kind.as_str(),
+                    "audiobooks" | "audiobook" | "ebooks" | "books" | "manga"
+                )
+            }));
             b.set_empty_text(label(w, "emptyLibrary"));
             let (sort, letter, filters) = KEPT
                 .with(|k| k.borrow().get(id).cloned())
@@ -843,7 +879,6 @@ pub fn wire(w: &AppWindow) {
             let cols = cols.max(1) as usize;
             if g.columns != cols {
                 g.columns = cols;
-                g.lines = None;
                 layout(&w, &mut g, 0);
             }
         });

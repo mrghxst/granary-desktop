@@ -204,6 +204,8 @@ pub fn create(_main: &AppWindow) -> Result<Player, Box<dyn std::error::Error>> {
 }
 
 fn wire(w: &PlayerWindow) {
+    w.global::<crate::ChoiceSearch>()
+        .on_filtered(crate::pages::filter_choices);
     let p = w.global::<PlayerGlobal>();
     p.on_time_text(|s| format_time(f64::from(s)).into());
     p.on_toggle_pause(|| action("toggle-pause"));

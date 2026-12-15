@@ -77,7 +77,8 @@ pub fn title_zones(w: &AppWindow) {
     }
     if nav.get_signed_in() {
         let sw = 360f32.min(width - side - 3.0 * 46.0 - 120.0).max(0.0);
-        zones.push(((width - sw) / 2.0, (width + sw) / 2.0));
+        let left = ((width - sw) / 2.0).max(side + 56.0);
+        zones.push((left, left + sw));
     }
     crate::window::set_title_zones(zones);
 }
@@ -102,8 +103,26 @@ fn search(q: String) {
     }
 }
 
+/// Filter translated labels while preserving the server's values and order.
+pub fn filter_choices(
+    choices: slint::ModelRc<crate::Choice>,
+    query: slint::SharedString,
+) -> slint::ModelRc<crate::Choice> {
+    use slint::Model;
+    let query = query.trim().to_lowercase();
+    if query.is_empty() {
+        return choices;
+    }
+    let rows: Vec<_> = choices
+        .iter()
+        .filter(|c| c.label.to_lowercase().contains(&query))
+        .collect();
+    slint::ModelRc::new(slint::VecModel::from(rows))
+}
+
 /// Wire every page's callbacks once at startup.
 pub fn wire(w: &AppWindow) {
+    w.global::<crate::ChoiceSearch>().on_filtered(filter_choices);
     browse::wire(w);
     connect::wire(w);
     home::wire(w);
@@ -143,6 +162,12 @@ pub fn wire(w: &AppWindow) {
     });
 
     let nav = w.global::<Nav>();
+    let shell = w.as_weak();
+    nav.on_sidebar_changed(move || {
+        if let Some(w) = shell.upgrade() {
+            title_zones(&w);
+        }
+    });
     nav.on_back(crate::app::back);
     nav.on_retry_offline(|| {
         crate::app::set_offline(false);
@@ -271,4 +296,31 @@ pub fn wire(w: &AppWindow) {
             Err(e) => crate::app::toast_error(&e),
         });
     });
+}
+
+#[cfg(test)]
+mod choice_tests {
+    use super::*;
+    use slint::Model;
+
+    #[test]
+    fn filtering_preserves_values_and_selection() {
+        let options = slint::ModelRc::new(slint::VecModel::from(vec![
+            crate::Choice {
+                label: "Français".into(),
+                value: "x9".into(),
+                selected: true,
+            },
+            crate::Choice {
+                label: "English".into(),
+                ..Default::default()
+            },
+        ]));
+        assert_eq!(filter_choices(options.clone(), "  ".into()).row_count(), 2);
+        let matches = filter_choices(options, " ÇA ".into());
+        assert_eq!(matches.row_count(), 1);
+        let choice = matches.row_data(0).unwrap();
+        assert!(choice.selected);
+        assert_eq!(choice.value.as_str(), "x9");
+    }
 }

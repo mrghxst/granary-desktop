@@ -5,7 +5,7 @@ import { Theme, WindowBounds } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Errors } from "errors.slint";
 import { Card, Section, GridLine, NavEntry, Choice, Person, Fact, EpisodeRow } from "data.slint";
-import { Icon, Button, IconButton, Spinner } from "widgets.slint";
+import { ChoiceSearch, Icon, Button, IconButton, Spinner } from "widgets.slint";
 import { CardActions } from "cards.slint";
 import { Nav, TitleBar, Sidebar } from "shell.slint";
 import { HomePage, Home, EditRow } from "pages/home.slint";
@@ -21,7 +21,7 @@ import { Party, PartyMember, PartyPage } from "pages/party.slint";
 import { Reader, ReadBlock, TocLine, ReaderPage } from "pages/reader.slint";
 import { Connect, ServersPage, AddServerPage, LoginPage, ProfilesPage, ServerRow, ProfileRow } from "pages/connect.slint";
 
-export { Theme, WindowBounds, Errors, Card, Section, GridLine, NavEntry, Choice, Person, Fact, CardActions, Nav, HomePage, EditRow, Connect, ServerRow, ProfileRow, Browse, FilterControl, Strings, Player, PlayerWindow, Span, Reason, QualityRung, FindResult, BookMark, Item, ItemText, EpisodeRow, Rows, TagLine, Inbox, Notice, Requests, Offer, OfferRow, Ask, Agenda, WeekDay, Prefs, Setting, SettingGroup, Party, PartyMember, Reader, ReadBlock, TocLine, BookChapter, MarkerField }
+export { ChoiceSearch, Theme, WindowBounds, Errors, Card, Section, GridLine, NavEntry, Choice, Person, Fact, CardActions, Nav, HomePage, EditRow, Connect, ServerRow, ProfileRow, Browse, FilterControl, Strings, Player, PlayerWindow, Span, Reason, QualityRung, FindResult, BookMark, Item, ItemText, EpisodeRow, Rows, TagLine, Inbox, Notice, Requests, Offer, OfferRow, Ask, Agenda, WeekDay, Prefs, Setting, SettingGroup, Party, PartyMember, Reader, ReadBlock, TocLine, BookChapter, MarkerField }
 
 // The scroll position of the page on screen; the Rust side keeps one per history entry (Back returns to it).
 export global PageScroll {
@@ -63,7 +63,10 @@ export component AppWindow inherits Window {
     default-font-family: Theme.font;
     default-font-size: Theme.text-base;
 
-    out property <length> sidebar-width: !shell ? 0 : self.width >= 1024px ? 256px : 64px;
+    property <length> preferred-side: 0px;
+    out property <length> sidebar-width: !shell ? 0px : preferred-side == 0px
+        ? (self.width >= 1024px ? 224px : 64px) : min(preferred-side, self.width - 744px);
+    changed sidebar-width => { Nav.sidebar-changed(); }
     property <bool> shell: Nav.signed-in && Nav.page != "servers" && Nav.page != "add-server" && Nav.page != "login" && Nav.page != "profiles" && Nav.page != "reader";
     property <length> offline-h: Nav.offline ? 34px : 0px;
 
@@ -98,7 +101,7 @@ export component AppWindow inherits Window {
                 y: 40px;
                 width: root.sidebar-width;
                 height: parent.height - 40px;
-                compact: root.sidebar-width < 100px;
+                compact: root.sidebar-width < 164px;
             }
             if Nav.offline: Rectangle {
                 x: root.sidebar-width;
@@ -173,6 +176,28 @@ export component AppWindow inherits Window {
                 }
                 if Nav.page == "collections" || Nav.page == "recommendations" || Nav.page == "library-rows": Scroller {
                     RowsPage { }
+                }
+            }
+            if root.shell: grip := TouchArea {
+                x: root.sidebar-width - 6px;
+                y: 40px;
+                width: 12px;
+                height: parent.height - 40px;
+                mouse-cursor: ew-resize;
+                property <length> offset;
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down) { self.offset = self.mouse-x; }
+                }
+                moved => {
+                    if (self.pressed) {
+                        root.preferred-side = clamp(root.sidebar-width + self.mouse-x - self.offset, 64px, min(320px, root.width - 744px));
+                    }
+                }
+                double-clicked => { root.preferred-side = root.sidebar-width < 164px ? 224px : 64px; }
+                Rectangle {
+                    x: 5px;
+                    width: 2px;
+                    background: grip.pressed ? Theme.foreground : grip.has-hover ? Theme.muted-foreground : transparent;
                 }
             }
             titlebar := TitleBar {

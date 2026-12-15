@@ -169,7 +169,7 @@ export global Browse {
 
 component LetterRail inherits Rectangle {
     property <[string]> letters: ["#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"];
-    property <length> step: min(22px, max(16px, (self.height - 20px) / 27));
+    property <length> step: min(22px, max(16px, (self.height - 16px) / 27));
     property <length> pill-h: 27 * root.step + 16px;
     property <length> dot: min(24px, root.step);
     width: 36px;
@@ -185,42 +185,44 @@ component LetterRail inherits Rectangle {
         background: Theme.card;
         border-width: 1px;
         border-color: Theme.border;
-        drop-shadow-blur: 22px;
-        drop-shadow-offset-y: 6px;
-        drop-shadow-color: black.with-alpha(0.45);
-        for l[i] in letters: btn := Pressable {
-            x: 0;
-            width: parent.width;
-            y: 8px + i * root.step;
-            height: root.step;
-            label: l;
-            accessible-checked: Browse.letter == l;
-            clicked => { Browse.jump(Browse.letter == l ? "" : l); }
-            Rectangle {
-                x: (parent.width - root.dot) / 2;
-                y: (parent.height - root.dot) / 2;
-                width: root.dot;
-                height: root.dot;
-                border-radius: root.dot / 2;
-                background: Browse.letter == l ? Theme.primary : btn.pressed ? Theme.surface-raised : btn.hovered ? Theme.surface-hover : transparent;
-                animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
-                Text {
-                    text: l;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-size: 11px;
-                    font-weight: Browse.letter == l ? 700 : 600;
-                    color: Browse.letter == l ? Theme.primary-foreground : btn.hovered ? Theme.foreground : Theme.muted-foreground;
-                    animate color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
+
+        Flickable {
+            content-height: root.pill-h;
+            interactive: root.pill-h > self.height;
+            for l[i] in letters: btn := Pressable {
+                x: 0;
+                width: parent.width;
+                y: 8px + i * root.step;
+                height: root.step;
+                label: l;
+                accessible-checked: Browse.letter == l;
+                clicked => { Browse.jump(Browse.letter == l ? "" : l); }
+                Rectangle {
+                    x: (parent.width - root.dot) / 2;
+                    y: (parent.height - root.dot) / 2;
+                    width: root.dot;
+                    height: root.dot;
+                    border-radius: root.dot / 2;
+                    background: Browse.letter == l ? Theme.primary : btn.pressed ? Theme.surface-raised : btn.hovered ? Theme.surface-hover : transparent;
+                    animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
+                    Text {
+                        text: l;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        font-size: min(11px, root.step);
+                        font-weight: Browse.letter == l ? 700 : 600;
+                        color: Browse.letter == l ? Theme.primary-foreground : btn.hovered ? Theme.foreground : Theme.muted-foreground;
+                        animate color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
+                    }
                 }
-            }
-            FocusRing {
-                target-width: root.dot;
-                target-height: root.dot;
-                x: (parent.width - root.dot) / 2 - 3px;
-                y: (parent.height - root.dot) / 2 - 3px;
-                shown: btn.has-focus;
-                radius: root.dot / 2;
+                FocusRing {
+                    target-width: root.dot;
+                    target-height: root.dot;
+                    x: (parent.width - root.dot) / 2 - 3px;
+                    y: (parent.height - root.dot) / 2 - 3px;
+                    shown: btn.has-focus;
+                    radius: root.dot / 2;
+                }
             }
         }
     }
@@ -314,15 +316,15 @@ component Hero inherits HorizontalLayout {
 export component BrowsePage inherits Rectangle {
     // The page's side padding, as the scrolling pages use.
     property <length> pad: self.width >= 1280px ? 48px : self.width >= 1024px ? 40px : 24px;
-    property <length> grid-width: min(1600px, self.width - 2 * pad - (Browse.has-letters ? 52px : 0));
+    property <length> grid-width: self.width - pad - (Browse.has-letters ? 60px : pad);
     property <int> fit: max(2, floor((grid-width + 16px) / (Browse.card-width + 16px)));
-    property <length> grid-used: root.fit * Browse.card-width + max(0, root.fit - 1) * 16px;
+    property <length> fitted-card: (grid-width - (fit - 1) * 16px) / fit;
     changed fit => { Browse.columns = self.fit; Browse.relayout(self.fit); }
     init => { Browse.columns = self.fit; Browse.relayout(self.fit); }
 
     VerticalLayout {
         padding-left: root.pad;
-        padding-right: root.pad;
+        padding-right: Browse.has-letters ? 12px : root.pad;
         padding-top: 20px;
         spacing: 16px;
         if Browse.has-hero: Hero { }
@@ -488,7 +490,7 @@ export component BrowsePage inherits Rectangle {
             Rectangle {
                 x: 0;
                 y: 0;
-                width: Browse.has-letters ? parent.width - 52px : parent.width;
+                width: Browse.has-letters ? parent.width - 48px : parent.width;
                 height: parent.height;
                 if Browse.loading && Browse.lines.length == 0: Spinner {
                     x: (parent.width - self.width) / 2;
@@ -516,7 +518,7 @@ export component BrowsePage inherits Rectangle {
                     }
                     for line in Browse.lines: GridRow {
                         line: line;
-                        card-width: Browse.card-width;
+                        card-width: root.fitted-card;
                     }
                 }
                 if Browse.loading-more: Spinner {
@@ -525,9 +527,9 @@ export component BrowsePage inherits Rectangle {
                     size: 22px;
                 }
             }
-            // Anchored neatly beside the poster grid (shifted left away from the window edge) in a floating capsule.
+            // Keep the index at a fixed inset from the window edge.
             if Browse.has-letters: LetterRail {
-                x: min(parent.width - self.width - 6px, root.grid-used + 16px);
+                x: parent.width - self.width;
                 y: 0;
                 height: parent.height;
             }

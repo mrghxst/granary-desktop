@@ -1,5 +1,5 @@
 // Title cards, horizontal rows and the virtualised grid.
-import { Theme } from "theme.slint";
+import { Theme, WindowBounds } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Card, Section, GridLine } from "data.slint";
 import { Icon, Pressable, FocusRing, IconButton, Bar } from "widgets.slint";
@@ -45,6 +45,9 @@ export component PosterCard inherits Rectangle {
     property <length> art-height: card.wide ? card-width * 9 / 16 : card.square ? card-width : card-width * 3 / 2;
 
     ContextMenuArea {
+        // Retain the layout footprint while skipping off-screen art, badges and hover effects.
+        visible: root.absolute-position.x + root.width >= -64px && root.absolute-position.x <= WindowBounds.width + 64px
+            && root.absolute-position.y + root.height >= -96px && root.absolute-position.y <= WindowBounds.height + 96px;
         Menu {
             if card.can-play: MenuItem {
                 title: @tr("Play");

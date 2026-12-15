@@ -27,6 +27,7 @@ export global Nav {
     in property <bool> max-hover: false;
     in property <bool> fullscreen: false;
     in property <bool> offline: false;
+    callback sidebar-changed();
     callback back();
     callback go(string /* section id */);
     callback open-library(string);
@@ -51,7 +52,7 @@ component Caption inherits Pressable {
         Icon {
             source: root.icon;
             size: root.icon-size;
-            tint: (root.hovered || root.forced-hover) && root.danger ? white : (root.hovered || root.forced-hover) ? Theme.foreground : Theme.muted-foreground;
+            tint: (root.hovered || root.forced-hover) && root.danger ? white : (root.hovered || root.forced-hover) ? Theme.foreground : Theme.wordmark;
         }
     }
 }
@@ -145,11 +146,14 @@ export component TitleBar inherits Rectangle {
     search := Field {
         visible: Nav.signed-in;
         width: min(360px, parent.width - root.sidebar-width - 3 * 46px - 120px);
-        x: (parent.width - self.width) / 2;
+        x: max(root.sidebar-width + 56px, (parent.width - self.width) / 2);
+        border-radius: self.height / 2;
+        background: self.focused ? Theme.surface-raised : Theme.secondary;
+        border-color: self.focused ? Theme.muted-foreground : Theme.border;
         y: 5px;
         height: 30px;
         placeholder: @tr("Search");
-        shortcut: "/";
+
         label: @tr("Search");
         has-leading: true;
         leading: Icons.search;
@@ -165,20 +169,19 @@ export component TitleBar inherits Rectangle {
         x: parent.width - 3 * 46px;
         width: 3 * 46px;
         Caption {
-            icon: Icons.minus;
+            icon: @image-url("icons/frame-min.svg");
             label: @tr("Minimise");
             clicked => { Nav.minimize(); }
         }
         // Windows owns this spot (Snap Layouts); clicks arrive there, the hover comes from Rust.
         Caption {
-            icon: Nav.maximized ? Icons.copy : Icons.square;
-            icon-size: 13px;
+            icon: Nav.maximized ? @image-url("icons/frame-restore.svg") : @image-url("icons/frame-max.svg");
             label: Nav.maximized ? @tr("Restore") : @tr("Maximise");
             forced-hover: Nav.max-hover;
             clicked => { Nav.toggle-maximize(); }
         }
         Caption {
-            icon: Icons.x;
+            icon: @image-url("icons/frame-close.svg");
             label: @tr("Close");
             danger: true;
             clicked => { Nav.close(); }

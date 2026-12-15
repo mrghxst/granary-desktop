@@ -365,7 +365,7 @@ fn hit_test(h: HWND, lp: LPARAM) -> u32 {
     if is_fullscreen() {
         return HTCLIENT;
     }
-    let edge = 6.0 * s;
+    let edge = 8.0 * s;
     if !is_maximized() {
         let (l, r, t, b) = (x < edge, x >= w - edge, y < edge, y >= rc.bottom as f32 - edge);
         let hit = match (l, r, t, b) {
