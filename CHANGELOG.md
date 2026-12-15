@@ -5,6 +5,17 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.0-beta.7] - 2026-12-15
+
+### Added
+- Choose Stable or Beta in Settings → General → Update channel. Beta includes prereleases. Changing channels discards pending downloads and never downgrades Granary.
+- A dark Windows installer and updater, with download progress in the sidebar.
+
+### Changed
+- Home retains loaded shelves, prioritizes nearby posters and shares duplicate image requests. Window resizing combines redundant work.
+- Larger shelf arrows and Back controls, cleaner caption icons and fewer redundant controls on short rows.
+- The player uses thicker outlined seek and volume bars without knobs. Larger elapsed and remaining times sit above the timeline.
+
 ## [2.0.0-beta.6] - 2026-12-15
 
 ### Added
