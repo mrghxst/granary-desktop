@@ -279,6 +279,7 @@ export global Player {
     callback open-style();
     callback style-set(string /* member */, string /* value */);
     callback style-reset();
+    pure callback preview-chapter(float, [BookMark]) -> string;
     pure callback time-text(float) -> string;
     // The audiobook screen (the WebView build's AudiobookView): one timeline across the book's parts.
     in property <bool> book;
@@ -342,7 +343,8 @@ component Panel inherits Rectangle {
     in-out property <string> query;
     callback closed();
     width: 400px;
-    height: min(body.preferred-height + 52px + (root.searchable ? 42px : 0px), root.room);
+    height: min(root.room, root.searchable ? 340px : body.preferred-height + 52px);
+    changed query => { results.content-y = 0px; }
     border-radius: Theme.radius-lg;
     background: #0e0e12f4;
     border-width: 1px;
@@ -390,15 +392,22 @@ component Panel inherits Rectangle {
                 }
             }
         }
-        if root.searchable: Field {
-            height: 36px;
-            placeholder: @tr("Search");
-            has-leading: true;
-            leading: Icons.search;
-            text <=> root.query;
-            escape => { root.closed(); }
+        if root.searchable: HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            height: 42px;
+            Field {
+                height: 34px;
+                border-radius: 17px;
+                placeholder: @tr("Search");
+                has-leading: true;
+                leading: Icons.search;
+                text <=> root.query;
+                init => { self.focus-input(); }
+                escape => { root.closed(); }
+            }
         }
-        Flickable {
+        results := Flickable {
             content-height: body.preferred-height;
             body := VerticalLayout {
                 padding-left: 8px;
@@ -683,8 +692,8 @@ component SeekBar inherits Rectangle {
         y: (parent.height - self.height) / 2;
         height: drag.has-hover || drag.pressed ? 12px : 9px;
         border-radius: self.height / 2;
-        border-width: 1px;
-        border-color: white.with-alpha(drag.has-hover ? 0.82 : 0.48);
+        border-width: 0.65px;
+        border-color: white.with-alpha(drag.has-hover ? 0.58 : 0.30);
         background: #16161ac9;
         clip: true;
         animate height { duration: Theme.pace; }
@@ -700,9 +709,9 @@ component SeekBar inherits Rectangle {
             background: Theme.primary;
         }
         for t in Player.ticks: Rectangle {
-            x: parent.width * t - 1px;
-            width: 2px;
-            background: black.with-alpha(0.7);
+            x: parent.width * t - 1.5px;
+            width: 3px;
+            background: t <= root.shown ? #18181b : #d8d8df;
         }
     }
     if drag.has-hover || drag.pressed: Rectangle {
@@ -710,7 +719,7 @@ component SeekBar inherits Rectangle {
         property <length> frame-w: Player.has-preview ? 240px : 0;
         x: clamp(root.width * at - self.width / 2, 0, root.width - self.width);
         y: -self.height - 38px;
-        width: max(hint.preferred-width + 16px, self.frame-w);
+        width: Player.has-preview ? self.frame-w : min(root.width, 320px, hint.preferred-width + 24px);
         height: Player.has-preview ? 135px + 26px : 26px;
         border-radius: 6px;
         background: #0c0c0ee6;
@@ -726,7 +735,12 @@ component SeekBar inherits Rectangle {
         }
         hint := Text {
             y: parent.height - 26px + (26px - self.preferred-height) / 2;
-            text: Player.time-text(at * Player.duration);
+            property <float> seconds: at * Player.duration;
+            property <string> chapter-name: Player.preview-chapter(seconds, Player.book-chapters);
+            width: parent.width - 16px;
+            horizontal-alignment: center;
+            overflow: elide;
+            text: Player.time-text(seconds) + (chapter-name != "" ? "    " + chapter-name : "");
             color: white;
             font-size: Theme.text-xs;
             font-weight: 600;
@@ -788,10 +802,12 @@ component Menus inherits Rectangle {
         searchable: Player.subtitles.length > 9;
         x: parent.width - self.width;
         y: parent.height - self.height;
-        room: parent.height;
+        room: min(360px, parent.height);
         heading: @tr("Subtitles");
         closed => { root.close(); }
-        for c in ChoiceSearch.filtered(Player.subtitles, subtitles-panel.query): ChoiceRow {
+        property <[Choice]> tracks: ChoiceSearch.filtered(Player.subtitles, subtitles-panel.query);
+        if subtitles-panel.tracks.length == 0 && subtitles-panel.query != "": Note { text: @tr("No matches"); }
+        for c in subtitles-panel.tracks: ChoiceRow {
             text: c.label;
             label: c.label;
             selected: c.selected;
@@ -830,7 +846,7 @@ component Menus inherits Rectangle {
     if Player.menu == "find": Panel {
         x: parent.width - self.width;
         y: parent.height - self.height;
-        room: parent.height;
+        room: min(388px, parent.height);
         heading: @tr("Find subtitles");
         closed => { root.close(); }
         if Player.find-state == "loading": Spinner {
@@ -899,13 +915,14 @@ component Menus inherits Rectangle {
             }
         }
     }
-    if Player.menu == "find-language": Panel {
+    if Player.menu == "find-language": languages := Panel {
+        searchable: Player.find-languages.length > 9;
         x: parent.width - self.width;
         y: parent.height - self.height;
         room: parent.height;
         heading: @tr("Language");
         closed => { Player.menu = "find"; }
-        for c in Player.find-languages: ChoiceRow {
+        for c in ChoiceSearch.filtered(Player.find-languages, languages.query): ChoiceRow {
             text: c.label;
             label: c.label;
             selected: c.selected;
@@ -1370,9 +1387,9 @@ component BookPill inherits Pressable {
 
 // The book's chapters beside it; the one playing is highlighted and scrolled into view.
 component BookChapters inherits Rectangle {
-    property <length> row-h: 40px;
+    property <length> row-h: 54px;
     border-radius: 16px;
-    background: #0d0d10e0;
+    background: #121216fc;
     border-width: 1px;
     border-color: white.with-alpha(0.1);
     clip: true;
@@ -1395,7 +1412,7 @@ component BookChapters inherits Rectangle {
             Text {
                 vertical-alignment: center;
                 horizontal-stretch: 1;
-                text: Player.book-chapters.length;
+                text: Player.book-current >= 0 ? @tr("{} of {}", Player.book-current + 1, Player.book-chapters.length) : Player.book-chapters.length;
                 color: white.with-alpha(0.5);
                 font-size: Theme.text-sm;
             }
@@ -1410,20 +1427,31 @@ component BookChapters inherits Rectangle {
         }
         chapter-list := Flickable {
             init => {
-                self.content-y = -clamp(Player.book-current * root.row-h - self.height / 2 + root.row-h / 2, 0, max(0, self.content-height - self.height));
+                self.content-y = -clamp((Player.book-current - floor(self.height / (2 * root.row-h))) * root.row-h, 0, max(0, self.content-height - self.height));
             }
-            content-height: Player.book-chapters.length * root.row-h + 8px;
+            content-height: Player.book-chapters.length * root.row-h + 2px;
             for c[i] in Player.book-chapters: Pressable {
                 x: 8px;
                 y: i * root.row-h;
                 width: parent.width - 16px;
-                height: root.row-h;
+                height: root.row-h - 6px;
                 label: c-title.text;
                 accessible-item-selected: i == Player.book-current;
-                clicked => { Player.book-seek(c.start); }
+                clicked => { Player.book-seek(c.start); Player.book-list-open = false; }
                 Rectangle {
                     border-radius: 10px;
-                    background: i == Player.book-current ? white.with-alpha(0.12) : parent.hovered ? white.with-alpha(0.07) : transparent;
+                    border-width: 1px;
+                    border-color: white.with-alpha(i == Player.book-current ? 0.38 : parent.hovered ? 0.23 : 0.10);
+                    background: i == Player.book-current ? #303036 : parent.hovered ? #25252a : #19191e;
+                    animate background, border-color { duration: Theme.pace; }
+                    if i == Player.book-current: Rectangle {
+                        x: 0;
+                        y: 10px;
+                        width: 3px;
+                        height: parent.height - 20px;
+                        border-radius: 1.5px;
+                        background: white;
+                    }
                     HorizontalLayout {
                         padding-left: 8px;
                         padding-right: 12px;
@@ -1480,8 +1508,8 @@ component BookSeekBar inherits Rectangle {
         y: (parent.height - self.height) / 2;
         height: drag.has-hover || drag.pressed ? 12px : 9px;
         border-radius: self.height / 2;
-        border-width: 1px;
-        border-color: white.with-alpha(drag.has-hover ? 0.82 : 0.48);
+        border-width: 0.65px;
+        border-color: white.with-alpha(drag.has-hover ? 0.58 : 0.30);
         background: #16161ac9;
         clip: true;
         animate height { duration: Theme.pace; }
@@ -1496,7 +1524,7 @@ component BookSeekBar inherits Rectangle {
             for c in Player.book-chapters: Rectangle {
                 x: parent.width * c.start / Player.book-total - 1px;
                 width: c.start > 0 ? 2px : 0;
-                background: black.with-alpha(0.55);
+                background: c.start <= Player.book-at ? #18181b : #aaaab3;
             }
         }
     }
@@ -1504,12 +1532,17 @@ component BookSeekBar inherits Rectangle {
         property <float> at: clamp(drag.mouse-x / root.width, 0, 1);
         x: clamp(root.width * at - self.width / 2, 0, root.width - self.width);
         y: -self.height - 6px;
-        width: hint.preferred-width + 16px;
+        width: min(root.width, 320px, hint.preferred-width + 24px);
         height: 26px;
         border-radius: 6px;
         background: #000000d9;
         hint := Text {
-            text: Player.time-text(at * Player.book-total);
+            property <float> seconds: at * Player.book-total;
+            property <string> chapter-name: Player.preview-chapter(seconds, Player.book-chapters);
+            width: parent.width - 16px;
+            horizontal-alignment: center;
+            overflow: elide;
+            text: Player.time-text(seconds) + (chapter-name != "" ? "    " + chapter-name : "");
             color: white;
             font-size: Theme.text-xs;
             font-weight: 600;
@@ -1536,13 +1569,13 @@ component BookSeekBar inherits Rectangle {
 // The audiobook player: the cover, the chapter, one timeline across the book's parts, chapter and 30 s skips, speed
 // and the sleep timer. It covers the (black) video picture.
 component BookView inherits Rectangle {
-    property <bool> wide: self.width >= 1000px;
+    property <bool> wide: self.width >= 1280px;
     property <float> speed: max(0.1, Player.speed);
-    property <length> cover-size: min(320px, self.height * 0.36);
+    property <bool> compact: self.height < 700px;
+    property <length> cover-size: min(320px, self.height * 0.36, max(56px, self.height - (compact ? 414px : 510px)));
     property <float> chapter-end: Player.book-current + 1 < Player.book-chapters.length ? Player.book-chapters[Player.book-current + 1].start : Player.book-total;
     background: #08080a;
-    // Takes the clicks, so a click on the backdrop does not pause.
-    TouchArea { }
+    TouchArea { clicked => { Player.book-list-open = false; Player.menu = ""; } }
     if Player.has-book-cover: Image {
         width: parent.width;
         height: parent.height;
@@ -1558,8 +1591,8 @@ component BookView inherits Rectangle {
     // Top: back, the heading, chapters and full screen.
     HorizontalLayout {
         y: 0;
-        height: 84px;
-        padding: 20px;
+        height: root.compact ? 64px : 84px;
+        padding: root.compact ? 10px : 20px;
         spacing: 8px;
         Round {
             icon: Icons.arrow-left;
@@ -1593,11 +1626,11 @@ component BookView inherits Rectangle {
     }
 
     column := VerticalLayout {
-        property <length> room: root.wide && Player.book-list-open ? root.width - 384px - 72px : root.width;
+        property <length> room: root.width;
         x: (self.room - self.width) / 2;
-        y: 84px;
+        y: root.compact ? 64px : 84px;
         width: min(560px, self.room - 48px);
-        height: root.height - 84px - 24px;
+        height: root.height - self.y - 16px;
         alignment: center;
         spacing: 0;
         HorizontalLayout {
@@ -1627,13 +1660,15 @@ component BookView inherits Rectangle {
                 }
             }
         }
-        Rectangle { height: 24px; }
+        Rectangle { height: root.compact ? 8px : 24px; }
         Text {
             text: Player.title;
-            wrap: word-wrap;
+            wrap: root.compact ? no-wrap : word-wrap;
+            overflow: elide;
+            max-height: root.compact ? 30px : 74px;
             horizontal-alignment: center;
             color: white;
-            font-size: 28px;
+            font-size: root.compact ? 21px : 28px;
             font-weight: 700;
         }
         if Player.book-authors != "": Text {
@@ -1645,6 +1680,7 @@ component BookView inherits Rectangle {
             font-weight: 500;
         }
         if Player.book-narrators != "": Text {
+            opacity: Player.book-list-open && !root.wide ? 0 : 1;
             text: @tr("Narrated by {}", Player.book-narrators);
             horizontal-alignment: center;
             overflow: elide;
@@ -1658,17 +1694,17 @@ component BookView inherits Rectangle {
             color: Player.amber-text;
             font-size: Theme.text-sm;
         }
-        Rectangle { height: 18px; }
+        Rectangle { height: root.compact ? 8px : 18px; }
         if Player.book-current >= 0: HorizontalLayout {
             alignment: center;
             chip := Pressable {
                 height: 34px;
                 width: min(chip-row.preferred-width + 28px, column.width);
                 label: @tr("Chapters");
-                clicked => { Player.book-list-open = true; }
+                clicked => { Player.menu = ""; Player.book-list-open = !Player.book-list-open; }
                 Rectangle {
                     border-radius: 17px;
-                    background: chip.hovered ? white.with-alpha(0.14) : white.with-alpha(0.08);
+                    background: chip.hovered || Player.book-list-open ? white.with-alpha(0.14) : white.with-alpha(0.08);
                     border-width: 1px;
                     border-color: white.with-alpha(0.1);
                     chip-row := HorizontalLayout {
@@ -1706,8 +1742,8 @@ component BookView inherits Rectangle {
                 }
             }
         }
-        Rectangle { height: 18px; }
-        HorizontalLayout {
+        Rectangle { height: root.compact ? 8px : 18px; }
+        times := HorizontalLayout {
             Text {
                 text: Player.time-text(Player.book-at);
                 color: white.with-alpha(0.92);
@@ -1729,7 +1765,7 @@ component BookView inherits Rectangle {
             }
         }
         BookSeekBar { }
-        Rectangle { height: 16px; }
+        Rectangle { height: root.compact ? 8px : 16px; }
         HorizontalLayout {
             alignment: center;
             spacing: 14px;
@@ -1750,8 +1786,8 @@ component BookView inherits Rectangle {
                 clicked => { Player.book-seek(Player.book-at - 30); }
             }
             play := Pressable {
-                width: 72px;
-                height: 72px;
+                width: root.compact ? 56px : 72px;
+                height: self.width;
                 label: Player.paused ? @tr("Play") : @tr("Pause");
                 clicked => { Player.toggle-pause(); }
                 Rectangle {
@@ -1789,8 +1825,8 @@ component BookView inherits Rectangle {
                 clicked => { Player.book-chapter(true); }
             }
         }
-        Rectangle { height: 22px; }
-        HorizontalLayout {
+        Rectangle { height: root.compact ? 8px : 22px; }
+        tools := HorizontalLayout {
             alignment: center;
             spacing: 8px;
             Rectangle {
@@ -1857,11 +1893,18 @@ component BookView inherits Rectangle {
         }
     }
 
+    if Player.menu != "": Menus {
+        x: root.wide ? root.width - self.width - 20px : (root.width - self.width) / 2;
+        y: 72px;
+        width: min(400px, root.width - 32px);
+        height: max(100px, column.y + tools.y - self.y - 12px);
+    }
     if Player.book-list-open: BookChapters {
-        x: root.wide ? root.width - self.width - 32px : 16px;
-        y: root.wide ? max(84px, (root.height - self.height) / 2) : 84px;
-        width: root.wide ? 384px : root.width - 32px;
-        height: root.wide ? min(640px, root.height * 0.7) : root.height - 84px - 16px;
+        x: root.wide ? root.width - self.width - 20px : (root.width - self.width) / 2;
+        y: 80px;
+        width: root.wide ? min(400px, root.width / 2 - 308px) : min(480px, root.width - 32px);
+        property <length> available: root.wide ? min(660px, root.height - 104px) : column.y + times.y - self.y - 48px;
+        height: 54px + min(Player.book-chapters.length, max(1, floor((available - 54px) / 54px))) * 54px;
     }
 }
 
@@ -2404,7 +2447,7 @@ export component PlayerWindow inherits Window {
 
         if Player.book && !Player.mini: BookView { }
 
-        Menus {
+        if !Player.book || Player.mini: Menus {
             x: 16px;
             y: 16px;
             width: parent.width - 32px;

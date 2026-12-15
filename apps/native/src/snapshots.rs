@@ -179,6 +179,7 @@ fn render() {
     player.set_chapter("The ascent".into());
     player.set_has_next(true);
     player.set_has_previous(true);
+    player.set_ticks(slint::ModelRc::new(slint::VecModel::from(vec![0.12, 0.35, 0.56, 0.82])));
     video.show().unwrap();
     for width in [960, 1440] {
         video.window().set_size(slint::PhysicalSize::new(width, width * 9 / 16));
@@ -191,6 +192,57 @@ fn render() {
             image::ColorType::Rgba8,
         )
         .unwrap();
+    }
+    video.global::<ChoiceSearch>().on_filtered(crate::pages::filter_choices);
+    player.set_subtitles(slint::ModelRc::new(slint::VecModel::from(
+        (1..=120)
+            .map(|i| Choice {
+                label: format!("Subtitle track {i}").into(),
+                value: i.to_string().into(),
+                selected: i == 1,
+            })
+            .collect::<Vec<_>>(),
+    )));
+    player.set_menu("subtitles".into());
+    let pixels = video.window().take_snapshot().unwrap();
+    image::save_buffer(
+        dir.join("subtitle-search.png"),
+        pixels.as_bytes(),
+        pixels.width(),
+        pixels.height(),
+        image::ColorType::Rgba8,
+    )
+    .unwrap();
+    player.set_menu("".into());
+    player.set_book(true);
+    player.set_book_authors("A. Writer".into());
+    player.set_book_narrators("N. Reader".into());
+    player.set_book_total(7200.);
+    player.set_book_at(1700.);
+    player.set_book_current(4);
+    player.set_book_chapters(slint::ModelRc::new(slint::VecModel::from(
+        (0..20)
+            .map(|i| BookMark {
+                title: format!("Chapter {} · The ascent", i + 1).into(),
+                start: i as f32 * 360.,
+            })
+            .collect::<Vec<_>>(),
+    )));
+    for width in [960, 1440] {
+        video.window().set_size(slint::PhysicalSize::new(width, width * 9 / 16));
+        for menu in ["chapters", "speed", "sleep"] {
+            player.set_book_list_open(menu == "chapters");
+            player.set_menu(if menu == "chapters" { "" } else { menu }.into());
+            let pixels = video.window().take_snapshot().unwrap();
+            image::save_buffer(
+                dir.join(format!("book-{menu}-{width}.png")),
+                pixels.as_bytes(),
+                pixels.width(),
+                pixels.height(),
+                image::ColorType::Rgba8,
+            )
+            .unwrap();
+        }
     }
     video.hide().unwrap();
 }

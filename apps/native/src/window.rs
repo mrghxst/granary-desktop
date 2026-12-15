@@ -237,6 +237,23 @@ pub fn set_fullscreen(on: bool) {
     }
     // SAFETY: style and placement of our own top-level window on its UI thread.
     unsafe {
+        // Windows 11 draws a one-pixel outline even on borderless windows.
+        // DWMWA_COLOR_NONE in fullscreen, DWMWA_COLOR_DEFAULT on return.
+        let border: u32 = if on { 0xffff_fffe } else { 0xffff_ffff };
+        let corners = if on { DWMWCP_DONOTROUND } else { DWMWCP_ROUND };
+        for target in [h, overlay_hwnd()] {
+            if !target.is_invalid() {
+                let _ = DwmSetWindowAttribute(target, DWMWA_BORDER_COLOR, &border as *const _ as _, 4);
+                let _ = DwmSetWindowAttribute(target, DWMWA_WINDOW_CORNER_PREFERENCE, &corners as *const _ as _, 4);
+            }
+        }
+        let _ = DwmExtendFrameIntoClientArea(
+            h,
+            &MARGINS {
+                cyTopHeight: i32::from(!on),
+                ..Default::default()
+            },
+        );
         if on {
             let mut wp = WINDOWPLACEMENT {
                 length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,

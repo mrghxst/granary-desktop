@@ -207,6 +207,27 @@ fn wire(w: &PlayerWindow) {
     w.global::<crate::ChoiceSearch>()
         .on_filtered(crate::pages::filter_choices);
     let p = w.global::<PlayerGlobal>();
+    p.on_preview_chapter(|seconds, book| {
+        NOW.with(|now| {
+            let now = now.borrow();
+            let Some(n) = now.as_ref() else {
+                return SharedString::default();
+            };
+            let at = f64::from(seconds);
+            if n.watch.kind == "audiobook" {
+                return (0..book.row_count())
+                    .rev()
+                    .filter_map(|i| book.row_data(i))
+                    .find(|c| c.start <= seconds)
+                    .map(|c| c.title)
+                    .unwrap_or_default();
+            }
+            n.version()
+                .and_then(|v| v.chapters.iter().rev().find(|c| c.start_seconds <= at))
+                .map(|c| c.title.clone().into())
+                .unwrap_or_default()
+        })
+    });
     p.on_time_text(|s| format_time(f64::from(s)).into());
     p.on_toggle_pause(|| action("toggle-pause"));
     p.on_seek(|s| seek_to(f64::from(s)));
@@ -1637,8 +1658,11 @@ fn state(p: &serde_json::Value) {
     });
     let phase_now = LIVE.with(|l| l.borrow().phase.clone());
     // The ambient letterbox needs mpv's own aspect (no override or zoom) and seek previews on.
+    // Ambient bands are drawn only while the movie controls are on screen.
+    // Avoid seeking and decoding additional frames during uninterrupted playback.
     let ambient = active
         && video_aspect > 0.0
+        && with_global_ret(|p| p.get_bars() && !p.get_book())
         && {
             let s = ctx().state::<crate::settings::SettingsStore>().current();
             s.player.ambient_letterbox && s.player.seek_previews
@@ -1833,28 +1857,34 @@ fn tick() {
             l.streak,
         )
     });
-    let Some((chapters, markers, next)) = NOW.with(|n| {
+    let layout = duration > 0.0 && (duration - laid_out).abs() > 0.5;
+    let Some((chapter, ticks, markers, next)) = NOW.with(|n| {
         let n = n.borrow();
         let n = n.as_ref()?;
         let v = n.version()?;
         Some((
             v.chapters
                 .iter()
-                .map(|c| (c.start_seconds, c.title.clone()))
-                .collect::<Vec<_>>(),
+                .rev()
+                .find(|c| c.start_seconds <= position)
+                .map(|c| c.title.clone())
+                .unwrap_or_default(),
+            layout.then(|| {
+                v.chapters
+                    .iter()
+                    .map(|c| c.start_seconds)
+                    .filter(|s| *s > 0.0 && *s < duration)
+                    .map(|s| (s / duration) as f32)
+                    .collect::<Vec<_>>()
+            }),
             v.marker_segments.clone(),
             n.neighbour(1).map(|e| e.content_id.clone()),
         ))
     }) else {
         return;
     };
-    if duration > 0.0 && (duration - laid_out).abs() > 0.5 {
+    if let Some(ticks) = ticks {
         LIVE.with(|l| l.borrow_mut().laid_out = duration);
-        let ticks: Vec<f32> = chapters
-            .iter()
-            .filter(|(s, _)| *s > 0.0 && *s < duration)
-            .map(|(s, _)| (s / duration) as f32)
-            .collect();
         let spans: Vec<Span> = markers
             .iter()
             .map(|m| Span {
@@ -1867,13 +1897,6 @@ fn tick() {
             p.set_spans(ModelRc::new(VecModel::from(spans)));
         });
     }
-    let chapter = chapters
-        .iter()
-        .rev()
-        .find(|(s, _)| position >= *s)
-        .map(|(_, t)| t.clone())
-        .unwrap_or_default();
-
     let from = up_next_start(&markers, duration);
     let in_window = duration > 0.0 && position >= from && position < duration;
     let (counting, asking, remaining, start_next) = LIVE.with(|l| {
