@@ -154,9 +154,9 @@ export component TitleBar inherits Rectangle {
         y: (parent.height - self.height) / 2;
         width: 54px;
         size: 30px;
-        icon-size: 19px;
-        tint: Theme.foreground;
-        filled: true;
+        icon-size: 20px;
+        tint: self.hovered ? Theme.foreground : Theme.wordmark;
+        filled: false;
         icon: Icons.arrow-left;
         label: @tr("Back");
         clicked => { Nav.back(); }
@@ -166,7 +166,8 @@ export component TitleBar inherits Rectangle {
         width: min(360px, parent.width - root.sidebar-width - 3 * 46px - 120px);
         x: max(max(root.sidebar-width, 100px) + 78px, (parent.width - self.width) / 2);
         border-radius: self.height / 2;
-        background: self.focused ? Theme.surface-raised : Theme.secondary;
+        chrome: true;
+        background: self.focused ? Theme.surface-raised : Theme.card;
         border-color: self.focused ? Theme.muted-foreground : Theme.border;
         y: 5px;
         height: 30px;

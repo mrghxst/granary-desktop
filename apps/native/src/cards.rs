@@ -268,7 +268,14 @@ pub fn fill_range(model: &Rc<VecModel<Card>>, start: usize, refs: Vec<Option<Str
         let Some(reference) = r else { continue };
         let i = start + i;
         let Some(mut c) = model.row_data(i) else { continue };
-        let w = if c.wide { WIDE_W } else { POSTER_W };
+        // Allow for fitted grid columns and resampling without increasing wide or book textures.
+        let w = if c.wide {
+            WIDE_W
+        } else if c.square {
+            POSTER_W
+        } else {
+            POSTER_W * 1.25
+        };
         let h = if c.wide {
             w * 9.0 / 16.0
         } else if c.square {

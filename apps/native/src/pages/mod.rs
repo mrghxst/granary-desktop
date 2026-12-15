@@ -73,11 +73,11 @@ pub fn title_zones(w: &AppWindow) {
     if nav.get_can_back() {
         // Back sits right of the sidebar, but never over the wordmark (shell.slint TitleBar).
         let x = side.max(100.0) + 12.0;
-        zones.push((x - 4.0, x + 36.0));
+        zones.push((x - 4.0, x + 58.0));
     }
     if nav.get_signed_in() {
         let sw = 360f32.min(width - side - 3.0 * 46.0 - 120.0).max(0.0);
-        let left = ((width - sw) / 2.0).max(side + 56.0);
+        let left = ((width - sw) / 2.0).max(side.max(100.0) + 78.0);
         zones.push((left, left + sw));
     }
     crate::window::set_title_zones(zones);

@@ -655,17 +655,17 @@ fn player(r: &mut Rows, p: &Prefs, page: &Page, s: &Settings) {
             row.order = (i + 1) as i32;
             row.can_up = i > 0;
             row.can_down = i + 1 < total;
-            if src.id == "seekr" && src.enabled {
-                let saved = page.seekr == Some(true);
-                let state = r.word(if saved { "seekrKeySaved" } else { "seekrKeyNone" });
-                let hint = format!("{} {}", r.word("seekrKeyHint"), state);
-                let (l, ph, rm) = (r.word("seekrKey"), r.word("seekrKeyPlaceholder"), r.word("remove"));
-                let row = r.push("secret", "seekrKey", l, hint.into());
-                row.shown = ph;
-                row.enabled = !page.busy;
-                if saved {
-                    row.extra = rm;
-                }
+        }
+        if pl.preview_sources.iter().any(|src| src.id == "seekr") {
+            let saved = page.seekr == Some(true);
+            let state = r.word(if saved { "seekrKeySaved" } else { "seekrKeyNone" });
+            let hint = format!("{} {}", r.word("seekrKeyHint"), state);
+            let (l, ph, rm) = (r.word("seekrKey"), r.word("seekrKeyPlaceholder"), r.word("remove"));
+            let row = r.push("secret", "seekrKey", l, hint.into());
+            row.shown = ph;
+            row.enabled = !page.busy;
+            if saved {
+                row.extra = rm;
             }
         }
         r.toggle(

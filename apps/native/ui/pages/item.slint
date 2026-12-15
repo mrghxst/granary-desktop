@@ -711,7 +711,9 @@ component BookChapterLine inherits Pressable {
     clicked => { Item.read-chapter(c.id); }
     Rectangle {
         border-radius: Theme.radius-sm;
-        background: c.current ? (root.hovered ? Theme.primary.with-alpha(0.2) : Theme.primary.with-alpha(0.15)) : root.hovered ? Theme.muted.with-alpha(0.6) : transparent;
+        border-width: 1px;
+        border-color: c.current || root.hovered ? Theme.border-strong : Theme.border;
+        background: c.current ? (root.hovered ? Theme.primary.with-alpha(0.2) : Theme.primary.with-alpha(0.15)) : root.hovered ? Theme.muted.with-alpha(0.6) : Theme.card;
         animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
         row := HorizontalLayout {
             padding-left: 12px;
@@ -1014,7 +1016,7 @@ component BookHero inherits HorizontalLayout {
                 color: Theme.foreground;
             }
             VerticalLayout {
-                spacing: 2px;
+                spacing: 6px;
                 for c[i] in Item.chapters: BookChapterLine {
                     c: c;
                     n: i + 1;
@@ -1191,8 +1193,12 @@ component PersonTile inherits HorizontalLayout {
                 clip: true;
                 if person.has-image: Image {
                     source: person.image;
-                    width: parent.width;
-                    height: parent.height;
+                    property <length> inset: card.hovered && card.enabled ? 3px : 0px;
+                    animate inset { duration: Theme.reduce-motion ? 0ms : 190ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+                    x: -inset;
+                    y: -inset * 1.5;
+                    width: parent.width + 2 * inset;
+                    height: parent.height + 3 * inset;
                     image-fit: cover;
                 }
                 if !person.has-image: Text {

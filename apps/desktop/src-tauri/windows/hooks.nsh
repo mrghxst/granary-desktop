@@ -38,6 +38,12 @@ Function "${PREFIX}GranaryFrame"
   System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT, i 20, *i 1, i 4)'
   SetCtlColors $HWNDPARENT EEEEF0 141416
   SetCtlColors $mui.Branding.Text A4A4AF 141416
+  SetCtlColors $mui.Header.Background EEEEF0 141416
+  SetCtlColors $mui.Header.Text EEEEF0 141416
+  SetCtlColors $mui.Header.SubText B9B9C2 141416
+  ; Remove the etched white dividers from both MUI page sizes.
+  System::Call 'user32::SetWindowPos(p $mui.Line.Standard, p 0, i 0, i 0, i 0, i 0, i 6)'
+  System::Call 'user32::SetWindowPos(p $mui.Line.FullWindow, p 0, i 0, i 0, i 0, i 0, i 6)'
   SetCtlColors $mui.Branding.Background A4A4AF 141416
   GetDlgItem $0 $HWNDPARENT 1
   System::Call 'uxtheme::SetWindowTheme(p r0, w "DarkMode_Explorer", p 0)'
@@ -55,6 +61,7 @@ Function "${PREFIX}GranaryPage"
   Push $0
   Push $1
   FindWindow $0 "#32770" "" $HWNDPARENT
+  SetCtlColors $mui.Header.SubText B9B9C2 141416
   SetCtlColors $0 EEEEF0 141416
   System::Call 'user32::GetWindow(p r0, i 5) p .r1'
   ${While} $1 != 0
@@ -81,14 +88,21 @@ Function "${PREFIX}GranaryProgress"
 FunctionEnd
 !macroend
 
-!macro GRANARY_LOGO PAGE
+!macro GRANARY_COVER PAGE TITLE
   ShowWindow $mui.${PAGE}Page.Image ${SW_HIDE}
+  ShowWindow $mui.${PAGE}Page.Title ${SW_HIDE}
+  ShowWindow $mui.${PAGE}Page.Text ${SW_HIDE}
   Push $0
   Push $1
-  ${NSD_CreateIcon} 38u 18u 48u 48u ""
+  ${NSD_CreateIcon} 22u 20u 32u 32u ""
   Pop $0
   SetCtlColors $0 EEEEF0 141416
   ${NSD_SetIconFromInstaller} $0 $1
+  ${NSD_CreateLabel} 22u 58u 264u 32u "${TITLE}"
+  Pop $0
+  CreateFont $1 "Segoe UI" 22 700
+  SendMessage $0 ${WM_SETFONT} $1 1
+  SetCtlColors $0 EEEEF0 141416
   Pop $1
   Pop $0
 !macroend
@@ -97,31 +111,23 @@ FunctionEnd
   !insertmacro GRANARY_PAGES ""
   !insertmacro GRANARY_PAGES "un."
   Function GranaryWelcome
-    ShowWindow $mui.WelcomePage.Image ${SW_HIDE}
-    ShowWindow $mui.WelcomePage.Title ${SW_HIDE}
-    ShowWindow $mui.WelcomePage.Text ${SW_HIDE}
+    !insertmacro GRANARY_COVER Welcome "Install Granary"
     Push $0
-    Push $1
-    ${NSD_CreateIcon} 22u 22u 32u 32u ""
+    ${NSD_CreateLabel} 23u 96u 258u 36u "Granary will be installed for your Windows account."
     Pop $0
-    SetCtlColors $0 EEEEF0 141416
-    ${NSD_SetIconFromInstaller} $0 $1
-    ${NSD_CreateLabel} 22u 65u 260u 34u "Granary"
-    Pop $0
-    CreateFont $1 "Segoe UI" 24 700
-    SendMessage $0 ${WM_SETFONT} $1 1
-    SetCtlColors $0 EEEEF0 141416
-    ${NSD_CreateLabel} 23u 102u 260u 16u "Version ${VERSION}    /    Windows"
-    Pop $0
-    SetCtlColors $0 AFAFB9 141416
-    ${NSD_CreateLabel} 23u 147u 260u 30u "This will install Granary for your Windows account."
-    Pop $0
-    SetCtlColors $0 EEEEF0 141416
-    Pop $1
+    SetCtlColors $0 C0C0CB 141416
     Pop $0
   FunctionEnd
   Function GranaryFinish
-    !insertmacro GRANARY_LOGO Finish
+    !insertmacro GRANARY_COVER Finish "Granary is ready"
+    ShowWindow $mui.FinishPage.Run ${SW_HIDE}
+    ShowWindow $mui.FinishPage.ShowReadme ${SW_HIDE}
+    ${NSD_CreateCheckbox} 23u 100u 258u 16u "Open Granary"
+    Pop $mui.FinishPage.Run
+    ${NSD_CreateCheckbox} 23u 124u 258u 16u "$(createDesktop)"
+    Pop $mui.FinishPage.ShowReadme
+    ${NSD_Check} $mui.FinishPage.Run
+    ${NSD_Check} $mui.FinishPage.ShowReadme
     !insertmacro GRANARY_OPTION $mui.FinishPage.Run
     !insertmacro GRANARY_OPTION $mui.FinishPage.ShowReadme
   FunctionEnd

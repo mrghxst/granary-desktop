@@ -325,7 +325,7 @@ export component BrowsePage inherits Rectangle {
 
     VerticalLayout {
         padding-left: root.pad;
-        padding-right: Browse.has-letters ? 12px : root.pad;
+        padding-right: root.pad;
         padding-top: 20px;
         spacing: 16px;
         if Browse.has-hero: Hero { }
@@ -491,7 +491,7 @@ export component BrowsePage inherits Rectangle {
             Rectangle {
                 x: 0;
                 y: 0;
-                width: Browse.has-letters ? parent.width - 48px : parent.width;
+                width: root.grid-width;
                 height: parent.height;
                 if Browse.loading && Browse.lines.length == 0: Spinner {
                     x: (parent.width - self.width) / 2;
@@ -522,6 +522,37 @@ export component BrowsePage inherits Rectangle {
                         card-width: root.fitted-card;
                     }
                 }
+                // Use the window gutter for a large hit target around a quiet thumb.
+                if list.content-height > list.visible-height + 1px: rail := Rectangle {
+                    x: parent.width + (Browse.has-letters ? 48px : root.pad - 12px);
+                    y: 0;
+                    width: 12px;
+                    height: parent.height;
+                    property <length> range: max(1px, list.content-height - list.visible-height);
+                    property <length> travel: max(1px, self.height - thumb.height);
+                    property <length> grab;
+                    thumb := Rectangle {
+                        width: drag.has-hover || drag.pressed ? 6px : 3px;
+                        height: min(parent.height, max(32px, parent.height * (list.visible-height / max(1px, list.content-height))));
+                        y: rail.travel * clamp(-list.content-y / rail.range, 0, 1);
+                        border-radius: self.width / 2;
+                        background: drag.pressed ? Theme.foreground : drag.has-hover ? Theme.muted-foreground : Theme.wordmark;
+                        animate width, background { duration: Theme.pace; }
+                    }
+                    drag := TouchArea {
+                        pointer-event(e) => {
+                            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                                rail.grab = self.mouse-y >= thumb.y && self.mouse-y <= thumb.y + thumb.height ? self.mouse-y - thumb.y : thumb.height / 2;
+                                list.content-y = -rail.range * clamp((self.mouse-y - rail.grab) / rail.travel, 0, 1);
+                            }
+                        }
+                        moved => {
+                            if self.pressed {
+                                list.content-y = -rail.range * clamp((self.mouse-y - rail.grab) / rail.travel, 0, 1);
+                            }
+                        }
+                    }
+                }
                 if Browse.loading-more: Spinner {
                     x: (parent.width - self.width) / 2;
                     y: parent.height - 36px;
@@ -530,7 +561,7 @@ export component BrowsePage inherits Rectangle {
             }
             // Keep the index at a fixed inset from the window edge.
             if Browse.has-letters: LetterRail {
-                x: parent.width - self.width;
+                x: parent.width + root.pad - self.width - 14px;
                 y: 0;
                 height: max(0px, parent.height - 12px);
             }

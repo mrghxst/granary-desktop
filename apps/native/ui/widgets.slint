@@ -165,6 +165,7 @@ export component IconButton inherits Pressable {
 
 // Rounded text field. `password` hides the text, with a show/hide toggle.
 export component Field inherits Rectangle {
+    in property <bool> chrome;
     in property <string> placeholder;
     in property <string> shortcut;
     in property <bool> password: false;
@@ -196,8 +197,8 @@ export component Field inherits Rectangle {
         if root.has-leading: Icon {
             y: (parent.height - self.height) / 2;
             source: root.leading;
-            size: 15px;
-            tint: input.has-focus ? Theme.foreground : Theme.muted-foreground;
+            size: root.chrome ? 16px : 15px;
+            tint: input.has-focus ? Theme.foreground : root.chrome ? Theme.wordmark : Theme.muted-foreground;
         }
         Rectangle {
             horizontal-stretch: 1;
@@ -208,7 +209,8 @@ export component Field inherits Rectangle {
                 visible: input.text == "";
                 accessible-role: none;
                 color: Theme.muted-foreground;
-                font-size: Theme.text-sm;
+                font-weight: root.chrome ? 700 : 500;
+                font-size: root.chrome ? 13px : Theme.text-sm;
                 vertical-alignment: center;
                 overflow: elide;
             }
@@ -489,7 +491,7 @@ export component Select inherits Chip {
     property <length> menu-w: min(WindowBounds.width - 24px, popup-width > 0 ? popup-width : max(searchable ? 320px : 248px, root.width));
     property <bool> searchable: choices.length > 9;
     property <length> header: searchable ? 44px : 0px;
-    property <length> menu-h: min(max(1, root.choices.length) * 36px + 12px + header, 348px, WindowBounds.height - 72px);
+    property <length> menu-h: min(max(1, root.choices.length) * 36px + 12px + header, searchable ? 272px : 348px, WindowBounds.height - 72px);
     property <string> query;
     property <[Choice]> results: ChoiceSearch.filtered(root.choices, root.query);
     property <length> want-x: root.align-right ? root.width - menu-w : 0px;
@@ -516,6 +518,8 @@ export component Select inherits Chip {
                 x: 8px;
                 y: 8px;
                 height: 34px;
+                border-radius: 17px;
+                background: Theme.card;
                 width: parent.width - 16px;
                 placeholder: @tr("Search");
                 has-leading: true;

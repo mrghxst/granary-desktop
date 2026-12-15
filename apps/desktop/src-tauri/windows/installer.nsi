@@ -292,7 +292,7 @@ Function PageReinstall
     !insertmacro MUI_HEADER_TEXT "$(alreadyInstalled)" "$(chooseMaintenanceOption)"
   ; Upgrading
   ${ElseIf} $R0 = 1
-    StrCpy $R1 "$(olderOrUnknownVersionInstalled)"
+    StrCpy $R1 "An earlier version of Granary is installed. Removing it first is recommended. Keep your app data to preserve your settings."
     StrCpy $R2 "$(uninstallBeforeInstalling)"
     StrCpy $R3 "$(dontUninstall)"
     !insertmacro MUI_HEADER_TEXT "$(alreadyInstalled)" "$R5"
@@ -452,8 +452,13 @@ FunctionEnd
 
 ; 5. Choose install directory page
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
-!define MUI_PAGE_CUSTOMFUNCTION_SHOW GranaryPage
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW GranaryDirectory
 !insertmacro MUI_PAGE_DIRECTORY
+Function GranaryDirectory
+  Call GranaryPage
+  ShowWindow $mui.DirectoryPage.DirectoryBox 0
+  SetCtlColors $mui.DirectoryPage.Directory EEEEF0 242429
+FunctionEnd
 
 ; 6. Start menu shortcut page
 Var AppStartMenuFolder
@@ -496,6 +501,12 @@ Var DeleteAppDataCheckbox
 Var DeleteAppDataCheckboxState
 !define /ifndef WS_EX_LAYOUTRTL         0x00400000
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW un.ConfirmShow
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE un.ConfirmLeave
+Function un.ConfirmLeave
+  SendMessage $DeleteAppDataCheckbox ${BM_GETCHECK} 0 0 $DeleteAppDataCheckboxState
+FunctionEnd
+!define MUI_PAGE_CUSTOMFUNCTION_PRE un.SkipIfPassive
+!insertmacro MUI_UNPAGE_CONFIRM
 Function un.ConfirmShow ; Add add a `Delete app data` check box
   ; $1 inner dialog HWND
   ; $2 window DPI
@@ -504,7 +515,7 @@ Function un.ConfirmShow ; Add add a `Delete app data` check box
   ; $5 y
   ; $6 width
   ; $7 height
-  FindWindow $1 "#32770" "" $HWNDPARENT ; Find inner dialog
+  StrCpy $1 $mui.UnConfirmPage
   System::Call "user32::GetDpiForWindow(p r1) i .r2"
   ${If} $(^RTL) = 1
     StrCpy $3 "${__NSD_CheckBox_EXSTYLE} | ${WS_EX_LAYOUTRTL}"
@@ -513,7 +524,7 @@ Function un.ConfirmShow ; Add add a `Delete app data` check box
     StrCpy $3 "${__NSD_CheckBox_EXSTYLE}"
     IntOp $4 0 * $2
   ${EndIf}
-  IntOp $5 100 * $2
+  IntOp $5 116 * $2
   IntOp $6 400 * $2
   IntOp $7 25 * $2
   IntOp $4 $4 / 96
@@ -525,14 +536,13 @@ Function un.ConfirmShow ; Add add a `Delete app data` check box
   SendMessage $HWNDPARENT ${WM_GETFONT} 0 0 $1
   SendMessage $DeleteAppDataCheckbox ${WM_SETFONT} $1 1
   Call un.GranaryPage
+  !insertmacro MUI_HEADER_TEXT "Remove Granary" "Close Granary before continuing."
+  SetCtlColors $mui.UnConfirmPage EEEEF0 141416
+  SetCtlColors $mui.UnConfirmPage.Directory EEEEF0 242429
+  SetCtlColors $mui.UnConfirmPage.Text C0C0CB 141416
+  SendMessage $mui.UnConfirmPage.Text 0x000C 0 'STR:Granary will be removed from this computer. Keep your app data if you plan to reinstall.'
   !insertmacro GRANARY_OPTION $DeleteAppDataCheckbox
 FunctionEnd
-!define MUI_PAGE_CUSTOMFUNCTION_LEAVE un.ConfirmLeave
-Function un.ConfirmLeave
-  SendMessage $DeleteAppDataCheckbox ${BM_GETCHECK} 0 0 $DeleteAppDataCheckboxState
-FunctionEnd
-!define MUI_PAGE_CUSTOMFUNCTION_PRE un.SkipIfPassive
-!insertmacro MUI_UNPAGE_CONFIRM
 
 ; 2. Uninstalling Page
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW un.GranaryProgress

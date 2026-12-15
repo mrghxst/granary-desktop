@@ -190,7 +190,7 @@ fn show(w: &AppWindow, d: CatalogItemDetail, first: bool) {
     .collect();
     p.set_credits(ModelRc::new(VecModel::from(credits)));
     flags(w, &d, first);
-    book(w, &d);
+    book(w, &d, first);
 
     let playable = PLAYABLE.contains(&d.kind.as_str());
     if first || !playable {
@@ -253,7 +253,7 @@ fn next_chapter(d: &CatalogItemDetail) -> Option<&granary_silo_api::catalog::Man
 }
 
 /// An ebook's Read button and facts, or a manga series' chapters.
-fn book(w: &AppWindow, d: &CatalogItemDetail) {
+fn book(w: &AppWindow, d: &CatalogItemDetail, first: bool) {
     let p = w.global::<Item>();
     let (ebook, manga) = (d.kind == "ebook", d.kind == "manga");
     p.set_book(ebook || manga);
@@ -290,8 +290,10 @@ fn book(w: &AppWindow, d: &CatalogItemDetail) {
         p.set_book_narrators(SharedString::default());
         p.set_book_series(SharedString::default());
     }
-    p.set_book_facts(ModelRc::default());
-    p.set_resume_at(SharedString::default());
+    if first || d.kind != "audiobook" {
+        p.set_book_facts(ModelRc::default());
+        p.set_resume_at(SharedString::default());
+    }
     p.set_manga(manga);
     p.set_read_progress(0.0);
     p.set_read_finished(false);
@@ -308,6 +310,10 @@ fn book(w: &AppWindow, d: &CatalogItemDetail) {
     let publisher = d.ebook.as_ref().and_then(|e| e.publisher.clone()).unwrap_or_default();
     let meta: Vec<String> = [format, publisher].into_iter().filter(|x| !x.is_empty()).collect();
     p.set_book_meta(meta.join(" · ").into());
+    // Keep watch-state chapters mounted until the replacement arrives.
+    if !first && d.kind == "audiobook" {
+        return;
+    }
     let chapters = d.manga.as_ref().map(|m| m.chapters.as_slice()).unwrap_or_default();
     let mut volume = None;
     let rows: Vec<BookChapter> = chapters
@@ -389,7 +395,7 @@ fn artwork(d: &CatalogItemDetail, generation: u64) {
     };
     let jobs: [(Option<String>, u32, u32, u8); 3] = [
         (background, px(1600.0), px(900.0), 0),
-        (poster, px(200.0), px(300.0), 1),
+        (poster, px(280.0), px(420.0), 1),
         (d.logo_url.clone(), px(416.0), px(104.0), 2),
     ];
     for (reference, w, h, slot) in jobs {
