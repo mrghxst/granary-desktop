@@ -110,6 +110,7 @@ Var OldMainBinaryName
 !define MUI_FINISHPAGE_TITLE "Granary is ready"
 !define MUI_FINISHPAGE_TEXT "Select what happens when you finish."
 SetFont "Segoe UI" 9
+MiscButtonText "Back" "Next" "Cancel" "Close"
 Name "${PRODUCTNAME}"
 BrandingText "Granary  ${VERSION}"
 OutFile "${OUTFILE}"
@@ -286,16 +287,16 @@ Function PageReinstall
 
   ; Reinstalling the same version
   ${If} $R0 = 0
-    StrCpy $R1 "$(alreadyInstalledLong)"
-    StrCpy $R2 "$(addOrReinstall)"
-    StrCpy $R3 "$(uninstallApp)"
-    !insertmacro MUI_HEADER_TEXT "$(alreadyInstalled)" "$(chooseMaintenanceOption)"
+    StrCpy $R1 "Reinstall to replace missing or damaged files."
+    StrCpy $R2 "Reinstall Granary"
+    StrCpy $R3 "Remove Granary"
+    !insertmacro MUI_HEADER_TEXT "Manage Granary" "Version ${VERSION} is installed."
   ; Upgrading
   ${ElseIf} $R0 = 1
-    StrCpy $R1 "An earlier version of Granary is installed. Removing it first is recommended. Keep your app data to preserve your settings."
-    StrCpy $R2 "$(uninstallBeforeInstalling)"
-    StrCpy $R3 "$(dontUninstall)"
-    !insertmacro MUI_HEADER_TEXT "$(alreadyInstalled)" "$R5"
+    StrCpy $R1 "Keep your app data during removal to preserve your settings."
+    StrCpy $R2 "Remove the previous version first (recommended)"
+    StrCpy $R3 "Install over the previous version"
+    !insertmacro MUI_HEADER_TEXT "Update Granary" "An earlier version is installed."
   ; Downgrading
   ${ElseIf} $R0 = -1
     StrCpy $R1 "$(newerVersionInstalled)"
@@ -326,11 +327,11 @@ Function PageReinstall
     ${NSD_CreateLabel} 0 4u 100% 38u $R1
     Pop $R1
 
-    ${NSD_CreateRadioButton} 0 52u 100% 14u $R2
+    ${NSD_CreateRadioButton} 0 44u 100% 14u $R2
     Pop $R2
     ${NSD_OnClick} $R2 PageReinstallUpdateSelection
 
-    ${NSD_CreateRadioButton} 0 74u 100% 14u $R3
+    ${NSD_CreateRadioButton} 0 64u 100% 14u $R3
     Pop $R3
     ; Disable this radio button if downgrading and downgrades are disabled
     !if "${ALLOWDOWNGRADES}" == "false"
@@ -456,6 +457,15 @@ FunctionEnd
 !insertmacro MUI_PAGE_DIRECTORY
 Function GranaryDirectory
   Call GranaryPage
+  !insertmacro MUI_HEADER_TEXT "Installation folder" "Choose where to install Granary."
+  SendMessage $mui.DirectoryPage.Text ${WM_SETTEXT} 0 "STR:Folder"
+  !insertmacro GRANARY_RECT $mui.DirectoryPage.Text 0 4 294 14
+  !insertmacro GRANARY_RECT $mui.DirectoryPage.Directory 0 23 236 15
+  !insertmacro GRANARY_RECT $mui.DirectoryPage.BrowseButton 242 22 58 17
+  !insertmacro GRANARY_RECT $mui.DirectoryPage.SpaceRequired 0 54 294 12
+  !insertmacro GRANARY_RECT $mui.DirectoryPage.SpaceAvailable 0 68 294 12
+  SetCtlColors $mui.DirectoryPage.SpaceRequired B9B9C2 141416
+  SetCtlColors $mui.DirectoryPage.SpaceAvailable B9B9C2 141416
   ShowWindow $mui.DirectoryPage.DirectoryBox 0
   SetCtlColors $mui.DirectoryPage.Directory EEEEF0 242429
 FunctionEnd
@@ -477,9 +487,7 @@ Var AppStartMenuFolder
 
 ; 8. Finish page
 ;
-; Don't auto jump to finish page after installation page,
-; because the installation page has useful info that can be used debug any issues with the installer.
-!define MUI_FINISHPAGE_NOAUTOCLOSE
+; Successful installs go directly to Finish. Failures retain the details view.
 ; Use show readme button in the finish page as a button create a desktop shortcut
 !define MUI_FINISHPAGE_SHOWREADME
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "$(createDesktop)"
@@ -536,6 +544,11 @@ Function un.ConfirmShow ; Add add a `Delete app data` check box
   SendMessage $HWNDPARENT ${WM_GETFONT} 0 0 $1
   SendMessage $DeleteAppDataCheckbox ${WM_SETFONT} $1 1
   Call un.GranaryPage
+  !insertmacro GRANARY_RECT $mui.UnConfirmPage.DirectoryText 0 34 294 12
+  !insertmacro GRANARY_RECT $mui.UnConfirmPage.Directory 0 50 300 15
+  !insertmacro GRANARY_RECT $DeleteAppDataCheckbox 0 80 294 16
+  SendMessage $mui.UnConfirmPage.DirectoryText ${WM_SETTEXT} 0 "STR:Installation folder"
+  SendMessage $DeleteAppDataCheckbox ${WM_SETTEXT} 0 "STR:Also delete settings and local app data"
   !insertmacro MUI_HEADER_TEXT "Remove Granary" "Close Granary before continuing."
   SetCtlColors $mui.UnConfirmPage EEEEF0 141416
   SetCtlColors $mui.UnConfirmPage.Directory EEEEF0 242429
@@ -546,6 +559,8 @@ FunctionEnd
 
 ; 2. Uninstalling Page
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW un.GranaryProgress
+!define MUI_INSTFILESPAGE_FINISHHEADER_TEXT "Granary removed"
+!define MUI_INSTFILESPAGE_FINISHHEADER_SUBTEXT "You can close this window."
 !insertmacro MUI_UNPAGE_INSTFILES
 
 ;Languages
