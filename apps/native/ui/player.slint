@@ -1445,6 +1445,15 @@ component BookChapters inherits Rectangle {
                     background: i == Player.book-current ? #303036 : parent.hovered ? #25252a : #19191e;
                     animate background, border-color { duration: Theme.pace; }
                     if i == Player.book-current: Rectangle {
+                        property <float> end: i + 1 < Player.book-chapters.length ? Player.book-chapters[i + 1].start : Player.book-total;
+                        x: 12px;
+                        y: parent.height - 4px;
+                        height: 2px;
+                        width: (parent.width - 24px) * clamp((Player.book-at - c.start) / max(1, end - c.start), 0, 1);
+                        border-radius: 1px;
+                        background: white.with-alpha(0.48);
+                    }
+                    if i == Player.book-current: Rectangle {
                         x: 0;
                         y: 10px;
                         width: 3px;
@@ -1572,6 +1581,7 @@ component BookView inherits Rectangle {
     property <bool> wide: self.width >= 1280px;
     property <float> speed: max(0.1, Player.speed);
     property <bool> compact: self.height < 700px;
+    property <bool> browsing: Player.book-list-open && !root.wide;
     property <length> cover-size: min(320px, self.height * 0.36, max(56px, self.height - (compact ? 414px : 510px)));
     property <float> chapter-end: Player.book-current + 1 < Player.book-chapters.length ? Player.book-chapters[Player.book-current + 1].start : Player.book-total;
     background: #08080a;
@@ -1603,11 +1613,12 @@ component BookView inherits Rectangle {
             horizontal-stretch: 1;
             vertical-alignment: center;
             horizontal-alignment: center;
-            text: @tr("NOW LISTENING");
+            text: root.browsing ? Player.title : @tr("NOW LISTENING");
+            overflow: elide;
             color: white.with-alpha(0.55);
             font-size: Theme.text-xs;
             font-weight: 600;
-            letter-spacing: 2px;
+            letter-spacing: root.browsing ? 0px : 2px;
         }
         Round {
             icon: Icons.list-ordered;
@@ -1636,6 +1647,7 @@ component BookView inherits Rectangle {
         HorizontalLayout {
             alignment: center;
             Rectangle {
+                opacity: root.browsing ? 0 : 1;
                 width: root.cover-size;
                 height: root.cover-size;
                 border-radius: 16px;
@@ -1662,6 +1674,7 @@ component BookView inherits Rectangle {
         }
         Rectangle { height: root.compact ? 8px : 24px; }
         Text {
+            opacity: root.browsing ? 0 : 1;
             text: Player.title;
             wrap: root.compact ? no-wrap : word-wrap;
             overflow: elide;
@@ -1672,6 +1685,7 @@ component BookView inherits Rectangle {
             font-weight: 700;
         }
         if Player.book-authors != "": Text {
+            opacity: root.browsing ? 0 : 1;
             text: Player.book-authors;
             horizontal-alignment: center;
             overflow: elide;
@@ -1680,7 +1694,7 @@ component BookView inherits Rectangle {
             font-weight: 500;
         }
         if Player.book-narrators != "": Text {
-            opacity: Player.book-list-open && !root.wide ? 0 : 1;
+            opacity: root.browsing ? 0 : 1;
             text: @tr("Narrated by {}", Player.book-narrators);
             horizontal-alignment: center;
             overflow: elide;
@@ -1901,9 +1915,9 @@ component BookView inherits Rectangle {
     }
     if Player.book-list-open: BookChapters {
         x: root.wide ? root.width - self.width - 20px : (root.width - self.width) / 2;
-        y: 80px;
+        y: root.compact ? 64px : 80px;
         width: root.wide ? min(400px, root.width / 2 - 308px) : min(480px, root.width - 32px);
-        property <length> available: root.wide ? min(660px, root.height - 104px) : column.y + times.y - self.y - 48px;
+        property <length> available: root.wide ? min(660px, root.height - 104px) : column.y + times.y - self.y - (root.compact ? 50px : 64px);
         height: 54px + min(Player.book-chapters.length, max(1, floor((available - 54px) / 54px))) * 54px;
     }
 }
