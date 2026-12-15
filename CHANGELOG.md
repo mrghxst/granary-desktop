@@ -5,6 +5,29 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.0-beta.5] - 2026-12-15
+
+### Added
+- Native app: restored Up/Down reordering for seek-bar preview sources (Server previews, Seekr, Generate locally)
+  in Settings, and honoured the configured source order in the player.
+
+### Changed
+- Native app: aligned surfaces, borders, buttons, selectable ovals/pills, popups and `160ms` ease-out animations
+  with SiloServer's visual language (no invisible buttons; thicker, consistent controls).
+- Native app: restored pill Play/Details hero buttons with filled play icons, wrapped interactive star ratings and
+  title ratings in pill/badge blocks, and upgraded episode watched indicators and hover play badges.
+- Native app: pinned the sidebar's profile/servers/settings/about footer dock cleanly to the bottom while keeping
+  the upper navigation non-scrolling when items fit.
+- Native app: hid visible scrollbars across scrolling views and library grids, redesigned the Library filter bar
+  into a structured card panel, and placed the A–Z jump rail inside a floating capsule with circular letter blobs
+  positioned beside the poster grid.
+- Native app: cleaned up the profile picker with a top-left Servers pill, server subtitle, upgraded profile cards,
+  and a compact PIN panel with Cancel.
+
+### Fixed
+- Native app: Home is always the navigation root (no Back button leading back to Settings), and top-level sidebar
+  screens no longer show a Back button while signed in.
+
 ## [2.0.0-beta.4] - 2026-12-14
 
 ### Added
