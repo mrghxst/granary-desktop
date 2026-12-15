@@ -152,8 +152,9 @@ export component TitleBar inherits Rectangle {
     if Nav.can-back: IconButton {
         x: max(root.sidebar-width, 100px) + 12px;
         y: (parent.height - self.height) / 2;
-        size: 34px;
-        icon-size: 20px;
+        width: 54px;
+        size: 30px;
+        icon-size: 19px;
         tint: Theme.foreground;
         filled: true;
         icon: Icons.arrow-left;
@@ -163,7 +164,7 @@ export component TitleBar inherits Rectangle {
     search := Field {
         visible: Nav.signed-in;
         width: min(360px, parent.width - root.sidebar-width - 3 * 46px - 120px);
-        x: max(root.sidebar-width + 56px, (parent.width - self.width) / 2);
+        x: max(max(root.sidebar-width, 100px) + 78px, (parent.width - self.width) / 2);
         border-radius: self.height / 2;
         background: self.focused ? Theme.surface-raised : Theme.secondary;
         border-color: self.focused ? Theme.muted-foreground : Theme.border;

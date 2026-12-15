@@ -108,10 +108,10 @@ Var OldMainBinaryName
 !define MUI_WELCOMEPAGE_TITLE "Install Granary"
 !define MUI_WELCOMEPAGE_TEXT "Set up Granary for this Windows account."
 !define MUI_FINISHPAGE_TITLE "Granary is ready"
-!define MUI_FINISHPAGE_TEXT "Choose how to finish setup."
+!define MUI_FINISHPAGE_TEXT "Select what happens when you finish."
 SetFont "Segoe UI" 9
 Name "${PRODUCTNAME}"
-BrandingText "Granary   /   ${VERSION}"
+BrandingText "Granary  ${VERSION}"
 OutFile "${OUTFILE}"
 
 ; We don't actually use this value as default install path,
@@ -323,14 +323,14 @@ Function PageReinstall
     Pop $R4
     ${IfThen} $(^RTL) = 1 ${|} nsDialogs::SetRTL $(^RTL) ${|}
 
-    ${NSD_CreateLabel} 0 0 100% 24u $R1
+    ${NSD_CreateLabel} 0 4u 100% 38u $R1
     Pop $R1
 
-    ${NSD_CreateRadioButton} 30u 50u -30u 8u $R2
+    ${NSD_CreateRadioButton} 0 52u 100% 14u $R2
     Pop $R2
     ${NSD_OnClick} $R2 PageReinstallUpdateSelection
 
-    ${NSD_CreateRadioButton} 30u 70u -30u 8u $R3
+    ${NSD_CreateRadioButton} 0 74u 100% 14u $R3
     Pop $R3
     ; Disable this radio button if downgrading and downgrades are disabled
     !if "${ALLOWDOWNGRADES}" == "false"
@@ -348,7 +348,11 @@ Function PageReinstall
     ${EndIf}
 
     ${NSD_SetFocus} $R2
-    Call GranaryPage
+    ; FindWindow may still return the previous page. Use nsDialogs handles directly.
+    SetCtlColors $R4 EEEEF0 141416
+    SetCtlColors $R1 EEEEF0 141416
+    !insertmacro GRANARY_OPTION $R2
+    !insertmacro GRANARY_OPTION $R3
     nsDialogs::Show
   ${EndIf}
 FunctionEnd
@@ -521,6 +525,7 @@ Function un.ConfirmShow ; Add add a `Delete app data` check box
   SendMessage $HWNDPARENT ${WM_GETFONT} 0 0 $1
   SendMessage $DeleteAppDataCheckbox ${WM_SETFONT} $1 1
   Call un.GranaryPage
+  !insertmacro GRANARY_OPTION $DeleteAppDataCheckbox
 FunctionEnd
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE un.ConfirmLeave
 Function un.ConfirmLeave

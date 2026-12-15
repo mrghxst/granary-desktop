@@ -628,6 +628,28 @@ component Prompt inherits Pressable {
     }
 }
 
+component PlaybackTime inherits HorizontalLayout {
+    spacing: 14px;
+    horizontal-stretch: 1;
+    Text {
+        text: Player.position-text + (Player.duration > 0 ? " / " + Player.time-text(Player.duration) : "");
+        color: white;
+        font-size: 16px;
+        font-weight: 700;
+        vertical-alignment: center;
+    }
+    Text {
+        text: Player.chapter;
+        color: #ccccd3;
+        font-size: 15px;
+        font-weight: 500;
+        horizontal-stretch: 1;
+        min-width: 0;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+}
+
 component VolumeTrack inherits Rectangle {
     in property <bool> engaged;
     height: 10px;
@@ -2055,9 +2077,8 @@ export component PlayerWindow inherits Window {
             animate opacity { duration: Theme.reduce-motion ? 0ms : 220ms; }
             background: @linear-gradient(180deg, black.with-alpha(0.7) 0%, transparent 100%);
             HorizontalLayout {
-                padding: 20px;
-                padding-top: 16px;
-                spacing: 12px;
+                padding: 18px;
+                spacing: 8px;
                 Round {
                     y: (parent.height - self.height) / 2;
                     icon: Icons.arrow-left;
@@ -2151,35 +2172,8 @@ export component PlayerWindow inherits Window {
                 padding-bottom: Player.mini ? 10px : 18px;
                 alignment: end;
                 spacing: 6px;
-                if !Player.mini: HorizontalLayout {
-                    spacing: 16px;
-                    Text {
-                        text: Player.position-text;
-                        color: white;
-                        font-size: 19px;
-                        font-weight: 700;
-                        vertical-alignment: center;
-                    }
-                    Text {
-                        text: Player.chapter;
-                        color: white.with-alpha(0.78);
-                        overflow: elide;
-                        horizontal-stretch: 1;
-                        min-width: 0;
-                        vertical-alignment: center;
-                        horizontal-alignment: center;
-                        font-size: Theme.text-base;
-                        font-weight: 600;
-                    }
-                    Text {
-                        text: Player.remaining-text;
-                        color: white.with-alpha(0.9);
-                        font-size: 19px;
-                        font-weight: 700;
-                        vertical-alignment: center;
-                    }
-                }
                 if !Player.mini: SeekBar { }
+                if !Player.mini && root.width < 1060px: PlaybackTime { height: 28px; }
                 HorizontalLayout {
                     spacing: 4px;
                     if Player.has-previous && !Player.mini: Round {
@@ -2188,25 +2182,13 @@ export component PlayerWindow inherits Window {
                         label: @tr("Previous episode");
                         clicked => { Player.previous(); }
                     }
-                    if !Player.mini: Round {
-                        y: (parent.height - self.height) / 2;
-                        icon: Icons.rotate-ccw;
-                        label: @tr("Back 10 seconds");
-                        clicked => { Player.skip(-10); }
-                    }
                     Round {
                         y: (parent.height - self.height) / 2;
                         icon: Player.paused ? Icons.play-filled : Icons.pause-filled;
-                        size: 52px;
-                        icon-size: 28px;
+                        size: 44px;
+                        icon-size: 24px;
                         label: Player.paused ? @tr("Play") : @tr("Pause");
                         clicked => { Player.toggle-pause(); }
-                    }
-                    if !Player.mini: Round {
-                        y: (parent.height - self.height) / 2;
-                        icon: Icons.rotate-cw;
-                        label: @tr("Forward 10 seconds");
-                        clicked => { Player.skip(10); }
                     }
                     if Player.has-next && !Player.mini: Round {
                         y: (parent.height - self.height) / 2;
@@ -2221,7 +2203,7 @@ export component PlayerWindow inherits Window {
                         clicked => { Player.toggle-mute(); }
                     }
                     if !Player.mini: vol := Rectangle {
-                        width: 112px;
+                        width: root.width < 900px ? 72px : 104px;
                         accessible-role: slider;
                         accessible-label: @tr("Volume");
                         accessible-value: round(Player.volume);
@@ -2241,9 +2223,10 @@ export component PlayerWindow inherits Window {
                             }
                         }
                     }
-                    Rectangle {
-                        horizontal-stretch: 1;
+                    if !Player.mini && root.width >= 1060px: PlaybackTime {
+                        padding-left: 12px;
                     }
+                    if Player.mini || root.width < 1060px: Rectangle { horizontal-stretch: 1; }
                     if !Player.mini && Player.method != "": res := Pressable {
                         y: (parent.height - self.height) / 2;
                         height: 28px;

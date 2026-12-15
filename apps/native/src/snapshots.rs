@@ -168,6 +168,7 @@ fn render() {
     ui.hide().unwrap();
     let video = PlayerWindow::new().unwrap();
     let player = video.global::<Player>();
+    player.on_time_text(|seconds| crate::play::format_time(f64::from(seconds)).into());
     player.set_paused(true);
     player.set_position(1665.);
     player.set_duration(7320.);

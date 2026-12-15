@@ -25,6 +25,12 @@
   ${EndIf}
 !macroend
 
+; Let NSIS paint option captions so Windows cannot override them with black text.
+!macro GRANARY_OPTION HANDLE
+  System::Call 'uxtheme::SetWindowTheme(p ${HANDLE}, w "", w "")'
+  SetCtlColors ${HANDLE} EEEEF0 141416
+!macroend
+
 ; Native wizard and passive updater share the same palette and progress control.
 !macro GRANARY_PAGES PREFIX
 Function "${PREFIX}GranaryFrame"
@@ -116,6 +122,8 @@ FunctionEnd
   FunctionEnd
   Function GranaryFinish
     !insertmacro GRANARY_LOGO Finish
+    !insertmacro GRANARY_OPTION $mui.FinishPage.Run
+    !insertmacro GRANARY_OPTION $mui.FinishPage.ShowReadme
   FunctionEnd
   Function GranaryLicense
     Call GranaryPage

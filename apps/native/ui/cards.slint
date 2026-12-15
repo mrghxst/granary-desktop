@@ -351,8 +351,16 @@ export component MediaRow inherits VerticalLayout {
         cards := HorizontalLayout {
             y: 0;
             spacing: 16px;
-            for c in section.cards: PosterCard {
-                card: c;
+            // Keep shelf geometry and scroll offsets stable. Only instantiate the heavy
+            // menus, badges and images inside the same overscan range as artwork.
+            for c[i] in section.cards: Rectangle {
+                width: c.wide ? 288px : 160px;
+                height: (c.wide ? 162px : c.square ? 160px : 240px) + (c.author != "" ? 70px : 52px);
+                if !root.lazy || (root.nearby && i >= root.first && i < root.first + root.count): PosterCard {
+                    x: 0;
+                    y: 0;
+                    card: c;
+                }
             }
         }
         flicked => {
