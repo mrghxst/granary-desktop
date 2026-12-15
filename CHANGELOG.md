@@ -5,6 +5,18 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.0-beta.6] - 2026-12-15
+
+### Added
+- Library Shuffle starts a SiloServer playback queue. Next and autoplay advance that queue. Random remains available under Sort.
+- Search long lists of studios, languages, audio tracks and subtitles. Press Enter in a selection popup to choose the first match.
+- Drag the sidebar divider to resize it or double-click it to collapse and expand.
+
+### Changed
+- Updated the native title bar, window controls, search field and control outlines. Library posters fill the available width and the alphabet index stays at the right edge.
+- Home and library section headings open Explore all even when SiloServer reports no further pages.
+- Reuse poster images when resizing and skip off-screen card rendering. Keep title controls in place during live refreshes and ignore stale filter responses.
+
 ## [2.0.0-beta.5] - 2026-12-15
 
 ### Added
