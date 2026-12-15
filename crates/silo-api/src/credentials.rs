@@ -25,7 +25,7 @@ pub fn valid_user_id(id: &str) -> bool {
 
 /// As [`valid_user_id`], and not the first part of one of the app's own keys.
 pub fn valid_server_id(id: &str) -> bool {
-    valid_user_id(id) && !RESERVED_SERVER_IDS.contains(&id)
+    valid_user_id(id) && !id.starts_with('~') && !RESERVED_SERVER_IDS.iter().any(|k| k.eq_ignore_ascii_case(id))
 }
 
 pub trait CredentialStore: Send + Sync {
@@ -122,6 +122,8 @@ mod tests {
         assert!(valid_server_id("3f2a9d5e-6b1c-4c7e-9a0d-2f4b8c1e7a35") && valid_user_id("42"));
         // `seekr` + `api-key` would be the Seekr key's slot.
         assert!(!valid_server_id("seekr"));
+        assert!(!valid_server_id("SEEKR"));
+        assert!(!valid_server_id("~seekr"));
         for bad in [
             "",
             "a/b",

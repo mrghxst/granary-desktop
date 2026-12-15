@@ -280,6 +280,10 @@ pub fn on_event(payload: serde_json::Value) {
 }
 
 fn status(p: &serde_json::Value) {
+    process_status(p, ping);
+}
+
+fn process_status(p: &serde_json::Value, first_ping: impl FnOnce()) {
     let state = p.get("state").and_then(|v| v.as_str()).unwrap_or("closed").to_owned();
     let reason = p.get("reason").and_then(|v| v.as_str()).unwrap_or("left").to_owned();
     let was_playing = with(|s| {
@@ -289,7 +293,6 @@ fn status(p: &serde_json::Value) {
                 s.epoch += 1;
                 s.pings = 0;
                 s.ping.start(TimerMode::Repeated, Duration::from_secs(1), ping);
-                ping();
                 false
             }
             "closed" => {
@@ -300,6 +303,9 @@ fn status(p: &serde_json::Value) {
             _ => false,
         }
     });
+    if state == "connected" {
+        first_ping();
+    }
     if state != "closed" {
         return;
     }
@@ -745,6 +751,23 @@ mod tests {
             playback_state: state.into(),
             ..Command::default()
         }
+    }
+
+    #[test]
+    fn connection_releases_state_before_clock_sync() {
+        let mut called = false;
+        process_status(&serde_json::json!({"state":"connected"}), || {
+            with(|s| {
+                assert_eq!(s.link, "connected");
+                assert_eq!(s.pings, 0);
+            });
+            called = true;
+        });
+        assert!(called);
+        process_status(&serde_json::json!({"state":"closed"}), || {
+            panic!("closed connection pinged")
+        });
+        with(|s| assert_eq!(s.link, "closed"));
     }
 
     #[test]

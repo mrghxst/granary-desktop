@@ -290,6 +290,7 @@ impl Session {
                 "logout request failed; forgetting the credential anyway"
             );
         }
+        let _guard = self.refresh_lock.lock().await;
         self.forget().await;
     }
 

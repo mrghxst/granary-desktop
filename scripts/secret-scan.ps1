@@ -22,7 +22,12 @@ if (Get-Command gitleaks -ErrorAction SilentlyContinue) {
 # Determine the range to scan: everything not yet on origin/main.
 if (-not $Range) {
   $null = git rev-parse --verify --quiet origin/main 2>$null
-  if ($LASTEXITCODE -eq 0) { $Range = 'origin/main..HEAD' } else { $Range = 'HEAD' }
+  if ($LASTEXITCODE -eq 0 -and (git rev-parse origin/main) -ne (git rev-parse HEAD)) {
+    $Range = 'origin/main..HEAD'
+  } else {
+    $null = git rev-parse --verify --quiet HEAD~1 2>$null
+    $Range = if ($LASTEXITCODE -eq 0) { 'HEAD~1..HEAD' } else { 'HEAD' }
+  }
 }
 
 $patches = @()
@@ -65,7 +70,7 @@ foreach ($name in $patterns.Keys) {
 }
 
 # 3. Forbidden files.
-$files = (git diff --cached --name-only) + (git log --name-only --pretty=format: $Range 2>$null)
+$files = @(git diff --cached --name-only) + @(git log --name-only --pretty=format: $Range 2>$null)
 $bad = $files | Where-Object { $_ -match '(^|/)\.env(\.|$)' -and $_ -notmatch '\.env\.example$' }
 if ($bad) { Write-Host "SECRET-SCAN: env file staged/committed: $($bad -join ', ')" -ForegroundColor Red; $found = $true }
 

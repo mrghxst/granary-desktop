@@ -13,23 +13,23 @@ Two dark palettes: **Midnight Cinema** (default) and **True Black (OLED)**.
 
 | Token | Midnight Cinema | True Black (OLED) | Role |
 |---|---|---|---|
-| `sidebar` | `#0d0d10` | `#000000` | Navigation chrome rail |
-| `background` | `#121215` | `#000000` | Primary canvas |
-| `card` / `surface` | `#18181c` | `#0d0d10` | Elevated containers, inputs, grouped settings |
-| `popover` | `#16161a` | `#0a0a0c` | Floating menus, dropdowns, toasts |
-| `surface-hover` | `#212127` | `#17171b` | Interactive hover & active subtle ground |
-| `surface-raised` | `#27272e` | `#1f1f25` | Artwork placeholders, switch tracks, raised pills |
-| `border` | `#26262d` | `#1f1f25` | Standard 1px hairline border |
-| `border-subtle` | `#1e1e24` | `#16161b` | Quiet internal row dividers |
-| `border-strong` | `#3a3a44` | `#32323c` | Hovered control border & emphasis hairlines |
+| `sidebar` | `#0f0f12` | `#000000` | Navigation chrome rail |
+| `background` | `#141417` | `#000000` | Primary canvas |
+| `card` / `surface` | `#1c1c20` | `#111114` | Elevated containers, inputs, grouped settings |
+| `popover` | `#1a1a1f` | `#0e0e11` | Floating menus, dropdowns, toasts |
+| `surface-hover` | `#26262d` | `#202027` | Interactive hover & active subtle ground |
+| `surface-raised` | `#2e2e36` | `#292932` | Artwork placeholders, switch tracks, raised pills |
+| `border` | `#3a3a44` | `#34343d` | Standard 1px hairline border |
+| `border-subtle` | `#222229` | `#191920` | Quiet internal row dividers |
+| `border-strong` | `#5b5b68` | `#51515d` | Hovered control border & emphasis hairlines |
 | `foreground` | `#ededf0` | `#ededf0` | Primary text (~15.5:1 on background) |
-| `muted-foreground` | `#9a9aa6` | `#9a9aa6` | Secondary labels, metadata, hints (≥6.2:1) |
-| `subtle-foreground` | `#747480` | `#747480` | Quiet captions, shortcuts, overlines (≥4.5:1) |
+| `muted-foreground` | `#a4a4ae` | `#a4a4ae` | Secondary labels, metadata, hints (≥6.2:1) |
+| `subtle-foreground` | `#9696a2` | `#9696a2` | Quiet captions, shortcuts, overlines (≥4.5:1) |
 | `primary` | `#ededf0` | `#ededf0` | Primary actions, active selections |
-| `primary-foreground` | `#111114` | `#000000` | Text/icons on primary fill |
-| `wordmark` | `#3c3c45` | `#3c3c45` | Understated grey-on-grey title-bar wordmark |
+| `primary-foreground` | `#141417` | `#000000` | Text/icons on primary fill |
+| `wordmark` | `#91919d` | `#91919d` | Understated grey-on-grey title-bar wordmark |
 
-Semantic accents: `success` (`#34d399`), `waiting` (`#fbbf24`), `refused` / `destructive` (`#ef4444`), `error-text` (`#fca5a5`), `favorite` (`#f43f5e`), `rating` (`#fcd34d`).
+Semantic accents: `success` (`#34d399`), `waiting` (`#fbbf24`), `refused` (`#f87171`), `destructive` (`#cd323a`), `error-text` (`#fca5a5`), `favorite` (`#f43f5e`), `rating` (`#fcd34d`).
 
 ## Typography
 
@@ -51,13 +51,13 @@ Single typeface: **Plus Jakarta Sans** (self-hosted Latin + Latin-Ext in `apps/n
 4px base grid; generous outer breathing room, tight internal groups.
 
 - `radius-lg`: `14px` — hero banners, major cards, panels, settings group cards, player floating menus
-- `radius`: `10px` — poster cards, episode cards, alert banners, profile tiles
+- `radius`: `12px` — poster cards, episode cards, alert banners, profile tiles
 - `radius-sm`: `8px` — buttons, inputs, popups, sidebar rows, segmented containers
 - `radius-xs`: `6px` — menu items, small badges, inline pills
 
 ## Motion & Stability Rules
 
-- **Single pace**: `Theme.pace` (`150ms` standard, `0ms` when Windows Animation Effects are off via `SPI_GETCLIENTAREAANIMATION`).
+- **Single pace**: `Theme.pace` (`160ms` standard, `0ms` when Windows Animation Effects are off via `SPI_GETCLIENTAREAANIMATION`).
 - **No flicker on state change**: Models (especially Settings rows and Home sections) update in place rather than tearing down widget trees.
 - **No hover jitter**: Poster captions remain stationary; only the poster frame lifts cleanly (`3px`) with a subtle hairline brighten. Horizontal drag-scroll tracks the pointer 1:1 with zero lag; chevron buttons page smoothly.
 - **Clamped overlays**: Every popup (`Select`, `More`, `Contents`, `ContextMenu`) uses deterministic sizing and window-bound clamping (`WindowBounds`) so it never clips off the right or bottom edge—flipping upward when near the bottom of the viewport.

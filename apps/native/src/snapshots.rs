@@ -165,6 +165,23 @@ fn render() {
             .unwrap();
         }
     }
+    nav.set_page("library-grid".into());
+    ui.global::<Theme>().set_true_black(true);
+    grid.set_has_hero(true);
+    grid.set_hero_initials("AM".into());
+    grid.set_about("A long biography with credits and early work. ".repeat(60).into());
+    grid.set_about_open(true);
+    ui.window().set_size(slint::PhysicalSize::new(960, 600));
+    slint::platform::update_timers_and_animations();
+    let pixels = ui.window().take_snapshot().unwrap();
+    image::save_buffer(
+        dir.join("expanded-hero.png"),
+        pixels.as_bytes(),
+        pixels.width(),
+        pixels.height(),
+        image::ColorType::Rgba8,
+    )
+    .unwrap();
     ui.hide().unwrap();
     let video = PlayerWindow::new().unwrap();
     let player = video.global::<Player>();
@@ -181,6 +198,20 @@ fn render() {
     player.set_has_previous(true);
     player.set_ticks(slint::ModelRc::new(slint::VecModel::from(vec![0.12, 0.35, 0.56, 0.82])));
     video.show().unwrap();
+    video.window().set_size(slint::PhysicalSize::new(960, 540));
+    video.global::<Theme>().set_reduce_motion(true);
+    player.set_launching(true);
+    slint::platform::update_timers_and_animations();
+    let pixels = video.window().take_snapshot().unwrap();
+    image::save_buffer(
+        dir.join("launch.png"),
+        pixels.as_bytes(),
+        pixels.width(),
+        pixels.height(),
+        image::ColorType::Rgba8,
+    )
+    .unwrap();
+    player.set_launching(false);
     for width in [960, 1440] {
         video.window().set_size(slint::PhysicalSize::new(width, width * 9 / 16));
         let pixels = video.window().take_snapshot().unwrap();

@@ -2,15 +2,14 @@
 // H1). Sources:
 //   - libmpv / FFmpeg (GPL-3.0-or-later build): licenses/GPL-3.0.txt (verbatim FSF text);
 //   - Rust crates linked into the Windows binary: `cargo metadata` for x86_64-pc-windows-msvc, normal dependencies
-//     reachable from the `granary` package (build-only, dev-only and proc-macro crates are not shipped);
-//   - JavaScript packages bundled into the UI: production dependencies of apps/desktop, plus Tailwind CSS (its
-//     preflight CSS ends up in the stylesheet).
+//     reachable from the `granary-native` package (build-only, dev-only and proc-macro crates are not shipped);
+//   - Plus Jakarta Sans and Lucide artwork embedded in Slint.
 // Licence files are read from each package's published sources. Identical texts are printed once with every package
 // that uses them. Usage: node scripts/gen-licenses.mjs [--check]   (--check exits 1 when the file is out of date).
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve, sep } from "node:path";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -41,8 +40,8 @@ function rustPackages() {
   const pkgs = new Map(meta.packages.map((p) => [p.id, p]));
   const nodes = new Map(meta.resolve.nodes.map((n) => [n.id, n]));
   const members = new Set(meta.workspace_members);
-  const start = meta.packages.find((p) => p.name === "granary" && members.has(p.id));
-  if (!start) throw new Error("package granary not found");
+  const start = meta.packages.find((p) => p.name === "granary-native" && members.has(p.id));
+  if (!start) throw new Error("package granary-native not found");
   const seen = new Set();
   const stack = [start.id];
   while (stack.length) {
@@ -63,49 +62,6 @@ function rustPackages() {
       repo: p.repository ?? "",
       files: licenseFiles(dirname(p.manifest_path), p.license_file ?? undefined),
     }));
-}
-
-// ---- JavaScript ----
-function jsPackages() {
-  const app = join(root, "apps", "desktop");
-  const manifest = JSON.parse(readFileSync(join(app, "package.json"), "utf8"));
-  const seeds = [...Object.keys(manifest.dependencies ?? {}), "tailwindcss"];
-  const found = new Map();
-  // pnpm layout: a package's dependencies are its siblings in .pnpm/<id>/node_modules (or up the tree).
-  const locate = (fromDir, name) => {
-    let dir = fromDir;
-    for (;;) {
-      const candidate = join(dir, "node_modules", name);
-      if (existsSync(join(candidate, "package.json"))) return realpathSync(candidate);
-      const sibling = join(dir, name);
-      if (dir.endsWith(`${sep}node_modules`) && existsSync(join(sibling, "package.json"))) return realpathSync(sibling);
-      const up = dirname(dir);
-      if (up === dir) return null;
-      dir = up;
-    }
-  };
-  const visit = (pkgDir) => {
-    if (found.has(pkgDir)) return;
-    const pj = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8"));
-    found.set(pkgDir, pj);
-    const base = pj.name.startsWith("@") ? dirname(dirname(pkgDir)) : dirname(pkgDir);
-    for (const dep of Object.keys({ ...pj.dependencies, ...pj.optionalDependencies })) {
-      const dir = locate(base, dep) ?? locate(pkgDir, dep);
-      if (dir) visit(dir);
-      else if (!(dep in (pj.optionalDependencies ?? {}))) throw new Error(`${pj.name}: dependency ${dep} not installed`);
-    }
-  };
-  for (const s of seeds) {
-    const dir = locate(app, s);
-    if (!dir) throw new Error(`${s} is not installed; run pnpm install`);
-    visit(dir);
-  }
-  return [...found].map(([dir, pj]) => ({
-    label: `${pj.name} ${pj.version}`,
-    license: typeof pj.license === "string" ? pj.license : JSON.stringify(pj.license ?? "unspecified"),
-    repo: typeof pj.repository === "string" ? pj.repository : (pj.repository?.url ?? ""),
-    files: licenseFiles(dir),
-  }));
 }
 
 function section(title, packages) {
@@ -141,7 +97,9 @@ function section(title, packages) {
 }
 
 const rust = rustPackages();
-const js = jsPackages();
+const assets = [["Plus-Jakarta-Sans", "OFL-1.1"], ["Lucide", "ISC / MIT"]].map(([label, license]) => ({
+  label, license, files: [{ name: label + ".txt", text: norm(readFileSync(join(root, "licenses", label + ".txt"), "utf8")) }],
+}));
 const gpl = norm(readFileSync(join(root, "licenses", "GPL-3.0.txt"), "utf8"));
 const lgpl = norm(readFileSync(join(root, "licenses", "LGPL-2.1.txt"), "utf8"));
 const text = [
@@ -167,7 +125,7 @@ const text = [
   lgpl,
   "",
   ...section(`Rust crates linked into granary.exe (${rust.length})`, rust),
-  ...section(`JavaScript packages bundled into the user interface (${js.length})`, js),
+  ...section("Fonts and icons embedded in Granary", assets),
 ].join("\n") + "\n";
 
 if (check) {
@@ -176,8 +134,8 @@ if (check) {
     console.error("THIRD_PARTY_LICENSES.txt is out of date; run: node scripts/gen-licenses.mjs");
     process.exit(1);
   }
-  console.log(`THIRD_PARTY_LICENSES.txt is current (${rust.length} crates, ${js.length} JS packages)`);
+  console.log(`THIRD_PARTY_LICENSES.txt is current (${rust.length} crates, ${assets.length} UI assets)`);
 } else {
   writeFileSync(out, text);
-  console.log(`wrote THIRD_PARTY_LICENSES.txt (${rust.length} crates, ${js.length} JS packages, ${text.length} bytes)`);
+  console.log(`wrote THIRD_PARTY_LICENSES.txt (${rust.length} crates, ${assets.length} UI assets, ${text.length} bytes)`);
 }

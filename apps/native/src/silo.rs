@@ -347,7 +347,8 @@ impl SiloState {
 
     /// The live session for a server, resuming it from the credential store after a restart.
     async fn session(&self, server_id: &str) -> Result<Arc<Session>, ApiError> {
-        if let Some(s) = self.sessions.lock().await.get(server_id) {
+        let mut sessions = self.sessions.lock().await;
+        if let Some(s) = sessions.get(server_id) {
             return Ok(s.clone());
         }
         let record = Self::record(&*self.registry.lock().await, server_id)?;
@@ -355,7 +356,7 @@ impl SiloState {
         let session = Session::resume(self.api.clone(), self.store.clone(), &record.origin, server_id, account)?
             .ok_or(ApiError::NotSignedIn)?;
         let session = Arc::new(session);
-        self.sessions.lock().await.insert(server_id.to_owned(), session.clone());
+        sessions.insert(server_id.to_owned(), session.clone());
         Ok(session)
     }
 

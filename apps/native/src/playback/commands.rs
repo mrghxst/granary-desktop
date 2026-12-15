@@ -191,6 +191,12 @@ pub fn install(app: &crate::shim::App, app_version: String, hwdec: String, libmp
         super::video::attach(main)?;
         tracing::info!(below = super::video::video_below_webview(), "video window attached");
         let h = handle.clone();
+        super::video::on_moved(move || {
+            if let Some(host) = h.try_state::<PlayerHost>() {
+                host.send(Cmd::WindowMoved);
+            }
+        });
+        let h = handle.clone();
         super::video::on_activity(move |a| {
             let _ = h.emit(EVENT_ACTIVITY, a);
         });
@@ -247,6 +253,8 @@ pub fn install(app: &crate::shim::App, app_version: String, hwdec: String, libmp
         }
     });
     let output = Arc::new(display_output(app));
+    #[cfg(windows)]
+    crate::window::watch_display(&output);
     let host = crate::shim::async_runtime::block_on(async move { PlayerHost::start(ui, factory, env, output) });
     app.manage(host);
     app.manage(WindowModes::default());

@@ -36,10 +36,12 @@ fn mem_put(key: String, px: Pixels) {
     let size = px.as_bytes().len();
     let mut g = MEM.lock().unwrap_or_else(|e| e.into_inner());
     let m = g.get_or_insert_with(Mem::default);
-    if m.map.insert(key.clone(), px).is_none() {
-        m.bytes += size;
-        m.order.push_back(key);
+    if let Some(old) = m.map.insert(key.clone(), px) {
+        m.bytes = m.bytes.saturating_sub(old.as_bytes().len());
+        m.order.retain(|k| k != &key);
     }
+    m.bytes += size;
+    m.order.push_back(key);
     while m.bytes > MEM_BYTES {
         let Some(old) = m.order.pop_front() else { break };
         if let Some(p) = m.map.remove(&old) {

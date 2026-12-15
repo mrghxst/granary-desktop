@@ -136,11 +136,25 @@ fn value_end(b: &[u8], mut j: usize, quote: Quote, encoded: bool) -> usize {
     while let Some(&c) = b.get(j) {
         let end = match quote {
             Quote::Plain(q) => (c == q && b[j - 1] != b'\\') || c == b'\n' || c == b'\r',
-            Quote::Escaped => c == b'\\' || c == b'\n' || c == b'\r',
+            Quote::Escaped => {
+                if c == b'\\' {
+                    let run = b[j..].iter().take_while(|&&v| v == b'\\').count();
+                    if run % 4 == 1 && b.get(j + run) == Some(&b'"') {
+                        return j + run - 1;
+                    }
+                    j += run;
+                    continue;
+                }
+                c == b'\n' || c == b'\r'
+            }
             Quote::None => {
                 c.is_ascii_whitespace()
                     || matches!(c, b'&' | b'"' | b'\'' | b'\\' | b',' | b'}' | b')' | b']' | b';')
-                    || (encoded && c == b'%')
+                    || (encoded
+                        && c == b'%'
+                        && ["%26", "%20", "%22", "%27", "%3B", "%23", "%0A", "%0D"]
+                            .iter()
+                            .any(|delimiter| starts_with_ci(b, j, delimiter)))
             }
         };
         if end {
@@ -270,6 +284,8 @@ mod tests {
 
     #[test]
     fn redacts_key_value_forms() {
+        assert_eq!(r("token%3Da%2Bb%2Fc%3D%26x"), "token%3D[REDACTED]%26x");
+        assert!(!r(r#"{\"password\":\"hello\\\"world\"}"#).contains("world"));
         assert_eq!(r("GET /x?token=abc123&y=1"), "GET /x?token=[REDACTED]&y=1");
         assert_eq!(
             r(r#"{"access_token":"a.b.c","refresh_token": "zz"}"#),

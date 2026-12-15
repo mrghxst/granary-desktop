@@ -342,10 +342,12 @@ component AskLine inherits Rectangle {
         }
         if ask.can-cancel: Chip {
             y: (parent.height - self.height) / 2;
-            text: @tr("Withdraw");
+            property <bool> armed;
+            text: self.armed ? @tr("Confirm withdrawal") : @tr("Withdraw");
             label: @tr("Withdraw the request for {}", ask.title);
             enabled: !ask.busy;
-            clicked => { Requests.cancel(ask.id); }
+            clicked => { if self.armed {self.armed = false; Requests.cancel(ask.id);} else {self.armed = true;} }
+            Timer { interval: 4s; running: parent.armed; triggered => { parent.armed = false; } }
         }
     }
 }

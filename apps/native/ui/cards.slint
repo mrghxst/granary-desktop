@@ -77,12 +77,18 @@ export component PosterCard inherits Rectangle {
 
         press := Pressable {
             label: card.subtitle != "" ? card.title + ", " + card.subtitle : card.title;
-            clicked => { CardActions.open(card); }
+            clicked => {
+                if (card.wide && card.can-play && card.play-id != "" && card.kind != "trailer" && card.kind != "extra") {
+                    CardActions.play(card, false);
+                } else {
+                    CardActions.open(card);
+                }
+            }
             accessible-role: button;
 
             art := Rectangle {
                 x: 0;
-                y: press.hovered ? 1px : 4px;
+                y: press.hovered && !Theme.reduce-motion ? 1px : 4px;
                 width: root.card-width;
                 height: root.art-height;
                 border-radius: Theme.radius;
@@ -119,7 +125,7 @@ export component PosterCard inherits Rectangle {
                     image-rendering: smooth;
                 }
                 // Play badge on thumbnails that play directly (trailers, extras, continue watching).
-                if card.kind == "trailer" || card.kind == "extra" || card.wide: Rectangle {
+                if card.kind == "trailer" || card.kind == "extra" || (card.wide && card.can-play): Rectangle {
                     opacity: press.hovered ? 1 : 0;
                     background: black.with-alpha(0.3);
                     animate opacity { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }

@@ -211,6 +211,7 @@ fn added(id: String) {
 }
 
 fn translate() {
+    let mine = crate::player::generation();
     let Some((server, file, Some(source), position)) = crate::player::subtitle_context() else {
         return;
     };
@@ -224,7 +225,11 @@ fn translate() {
         start_position: position.max(0.0),
     };
     crate::shim::async_runtime::spawn(async move {
-        let mut job = match crate::catalog::subtitle_translate(ctx().state(), server.clone(), body).await {
+        let result = crate::catalog::subtitle_translate(ctx().state(), server.clone(), body).await;
+        if mine != crate::player::generation() {
+            return;
+        }
+        let mut job = match result {
             Ok(j) => j,
             Err(e) => {
                 ui(|p| p.set_find_busy(false));
@@ -233,6 +238,9 @@ fn translate() {
             }
         };
         loop {
+            if mine != crate::player::generation() {
+                return;
+            }
             let (status, percent) = (job.status.clone(), (job.progress * 100.0).round() as i32);
             let shown: &'static str = match status.as_str() {
                 "completed" => "done",
@@ -261,7 +269,7 @@ fn translate() {
             }
             tokio::time::sleep(POLL).await;
             // A new file: the job goes on on the server, this panel no longer follows it.
-            if crate::player::subtitle_context().is_none_or(|(_, f, _, _)| f != file) {
+            if mine != crate::player::generation() {
                 return;
             }
             match crate::catalog::subtitle_ai_job(ctx().state(), server.clone(), job.id.clone()).await {

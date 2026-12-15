@@ -267,11 +267,15 @@ pub fn current() -> Option<Route> {
     ctx().history.lock().ok().and_then(|h| h.current().cloned())
 }
 
+pub fn invalidate_page() {
+    ctx().page_gen.fetch_add(1, Ordering::SeqCst);
+}
+
 /// Reload the page on screen in place (live updates, retry).
 pub fn reload() {
     on_ui(|w| {
         if let Some(r) = current() {
-            ctx().page_gen.fetch_add(1, Ordering::SeqCst);
+            invalidate_page();
             crate::pages::load(w, &r);
         }
     });
@@ -512,6 +516,7 @@ fn attach(
                     nav.set_fullscreen(crate::window::is_fullscreen());
                     w.global::<crate::Theme>()
                         .set_reduce_motion(crate::window::reduced_motion());
+                    crate::player::sync_theme(&w);
                     ctx()
                         .scale
                         .store(w.window().scale_factor().to_bits(), Ordering::Relaxed);

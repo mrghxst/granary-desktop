@@ -393,7 +393,7 @@ fn fetch(w: &AppWindow) {
                         let from = g.items.len();
                         g.cursor = page.page.and_then(|p| p.next_cursor);
                         g.done = g.cursor.is_none() || page.items.is_empty();
-                        if g.items.is_empty() && page.total > 0 && g.library.is_some() {
+                        if g.items.is_empty() && g.library.is_some() {
                             b.set_subtitle(
                                 w.global::<Strings>()
                                     .invoke_items(page.total.clamp(0, i64::from(i32::MAX)) as i32),
@@ -889,7 +889,25 @@ pub fn wire(w: &AppWindow) {
             fetch(&w);
         }
     });
-    b.on_retry(crate::app::reload);
+    let weak = w.as_weak();
+    b.on_retry(move || {
+        if let Some(w) = weak.upgrade() {
+            if GRID.with(|g| {
+                let mut g = g.borrow_mut();
+                if g.items.is_empty() || g.cursor.is_none() {
+                    false
+                } else {
+                    g.done = false;
+                    true
+                }
+            }) {
+                w.global::<Browse>().set_error("".into());
+                fetch(&w);
+            } else {
+                crate::app::reload();
+            }
+        }
+    });
     let weak = w.as_weak();
     b.on_sort(move |s| {
         if let Some(w) = weak.upgrade()

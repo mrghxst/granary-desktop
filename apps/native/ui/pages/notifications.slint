@@ -25,7 +25,7 @@ export global Inbox {
     // Words Rust builds entries from.
     public pure function word(key: string) -> string {
         if (key == "newEpisode") { return @tr("New episode"); }
-        if (key == "request") { return @tr("Request"); }
+        if (key == "request") { return @tr("Media request"); }
         if (key == "generic") { return @tr("Notification"); }
         if (key == "fulfilled") { return @tr("Your request is now available."); }
         if (key == "approved") { return @tr("Your request was approved."); }

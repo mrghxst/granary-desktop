@@ -91,6 +91,7 @@ export component PartyPage inherits VerticalLayout {
     }
     if Party.error != "": Alert {
         text: Party.error;
+        retry: false;
     }
     if Party.loading && !Party.in-room: HorizontalLayout {
         alignment: start;
@@ -108,7 +109,9 @@ export component PartyPage inherits VerticalLayout {
             text: @tr("You are in a Watch Party. Share this code:");
             wrap: word-wrap;
         }
-        Text {
+        TextInput {
+            read-only: true;
+            single-line: true;
             text: Party.code;
             font-family: "Consolas";
             font-size: 32px;
@@ -136,8 +139,11 @@ export component PartyPage inherits VerticalLayout {
         HorizontalLayout {
             alignment: start;
             Button {
-                text: Party.host ? @tr("End party") : @tr("Leave party");
-                clicked => { Party.leave(); }
+                property <bool> armed;
+                text: self.armed ? @tr("Confirm end") : Party.host ? @tr("End party") : @tr("Leave party");
+                variant: self.armed ? "destructive" : "secondary";
+                clicked => { if (!Party.host || self.armed) {Party.leave();} else {self.armed = true;} }
+                Timer { interval: 4s; running: parent.armed; triggered => { parent.armed = false; } }
             }
         }
     }

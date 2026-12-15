@@ -21,6 +21,7 @@
     RmDir /r "$APPDATA\Granary"
     RmDir /r "$LOCALAPPDATA\Granary\logs"
     RmDir /r "$LOCALAPPDATA\Granary\shader-cache"
+    RmDir /r "$LOCALAPPDATA\Granary\artwork"
     RMDir "$LOCALAPPDATA\Granary"
   ${EndIf}
 !macroend

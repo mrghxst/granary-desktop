@@ -448,6 +448,11 @@ Function PageLeaveReinstall
       Delete "$4\uninstall.exe"
       RMDir "$4"
     ${EndIf}
+    ; Only an explicit same-version Remove ends setup here. Updates and migrations continue.
+    ${If} $WixMode = 0
+    ${AndIf} $R0 = 0
+      Quit
+    ${EndIf}
   reinst_done:
 FunctionEnd
 

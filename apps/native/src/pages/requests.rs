@@ -383,7 +383,11 @@ pub fn wire(w: &AppWindow) {
     let weak = w.as_weak();
     r.on_search(move |q| {
         // The search runs once typing pauses (350 ms), as in the WebView build.
-        let n = PAGE.with(|p| p.borrow().search);
+        let n = PAGE.with(|p| {
+            let mut p = p.borrow_mut();
+            p.search += 1;
+            p.search
+        });
         let weak = weak.clone();
         slint::Timer::single_shot(std::time::Duration::from_millis(350), move || {
             if PAGE.with(|p| p.borrow().search) == n

@@ -200,6 +200,7 @@ async fn check_and_download(app: &AppHandle) -> Result<UpdateStatus, String> {
 
 /// Automatic checks: once shortly after startup, then every few hours, while the setting allows it.
 pub fn spawn_automatic(app: AppHandle) {
+    crate::shim::async_runtime::spawn_blocking(clean_old_installers);
     if !updates_possible() {
         set(&app, UpdateStatus::Unavailable);
         return;
@@ -217,6 +218,45 @@ pub fn spawn_automatic(app: AppHandle) {
             tokio::time::sleep(RECHECK).await;
         }
     });
+}
+
+fn clean_old_installers() {
+    let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(id) = name.to_str().and_then(|s| s.strip_prefix("granary-update-")) else {
+            continue;
+        };
+        if uuid::Uuid::parse_str(id).is_err() || !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let path = entry.path();
+        if !entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|d| d.as_secs() > 86400)
+        {
+            continue;
+        }
+        if let Ok(files) = std::fs::read_dir(&path) {
+            for file in files.flatten() {
+                let f = file.file_name();
+                if file.file_type().is_ok_and(|t| t.is_file())
+                    && f.to_str()
+                        .and_then(|n| n.strip_prefix("Granary_"))
+                        .and_then(|n| n.strip_suffix("_x64-setup.exe"))
+                        .is_some_and(|v| semver::Version::parse(v).is_ok())
+                {
+                    let _ = std::fs::remove_file(file.path());
+                }
+            }
+            let _ = std::fs::remove_dir(path);
+        }
+    }
 }
 
 pub fn update_status(state: crate::shim::State<'_, UpdateState>) -> UpdateStatus {
@@ -255,6 +295,10 @@ pub async fn update_install(app: AppHandle, state: crate::shim::State<'_, Update
     let quit = app.clone();
     let result = crate::shim::async_runtime::spawn_blocking(move || {
         update.install(&bytes, move || {
+            #[cfg(windows)]
+            if let Some(p) = crate::winstate::current() {
+                crate::winstate::save(&p);
+            }
             // As on a normal quit: final position, server session released, display state restored, log flushed.
             if let Some(host) = quit.try_state::<crate::playback::host::PlayerHost>() {
                 host.shutdown_blocking(Duration::from_secs(5));
@@ -330,6 +374,7 @@ mod feed {
     pub async fn check(url: &str, current: &str) -> Result<Option<Update>, String> {
         let latest: Latest = client()?
             .get(url)
+            .timeout(std::time::Duration::from_secs(20))
             .send()
             .await
             .and_then(reqwest::Response::error_for_status)
@@ -404,18 +449,18 @@ mod feed {
         }
 
         /// Write the verified installer to a fresh temp folder, run it in passive mode (it reopens Granary), and exit.
-        /// Returns only on failure. `before_exit` runs after the installer started, before the process ends.
+        /// Returns only on failure. Release the player and its display before NSIS checks for a running app.
         pub fn install(&self, bytes: &[u8], before_exit: impl FnOnce()) -> Result<(), String> {
             let dir = std::env::temp_dir().join(format!("granary-update-{}", uuid::Uuid::new_v4()));
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let exe = dir.join(format!("Granary_{}_x64-setup.exe", self.version));
             std::fs::write(&exe, bytes).map_err(|e| e.to_string())?;
             // NSIS: /P passive (progress only), /R reopen Granary afterwards (installer.nsi).
+            before_exit();
             std::process::Command::new(&exe)
-                .args(["/P", "/R"])
+                .args(["/P", "/UPDATE", "/R"])
                 .spawn()
                 .map_err(|e| e.to_string())?;
-            before_exit();
             std::process::exit(0);
         }
     }

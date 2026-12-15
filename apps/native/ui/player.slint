@@ -6,6 +6,37 @@ import { Icons } from "icons.slint";
 import { Choice } from "data.slint";
 import { ChoiceSearch, Field, Icon, Pressable, FocusRing, Spinner, Button } from "widgets.slint";
 
+export component LaunchScreen inherits Rectangle {
+    background: black;
+    if Player.has-launch-art: Image {
+        width: parent.width;
+        height: parent.height;
+        source: Player.launch-art;
+        image-fit: cover;
+        accessible-role: none;
+    }
+    Rectangle {
+        background: @linear-gradient(180deg, black.with-alpha(0.38) 0%, black.with-alpha(0.56) 55%, black.with-alpha(0.96) 100%);
+    }
+    HorizontalLayout {
+        padding-left: 48px;
+        padding-right: 48px;
+        padding-bottom: 52px;
+        y: parent.height - self.height;
+        height: 100px;
+        spacing: 18px;
+        Spinner { size: 26px; y: 11px; }
+        Text {
+            text: Player.title == "" ? "Granary" : Player.title;
+            overflow: elide;
+            color: Theme.foreground;
+            font-size: 30px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+}
+
 // A subtitle search result.
 export struct FindResult {
     title: string,
@@ -346,7 +377,7 @@ component Panel inherits Rectangle {
     height: min(root.room, root.searchable ? 340px : body.preferred-height + 52px);
     changed query => { results.content-y = 0px; }
     border-radius: Theme.radius-lg;
-    background: #0e0e12f4;
+    background: Theme.popover.with-alpha(0.97);
     border-width: 1px;
     border-color: white.with-alpha(0.12);
     drop-shadow-blur: 32px;
@@ -618,7 +649,7 @@ component Prompt inherits Pressable {
     min-width: self.preferred-width;
     Rectangle {
         border-radius: 10px;
-        background: root.primary ? (root.hovered ? #ffffff : #e8e8ec) : root.hovered ? white.with-alpha(0.2) : black.with-alpha(0.7);
+        background: root.primary ? (root.hovered ? #ffffff : #e8e8ec) : root.hovered ? Theme.surface-raised : black.with-alpha(0.7);
         border-width: root.primary ? 0 : 1px;
         border-color: white.with-alpha(0.3);
         animate background { duration: Theme.pace; }
@@ -677,7 +708,18 @@ component VolumeTrack inherits Rectangle {
     }
 }
 
-component SeekBar inherits Rectangle {
+component SliderKeys inherits FocusScope {
+    callback adjust(int);
+    key-pressed(e) => {
+        if (e.text == Key.LeftArrow || e.text == Key.DownArrow) { root.adjust(-1); return accept; }
+        if (e.text == Key.RightArrow || e.text == Key.UpArrow) { root.adjust(1); return accept; }
+        reject
+    }
+    FocusRing { shown: root.has-focus; }
+}
+
+component SeekBar inherits SliderKeys {
+    adjust(by) => { Player.skip(by * 10); }
     property <float> shown: drag.pressed ? drag-value : (Player.duration > 0 ? Player.position / Player.duration : 0);
     property <float> drag-value;
     height: 24px;
@@ -1389,7 +1431,7 @@ component BookPill inherits Pressable {
 component BookChapters inherits Rectangle {
     property <length> row-h: 54px;
     border-radius: 16px;
-    background: #121216fc;
+    background: Theme.popover.with-alpha(0.99);
     border-width: 1px;
     border-color: white.with-alpha(0.1);
     clip: true;
@@ -1502,7 +1544,8 @@ component BookChapters inherits Rectangle {
 }
 
 // The book's timeline: one bar across all parts with chapter ticks; click or drag to seek.
-component BookSeekBar inherits Rectangle {
+component BookSeekBar inherits SliderKeys {
+    adjust(by) => { Player.book-seek(clamp(Player.book-at + by * 30, 0, Player.book-total)); }
     property <float> shown: drag.pressed ? drag-value : (Player.book-total > 0 ? Player.book-at / Player.book-total : 0);
     property <float> drag-value;
     height: 24px;
@@ -1862,7 +1905,8 @@ component BookView inherits Rectangle {
                         label: Player.muted ? @tr("Unmute") : @tr("Mute");
                         clicked => { Player.toggle-mute(); }
                     }
-                    Rectangle {
+                    SliderKeys {
+                        adjust(by) => { Player.set-volume(clamp(Player.volume + by * 5, 0, 100)); }
                         horizontal-stretch: 1;
                         accessible-role: slider;
                         accessible-label: @tr("Volume");
@@ -2050,34 +2094,14 @@ export component PlayerWindow inherits Window {
             }
         }
 
-        // The launch screen fades out when the picture comes.
-        Rectangle {
+        // Continue the same composition when the video window takes over.
+        LaunchScreen {
             opacity: Player.launching ? 1 : 0;
             visible: self.opacity > 0;
-            background: black;
-            animate opacity { duration: Theme.reduce-motion ? 0ms : 280ms; }
-            if Player.has-launch-art: Image {
-                width: parent.width;
-                height: parent.height;
-                source: Player.launch-art;
-                image-fit: cover;
-                opacity: 0.45;
-                accessible-role: none;
-            }
-            Text {
-                x: 48px;
-                y: parent.height - self.preferred-height - 64px;
-                width: parent.width - 96px;
-                text: Player.title;
-                wrap: word-wrap;
-                color: white;
-                font-size: 32px;
-                font-weight: 700;
-                accessible-role: none;
-            }
+            animate opacity { duration: Theme.reduce-motion ? 0ms : 240ms; easing: cubic-bezier(0.2, 0, 0, 1); }
         }
 
-        if root.slow: Spinner {
+        if root.slow && !Player.launching: Spinner {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             size: 44px;
@@ -2130,7 +2154,7 @@ export component PlayerWindow inherits Window {
             y: 0;
             height: 96px;
             opacity: Player.bars ? 1 : 0;
-            visible: !Player.mini || Player.bars;
+            visible: Player.bars && !Player.launching;
             animate opacity { duration: Theme.reduce-motion ? 0ms : 220ms; }
             background: @linear-gradient(180deg, black.with-alpha(0.7) 0%, transparent 100%);
             HorizontalLayout {
@@ -2220,6 +2244,7 @@ export component PlayerWindow inherits Window {
         Rectangle {
             y: parent.height - self.height;
             height: Player.mini ? 90px : 188px;
+            visible: Player.bars && !Player.launching;
             opacity: Player.bars ? 1 : 0;
             animate opacity { duration: Theme.reduce-motion ? 0ms : 220ms; }
             background: @linear-gradient(0deg, black.with-alpha(0.88) 0%, black.with-alpha(0.57) 60%, transparent 100%);
@@ -2259,7 +2284,8 @@ export component PlayerWindow inherits Window {
                         label: Player.muted ? @tr("Unmute") : @tr("Mute");
                         clicked => { Player.toggle-mute(); }
                     }
-                    if !Player.mini: vol := Rectangle {
+                    if !Player.mini: vol := SliderKeys {
+                        adjust(by) => { Player.set-volume(clamp(Player.volume + by * 5, 0, 100)); }
                         width: root.width < 900px ? 72px : 104px;
                         accessible-role: slider;
                         accessible-label: @tr("Volume");

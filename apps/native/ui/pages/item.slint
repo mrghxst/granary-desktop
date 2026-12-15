@@ -625,7 +625,7 @@ component Hero inherits Rectangle {
                 if Item.book: ReadButton { }
                 RoundAction {
                     icon: Icons.check;
-                    label: Item.watched ? @tr("Mark as unwatched") : @tr("Mark as watched");
+                    label: Item.book ? (Item.watched ? @tr("Mark as unread") : @tr("Mark as read")) : (Item.watched ? @tr("Mark as unwatched") : @tr("Mark as watched"));
                     active: Item.watched;
                     tint: Item.watched ? Theme.primary-foreground : Theme.foreground;
                     accessible-checked: Item.watched;
@@ -895,7 +895,7 @@ component BookHero inherits HorizontalLayout {
             alignment: start;
             RoundAction {
                 icon: Icons.check;
-                label: Item.watched ? @tr("Mark as unwatched") : @tr("Mark as watched");
+                label: Item.watched ? @tr("Mark as incomplete") : @tr("Mark as complete");
                 active: Item.watched;
                 tint: Item.watched ? Theme.primary-foreground : Theme.foreground;
                 accessible-checked: Item.watched;
@@ -1035,6 +1035,7 @@ component EpisodeLine inherits Rectangle {
     border-width: 1px;
     border-color: open.hovered ? Theme.border-strong : Theme.border;
     animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
+    FocusRing { shown: open.has-focus; }
     open := Pressable {
         label: e.title;
         clicked => { Item.open-episode(e.id); }

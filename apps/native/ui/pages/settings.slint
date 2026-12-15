@@ -34,12 +34,14 @@ export struct SettingGroup {
 }
 
 export global Prefs {
+    callback retry();
     in property <string> title;
     in property <[SettingGroup]> groups;
     in property <string> error;
     in property <bool> loading;
     callback toggled(string /* key */, bool);
     callback chosen(string /* key */, string /* value */);
+    pure callback valid-number(string, string) -> bool;
     callback entered(string /* key */, string /* text */);
     callback pressed(string /* key, or key + "#extra" */);
     callback moved(string /* key */, int /* by: -1 or 1 */);
@@ -388,10 +390,17 @@ component Row inherits VerticalLayout {
             placeholder: setting.shown;
             password: setting.kind == "secret";
             enabled: setting.enabled;
-            accepted(t) => { Prefs.entered(setting.key, t); }
+            function commit() {
+                if (setting.kind == "number" && !Prefs.valid-number(setting.key, self.text)) {
+                    self.text = setting.value;
+                } else {
+                    Prefs.entered(setting.key, self.text);
+                }
+            }
+            accepted(t) => { self.commit(); }
             changed focused => {
                 if (!self.focused && setting.kind == "number") {
-                    Prefs.entered(setting.key, self.text);
+                    self.commit();
                 }
             }
         }
@@ -491,6 +500,7 @@ export component SettingsPage inherits VerticalLayout {
     }
     if Prefs.error != "": Alert {
         text: Prefs.error;
+        retried => { Prefs.retry(); }
     }
     if Prefs.loading && Prefs.groups.length == 0: HorizontalLayout {
         alignment: start;

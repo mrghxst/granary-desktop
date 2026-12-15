@@ -150,6 +150,9 @@ thread_local! {
 }
 
 /// Bumped by every start; a slower earlier start that finishes later is dropped.
+pub(crate) fn generation() -> u64 {
+    STARTS.load(Ordering::SeqCst)
+}
 static STARTS: AtomicU64 = AtomicU64::new(0);
 
 fn with_window(f: impl FnOnce(&PlayerWindow)) {
@@ -180,7 +183,17 @@ fn settings() -> crate::settings::Settings {
     ctx().state::<crate::settings::SettingsStore>().current()
 }
 
-pub fn create(_main: &AppWindow) -> Result<Player, Box<dyn std::error::Error>> {
+pub fn sync_theme(main: &AppWindow) {
+    let theme = main.global::<crate::Theme>();
+    let (black, reduced) = (theme.get_true_black(), theme.get_reduce_motion());
+    on_player(move |w| {
+        let t = w.global::<crate::Theme>();
+        t.set_true_black(black);
+        t.set_reduce_motion(reduced);
+    });
+}
+
+pub fn create(main: &AppWindow) -> Result<Player, Box<dyn std::error::Error>> {
     let w = PlayerWindow::new()?;
     wire(&w);
     w.show()?;
@@ -200,6 +213,7 @@ pub fn create(_main: &AppWindow) -> Result<Player, Box<dyn std::error::Error>> {
         }
     });
     WIN.with(|c| *c.borrow_mut() = Some(w.as_weak()));
+    sync_theme(main);
     Ok(Player { _window: w })
 }
 
@@ -521,7 +535,7 @@ fn action(a: &str) {
         }
         "volume-down" | "volume-up" => {
             let by = if a == "volume-up" { 5.0 } else { -5.0 };
-            set("volume", format!("{:.0}", (volume + by).clamp(0.0, 150.0)));
+            set("volume", format!("{:.0}", (volume + by).clamp(0.0, 100.0)));
             if muted {
                 set("mute", "no".into());
             }
@@ -917,17 +931,26 @@ pub fn play_room(server: String, id: String, file: Option<String>, at: f64) {
 }
 
 /// The title's backdrop behind the spinner until the first frame (the WebView build's launch screen).
-fn launch_art(server: &str, backdrop: Option<String>) {
+fn launch_art(server: &str, backdrop: Option<String>, mine: u64) {
     let Some(reference) = backdrop else { return };
     let (server, app) = (server.to_owned(), ctx().app.clone());
     crate::shim::async_runtime::spawn(async move {
         let Some(px) = crate::art::load(&app, &server, &reference, 1280, 720).await else {
             return;
         };
-        let _ = slint::invoke_from_event_loop(move || {
+        crate::app::on_ui(move |main| {
+            if generation() != mine {
+                return;
+            }
+            let image = slint::Image::from_rgba8(px);
+            let launch = main.global::<PlayerGlobal>();
+            if launch.get_launching() {
+                launch.set_launch_art(image.clone());
+                launch.set_has_launch_art(true);
+            }
             with_global(|p| {
-                if p.get_launching() {
-                    p.set_launch_art(slint::Image::from_rgba8(px));
+                if p.get_launching() && STARTS.load(Ordering::SeqCst) == mine {
+                    p.set_launch_art(image);
                     p.set_has_launch_art(true);
                 }
             });
@@ -966,10 +989,14 @@ fn subtitle_key(s: &SubtitleInventoryItem) -> String {
 
 /// A subtitle was stored on the server for the playing file: refresh the plan's list and switch to it.
 pub(crate) fn pick_stored(stored_id: String) {
+    let mine = generation();
     crate::shim::async_runtime::spawn(async move {
         match crate::playback::commands::player_subtitles_refresh(host()).await {
             Ok(list) => {
                 let _ = slint::invoke_from_event_loop(move || {
+                    if generation() != mine {
+                        return;
+                    }
                     let key = list
                         .iter()
                         .find(|s| s.stored_subtitle_id.is_some_and(|id| id.to_string() == stored_id))
@@ -1068,6 +1095,12 @@ fn start(id: String, opts: Start) {
     if server.is_empty() {
         return;
     }
+    let previous = NOW.with(|n| {
+        n.borrow()
+            .as_ref()
+            .filter(|n| n.server == server && (opts.automatic || is_active()))
+            .map(|n| (n.watch.content_id.clone(), n.watch.series_id.clone()))
+    });
     let mine = STARTS.fetch_add(1, Ordering::SeqCst) + 1;
     LIVE.with(|l| {
         let mut l = l.borrow_mut();
@@ -1083,6 +1116,15 @@ fn start(id: String, opts: Start) {
         l.laid_out = -1.0;
     });
     show_sleep();
+    crate::app::on_ui(move |w| {
+        if generation() != mine {
+            return;
+        }
+        let p = w.global::<PlayerGlobal>();
+        p.set_title("".into());
+        p.set_has_launch_art(false);
+        p.set_launching(true);
+    });
     with_global(|p| {
         p.set_loading(true);
         p.set_launching(true);
@@ -1096,10 +1138,26 @@ fn start(id: String, opts: Start) {
         p.set_show_next(false);
     });
     crate::shim::async_runtime::spawn(async move {
-        let result = prepare_and_play(&server, &id, &opts, mine).await;
-        on_player(|w| w.global::<PlayerGlobal>().set_loading(false));
+        let result = prepare_and_play(&server, &id, &opts, mine, previous).await;
+        if STARTS.load(Ordering::SeqCst) != mine {
+            return;
+        }
+        crate::app::on_ui(move |w| {
+            if generation() == mine {
+                w.global::<PlayerGlobal>().set_launching(false);
+            }
+        });
+        on_player(move |w| {
+            if generation() == mine {
+                w.global::<PlayerGlobal>().set_loading(false);
+            }
+        });
         if !matches!(result, Ok(true)) {
-            on_player(|w| w.global::<PlayerGlobal>().set_launching(false));
+            on_player(move |w| {
+                if generation() == mine {
+                    w.global::<PlayerGlobal>().set_launching(false);
+                }
+            });
         }
         match result {
             Ok(true) => {}
@@ -1113,7 +1171,13 @@ fn start(id: String, opts: Start) {
     });
 }
 
-async fn prepare_and_play(server: &str, id: &str, opts: &Start, mine: u64) -> Result<bool, CommandError> {
+async fn prepare_and_play(
+    server: &str,
+    id: &str,
+    opts: &Start,
+    mine: u64,
+    previous: Option<(String, Option<String>)>,
+) -> Result<bool, CommandError> {
     crate::theme_music::stop(true);
     let silo = ctx().state::<SiloState>();
     let queue = if let Some((key, from)) = opts.shuffle.clone() {
@@ -1129,6 +1193,19 @@ async fn prepare_and_play(server: &str, id: &str, opts: &Start, mine: u64) -> Re
     };
     let id = queue.as_ref().map_or(id, |q| q.current.content_id.as_str());
     let w = catalog::watch_state(silo, server.to_owned(), id.to_owned()).await?;
+    let heading = play::media_lines(&w).0;
+    let overlay_title = heading.clone();
+    on_player(move |w| {
+        if generation() == mine {
+            w.global::<PlayerGlobal>().set_title(overlay_title.into());
+        }
+    });
+    crate::app::on_ui(move |main| {
+        if generation() == mine {
+            main.global::<PlayerGlobal>().set_title(heading.into());
+        }
+    });
+    launch_art(server, w.backdrop_url.clone(), mine);
     // An audiobook's versions are its parts: the book position picks the part and the place in it.
     let mut opts = opts.clone();
     if w.kind == "audiobook" && opts.file.is_none() {
@@ -1200,12 +1277,8 @@ async fn prepare_and_play(server: &str, id: &str, opts: &Start, mine: u64) -> Re
     let at = episodes.iter().position(|e| e.content_id == w.content_id);
     let has_previous = at.is_some_and(|i| i > 0);
     let has_next = at.is_some_and(|i| i + 1 < episodes.len());
-    let keep_adjustments = NOW.with(|n| {
-        n.borrow().as_ref().is_some_and(|n| {
-            n.server == server
-                && (n.watch.content_id == w.content_id || (w.series_id.is_some() && n.watch.series_id == w.series_id))
-        })
-    });
+    let keep_adjustments =
+        previous.is_some_and(|(id, series)| id == w.content_id || (series.is_some() && series == w.series_id));
     let (title, subtitle) = play::media_lines(&w);
     let request = PlayRequest {
         server_id: server.to_owned(),
@@ -1251,7 +1324,7 @@ async fn prepare_and_play(server: &str, id: &str, opts: &Start, mine: u64) -> Re
     let (sub_line, has_prev, has_nxt) = (subtitle.unwrap_or_default(), has_previous, has_next);
     let mode = crate::buffering::Mode::parse(prefs.as_ref().and_then(|p| p.buffering_mode.as_deref()));
     let title_id = now.watch.content_id.clone();
-    launch_art(server, now.watch.backdrop_url.clone());
+
     let book = (now.watch.kind == "audiobook").then(|| {
         let parts = crate::audiobook::parts(&now.watch.versions);
         crate::audiobook::chapters(&now.watch.versions, &parts)
@@ -1266,11 +1339,17 @@ async fn prepare_and_play(server: &str, id: &str, opts: &Start, mine: u64) -> Re
         book_details(server.to_owned(), title_id.clone());
     }
     let _ = slint::invoke_from_event_loop(move || {
+        if STARTS.load(Ordering::SeqCst) != mine {
+            return;
+        }
         crate::quality_view::begin(&title_id, !party::active(), mode);
         crate::seek_preview::reset();
         let same = playing_id().as_deref() == Some(title_id.as_str());
         NOW.with(|n| *n.borrow_mut() = Some(now));
         with_global(|p| {
+            p.set_find_busy(false);
+            p.set_translate_status("".into());
+            p.set_launching(true);
             p.set_book(book.is_some());
             if !same {
                 p.set_has_book_cover(false);
@@ -1980,6 +2059,7 @@ fn notice(p: serde_json::Value) {
                     set_sleep(Sleep::Off);
                     on_player(move |w| {
                         let p = w.global::<PlayerGlobal>();
+                        p.set_launching(false);
                         p.set_error(text);
                         p.set_loading(false);
                     });

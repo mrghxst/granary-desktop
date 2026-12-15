@@ -249,7 +249,7 @@ impl Index {
             .lines()
             .filter_map(|l| {
                 let (name, secs) = l.split_once(' ')?;
-                let at = SystemTime::UNIX_EPOCH + Duration::from_secs(secs.parse().ok()?);
+                let at = SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(secs.parse().ok()?))?;
                 Some((name.to_owned(), at))
             })
             .collect();

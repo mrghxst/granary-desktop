@@ -440,7 +440,10 @@ impl MkvIndex {
         cue: &Cue,
         guess: u64,
     ) -> io::Result<(Vec<u8>, u64)> {
-        let cluster_off = self.segment_start + cue.cluster;
+        let cluster_off = self
+            .segment_start
+            .checked_add(cue.cluster)
+            .ok_or_else(|| bad("invalid cluster offset"))?;
         if let Some(rel) = cue.relative
             && rel < NEAR_BLOCK
         {
@@ -462,15 +465,18 @@ impl MkvIndex {
         if cluster.id != CLUSTER {
             return Err(bad("cue does not point at a cluster"));
         }
-        let data_start = cluster_off + cluster.len as u64;
+        let data_start = cluster_off
+            .checked_add(cluster.len as u64)
+            .ok_or_else(|| bad("invalid cluster header"))?;
         w.chunk = guess.max(4096);
         if let Some(rel) = cue.relative
-            && let Ok(Some(block)) = self.block_at(w, data_start + rel)
+            && let Some(at) = data_start.checked_add(rel)
+            && let Ok(Some(block)) = self.block_at(w, at)
         {
-            return Ok((block, data_start + rel));
+            return Ok((block, at));
         }
         // No (usable) relative position: walk the cluster's children to the first keyframe of the video track.
-        let end = cluster.size.map_or(u64::MAX, |s| data_start + s);
+        let end = cluster.size.map_or(u64::MAX, |s| data_start.saturating_add(s));
         let mut off = data_start;
         while off < end && off - data_start < MAX_CLUSTER_SCAN {
             let h = w.header_at(off)?;
@@ -480,7 +486,10 @@ impl MkvIndex {
             if let Some(block) = self.block_at(w, off)? {
                 return Ok((block, off));
             }
-            off += h.len as u64 + h.size.ok_or_else(|| bad("unknown-size cluster child"))?;
+            off = off
+                .checked_add(h.len as u64)
+                .and_then(|v| v.checked_add(h.size?))
+                .ok_or_else(|| bad("invalid cluster child size"))?;
         }
         Err(bad("keyframe not found in cluster"))
     }
@@ -489,7 +498,9 @@ impl MkvIndex {
     fn block_at<S: RangeSource + ?Sized>(&self, w: &mut Window<'_, S>, off: u64) -> io::Result<Option<Vec<u8>>> {
         let h = w.header_at(off)?;
         let size = h.size.ok_or_else(|| bad("unknown-size block"))?;
-        let payload_off = off + h.len as u64;
+        let payload_off = off
+            .checked_add(h.len as u64)
+            .ok_or_else(|| bad("invalid block offset"))?;
         let block = match h.id {
             SIMPLE_BLOCK => {
                 // Peek at the track number before fetching a block that may be megabytes of another track.

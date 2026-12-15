@@ -566,10 +566,11 @@ fn close_book() {
 
 /// The reader was left for another page.
 pub fn left() {
-    if with(|b| b.handle.is_some()) {
-        close_book();
-        with(|b| b.generation += 1);
-    }
+    close_book();
+    with(|b| {
+        b.body = Body::None;
+        b.generation += 1;
+    });
 }
 
 fn step(by: i32) {
@@ -654,6 +655,7 @@ fn font_step(by: i32) {
 
 pub fn wire(w: &AppWindow) {
     let r = w.global::<Reader>();
+    r.on_retry(crate::app::reload);
     r.on_close(|| {
         left();
         crate::app::back();

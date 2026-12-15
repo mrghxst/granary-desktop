@@ -28,7 +28,15 @@ fn worker() -> &'static Mutex<Sender<Job>> {
                 windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED)
             };
             let mut open: Option<(Arc<Vec<u8>>, imp::Doc)> = None;
-            for job in rx {
+            loop {
+                let job = match rx.recv_timeout(std::time::Duration::from_secs(30)) {
+                    Ok(job) => job,
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                        open = None;
+                        continue;
+                    }
+                    Err(_) => break,
+                };
                 let same = open.as_ref().is_some_and(|(b, _)| Arc::ptr_eq(b, &job.bytes));
                 if !same {
                     open = imp::load(&job.bytes).ok().map(|d| (job.bytes.clone(), d));

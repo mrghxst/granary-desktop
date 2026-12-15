@@ -37,6 +37,11 @@ static ZONES: Mutex<Vec<(f32, f32)>> = Mutex::new(Vec::new());
 static MIN_SIZE: Mutex<Option<(f64, f64)>> = Mutex::new(Some((960.0, 600.0)));
 
 type Callback = Box<dyn Fn() + Send + Sync>;
+static DISPLAY_OUTPUT: std::sync::OnceLock<std::sync::Weak<crate::playback::output::Output>> =
+    std::sync::OnceLock::new();
+pub fn watch_display(output: &std::sync::Arc<crate::playback::output::Output>) {
+    let _ = DISPLAY_OUTPUT.set(std::sync::Arc::downgrade(output));
+}
 static ON_CHANGE: Mutex<Option<Callback>> = Mutex::new(None);
 type HoverFn = Box<dyn Fn(bool) + Send + Sync>;
 static ON_MAX_HOVER: Mutex<Option<HoverFn>> = Mutex::new(None);
@@ -353,7 +358,7 @@ unsafe extern "system" fn main_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _
         }
         // DefWindowProc dispatches WM_SIZE / WM_MOVE from WM_WINDOWPOSCHANGED.
         // Resizing two hidden playback windows is expensive even with no video loaded.
-        WM_SIZE | WM_MOVE => {
+        WM_SIZE | WM_MOVE | WM_DISPLAYCHANGE | WM_DPICHANGED => {
             if VIDEO_UP.load(SeqCst) {
                 if msg == WM_SIZE {
                     crate::playback::video::fit_video();
@@ -361,6 +366,22 @@ unsafe extern "system" fn main_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _
                 fit_overlay();
             }
             changed();
+        }
+        WM_ENDSESSION if wp.0 != 0 => {
+            if let Some(output) = DISPLAY_OUTPUT.get().and_then(std::sync::Weak::upgrade) {
+                output.close();
+            }
+        }
+        WM_POWERBROADCAST => {
+            // PBT_APMSUSPEND, PBT_APMRESUMESUSPEND and PBT_APMRESUMEAUTOMATIC.
+            if matches!(wp.0, 4 | 7 | 18)
+                && let Some(output) = DISPLAY_OUTPUT.get().and_then(std::sync::Weak::upgrade)
+            {
+                output.suspend(wp.0 == 4);
+                if wp.0 != 4 {
+                    changed();
+                }
+            }
         }
         WM_SETTINGCHANGE => {
             changed();
@@ -390,7 +411,7 @@ fn hit_test(h: HWND, lp: LPARAM) -> u32 {
     }
     let edge = 8.0 * s;
     if !is_maximized() {
-        let (l, r, t, b) = (x < edge, x >= w - edge, y < edge, y >= rc.bottom as f32 - edge);
+        let (l, r, t, b) = (x < edge, x >= w - edge, y < 4.0 * s, y >= rc.bottom as f32 - edge);
         let hit = match (l, r, t, b) {
             (true, _, true, _) => Some(HTTOPLEFT),
             (_, true, true, _) => Some(HTTOPRIGHT),

@@ -154,7 +154,22 @@ fn apply_sections(w: &AppWindow, server: &str, sections: &[ApiSection]) {
     p.set_sections(ModelRc::new(VecModel::from(rows)));
 }
 
+fn order_by_settings(sections: &mut [ApiSection], rows: &[granary_silo_api::catalog::HomeRowSetting]) {
+    let positions: std::collections::HashMap<_, _> = rows.iter().map(|row| (row.id.as_str(), row.position)).collect();
+    // Preserve the response order for dynamically generated shelves without an editor entry.
+    sections.sort_by_key(|section| positions.get(section.id.as_str()).copied().unwrap_or(i64::MAX));
+}
+
+pub fn reload_defaults(w: &AppWindow) {
+    crate::app::invalidate_page();
+    load_sections(w, true);
+}
+
 pub fn load(w: &AppWindow) {
+    load_sections(w, false);
+}
+
+fn load_sections(w: &AppWindow, reset: bool) {
     let p = w.global::<HomePage>();
     p.set_error("".into());
     let server = ctx().server();
@@ -171,7 +186,16 @@ pub fn load(w: &AppWindow) {
         SHELVES.with(|s| s.borrow_mut().clear());
     }
     spawn_page(
-        crate::catalog::home_sections(ctx().state(), server.clone()),
+        {
+            let server = server.clone();
+            async move {
+                let mut sections = crate::catalog::home_sections(ctx().state(), server.clone()).await?;
+                if reset && let Ok(rows) = crate::catalog::home_rows(ctx().state(), server).await {
+                    order_by_settings(&mut sections, &rows.rows);
+                }
+                Ok::<_, crate::silo::CommandError>(sections)
+            }
+        },
         move |w, r| {
             let p = w.global::<HomePage>();
             p.set_loading(false);
@@ -184,7 +208,10 @@ pub fn load(w: &AppWindow) {
                     if matches!(e.code.as_str(), "network" | "offline" | "timeout") {
                         crate::app::set_offline(true);
                     }
-                    if !had_cache && !crate::app::reauth(&e) {
+                    if crate::app::reauth(&e) {
+                        return;
+                    }
+                    if !had_cache {
                         p.set_error(
                             w.global::<crate::Errors>()
                                 .invoke_message(e.code.clone().into(), crate::app::error_detail(&e).into()),
@@ -227,6 +254,21 @@ pub fn wire(w: &AppWindow) {
 #[cfg(test)]
 mod explore_tests {
     use super::*;
+
+    #[test]
+    fn reset_follows_new_server_positions() {
+        let mut sections = ["old", "new", "extra"].map(|id| ApiSection {
+            id: id.into(),
+            ..Default::default()
+        });
+        let rows = [("old", 2), ("new", 0)].map(|(id, position)| granary_silo_api::catalog::HomeRowSetting {
+            id: id.into(),
+            position,
+            ..Default::default()
+        });
+        order_by_settings(&mut sections, &rows);
+        assert_eq!(sections.map(|s| s.id), ["new", "old", "extra"]);
+    }
 
     #[test]
     fn section_links_do_not_require_another_page() {

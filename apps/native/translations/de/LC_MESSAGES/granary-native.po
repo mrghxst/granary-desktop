@@ -3042,3 +3042,30 @@ msgstr "Beta"
 
 msgid "Stable offers regular releases. Beta also includes pre-releases. Switching channels never downgrades Granary."
 msgstr "Stabil bietet reguläre Versionen an, Beta auch Vorabversionen. Beim Wechsel bleibt die installierte Version erhalten."
+
+msgid "No matches"
+msgstr "Keine Treffer"
+
+msgid "{} of {}"
+msgstr "{} von {}"
+
+msgid "Mark as unread"
+msgstr "Als ungelesen markieren"
+
+msgid "Mark as read"
+msgstr "Als gelesen markieren"
+
+msgid "Mark as incomplete"
+msgstr "Als nicht abgeschlossen markieren"
+
+msgid "Mark as complete"
+msgstr "Als abgeschlossen markieren"
+
+msgid "Media request"
+msgstr "Medienanfrage"
+
+msgid "Confirm end"
+msgstr "Ende bestätigen"
+
+msgid "Confirm withdrawal"
+msgstr "Rücknahme bestätigen"

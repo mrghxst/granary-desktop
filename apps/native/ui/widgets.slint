@@ -68,8 +68,23 @@ export component FocusRing inherits Rectangle {
     background: transparent;
 }
 
-// Tactile button in Silo's visual language (`pill` for rounded-full actions). Every variant has an unmistakable
-// resting surface and border — no invisible buttons floating on the canvas.
+export component Spinner inherits Rectangle {
+    in property <length> size: 20px;
+    in property <bool> running: true;
+    in property <color> tint: Theme.muted-foreground;
+    width: size;
+    height: size;
+    accessible-role: progress-indicator;
+    accessible-label: @tr("Loading");
+    Image {
+        source: Icons.loader-circle;
+        colorize: root.tint;
+        width: root.size;
+        height: root.size;
+        transform-rotation: root.running && !Theme.reduce-motion ? animation-tick() * 360deg / 900ms : 0deg;
+    }
+}
+
 export component Button inherits Pressable {
     in property <bool> pill;
     in property <string> text;
@@ -80,7 +95,7 @@ export component Button inherits Pressable {
     in property <length> pad: 16px;
     label: text;
     height: 38px;
-    min-width: content.preferred-width + 2 * pad;
+    min-width: content.preferred-width;
     horizontal-stretch: 0;
     bg := Rectangle {
         border-radius: root.pill ? self.height / 2 : Theme.radius-sm;
@@ -98,9 +113,14 @@ export component Button inherits Pressable {
             spacing: 8px;
             padding-left: root.pad;
             padding-right: root.pad;
-            if root.has-icon || root.busy: Icon {
+            if root.busy: Spinner {
                 y: (parent.height - self.height) / 2;
-                source: root.busy ? Icons.loader-circle : root.icon;
+                size: 16px;
+                tint: root.variant == "primary" ? Theme.primary-foreground : Theme.foreground;
+            }
+            if root.has-icon && !root.busy: Icon {
+                y: (parent.height - self.height) / 2;
+                source: root.icon;
                 size: 16px;
                 tint: root.variant == "primary" ? Theme.primary-foreground
                     : root.variant == "destructive" ? white
@@ -152,7 +172,7 @@ export component IconButton inherits Pressable {
             source: root.icon;
             size: root.icon-size;
             // An explicit colour (a favourite heart) wins; otherwise active and hovered read brighter.
-            tint: root.tint != Theme.muted-foreground ? root.tint : root.active || root.hovered ? Theme.foreground : root.tint;
+            tint: root.filled && root.active ? Theme.primary-foreground : root.tint != Theme.muted-foreground ? root.tint : root.active || root.hovered ? Theme.foreground : root.tint;
         }
     }
     FocusRing {
@@ -180,13 +200,14 @@ export component Field inherits Rectangle {
     callback accepted(string);
     callback edited(string);
     callback escape();
+    callback navigate(int) -> bool;
     public function focus-input() { input.focus(); }
     public function select-all() { input.select-all(); }
     height: 38px;
     border-radius: Theme.radius-sm;
-    background: Theme.surface;
+    background: Theme.background;
     border-width: 1px;
-    border-color: input.has-focus ? Theme.foreground.with-alpha(0.6) : Theme.border;
+    border-color: input.has-focus ? Theme.foreground : Theme.border-strong;
     animate border-color, background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
     // The TextInput inside is what a screen reader reads and types into.
     accessible-role: none;
@@ -229,6 +250,8 @@ export component Field inherits Rectangle {
                 accepted => { root.accepted(self.text); }
                 edited => { root.edited(self.text); }
                 key-pressed(e) => {
+                    if (e.text == Key.UpArrow && root.navigate(-1)) {return accept;}
+                    if (e.text == Key.DownArrow && root.navigate(1)) {return accept;}
                     if (e.text == Key.Escape) {
                         root.escape();
                         return accept;
@@ -324,22 +347,6 @@ export component Chip inherits Pressable {
         target-height: parent.height;
         shown: root.has-focus;
         radius: root.height / 2;
-    }
-}
-
-export component Spinner inherits Rectangle {
-    in property <length> size: 20px;
-    in property <bool> running: true;
-    width: size;
-    height: size;
-    accessible-role: progress-indicator;
-    accessible-label: @tr("Loading");
-    Image {
-        source: Icons.loader-circle;
-        colorize: Theme.muted-foreground;
-        width: root.size;
-        height: root.size;
-        transform-rotation: root.running && !Theme.reduce-motion ? animation-tick() * 360deg / 900ms : 0deg;
     }
 }
 
@@ -498,7 +505,12 @@ export component Select inherits Chip {
     property <length> clamped-x: clamp(root.absolute-position.x + want-x, 12px, max(12px, WindowBounds.width - menu-w - 12px)) - root.absolute-position.x;
     property <bool> flip-up: root.absolute-position.y + root.height + 6px + menu-h > WindowBounds.height - 12px && root.absolute-position.y - menu-h - 6px >= 48px;
     caret: true;
-    clicked => { root.query = ""; menu.show(); }
+    property <int> current: -1;
+    changed query => { root.current = -1; }
+    function move-by(delta: int) {
+        root.current = min(root.results.length - 1, max(0, root.current + delta));
+    }
+    clicked => { root.query = ""; root.current = -1; menu.show(); }
     menu := PopupWindow {
         x: root.clamped-x;
         y: clamp(root.absolute-position.y + (root.flip-up ? -root.menu-h - 6px : root.height + 6px), 8px, WindowBounds.height - root.menu-h - 8px) - root.absolute-position.y;
@@ -514,7 +526,24 @@ export component Select inherits Chip {
             drop-shadow-offset-y: 10px;
             drop-shadow-color: black.with-alpha(0.6);
             clip: true;
+            if !root.searchable: FocusScope {
+                init => { self.focus(); }
+                key-pressed(e) => {
+                    if (e.text == Key.Escape) { menu.close(); return accept; }
+                    if (e.text == Key.DownArrow || e.text == Key.UpArrow) {
+                        root.move-by(e.text == Key.DownArrow ? 1 : -1);
+                        return accept;
+                    }
+                    if (e.text == Key.Return && root.current >= 0 && root.current < root.results.length) {
+                        root.chosen(root.results[root.current].value);
+                        menu.close();
+                        return accept;
+                    }
+                    reject
+                }
+            }
             if root.searchable: Field {
+                navigate(delta) => { root.move-by(delta); return true; }
                 x: 8px;
                 y: 8px;
                 height: 34px;
@@ -529,7 +558,7 @@ export component Select inherits Chip {
                 escape => { menu.close(); }
                 accepted(t) => {
                     if (root.results.length > 0) {
-                        root.chosen(root.results[0].value);
+                        root.chosen(root.results[clamp(root.current, 0, root.results.length - 1)].value);
                         menu.close();
                     }
                 }
@@ -548,7 +577,15 @@ export component Select inherits Chip {
                 height: parent.height - root.header - 12px;
                 ListView {
                     horizontal-scrollbar-policy: always-off;
-                    for c in root.results: item := Pressable {
+                    property <int> cursor-index: root.current;
+                    changed cursor-index => {
+                        if (self.cursor-index < 0) { self.content-y = 0px; }
+                        else if (self.cursor-index * 36px < -self.content-y) { self.content-y = -self.cursor-index * 36px; }
+                        else if ((self.cursor-index + 1) * 36px > self.visible-height - self.content-y) {
+                            self.content-y = self.visible-height - (self.cursor-index + 1) * 36px;
+                        }
+                    }
+                    for c[i] in root.results: item := Pressable {
                         height: 36px;
                         label: c.label;
                         accessible-role: list-item;
@@ -560,7 +597,7 @@ export component Select inherits Chip {
                         Rectangle {
                             border-radius: Theme.radius-sm;
                             background: item.pressed ? Theme.surface-raised
-                                : item.hovered || item.has-focus ? Theme.surface-hover
+                                : i == root.current || item.hovered || item.has-focus ? Theme.surface-hover
                                 : c.selected ? Theme.surface-hover.with-alpha(0.55)
                                 : transparent;
                             animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }

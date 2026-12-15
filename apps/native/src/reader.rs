@@ -75,7 +75,25 @@ const ENTITIES: &[(&str, &str)] = &[
     ("&raquo;", "»"),
     ("&copy;", "©"),
     ("&shy;", "\u{ad}"),
+    ("&Auml;", "Ä"),
+    ("&auml;", "ä"),
+    ("&Ouml;", "Ö"),
+    ("&ouml;", "ö"),
+    ("&Uuml;", "Ü"),
+    ("&uuml;", "ü"),
+    ("&szlig;", "ß"),
+    ("&egrave;", "è"),
     ("&eacute;", "é"),
+    ("&ecirc;", "ê"),
+    ("&agrave;", "à"),
+    ("&ccedil;", "ç"),
+    ("&ntilde;", "ñ"),
+    ("&oacute;", "ó"),
+    ("&aacute;", "á"),
+    ("&iacute;", "í"),
+    ("&uacute;", "ú"),
+    ("&euro;", "€"),
+    ("&bull;", "•"),
 ];
 
 fn parse(text: &str) -> Option<Document<'_>> {
@@ -460,7 +478,7 @@ pub fn page_for(fraction: f64, count: usize) -> usize {
     if count == 0 {
         return 0;
     }
-    let p = (fraction * count as f64).ceil() as i64 - 1;
+    let p = (fraction * count as f64 - 0.0000005 * count as f64 - 1e-9).ceil() as i64 - 1;
     p.clamp(0, count as i64 - 1) as usize
 }
 
@@ -533,6 +551,12 @@ mod tests {
         .map(|s| (*s).to_owned())
         .collect();
         assert_eq!(comic_pages(&e), vec!["P1.PNG", "p2.jpg", "p10.jpg"]);
+        for i in 1..=777 {
+            assert_eq!(
+                page_for(restore_fraction(&fraction_location(i as f64 / 777.0), 0.0), 777),
+                i - 1
+            );
+        }
         assert_eq!(fraction_location(0.25), "fraction:0.250000");
         assert_eq!(restore_fraction("fraction:0.5", 0.1), 0.5);
         assert_eq!(restore_fraction("epubcfi(/6/4)", 0.3), 0.3);

@@ -334,7 +334,9 @@ impl DisplayController for WindowsDisplayController {
                     ),
                     ..Default::default()
                 };
-                DisplayConfigGetDeviceInfo(&mut sn.header);
+                if DisplayConfigGetDeviceInfo(&mut sn.header) != 0 {
+                    continue;
+                }
                 let mut tn = DISPLAYCONFIG_TARGET_DEVICE_NAME {
                     header: header::<DISPLAYCONFIG_TARGET_DEVICE_NAME>(
                         DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
@@ -343,7 +345,9 @@ impl DisplayController for WindowsDisplayController {
                     ),
                     ..Default::default()
                 };
-                DisplayConfigGetDeviceInfo(&mut tn.header);
+                if DisplayConfigGetDeviceInfo(&mut tn.header) != 0 {
+                    continue;
+                }
                 let mut ac = DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO {
                     header: header::<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO>(
                         DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,
@@ -352,7 +356,9 @@ impl DisplayController for WindowsDisplayController {
                     ),
                     ..Default::default()
                 };
-                DisplayConfigGetDeviceInfo(&mut ac.header);
+                if DisplayConfigGetDeviceInfo(&mut ac.header) != 0 {
+                    continue;
+                }
                 let mut sw = DISPLAYCONFIG_SDR_WHITE_LEVEL {
                     header: header::<DISPLAYCONFIG_SDR_WHITE_LEVEL>(
                         DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL,
@@ -361,7 +367,9 @@ impl DisplayController for WindowsDisplayController {
                     ),
                     ..Default::default()
                 };
-                DisplayConfigGetDeviceInfo(&mut sw.header);
+                if DisplayConfigGetDeviceInfo(&mut sw.header) != 0 {
+                    sw.SDRWhiteLevel = 0;
+                }
                 (
                     wstr(&sn.viewGdiDeviceName),
                     wstr(&tn.monitorFriendlyDeviceName),

@@ -162,7 +162,10 @@ pub fn wait_for_hdr(
     let start = Instant::now();
     loop {
         let d = ctrl.display(id)?;
-        if d.hdr_enabled == want && (d.dxgi_color_space == crate::types::DXGI_COLOR_SPACE_HDR10) == want {
+        if d.dxgi_color_space >= 0
+            && d.hdr_enabled == want
+            && (d.dxgi_color_space == crate::types::DXGI_COLOR_SPACE_HDR10) == want
+        {
             return Ok(true);
         }
         if start.elapsed() >= timeout {
@@ -193,7 +196,7 @@ pub fn restore(ctrl: &dyn DisplayController, marker: &RestoreMarker, timeout: Du
         };
         if e.hdr_changed {
             let result = if current.hdr_enabled == e.original_hdr {
-                Ok(true)
+                wait_for_hdr(ctrl, &current.id, e.original_hdr, timeout)
             } else {
                 ctrl.set_hdr(&current.id, e.original_hdr)
                     .and_then(|()| wait_for_hdr(ctrl, &current.id, e.original_hdr, timeout))

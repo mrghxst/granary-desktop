@@ -63,6 +63,7 @@ struct Inner {
     /// The profile's subtitle appearance, for every file until it changes.
     subtitle: super::subtitle_style::SubtitleAppearance,
     /// The app is exiting: the display is restored and not changed again.
+    suspended: bool,
     closed: bool,
 }
 
@@ -175,6 +176,7 @@ impl Output {
                 render_summary: Vec::new(),
                 render_options: Vec::new(),
                 subtitle: super::subtitle_style::SubtitleAppearance::default(),
+                suspended: false,
                 closed: false,
             }),
         }
@@ -208,6 +210,9 @@ impl Output {
     /// Returns the options to set, or `None` when nothing changed.
     pub fn monitor_moved(&self) -> Option<Vec<(String, String)>> {
         let mut inner = self.lock();
+        if inner.suspended || inner.closed {
+            return None;
+        }
         let active = inner.active.clone()?;
         let now = (self.monitor)()?;
         if now.eq_ignore_ascii_case(&active.gdi) {
@@ -218,6 +223,18 @@ impl Output {
         let mut options = self.apply(&mut inner, &settings, active.content, Some(now));
         options.extend(self.rendering(&mut inner, &settings, false));
         Some(options)
+    }
+
+    /// Keep the content metadata across sleep, but force a fresh policy check on wake.
+    pub fn suspend(&self, sleeping: bool) {
+        let mut inner = self.lock();
+        inner.suspended = sleeping;
+        if sleeping {
+            Self::restore(&mut inner, self.ctrl.as_deref());
+            if let Some(active) = &mut inner.active {
+                active.gdi.clear();
+            }
+        }
     }
 
     /// Restore everything changed for playback (idle grace elapsed).
@@ -258,6 +275,9 @@ impl Output {
     /// mode, refresh strategy or VRR flag restores and re-applies at once (phase-7 review M5).
     pub fn settings_changed(&self) -> Option<Vec<(String, String)>> {
         let mut inner = self.lock();
+        if inner.suspended || inner.closed {
+            return None;
+        }
         let active = inner.active.clone()?;
         let settings = (self.settings)();
         let mut options = self.apply(&mut inner, &settings, active.content, Some(active.gdi));
@@ -327,7 +347,7 @@ impl Output {
         content: Content,
         gdi: Option<String>,
     ) -> Vec<(String, String)> {
-        let Some(ctrl) = self.ctrl.as_deref().filter(|_| !inner.closed) else {
+        let Some(ctrl) = self.ctrl.as_deref().filter(|_| !inner.closed && !inner.suspended) else {
             return neutral_display_options();
         };
         let Some(gdi) = gdi.or_else(|| (self.monitor)()) else {
@@ -520,6 +540,12 @@ mod tests {
                 .iter()
                 .any(|(k, v)| k == "output-dynamic-range" && v.contains("switched on"))
         );
+        out.suspend(true);
+        assert!(!m.display(&m.id()).unwrap().hdr_enabled);
+        assert!(out.monitor_moved().is_none());
+        out.suspend(false);
+        assert!(out.monitor_moved().is_some());
+        assert!(m.display(&m.id()).unwrap().hdr_enabled);
         out.release();
         assert!(!m.display(&m.id()).unwrap().hdr_enabled);
         assert!(!marker.exists());

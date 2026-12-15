@@ -4,7 +4,7 @@
 
 ## Platform
 
-web
+Native Windows 11 desktop (Rust, Slint, libmpv)
 
 ## Users
 
@@ -28,7 +28,7 @@ Unlike watching Silo in a browser (or a heavy WebView wrapper), Granary is a sin
 
 - Browsing: Home with customizable rows, Libraries (Recommended/Library/Collections, A–Z rail, filters, sort, shuffle), Search, Watchlist/Favorites/History, Collections/Box Sets, Person, For You, Calendar, Requests, Notifications, Watch Together.
 - Playback: Direct Play / Direct Stream / Transcode visibility and adaptive buffering step-down, seek previews (server trickplay, Seekr, or local decode), skip markers and marker editor, subtitle search/download/AI translate and styling, sleep timer, up next, ambient letterbox, theme music, per-series track memory.
-- Audiobooks and Reading: Multi-part audiobook playback with chapter timelines and cross-part progress sync (dedicated audiobook player screen still to be ported to `apps/native`); native EPUB, CBZ, and PDF (`Windows.Data.Pdf`) reader.
+- Audiobooks and Reading: Multi-part audiobook playback with chapter timelines and cross-part progress sync in the dedicated native audiobook player; native EPUB, CBZ, and PDF (`Windows.Data.Pdf`) reader.
 - Constraints:
   - Must feel ultra minimal, modern, and lightweight—no heavy web bloat or unnecessary chrome.
   - Dark / true-black OLED-friendly theme; player controls and cursor fade out during playback.

@@ -10,7 +10,7 @@ import { CardActions } from "cards.slint";
 import { Nav, TitleBar, Sidebar } from "shell.slint";
 import { HomePage, Home, EditRow } from "pages/home.slint";
 import { Browse, BrowsePage, FilterControl, Strings } from "pages/browse.slint";
-import { Player, PlayerWindow, Span, Reason, QualityRung, FindResult, BookMark } from "player.slint";
+import { LaunchScreen, Player, PlayerWindow, Span, Reason, QualityRung, FindResult, BookMark } from "player.slint";
 import { Item, ItemText, ItemView, BookChapter, MarkerField } from "pages/item.slint";
 import { Rows, RowsPage, TagLine } from "pages/rows.slint";
 import { Inbox, Notice, NotificationsPage } from "pages/notifications.slint";
@@ -204,6 +204,11 @@ export component AppWindow inherits Window {
                 y: 0;
                 width: parent.width;
                 sidebar-width: root.sidebar-width;
+            }
+            if Player.launching: LaunchScreen {
+                y: 40px;
+                height: parent.height - 40px;
+                TouchArea { }
             }
             if Toast.shown: Rectangle {
                 x: (parent.width - self.width) / 2;

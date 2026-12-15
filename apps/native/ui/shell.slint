@@ -47,6 +47,7 @@ component Caption inherits Pressable {
     in property <bool> forced-hover: false;
     width: 46px;
     cursor: MouseCursor.default;
+    FocusRing { shown: root.has-focus; }
     Rectangle {
         background: (root.hovered || root.forced-hover) ? (root.danger ? Theme.caption-close : Theme.surface-hover) : transparent;
         animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
@@ -140,7 +141,7 @@ export component TitleBar inherits Rectangle {
     // Grey on grey: present, not loud (owner's choice, 2026-12-13). Decorative; the window title names the app.
     Text {
         x: 20px;
-        text: "Granary";
+        text: root.sidebar-width > 0px && root.sidebar-width < 100px ? "G" : "Granary";
         font-size: 15px;
         font-weight: 800;
         letter-spacing: -0.3px;
@@ -224,8 +225,9 @@ component SideItem inherits Pressable {
         border-color: root.active ? Theme.border : root.hovered ? Theme.border-subtle : transparent;
         animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
         HorizontalLayout {
-            padding-left: 12px;
-            padding-right: 10px;
+            alignment: root.compact ? center : stretch;
+            padding-left: root.compact ? 0px : 12px;
+            padding-right: root.compact ? 0px : 10px;
             spacing: 11px;
             Icon {
                 y: (parent.height - self.height) / 2;

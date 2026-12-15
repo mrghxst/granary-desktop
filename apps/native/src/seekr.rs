@@ -108,6 +108,8 @@ pub enum SeekrError {
 pub fn allowed_url(url: &str) -> bool {
     url::Url::parse(url).is_ok_and(|u| {
         u.scheme() == "https"
+            && u.username().is_empty()
+            && u.password().is_none()
             && u.host_str()
                 .is_some_and(|h| h == "seekr.tv" || h.ends_with(".seekr.tv"))
             && u.port().is_none()
@@ -167,7 +169,7 @@ struct Inner {
 }
 
 pub struct SeekrState {
-    http: reqwest::Client,
+    http: Option<reqwest::Client>,
     inner: Mutex<Inner>,
 }
 
@@ -175,10 +177,11 @@ impl Default for SeekrState {
     fn default() -> Self {
         Self {
             http: reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
                 .user_agent(concat!("Granary/", env!("CARGO_PKG_VERSION")))
                 .timeout(Duration::from_secs(15))
                 .build()
-                .unwrap_or_default(),
+                .ok(),
             inner: Mutex::default(),
         }
     }
@@ -209,6 +212,8 @@ impl SeekrState {
     pub async fn validate(&self, key: &str) -> Result<bool, SeekrError> {
         let resp = self
             .http
+            .as_ref()
+            .ok_or_else(|| SeekrError::Other("HTTP unavailable".into()))?
             .get(format!("{API}/v1/keys/validate"))
             .header("X-API-Key", key)
             .send()
@@ -247,6 +252,8 @@ impl SeekrState {
         query.push(("duration_ms", duration_ms.to_string()));
         let resp = self
             .http
+            .as_ref()
+            .ok_or_else(|| SeekrError::Other("HTTP unavailable".into()))?
             .get(format!("{API}/sprites"))
             .query(&query)
             .header("X-API-Key", key)
@@ -278,6 +285,8 @@ impl SeekrState {
         }
         let vtt = self
             .http
+            .as_ref()
+            .ok_or_else(|| SeekrError::Other("HTTP unavailable".into()))?
             .get(&lookup.vtt_url)
             .send()
             .await
@@ -314,6 +323,8 @@ impl SeekrState {
         }
         let mut resp = self
             .http
+            .as_ref()
+            .ok_or_else(|| SeekrError::Other("HTTP unavailable".into()))?
             .get(url)
             .header("Accept", "image/*")
             .send()
@@ -497,6 +508,7 @@ mod tests {
     fn only_seekr_https_hosts() {
         assert!(allowed_url("https://sprites.seekr.tv/a.jpg"));
         assert!(allowed_url("https://seekr.tv/a.jpg"));
+        assert!(!allowed_url("https://user@seekr.tv/a.jpg"));
         assert!(!allowed_url("http://sprites.seekr.tv/a.jpg"));
         assert!(!allowed_url("https://seekr.tv.evil.example/a.jpg"));
         assert!(!allowed_url("https://notseekr.tv/a.jpg"));

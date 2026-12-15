@@ -181,7 +181,9 @@ unsafe extern "system" fn video_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
 
 /// Window moved, DPI or display configuration changed: tell the host (the output monitor may have changed).
 pub fn moved() {
-    if let Some(f) = MOVED.get() {
+    if PLAYING.load(Ordering::SeqCst)
+        && let Some(f) = MOVED.get()
+    {
         f();
     }
 }

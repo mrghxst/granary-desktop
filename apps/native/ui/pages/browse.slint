@@ -257,11 +257,12 @@ component Hero inherits HorizontalLayout {
             color: Theme.muted-foreground;
         }
     }
-    VerticalLayout {
-        horizontal-stretch: 1;
+    details := VerticalLayout {
+        width: root.width - (Browse.has-hero-image || Browse.hero-initials != "" ? (root.wide ? 272px : 224px) : 0px);
         alignment: start;
         spacing: 16px;
         Text {
+            width: details.width;
             text: Browse.title;
             font-size: root.wide ? 48px : 36px;
             font-weight: 700;
@@ -287,18 +288,19 @@ component Hero inherits HorizontalLayout {
                 text: Browse.about;
                 wrap: word-wrap;
                 overflow: elide;
-                max-width: 760px;
+                width: min(details.width, 760px);
                 height: Browse.about-open ? self.preferred-height : min(self.preferred-height, 6 * Theme.text-base * 1.6);
                 font-size: root.wide ? Theme.text-base : Theme.text-sm;
                 color: Theme.foreground.with-alpha(0.85);
             }
             if root.long: more := Pressable {
                 horizontal-stretch: 0;
-                width: more-text.preferred-width;
+                width: min(details.width, 760px);
                 height: 32px;
                 label: Browse.about-open ? @tr("Show less") : @tr("Read more");
                 clicked => { Browse.about-open = !Browse.about-open; }
-                more-text := Text {
+                Text {
+                    horizontal-alignment: left;
                     text: Browse.about-open ? @tr("Show less") : @tr("Read more");
                     font-size: Theme.text-sm;
                     font-weight: 600;
@@ -328,7 +330,15 @@ export component BrowsePage inherits Rectangle {
         padding-right: root.pad;
         padding-top: 20px;
         spacing: 16px;
-        if Browse.has-hero: Hero { }
+        if Browse.has-hero: Flickable {
+            height: min(hero.preferred-height, root.height * 0.52);
+            content-height: hero.preferred-height;
+            content-width: self.width;
+            hero := Hero {
+                width: root.width - 2 * root.pad;
+                height: self.preferred-height;
+            }
+        }
         if Browse.has-hero && (Browse.tabs.length > 0 || Browse.grid-title != ""): HorizontalLayout {
             spacing: 8px;
             Text {
@@ -498,12 +508,6 @@ export component BrowsePage inherits Rectangle {
                     y: 48px;
                     size: 26px;
                 }
-                if Browse.error != "": Alert {
-                    y: 0;
-                    height: self.preferred-height;
-                    text: Browse.error;
-                    retried => { Browse.retry(); }
-                }
                 if !Browse.loading && Browse.error == "" && Browse.lines.length == 0: Muted {
                     y: 24px;
                     text: Browse.empty-text != "" ? Browse.empty-text : @tr("Nothing here yet.");
@@ -512,8 +516,11 @@ export component BrowsePage inherits Rectangle {
                     vertical-scrollbar-policy: always-off;
                     horizontal-scrollbar-policy: always-off;
                     // shortcut: "near the end" is the last 1.5 screens; enough for a 60-card page at 4K.
-                    changed content-y => {
-                        if (-self.content-y + self.visible-height * 2.5 > self.content-height) {
+                    changed content-height => { self.check-page(); }
+                    changed visible-height => { self.check-page(); }
+                    changed content-y => { self.check-page(); }
+                    function check-page() {
+                        if (Browse.lines.length > 0 && !Browse.loading && !Browse.loading-more && Browse.error == "" && -self.content-y + self.visible-height * 2.5 > self.content-height) {
                             Browse.more();
                         }
                     }
@@ -521,6 +528,12 @@ export component BrowsePage inherits Rectangle {
                         line: line;
                         card-width: root.fitted-card;
                     }
+                }
+                if Browse.error != "": Alert {
+                    y: 0;
+                    height: self.preferred-height;
+                    text: Browse.error;
+                    retried => { Browse.retry(); }
                 }
                 // Use the window gutter for a large hit target around a quiet thumb.
                 if list.content-height > list.visible-height + 1px: rail := Rectangle {

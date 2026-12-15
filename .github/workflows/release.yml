@@ -49,6 +49,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check tag matches native package version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $metadata = cargo metadata --no-deps --format-version 1 | ConvertFrom-Json
+          $version = ($metadata.packages | Where-Object name -eq 'granary-native').version
+          if (!$version -or $env:GITHUB_REF_NAME -cne "v$version") { throw "Tag must match v$version" }
+
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: windows-release
@@ -93,6 +101,10 @@ jobs:
             }
           }
           $p = Start-Process $remove -ArgumentList '/S' -PassThru -Wait
+          $deadline = (Get-Date).AddSeconds(60)
+          while ((Get-Date) -lt $deadline -and ((Test-Path $app) -or (Test-Path $remove) -or (Test-Path "$dir/libmpv-2.dll"))) {
+            Start-Sleep -Milliseconds 250
+          }
           if ($p.ExitCode -ne 0 -or (Test-Path $app) -or (Test-Path $remove) -or (Test-Path "$dir/libmpv-2.dll")) {
             throw 'Uninstall failed or left installed binaries behind'
           }

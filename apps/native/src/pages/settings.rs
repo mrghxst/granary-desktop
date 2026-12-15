@@ -62,6 +62,7 @@ pub fn apply(w: &AppWindow, s: &Settings) {
     let theme = w.global::<Theme>();
     if theme.get_true_black() != want_black {
         theme.set_true_black(want_black);
+        crate::player::sync_theme(w);
     }
     let actions = w.global::<CardActions>();
     if actions.get_show_tags() != s.poster_tags {
@@ -1129,6 +1130,15 @@ fn chosen(key: &str, v: String) {
     });
 }
 
+fn valid_number(key: &str, text: &str) -> bool {
+    let range = if key.ends_with(":peak") {
+        80.0..=10_000.0
+    } else {
+        0.0..=5.0
+    };
+    parse_number(text).is_none_or(|n| n.is_ok_and(|n| range.contains(&n)))
+}
+
 fn entered(key: &str, text: String) {
     if key == "seekrKey" {
         return seekr_key(Some(text));
@@ -1139,13 +1149,10 @@ fn entered(key: &str, text: String) {
         (_, Some(k)) => (k, false),
         _ => return,
     };
-    let range = if peak { 80.0..=10_000.0 } else { 0.0..=5.0 };
-    let value = match parse_number(&text) {
-        None => None,
-        Some(Ok(n)) if range.contains(&n) => Some(n),
-        // Out of range or not a number: the field shows the saved value again.
-        Some(_) => return redraw(),
-    };
+    if !valid_number(key, &text) {
+        return redraw();
+    }
+    let value = parse_number(&text).and_then(Result::ok);
     let current = PAGE.with(|x| {
         x.borrow().s.as_ref().map(|s| {
             let m = s.display.monitors.get(k);
@@ -1304,8 +1311,10 @@ fn moved(key: &str, by: i32) {
 
 pub fn wire(w: &AppWindow) {
     let p = w.global::<Prefs>();
+    p.on_retry(crate::app::reload);
     p.on_toggled(|k, on| toggled(&k, on));
     p.on_chosen(|k, v| chosen(&k, v.to_string()));
+    p.on_valid_number(|k, t| valid_number(&k, &t));
     p.on_entered(|k, t| entered(&k, t.to_string()));
     p.on_pressed(|k| pressed(&k));
     p.on_moved(|k, by| moved(&k, by));
