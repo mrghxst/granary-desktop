@@ -287,6 +287,7 @@ impl Output {
             return Vec::new();
         };
         let target = rendering::Target {
+            on_battery: granary_display::power::on_battery(),
             monitor_height: inner.active.as_ref().and_then(|a| a.monitor_height),
             hdr_output: inner.active.as_ref().is_some_and(|a| a.hdr_output),
         };

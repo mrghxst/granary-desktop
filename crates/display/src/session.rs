@@ -184,9 +184,17 @@ impl DisplaySession {
         }
         if hdr == HdrDecision::Enable {
             self.record(&d, true, false)?;
-            let on = ctrl
-                .set_hdr(&d.id, true)
-                .and_then(|()| marker::wait_for_hdr(ctrl, &d.id, true, self.timing.hdr_timeout));
+            // On battery Windows can accept the HDR request without applying it. set_hdr already
+            // waits up to 1.5 s before trying the legacy API. Budget both waits together for Auto,
+            // retaining the full deadline on AC and when the viewer explicitly requested Always.
+            let started = std::time::Instant::now();
+            let on = ctrl.set_hdr(&d.id, true).and_then(|()| {
+                let mut timeout = self.timing.hdr_timeout;
+                if power && policy.hdr == HdrMode::ContentOnly {
+                    timeout = timeout.min(Duration::from_millis(2200).saturating_sub(started.elapsed()));
+                }
+                marker::wait_for_hdr(ctrl, &d.id, true, timeout)
+            });
             match on {
                 Ok(true) => hdr_switched = true,
                 Ok(false) | Err(_) => {

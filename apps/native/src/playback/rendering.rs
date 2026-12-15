@@ -96,6 +96,8 @@ pub struct Env {
 /// One playback's inputs besides the settings.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Target {
+    /// Sampled at playback start so plugging in takes effect on the next title.
+    pub on_battery: bool,
     /// Height of the monitor holding the player, in physical pixels.
     pub monitor_height: Option<i32>,
     /// The swapchain is HDR (Windows HDR on for this playback).
@@ -206,7 +208,18 @@ pub fn decide(
     target: Target,
     configured: &[(String, String)],
 ) -> Decision {
-    let level = level(&player.render_quality, env);
+    // On battery the integrated GPU can decode UHD on time but miss display deadlines
+    // during scaling and tone mapping. Keep manual choices and user mpv.conf authoritative.
+    let battery_uhd = target.on_battery
+        && player.render_quality == "auto"
+        && env.gpu.uma
+        && !env.user_conf
+        && (source.height.unwrap_or_default() >= 2160 || source.width.unwrap_or_default() >= 3840);
+    let level = if battery_uhd {
+        Level::Fast
+    } else {
+        level(&player.render_quality, env)
+    };
     let mut options: Vec<(String, String)> = configured.iter().filter(|(k, _)| k != "vf").cloned().collect();
     for (k, v) in level.changes() {
         match options.iter_mut().find(|(n, _)| n == k) {
@@ -216,7 +229,9 @@ pub fn decide(
     }
     let mut summary = vec![(
         "render-quality".to_owned(),
-        if player.render_quality == "auto" {
+        if battery_uhd {
+            "fast (auto, integrated GPU on battery)".to_owned()
+        } else if player.render_quality == "auto" {
             format!(
                 "{} (auto{})",
                 level.name(),
@@ -353,9 +368,31 @@ mod tests {
     }
 
     const SCREEN_1440: Target = Target {
+        on_battery: false,
         monitor_height: Some(1440),
         hdr_output: true,
     };
+
+    #[test]
+    fn battery_uhd_fast_path_respects_user_choices() {
+        let mut p = PlayerSettings::default();
+        let battery = Target {
+            on_battery: true,
+            ..SCREEN_1440
+        };
+        let fast = |p: &PlayerSettings, e: &Env, height| {
+            get(&decide(p, e, &sdr(height), battery, &configured()).options, "scale") == Some("bilinear")
+        };
+        let mut gpu = env(Vendor::Intel, true);
+        assert!(fast(&p, &gpu, 2160));
+        assert!(!fast(&p, &gpu, 1080));
+        assert!(!fast(&p, &env(Vendor::Nvidia, false), 2160));
+        gpu.user_conf = true;
+        assert!(!fast(&p, &gpu, 2160));
+        gpu.user_conf = false;
+        p.render_quality = "balanced".into();
+        assert!(!fast(&p, &gpu, 2160));
+    }
 
     #[test]
     fn auto_is_slightly_lighter_on_an_integrated_gpu_only() {

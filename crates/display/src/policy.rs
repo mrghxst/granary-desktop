@@ -158,6 +158,7 @@ pub enum RefreshReason {
     Vrr,
     AlreadyFits,
     ExactMultiple,
+    ResampledMultiple,
     MatchContent,
     NoExactMode,
     NeverSwitch,
@@ -245,14 +246,25 @@ pub fn refresh_plan(
             let best = modes
                 .iter()
                 .copied()
-                .filter(|m| integral(m.hz() / fps, EXACT) && m.hz() >= 0.9 * r)
-                .min_by(|a, b| (a.hz() - r).abs().total_cmp(&(b.hz() - r).abs()));
+                // At 60 Hz a 23.976 fps film alternates two and three refreshes per frame. If the
+                // panel offers 120 but not 119.88 Hz, resample the 0.1% difference for even cadence.
+                // Prefer exact modes and never rely on audio resampling for passthrough.
+                .filter(|m| integral(m.hz() / fps, if content.passthrough { EXACT } else { FITS }) && m.hz() >= 0.9 * r)
+                .min_by(|a, b| {
+                    integral(b.hz() / fps, EXACT)
+                        .cmp(&integral(a.hz() / fps, EXACT))
+                        .then_with(|| (a.hz() - r).abs().total_cmp(&(b.hz() - r).abs()))
+                });
             match best {
                 Some(m) => RefreshPlan {
                     switch_to: Some(m),
                     video_sync: resample,
                     max_factor: max_factor(m.hz(), fps),
-                    reason: RefreshReason::ExactMultiple,
+                    reason: if integral(m.hz() / fps, EXACT) {
+                        RefreshReason::ExactMultiple
+                    } else {
+                        RefreshReason::ResampledMultiple
+                    },
                 },
                 None => keep(RefreshReason::NoExactMode, fps),
             }
@@ -343,6 +355,22 @@ mod tests {
     }
 
     const NTSC_FILM: f64 = 24_000.0 / 1001.0;
+
+    #[test]
+    fn auto_resamples_ntsc_film_on_a_dual_rate_laptop() {
+        let low = Rational::new(60, 1);
+        let high = Rational::new(120, 1);
+        let exact = Rational::new(120_000, 1001);
+        let plan = |modes: &[Rational], c: &Content| refresh_plan(low, modes, c, RefreshStrategy::Auto, false);
+        let mut film = content(NTSC_FILM);
+        let p = plan(&[low, high], &film);
+        assert_eq!(p.switch_to, Some(high));
+        assert_eq!(p.reason, RefreshReason::ResampledMultiple);
+        assert_eq!(p.video_sync, "display-resample");
+        assert_eq!(plan(&[high, exact], &film).switch_to, Some(exact));
+        film.passthrough = true;
+        assert_eq!(plan(&[low, high], &film).switch_to, None);
+    }
 
     #[test]
     fn hdr_on_is_never_toggled() {
