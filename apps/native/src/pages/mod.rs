@@ -319,7 +319,9 @@ mod choice_tests {
         assert_eq!(filter_choices(options.clone(), "  ".into()).row_count(), 2);
         let matches = filter_choices(options, " ÇA ".into());
         assert_eq!(matches.row_count(), 1);
-        let choice = matches.row_data(0).unwrap();
+        let Some(choice) = matches.row_data(0) else {
+            panic!("missing matching choice")
+        };
         assert!(choice.selected);
         assert_eq!(choice.value.as_str(), "x9");
     }

@@ -169,7 +169,7 @@ export global Browse {
 
 component LetterRail inherits Rectangle {
     property <[string]> letters: ["#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"];
-    property <length> step: min(22px, max(16px, (self.height - 16px) / 27));
+    property <length> step: min(22px, max(13px, (self.height - 16px) / 27));
     property <length> pill-h: 27 * root.step + 16px;
     property <length> dot: min(24px, root.step);
     width: 36px;
@@ -186,6 +186,7 @@ component LetterRail inherits Rectangle {
         border-width: 1px;
         border-color: Theme.border;
 
+        clip: true;
         Flickable {
             content-height: root.pill-h;
             interactive: root.pill-h > self.height;
@@ -531,7 +532,7 @@ export component BrowsePage inherits Rectangle {
             if Browse.has-letters: LetterRail {
                 x: parent.width - self.width;
                 y: 0;
-                height: parent.height;
+                height: max(0px, parent.height - 12px);
             }
         }
     }

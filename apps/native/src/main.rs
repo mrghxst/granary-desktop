@@ -157,3 +157,6 @@ fn main() {
     logging::flush();
     std::process::exit(code);
 }
+
+#[cfg(test)]
+mod snapshots;

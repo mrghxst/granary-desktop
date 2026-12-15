@@ -106,7 +106,7 @@ export component TitleBar inherits Rectangle {
     height: 40px;
     background: transparent;
 
-    if sidebar-width > 0: Rectangle {
+    if sidebar-width >= 100px: Rectangle {
         x: sidebar-width - 1px;
         y: 0;
         width: 1px;
