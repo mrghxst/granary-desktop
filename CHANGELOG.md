@@ -5,6 +5,20 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.1.0-beta.1] - 2026-12-16
+
+### Changed
+
+- Reset Home to the current SiloServer row order. Reset clears custom rows and other Home overrides for the active profile.
+- Show the title and backdrop while playback starts. Continue Watching cards now resume directly, with Details available from the context menu.
+- Improve keyboard controls, contrast, German labels, chapter navigation and compact layouts.
+
+### Fixed
+
+- Fix Watch Party connection crashes, subtitle translation polling, Requests search and library pagination on large displays.
+- Preserve playback adjustments between related titles and improve monitor and HDR restoration.
+- Improve session handling, PDF memory use, installer removal, update behavior and native third-party notices.
+
 ## [2.0.0] - 2026-12-15
 
 Granary 2 brings the native Windows interface, SiloServer libraries and playback, audiobook chapters and separate stable and beta update channels to the stable release.
