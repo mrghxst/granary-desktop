@@ -5,6 +5,14 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.0-beta.8] - 2026-12-15
+
+### Changed
+
+- Show elapsed time, duration and the chapter below the timeline. Keep available episode controls and keyboard seeking.
+- Give Back more space and build Home poster controls only around the visible rows and columns.
+- Match maintenance, finish and uninstall options to the dark Windows setup theme.
+
 ## [2.0.0-beta.7] - 2026-12-15
 
 ### Added
