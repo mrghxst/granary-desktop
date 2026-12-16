@@ -404,7 +404,7 @@ fn fetch(w: &AppWindow) {
                     }
                     Err(e) => {
                         g.done = true;
-                        if matches!(e.code.as_str(), "network" | "offline" | "timeout") {
+                        if matches!(e.code.as_str(), "network" | "offline" | "timeout" | "unreachable") {
                             crate::app::set_offline(true);
                         }
                         if !crate::app::reauth(&e) {

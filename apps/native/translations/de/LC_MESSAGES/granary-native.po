@@ -825,6 +825,9 @@ msgid "Welcome to Granary"
 msgstr "Willkommen bei Granary"
 
 #: apps/native/ui/pages/connect.slint
+msgid "Couldn’t load profiles"
+msgstr "Profile konnten nicht geladen werden"
+
 msgid "Who is watching?"
 msgstr "Wer schaut?"
 
@@ -833,12 +836,14 @@ msgid "Your password is never stored; Granary keeps only the server's session to
 msgstr "Dein Passwort wird nie gespeichert; Granary behält nur das Sitzungstoken des Servers in der Windows-Anmeldeinformationsverwaltung."
 
 #: apps/native/ui/pages/home.slint
-msgid "Choose which rows the home page shows and in which order. Renaming rows and adding new ones stay in the web app."
-msgstr "Wähle, welche Zeilen die Startseite zeigt und in welcher Reihenfolge. Zeilen umbenennen und neue anlegen geht weiterhin in der Web-App."
+msgid "Save changes to your Silo profile, or reload its current order and discard unsaved edits."
+msgstr "Speichere Änderungen im Silo-Profil oder lade dessen aktuelle Reihenfolge und verwirf ungespeicherte Änderungen."
 
-#: apps/native/ui/pages/home.slint
-msgid "Click again to reset"
-msgstr "Zum Zurücksetzen erneut klicken"
+msgid "Search settings"
+msgstr "Einstellungen durchsuchen"
+
+msgid "No matching settings"
+msgstr "Keine passenden Einstellungen"
 
 #: apps/native/ui/pages/home.slint
 msgid "Edit home rows"
@@ -869,8 +874,8 @@ msgid "Nothing here yet. Once your server has titles, they show up here."
 msgstr "Hier ist noch nichts. Sobald dein Server Titel hat, erscheinen sie hier."
 
 #: apps/native/ui/pages/home.slint
-msgid "Reset to default"
-msgstr "Auf Standard zurücksetzen"
+msgid "Reload from Silo"
+msgstr "Von Silo neu laden"
 
 #: apps/native/ui/pages/home.slint
 msgid "Save"

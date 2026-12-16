@@ -7,6 +7,9 @@ import { NavEntry } from "data.slint";
 import { Icon, Pressable, FocusRing, IconButton, Field, Overline } from "widgets.slint";
 
 export global Nav {
+    in-out property <string> hint;
+    in-out property <length> hint-y;
+    changed page => { hint = ""; }
     // The page on screen and the sidebar entry it belongs to.
     in-out property <string> page: "servers";
     in-out property <string> section: "";
@@ -216,6 +219,13 @@ component SideItem inherits Pressable {
     in property <bool> compact;
     in property <int> badge: 0;
     label: text;
+    property <bool> show-hint: compact && (self.hovered || self.has-focus);
+    changed show-hint => {
+        if (show-hint) {
+            Nav.hint-y = self.absolute-position.y;
+            Nav.hint = text;
+        } else if (Nav.hint == text) { Nav.hint = ""; }
+    }
     height: 35px;
     accessible-role: button;
     Rectangle {

@@ -400,6 +400,20 @@ fn render(w: &AppWindow) {
     if p.get_title() != title {
         p.set_title(title);
     }
+    let query = p.get_query().trim().to_lowercase();
+    let mut groups = groups;
+    if !about && !query.is_empty() {
+        // Keep related controls together, including source priorities and their switches.
+        groups.retain(|group| {
+            let matches = |text: &str| text.to_lowercase().contains(&query);
+            matches(&group.title)
+                || matches(&group.intro)
+                || group
+                    .rows
+                    .iter()
+                    .any(|row| matches(&row.label) || matches(&row.hint) || matches(&row.shown))
+        });
+    }
     sync_groups(&p, groups);
 }
 
@@ -917,31 +931,30 @@ fn about_groups(p: &Prefs, page: &Page) -> Vec<SettingGroup> {
 pub fn load(w: &AppWindow, about: bool) {
     let p = w.global::<Prefs>();
     p.set_error("".into());
-    p.set_loading(true);
+    p.set_about(about);
+    p.set_query("".into());
+    // These settings are already in memory. Display them before any device or network calls.
     PAGE.with(|x| {
         let mut x = x.borrow_mut();
         // The log lines stay while About is reloaded in place.
         let logs = if x.about && about { x.logs.take() } else { None };
         *x = Page {
             about,
+            s: Some(ctx().state::<crate::settings::SettingsStore>().current()),
             logs,
             update: crate::update::update_status(ctx().state()),
             ..Page::default()
         };
     });
     render(w);
-    spawn_page(crate::settings::settings_get(ctx().state()), |w, r| {
-        w.global::<Prefs>().set_loading(false);
-        if let Ok(s) = r {
-            PAGE.with(|x| x.borrow_mut().s = Some(s));
-        }
-        render(w);
-        crate::commands::app_ready();
-    });
+    crate::commands::app_ready();
     if about {
         return;
     }
-    PAGE.with(|x| x.borrow_mut().gpu = Some(crate::playback::commands::player_gpu()));
+    spawn_page(async { crate::playback::commands::player_gpu() }, |w, gpu| {
+        PAGE.with(|x| x.borrow_mut().gpu = Some(gpu));
+        render(w);
+    });
     spawn_page(crate::playback::commands::display_list(ctx().app.clone()), |w, r| {
         PAGE.with(|x| x.borrow_mut().monitors = Some(r.unwrap_or_default()));
         render(w);
@@ -962,7 +975,7 @@ pub fn load(w: &AppWindow, about: bool) {
         render(w);
     });
     let server = ctx().server();
-    if server.is_empty() {
+    if server.is_empty() || !w.global::<crate::Nav>().get_signed_in() || w.global::<crate::Nav>().get_offline() {
         return;
     }
     spawn_page(
@@ -1311,6 +1324,12 @@ fn moved(key: &str, by: i32) {
 
 pub fn wire(w: &AppWindow) {
     let p = w.global::<Prefs>();
+    p.on_search(|_| {
+        if let Some(w) = window() {
+            w.global::<crate::PageScroll>().set_y(0.);
+            render(&w);
+        }
+    });
     p.on_retry(crate::app::reload);
     p.on_toggled(|k, on| toggled(&k, on));
     p.on_chosen(|k, v| chosen(&k, v.to_string()));

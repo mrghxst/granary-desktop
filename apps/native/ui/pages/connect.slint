@@ -1,6 +1,7 @@
 // Before the library: the server list, adding a server, signing in and choosing a profile.
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
+import { Nav } from "../shell.slint";
 import { Errors } from "../errors.slint";
 import { Button, Field, Alert, Muted, Heading, Spinner, Icon, Pressable, FocusRing } from "../widgets.slint";
 
@@ -68,6 +69,7 @@ export global Connect {
     callback pick(ProfileRow);
     callback unlock(string /* pin */);
     callback back-to-servers();
+    callback retry-profiles();
 }
 
 component Panel inherits Rectangle {
@@ -478,8 +480,8 @@ component ProfileTile inherits Pressable {
 }
 
 export component ProfilesPage inherits Rectangle {
-    // Top-left back-to-servers pill anchored cleanly in the page chrome, independent of the centered picker.
-    Button {
+    // Automatic sign-in has no history entry to go back to.
+    if !Nav.can-back: Button {
         x: 28px;
         y: 20px;
         width: self.min-width;
@@ -504,7 +506,7 @@ export component ProfilesPage inherits Rectangle {
             VerticalLayout {
                 spacing: 6px;
                 Heading {
-                    text: @tr("Who is watching?");
+                    text: Connect.error-code != "" && Connect.profiles.length == 0 ? @tr("Couldn’t load profiles") : @tr("Who is watching?");
                     font-size: Theme.text-3xl;
                     horizontal-alignment: center;
                 }
@@ -577,9 +579,10 @@ export component ProfilesPage inherits Rectangle {
             if Connect.error-code != "": HorizontalLayout {
                 alignment: center;
                 Alert {
-                    width: min(520px, parent.width);
+                    width: min(560px, parent.width);
                     text: Errors.message(Connect.error-code, Connect.error-detail);
-                    retry: false;
+                    retry: Connect.profiles.length == 0;
+                    retried => { Connect.retry-profiles(); }
                 }
             }
         }

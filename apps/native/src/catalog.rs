@@ -183,9 +183,22 @@ impl PlayRequest {
     }
 }
 
-pub async fn home_sections(state: State<'_, SiloState>, server_id: String) -> CmdResult<Vec<Section>> {
+pub async fn home_sections(
+    state: State<'_, SiloState>,
+    server_id: String,
+    require_layout: bool,
+) -> CmdResult<Vec<Section>> {
     state
-        .with_session(&server_id, |s| async move { s.home_sections().await })
+        .with_session(&server_id, |s| async move {
+            let (sections, layout) = tokio::join!(s.home_sections(), s.home_layout());
+            let mut sections = sections?;
+            match layout {
+                Ok(rows) => crate::pages::home::order_by_settings(&mut sections, &rows),
+                Err(e) if require_layout => return Err(e),
+                Err(_) => {} // Older servers may only support the Home feed.
+            }
+            Ok(sections)
+        })
         .await
 }
 
@@ -473,13 +486,6 @@ pub async fn home_rows_save(
     check_home_overrides(&overrides)?;
     state
         .with_session(&server_id, |s| async move { s.home_rows_replace(&overrides).await })
-        .await
-}
-
-/// Drop the profile's home page overrides: the administrator's layout again (`resetProfileSectionOverrides`).
-pub async fn home_rows_reset(state: State<'_, SiloState>, server_id: String) -> CmdResult<()> {
-    state
-        .with_session(&server_id, |s| async move { s.home_rows_reset().await })
         .await
 }
 

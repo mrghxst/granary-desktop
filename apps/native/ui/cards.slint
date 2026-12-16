@@ -35,19 +35,29 @@ component TagPill inherits Rectangle {
     }
 }
 
-export component PosterCard inherits Rectangle {
+export component PosterCard inherits Pressable {
+    // Keep the tab target alive even when its artwork and menu have not been built.
+    in property <bool> materialized: true;
+    label: card.subtitle != "" ? card.title + ", " + card.subtitle : card.title;
+    clicked => {
+        if (card.wide && card.can-play && card.play-id != "" && card.kind != "trailer" && card.kind != "extra") {
+            CardActions.play(card, false);
+        } else {
+            CardActions.open(card);
+        }
+    }
     in property <Card> card;
     // Width of the artwork; height follows the shape. Top 4px headroom lets the poster lift cleanly without shifting
     // the caption or overflowing the card's own bounding box.
     in property <length> card-width: card.wide ? 288px : 160px;
     width: card-width;
-    height: root.art-height + 12px + caption.preferred-height;
+    height: root.art-height + (card.author != "" ? 70px : 52px);
     property <length> art-height: card.wide ? card-width * 9 / 16 : card.square ? card-width : card-width * 3 / 2;
 
-    ContextMenuArea {
+    if root.materialized || root.has-focus: ContextMenuArea {
         // Retain the layout footprint while skipping off-screen art, badges and hover effects.
-        visible: root.absolute-position.x + root.width >= -64px && root.absolute-position.x <= WindowBounds.width + 64px
-            && root.absolute-position.y + root.height >= -96px && root.absolute-position.y <= WindowBounds.height + 96px;
+        visible: root.has-focus || (root.absolute-position.x + root.width >= -64px && root.absolute-position.x <= WindowBounds.width + 64px
+            && root.absolute-position.y + root.height >= -96px && root.absolute-position.y <= WindowBounds.height + 96px);
         Menu {
             if card.can-play: MenuItem {
                 title: @tr("Play");
@@ -75,20 +85,13 @@ export component PosterCard inherits Rectangle {
             }
         }
 
-        press := Pressable {
-            label: card.subtitle != "" ? card.title + ", " + card.subtitle : card.title;
-            clicked => {
-                if (card.wide && card.can-play && card.play-id != "" && card.kind != "trailer" && card.kind != "extra") {
-                    CardActions.play(card, false);
-                } else {
-                    CardActions.open(card);
-                }
-            }
-            accessible-role: button;
+        press := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.clicked(); }
 
             art := Rectangle {
                 x: 0;
-                y: press.hovered && !Theme.reduce-motion ? 1px : 4px;
+                y: press.has-hover && !Theme.reduce-motion ? 1px : 4px;
                 width: root.card-width;
                 height: root.art-height;
                 border-radius: Theme.radius;
@@ -126,7 +129,7 @@ export component PosterCard inherits Rectangle {
                 }
                 // Play badge on thumbnails that play directly (trailers, extras, continue watching).
                 if card.kind == "trailer" || card.kind == "extra" || (card.wide && card.can-play): Rectangle {
-                    opacity: press.hovered ? 1 : 0;
+                    opacity: press.has-hover ? 1 : 0;
                     background: black.with-alpha(0.3);
                     animate opacity { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
                     Rectangle {
@@ -149,7 +152,7 @@ export component PosterCard inherits Rectangle {
                 Rectangle {
                     border-radius: Theme.radius;
                     border-width: 1px;
-                    border-color: white.with-alpha(press.hovered ? 0.24 : 0.08);
+                    border-color: white.with-alpha(press.has-hover ? 0.24 : 0.08);
                     animate border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
                 }
                 // Up to three tags that wrap like the WebView build's flex row: a tag that does not fit starts a new line.
@@ -208,7 +211,7 @@ export component PosterCard inherits Rectangle {
                 y: art.y - 3px;
                 width: art.width + 6px;
                 height: art.height + 6px;
-                shown: press.has-focus;
+                shown: root.has-focus;
                 radius: Theme.radius;
             }
             caption := VerticalLayout {
@@ -276,12 +279,13 @@ export component MediaRow inherits VerticalLayout {
             cursor: section.link ? MouseCursor.pointer : MouseCursor.default;
             label: section.link ? @tr("{} – explore all", section.title) : section.title;
             horizontal-stretch: 0;
-            min-width: title-row.preferred-width;
+            min-width: min(title-row.preferred-width, max(100px, root.width - 112px));
             clicked => { root.open-all(section); }
             title-row := HorizontalLayout {
                 spacing: 8px;
                 Text {
                     text: section.title;
+                    overflow: elide;
                     font-size: Theme.text-lg;
                     font-weight: 700;
                     letter-spacing: -0.25px;
@@ -359,14 +363,9 @@ export component MediaRow inherits VerticalLayout {
             spacing: 16px;
             // Keep shelf geometry and scroll offsets stable. Only instantiate the heavy
             // menus, badges and images inside the same overscan range as artwork.
-            for c[i] in section.cards: Rectangle {
-                width: c.wide ? 288px : 160px;
-                height: (c.wide ? 162px : c.square ? 160px : 240px) + (c.author != "" ? 70px : 52px);
-                if !root.lazy || (root.nearby && i >= root.first && i < root.first + root.count): PosterCard {
-                    x: 0;
-                    y: 0;
-                    card: c;
-                }
+            for c[i] in section.cards: PosterCard {
+                card: c;
+                materialized: !root.lazy || (root.nearby && i >= root.first && i < root.first + root.count);
             }
         }
         flicked => {

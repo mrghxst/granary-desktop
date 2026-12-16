@@ -4,7 +4,7 @@ The starting point was Granary 2.0.0 at `bcb9d22`. This is a change log and a li
 
 ## Home and playback
 
-Reset still uses SiloServer's profile reset. It clears all Home customizations for the current profile, including custom rows. The client drops the old shelf models, requests fresh content and reads the current row positions from Silo. Rows without an editor entry keep their relative order at the end. If the extra settings read fails, the fresh feed order is used. Reset does not save a copy of today's order as a new override.
+In 2.1.1, Reload from Silo discards unsaved edits and reads the active profile's current layout without deleting overrides. Home loads the feed and profile positions concurrently. Generated rows keep their feed slots. A manual reload reports a layout read failure, while ordinary browsing can fall back to feed order. Save still writes to Silo.
 
 The main window shows a loading view while the player starts. The player uses the same layout until playback starts. The title and darkened backdrop appear as they become available. The loading view can run without artwork and respects reduced motion.
 
@@ -38,7 +38,9 @@ The main window shows a loading view while the player starts. The player uses th
 
 ## Deferred interface work
 
-Keep the 960-pixel minimum and direct player controls until narrower layouts and an overflow menu can be compared with real playback. A compact-rail tooltip system, alphabet rail keyboard redesign, full offscreen keyboard traversal, toast announcements, a broader settings reorganization, exhaustive translation of dynamic metadata and diagnostics, and remaining narrow-layout and animation work need a separate interaction pass. No wholesale player rewrite, artwork resolution change or cache algorithm replacement was made without profiling. The reports' smaller unenumerated findings were not treated as individually verified defects.
+The compact rail now shows labels on hover and focus. The A–Z rail uses a single tab stop with arrow navigation, Home, End and Enter or Space to apply. Shelf focus targets persist while offscreen artwork stays lazy. Alerts and toasts use polite live regions. Search in Settings matches translated groups and controls. Leaving a server clears the active connection context for local pages.
+
+Keep the 960-pixel minimum and direct controls pending playback comparisons. Virtualized grid traversal, assistive technology testing, remaining metadata translations and narrower player layouts still need verification.
 
 ## Manual checks before release
 

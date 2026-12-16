@@ -204,7 +204,10 @@ pub fn load_profiles(w: &AppWindow, server: &str, auto: bool) {
                     server: id,
                     revoked: true,
                 }),
-                Err(e) => set_error(w, Some(&e)),
+                Err(e) => {
+                    set_error(w, Some(&e));
+                    crate::commands::app_ready();
+                }
             }
         },
     );
@@ -271,6 +274,7 @@ pub fn wire(w: &AppWindow) {
     c.on_settings(|| navigate(Route::Settings));
     c.on_about(|| navigate(Route::About));
     c.on_cancel(|| navigate_reset(Route::Servers));
+    c.on_retry_profiles(crate::app::reload);
     c.on_back_to_servers(|| navigate_reset(Route::Servers));
 
     c.on_check(|url| {

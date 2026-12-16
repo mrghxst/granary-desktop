@@ -1291,7 +1291,10 @@ component MarkerCard inherits Rectangle {
         if Item.marker-error != "": Text {
             text: Item.marker-error;
             wrap: word-wrap;
-            color: Theme.destructive;
+            color: Theme.error-text;
+            accessible-role: text;
+            accessible-live-region: polite;
+            accessible-label: Item.marker-error;
             font-size: Theme.text-sm;
         }
         HorizontalLayout {

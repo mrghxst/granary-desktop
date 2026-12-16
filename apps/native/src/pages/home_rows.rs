@@ -51,11 +51,18 @@ pub fn wire(w: &AppWindow) {
                 .map(|p| build_overrides(&p.rows, &p.overrides, &e.order, &e.hidden, new_id))
         });
         if let Some(o) = overrides {
-            write(crate::catalog::home_rows_save(ctx().state(), ctx().server(), o), false);
+            write(crate::catalog::home_rows_save(ctx().state(), ctx().server(), o));
         }
     });
     p.on_edit_reset(|| {
-        write(crate::catalog::home_rows_reset(ctx().state(), ctx().server()), true);
+        // The server profile is the source of truth. DELETE would erase the user's
+        // web layout, including their custom shelves and positions.
+        close();
+        super::home::forget_cache();
+        crate::app::on_ui(|w| {
+            w.global::<crate::PageScroll>().set_y(0.0);
+            super::home::reload_defaults(w);
+        });
     });
 }
 
@@ -73,7 +80,8 @@ pub fn open() {
         let p = w.global::<HomePage>();
         p.set_edit_loading(false);
         match r {
-            Ok(page) => {
+            Ok(mut page) => {
+                page.rows.sort_by_key(|r| r.position);
                 EDIT.with(|e| {
                     let mut e = e.borrow_mut();
                     e.order = page.rows.iter().map(|r| r.id.clone()).collect();
@@ -92,8 +100,8 @@ fn close() {
     crate::app::on_ui(|w| w.global::<HomePage>().set_editing(false));
 }
 
-/// Save or reset, then show the home page as it now is.
-fn write(fut: impl std::future::Future<Output = crate::silo::CmdResult<()>> + Send + 'static, reset: bool) {
+/// Save, then show the home page as it now is.
+fn write(fut: impl std::future::Future<Output = crate::silo::CmdResult<()>> + Send + 'static) {
     crate::app::on_ui(|w| {
         let p = w.global::<HomePage>();
         p.set_edit_busy(true);
@@ -108,11 +116,7 @@ fn write(fut: impl std::future::Future<Output = crate::silo::CmdResult<()>> + Se
                 super::home::forget_cache();
                 // The page can get shorter (hidden rows); the scroll view does not clamp by itself.
                 w.global::<crate::PageScroll>().set_y(0.0);
-                if reset {
-                    super::home::reload_defaults(w);
-                } else {
-                    crate::app::reload();
-                }
+                crate::app::reload();
             }
             Err(e) => p.set_edit_error(error_text(w, &e)),
         }

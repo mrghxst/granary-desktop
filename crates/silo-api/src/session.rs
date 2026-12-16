@@ -649,16 +649,20 @@ impl Session {
             .await
     }
 
-    /// The home page's rows and the profile's saved overrides, read together for editing.
+    /// Resolved layout for the active profile, including its own custom rows.
+    pub async fn home_layout(&self) -> Result<Vec<crate::catalog::HomeRowSetting>> {
+        self.call_profile(|auth| async move { self.api.home_row_settings(&self.origin, &auth).await })
+            .await
+            .map(|r| r.items)
+    }
+
     pub async fn home_rows(&self) -> Result<HomeRows> {
-        let rows = self
-            .call_profile(|auth| async move { self.api.home_row_settings(&self.origin, &auth).await })
-            .await?;
+        let rows = self.home_layout().await?;
         let overrides = self
             .call_profile(|auth| async move { self.api.home_row_overrides(&self.origin, &auth).await })
             .await?;
         Ok(HomeRows {
-            rows: rows.items,
+            rows,
             overrides: overrides.items,
         })
     }

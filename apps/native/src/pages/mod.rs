@@ -31,6 +31,8 @@ pub fn load(w: &AppWindow, route: &Route) {
     });
     match route {
         Route::Servers => {
+            // A remembered server is not an active profile. Keep local pages independent.
+            ctx().set_server("");
             shell::leave();
             connect::load_servers(w);
         }

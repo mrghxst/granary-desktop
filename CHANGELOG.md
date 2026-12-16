@@ -5,6 +5,19 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-16
+
+### Fixed
+
+- Reload Home from the active Silo profile without deleting saved rows. Respect profile order on subsequent visits and keep generated shelves in place.
+- Keep Settings and About independent of the last server after leaving it. Align warning icons and retry actions with wrapped messages.
+
+### Changed
+
+- Search Settings by group, label, hint or selected option. Press Escape to clear the search.
+- Show labels for compact sidebar icons, announce alerts and toasts, and keep shelf cards reachable while images load lazily.
+- Navigate the library alphabet with arrows, Home and End. Press Enter or Space to apply or clear the selected letter.
+
 ## [2.1.0] - 2026-12-16
 
 Includes all changes from 2.1.0-beta.1.

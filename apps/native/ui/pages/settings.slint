@@ -3,7 +3,7 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Choice } from "../data.slint";
-import { Alert, Muted, Spinner, Switch, Select, Field, Button, IconButton } from "../widgets.slint";
+import { Alert, Muted, Switch, Select, Field, Button, IconButton } from "../widgets.slint";
 
 export struct Setting {
     key: string,
@@ -35,10 +35,12 @@ export struct SettingGroup {
 
 export global Prefs {
     callback retry();
+    in-out property <string> query;
+    callback search(string);
+    in property <bool> about;
     in property <string> title;
     in property <[SettingGroup]> groups;
     in property <string> error;
-    in property <bool> loading;
     callback toggled(string /* key */, bool);
     callback chosen(string /* key */, string /* value */);
     pure callback valid-number(string, string) -> bool;
@@ -498,13 +500,22 @@ export component SettingsPage inherits VerticalLayout {
         letter-spacing: -0.7px;
         color: Theme.foreground;
     }
+    if !Prefs.about: Field {
+        max-width: 760px;
+        leading: Icons.search;
+        has-leading: true;
+        label: @tr("Search settings");
+        placeholder: self.label;
+        text <=> Prefs.query;
+        edited(value) => { Prefs.search(value); }
+        escape => { self.text = ""; Prefs.search(""); }
+    }
+    if Prefs.query != "" && Prefs.groups.length == 0: Muted {
+        text: @tr("No matching settings");
+    }
     if Prefs.error != "": Alert {
         text: Prefs.error;
         retried => { Prefs.retry(); }
-    }
-    if Prefs.loading && Prefs.groups.length == 0: HorizontalLayout {
-        alignment: start;
-        Spinner { }
     }
     for g in Prefs.groups: Rectangle {
         max-width: 760px;

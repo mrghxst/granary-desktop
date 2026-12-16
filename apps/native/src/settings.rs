@@ -359,10 +359,6 @@ impl SettingsStore {
     }
 }
 
-pub async fn settings_get(store: crate::shim::State<'_, SettingsStore>) -> Result<Settings, crate::silo::CommandError> {
-    Ok(store.get().await)
-}
-
 pub async fn settings_set(
     store: crate::shim::State<'_, SettingsStore>,
     host: crate::shim::State<'_, crate::playback::host::PlayerHost>,

@@ -125,7 +125,6 @@ component RowsEditor inherits Rectangle {
     border-color: Theme.border;
     accessible-role: groupbox;
     accessible-label: @tr("Home rows");
-    property <bool> reset-armed;
     VerticalLayout {
         padding: 20px;
         spacing: 16px;
@@ -135,7 +134,7 @@ component RowsEditor inherits Rectangle {
                 text: @tr("Home rows");
             }
             Muted {
-                text: @tr("Choose which rows the home page shows and in which order. Renaming rows and adding new ones stay in the web app.");
+                text: @tr("Save changes to your Silo profile, or reload its current order and discard unsaved edits.");
                 wrap: word-wrap;
             }
         }
@@ -213,19 +212,11 @@ component RowsEditor inherits Rectangle {
             Rectangle {
                 horizontal-stretch: 1;
             }
-            // Reset drops every saved change, so it takes a second click.
             Button {
-                text: reset-armed ? @tr("Click again to reset") : @tr("Reset to default");
-                variant: reset-armed ? "destructive" : "ghost";
+                text: @tr("Reload from Silo");
+                variant: "secondary";
                 enabled: !HomePage.edit-busy && !HomePage.edit-loading;
-                clicked => {
-                    if reset-armed {
-                        reset-armed = false;
-                        HomePage.edit-reset();
-                    } else {
-                        reset-armed = true;
-                    }
-                }
+                clicked => { HomePage.edit-reset(); }
             }
         }
     }

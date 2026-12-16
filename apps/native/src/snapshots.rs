@@ -90,6 +90,7 @@ fn render() {
             ui.global::<Rows>().set_kind(page.into());
             let prefs = ui.global::<Prefs>();
             let about = page == "about";
+            prefs.set_about(about);
             prefs.set_title(if about { "About" } else { "Settings" }.into());
             prefs.set_groups(slint::ModelRc::new(slint::VecModel::from(vec![SettingGroup {
                 title: if about { "Granary" } else { "General" }.into(),
@@ -165,6 +166,28 @@ fn render() {
             .unwrap();
         }
     }
+    nav.set_signed_in(false);
+    ui.window().set_size(slint::PhysicalSize::new(960, 600));
+    ui.global::<Connect>().set_loading(false);
+    ui.global::<Connect>().set_error_code("tls_untrusted".into());
+    for page in ["servers", "profiles", "settings", "about"] {
+        nav.set_page(page.into());
+        let prefs = ui.global::<Prefs>();
+        prefs.set_title(if page == "about" { "About" } else { "Settings" }.into());
+        prefs.set_about(page == "about");
+        slint::platform::update_timers_and_animations();
+        let pixels = ui.window().take_snapshot().unwrap();
+        assert_eq!(ui.get_sidebar_width(), 0.);
+        image::save_buffer(
+            dir.join(format!("offline-{page}.png")),
+            pixels.as_bytes(),
+            pixels.width(),
+            pixels.height(),
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+    }
+    nav.set_signed_in(true);
     nav.set_page("library-grid".into());
     ui.global::<Theme>().set_true_black(true);
     grid.set_has_hero(true);

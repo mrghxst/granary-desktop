@@ -154,10 +154,22 @@ fn apply_sections(w: &AppWindow, server: &str, sections: &[ApiSection]) {
     p.set_sections(ModelRc::new(VecModel::from(rows)));
 }
 
-fn order_by_settings(sections: &mut [ApiSection], rows: &[granary_silo_api::catalog::HomeRowSetting]) {
+pub(crate) fn order_by_settings(sections: &mut [ApiSection], rows: &[granary_silo_api::catalog::HomeRowSetting]) {
     let positions: std::collections::HashMap<_, _> = rows.iter().map(|row| (row.id.as_str(), row.position)).collect();
-    // Preserve the response order for dynamically generated shelves without an editor entry.
-    sections.sort_by_key(|section| positions.get(section.id.as_str()).copied().unwrap_or(i64::MAX));
+    // Silo can inject shelves absent from the editor (e.g. Next Up). Leave their
+    // slots intact, even if the feed contains only a partial set of configured rows.
+    let mut slots = Vec::new();
+    let mut configured = Vec::new();
+    for (index, section) in sections.iter_mut().enumerate() {
+        if let Some(&position) = positions.get(section.id.as_str()) {
+            slots.push(index);
+            configured.push((position, std::mem::take(section)));
+        }
+    }
+    configured.sort_by_key(|(position, _)| *position);
+    for (index, (_, section)) in slots.into_iter().zip(configured) {
+        sections[index] = section;
+    }
 }
 
 pub fn reload_defaults(w: &AppWindow) {
@@ -186,16 +198,7 @@ fn load_sections(w: &AppWindow, reset: bool) {
         SHELVES.with(|s| s.borrow_mut().clear());
     }
     spawn_page(
-        {
-            let server = server.clone();
-            async move {
-                let mut sections = crate::catalog::home_sections(ctx().state(), server.clone()).await?;
-                if reset && let Ok(rows) = crate::catalog::home_rows(ctx().state(), server).await {
-                    order_by_settings(&mut sections, &rows.rows);
-                }
-                Ok::<_, crate::silo::CommandError>(sections)
-            }
-        },
+        crate::catalog::home_sections(ctx().state(), server.clone(), reset),
         move |w, r| {
             let p = w.global::<HomePage>();
             p.set_loading(false);
@@ -205,7 +208,7 @@ fn load_sections(w: &AppWindow, reset: bool) {
                     s
                 }
                 Err(e) => {
-                    if matches!(e.code.as_str(), "network" | "offline" | "timeout") {
+                    if matches!(e.code.as_str(), "network" | "offline" | "timeout" | "unreachable") {
                         crate::app::set_offline(true);
                     }
                     if crate::app::reauth(&e) {
@@ -268,6 +271,26 @@ mod explore_tests {
         });
         order_by_settings(&mut sections, &rows);
         assert_eq!(sections.map(|s| s.id), ["new", "old", "extra"]);
+    }
+
+    #[test]
+    fn profile_order_preserves_silo_generated_slots() {
+        let mut feed = ["next-up", "old", "latest-tv", "dynamic", "latest-movies"].map(|id| ApiSection {
+            id: id.into(),
+            ..Default::default()
+        });
+        let rows = [("old", 12), ("empty", 1), ("latest-movies", 0), ("latest-tv", 2)].map(|(id, position)| {
+            granary_silo_api::catalog::HomeRowSetting {
+                id: id.into(),
+                position,
+                ..Default::default()
+            }
+        });
+        order_by_settings(&mut feed, &rows);
+        assert_eq!(
+            feed.map(|s| s.id),
+            ["next-up", "latest-movies", "latest-tv", "dynamic", "old"]
+        );
     }
 
     #[test]

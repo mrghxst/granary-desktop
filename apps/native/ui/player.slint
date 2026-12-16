@@ -2369,9 +2369,9 @@ export component PlayerWindow inherits Window {
                         label: @tr("Speed");
                         active: Player.menu == "speed" || abs(Player.speed - 1) > 0.001;
                         clicked => {
-                    Player.book-list-open = false;
-                    Player.menu = Player.menu == "speed" ? "" : "speed";
-                }
+                        Player.book-list-open = false;
+                        Player.menu = Player.menu == "speed" ? "" : "speed";
+                    }
                     }
                     if !Player.mini: Round {
                         y: (parent.height - self.height) / 2;
@@ -2379,9 +2379,9 @@ export component PlayerWindow inherits Window {
                         label: Player.sleep-kind == "time" ? @tr("Sleep timer, {} left", Player.sleep-left) : @tr("Sleep timer");
                         active: Player.menu == "sleep" || Player.sleep-kind != "off";
                         clicked => {
-                    Player.book-list-open = false;
-                    Player.menu = Player.menu == "sleep" ? "" : "sleep";
-                }
+                        Player.book-list-open = false;
+                        Player.menu = Player.menu == "sleep" ? "" : "sleep";
+                    }
                     }
                     if !Player.mini: Round {
                         y: (parent.height - self.height) / 2;
@@ -2573,6 +2573,7 @@ export component PlayerWindow inherits Window {
             background: #0c0c0ee6;
             accessible-role: text;
             accessible-label: Player.toast;
+            accessible-live-region: polite;
             tt := Text {
                 width: parent.width - 32px;
                 text: Player.toast;

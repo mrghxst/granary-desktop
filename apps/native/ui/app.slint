@@ -43,8 +43,8 @@ component Scroller inherits ScrollView {
     inner := VerticalLayout {
         alignment: start;
         x: (parent.visible-width - self.width) / 2;
-        width: min(PageScroll.content-max, parent.visible-width);
-        padding-left: parent.visible-width >= 1280px ? 48px : parent.visible-width >= 1024px ? 40px : 24px;
+        width: min(!Nav.signed-in && (Nav.page == "settings" || Nav.page == "about") ? 808px : PageScroll.content-max, parent.visible-width);
+        padding-left: !Nav.signed-in ? 24px : parent.visible-width >= 1280px ? 48px : parent.visible-width >= 1024px ? 40px : 24px;
         padding-right: self.padding-left;
         padding-top: 20px;
         padding-bottom: 48px;
@@ -210,6 +210,24 @@ export component AppWindow inherits Window {
                 height: parent.height - 40px;
                 TouchArea { }
             }
+            if root.shell && root.sidebar-width < 164px && Nav.hint != "": Rectangle {
+                x: root.sidebar-width + 6px;
+                y: clamp(Nav.hint-y, 42px, parent.height - self.height - 4px);
+                height: 34px;
+                width: min(280px, hint-label.preferred-width + 24px);
+                border-radius: Theme.radius-sm;
+                background: Theme.popover;
+                border-width: 1px;
+                border-color: Theme.border-strong;
+                hint-label := Text {
+                    width: parent.width - 24px;
+                    text: Nav.hint;
+                    overflow: elide;
+                    color: Theme.foreground;
+                    font-size: Theme.text-sm;
+                    font-weight: 600;
+                }
+            }
             if Toast.shown: Rectangle {
                 x: (parent.width - self.width) / 2;
                 y: parent.height - self.height - 28px;
@@ -224,6 +242,7 @@ export component AppWindow inherits Window {
                 drop-shadow-color: black.with-alpha(0.55);
                 accessible-role: text;
                 accessible-label: Toast.text;
+                accessible-live-region: polite;
                 t := Text {
                     width: min(480px, self.preferred-width);
                     text: Toast.text;

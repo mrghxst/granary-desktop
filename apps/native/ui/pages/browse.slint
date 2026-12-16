@@ -167,14 +167,33 @@ export global Browse {
     callback shuffle();
 }
 
-component LetterRail inherits Rectangle {
+component LetterRail inherits FocusScope {
+    // One tab stop. Moving the cursor does not trigger a server request.
+    property <int> cursor: 0;
+    function move-to(index: int) {
+        cursor = clamp(index, 0, letters.length - 1);
+        let top = cursor * step;
+        scroll.content-y = clamp(scroll.content-y, -top, min(0px, scroll.height - top - step - 16px));
+    }
+    changed has-focus => { if (self.has-focus) { move-to(cursor); } }
+    key-pressed(e) => {
+        if (e.text == Key.UpArrow) { move-to(cursor - 1); return accept; }
+        if (e.text == Key.DownArrow) { move-to(cursor + 1); return accept; }
+        if (e.text == Key.Home) { move-to(0); return accept; }
+        if (e.text == Key.End) { move-to(letters.length - 1); return accept; }
+        if (e.text == Key.Return || e.text == " ") {
+            Browse.jump(Browse.letter == letters[cursor] ? "" : letters[cursor]);
+            return accept;
+        }
+        reject
+    }
     property <[string]> letters: ["#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"];
     property <length> step: min(22px, max(13px, (self.height - 16px) / 27));
     property <length> pill-h: 27 * root.step + 16px;
     property <length> dot: min(24px, root.step);
     width: 36px;
     accessible-role: list;
-    accessible-label: @tr("Jump to letter");
+    accessible-label: @tr("Jump to letter") + " " + letters[cursor];
     // Silo-style floating pill capsule containing circular letter targets.
     capsule := Rectangle {
         x: 0;
@@ -187,24 +206,27 @@ component LetterRail inherits Rectangle {
         border-color: Theme.border;
 
         clip: true;
-        Flickable {
+        scroll := Flickable {
             content-height: root.pill-h;
             interactive: root.pill-h > self.height;
-            for l[i] in letters: btn := Pressable {
+            for l[i] in letters: btn := TouchArea {
+                mouse-cursor: pointer;
+                accessible-role: button;
+                accessible-action-default => { root.move-to(i); Browse.jump(Browse.letter == l ? "" : l); }
                 x: 0;
                 width: parent.width;
                 y: 8px + i * root.step;
                 height: root.step;
-                label: l;
+                accessible-label: l;
                 accessible-checked: Browse.letter == l;
-                clicked => { Browse.jump(Browse.letter == l ? "" : l); }
+                clicked => { root.move-to(i); Browse.jump(Browse.letter == l ? "" : l); }
                 Rectangle {
                     x: (parent.width - root.dot) / 2;
                     y: (parent.height - root.dot) / 2;
                     width: root.dot;
                     height: root.dot;
                     border-radius: root.dot / 2;
-                    background: Browse.letter == l ? Theme.primary : btn.pressed ? Theme.surface-raised : btn.hovered ? Theme.surface-hover : transparent;
+                    background: Browse.letter == l ? Theme.primary : btn.pressed ? Theme.surface-raised : btn.has-hover ? Theme.surface-hover : transparent;
                     animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
                     Text {
                         text: l;
@@ -212,7 +234,7 @@ component LetterRail inherits Rectangle {
                         vertical-alignment: center;
                         font-size: min(11px, root.step);
                         font-weight: Browse.letter == l ? 700 : 600;
-                        color: Browse.letter == l ? Theme.primary-foreground : btn.hovered ? Theme.foreground : Theme.muted-foreground;
+                        color: Browse.letter == l ? Theme.primary-foreground : btn.has-hover ? Theme.foreground : Theme.muted-foreground;
                         animate color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
                     }
                 }
@@ -221,7 +243,7 @@ component LetterRail inherits Rectangle {
                     target-height: root.dot;
                     x: (parent.width - root.dot) / 2 - 3px;
                     y: (parent.height - root.dot) / 2 - 3px;
-                    shown: btn.has-focus;
+                    shown: root.has-focus && root.cursor == i;
                     radius: root.dot / 2;
                 }
             }
@@ -531,7 +553,6 @@ export component BrowsePage inherits Rectangle {
                 }
                 if Browse.error != "": Alert {
                     y: 0;
-                    height: self.preferred-height;
                     text: Browse.error;
                     retried => { Browse.retry(); }
                 }
