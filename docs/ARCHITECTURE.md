@@ -197,4 +197,4 @@ atomic write).
 
 **CI** (`.github/workflows/ci.yml`, Windows):
 - The same steps as `scripts/verify.ps1`.
-- `release.yml` builds the installer for `v*` tags and publishes it as a pre-release.
+- `release.yml` publishes the installer as Latest for `vX.Y.Z` tags. A suffix such as `-beta.1` selects a prerelease.

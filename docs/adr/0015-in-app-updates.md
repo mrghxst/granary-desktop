@@ -12,8 +12,8 @@
 ## Context
 
 - Until 0.6.1 Granary only linked to the releases page; every tester had to download and run each installer by hand.
-- Releases are public **pre-releases** (owner's decision, 2026-11-16), so GitHub's `/releases/latest/download/...`
-  URL, which skips pre-releases, cannot serve as the feed.
+- Since 2026-12-16, regular version tags publish as Latest by default. GitHub's `/releases/latest/download/...`
+  URL skips prereleases, so the app still uses separate Stable and Beta feeds.
 - The installer is not Authenticode-signed yet (docs/signing.md); the update must still be provably ours.
 - Installing replaces the running app. Playback can hold a display switched to HDR or another refresh rate that must
   be restored (ADR-0006), and a progress report that must reach the server.

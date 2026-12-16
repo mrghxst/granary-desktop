@@ -5,7 +5,9 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [2.1.0-beta.1] - 2026-12-16
+## [2.1.0] - 2026-12-16
+
+Includes all changes from 2.1.0-beta.1.
 
 ### Changed
 

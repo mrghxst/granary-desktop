@@ -1,6 +1,6 @@
 // Writes the in-app update feeds (ADR-0015): <out-file> gets the latest.json of the highest published vX.Y.Z release
 // that has one, beta.json next to it the highest including vX.Y.Z-<pre> tags (the "Include beta versions" setting).
-// GitHub pre-release status does not matter (every Granary release is one); drafts and -dev builds never count.
+// Version tags determine the channel. Drafts and -dev builds never count.
 // No release with a feed entry yet: that file is not written and installed apps simply find no update.
 // usage: node site/scripts/update-feed.mjs <owner/repo> <out-file>
 import { mkdir, writeFile } from "node:fs/promises";
