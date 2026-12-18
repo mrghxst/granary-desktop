@@ -5,6 +5,12 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-18
+
+### Changed
+
+- Video and audiobook chapters now use subtle inset marks that become clearer when you hover or scrub.
+
 ## [2.1.1] - 2026-12-16
 
 ### Fixed

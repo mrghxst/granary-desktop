@@ -718,6 +718,18 @@ component SliderKeys inherits FocusScope {
     FocusRing { shown: root.has-focus; }
 }
 
+// Leave both edges of the track intact. Increase contrast only while aiming.
+component ChapterTick inherits Rectangle {
+    in property <float> fraction;
+    in property <bool> played;
+    in property <bool> scrubbing;
+    y: 2px;
+    width: 1.5px;
+    visible: fraction > 0 && fraction < 1;
+    background: played ? #18181b.with-alpha(scrubbing ? 0.65 : 0.38)
+                       : white.with-alpha(scrubbing ? 0.72 : 0.45);
+}
+
 component SeekBar inherits SliderKeys {
     adjust(by) => { Player.skip(by * 10); }
     property <float> shown: drag.pressed ? drag-value : (Player.duration > 0 ? Player.position / Player.duration : 0);
@@ -750,10 +762,12 @@ component SeekBar inherits SliderKeys {
             border-radius: min(self.width, self.height) / 2;
             background: Theme.primary;
         }
-        for t in Player.ticks: Rectangle {
-            x: parent.width * t - 1.5px;
-            width: 3px;
-            background: t <= root.shown ? #18181b : #d8d8df;
+        for t in Player.ticks: ChapterTick {
+            fraction: t;
+            x: parent.width * self.fraction - self.width / 2;
+            height: parent.height - 4px;
+            played: t <= root.shown;
+            scrubbing: drag.has-hover || drag.pressed;
         }
     }
     if drag.has-hover || drag.pressed: Rectangle {
@@ -1573,10 +1587,12 @@ component BookSeekBar inherits SliderKeys {
         }
         // More ticks than this would only be noise.
         if Player.book-chapters.length <= 80 && Player.book-total > 0: Rectangle {
-            for c in Player.book-chapters: Rectangle {
-                x: parent.width * c.start / Player.book-total - 1px;
-                width: c.start > 0 ? 2px : 0;
-                background: c.start <= Player.book-at ? #18181b : #aaaab3;
+            for c in Player.book-chapters: ChapterTick {
+                fraction: c.start / Player.book-total;
+                x: parent.width * self.fraction - self.width / 2;
+                height: parent.height - 4px;
+                played: c.start <= Player.book-at;
+                scrubbing: drag.has-hover || drag.pressed;
             }
         }
     }
