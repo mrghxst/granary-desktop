@@ -1,24 +1,13 @@
 ---
 title: Architecture
-description: A Rust host, a React overlay and libmpv in an app-owned window.
+description: How the native Windows client connects Slint, Silo and libmpv.
 ---
 
-Granary has two parts: a Tauri 2 Rust host that handles everything that touches the network, the display or the
-player, and a React and TypeScript UI in WebView2 that only draws the screens and sends typed commands to the host.
+Granary 2 runs the library and playback controls in **Slint**. Rust handles server requests, user settings and display changes. A separate video surface lets libmpv render through Direct3D 11 while the controls fade independently.
 
-```
-┌──────────────────── Granary main window (Tauri 2) ────────────────────┐
-│  WebView2 (React UI, transparent while playing)  ← controls, library  │
-│  ─────────────────────────────────────────────────────────────────────│
-│  GranaryVideo child window  ← libmpv renders here (gpu-next, D3D11)   │
-└───────────────────────────────────────────────────────────────────────┘
-        ▲ typed Tauri commands / events (no tokens)
-┌───────┴──────────── Rust host (apps/desktop/src-tauri) ───────────────┐
-│ silo.rs / catalog.rs ── crates/silo-api ── HTTPS ──► media server     │
-│ playback/ host · controller · relay (127.0.0.1) ── crates/player      │
-│ crates/display ── HDR / refresh / DXGI luminance / restore marker     │
-└───────────────────────────────────────────────────────────────────────┘
-```
+1. The Silo client authenticates the selected profile and requests a playback plan.
+2. A local relay supplies the media to libmpv. Server credentials stay with the Rust client.
+3. The display layer records any HDR or refresh changes so it can restore the previous mode after playback or recover on the next launch.
 
 ## Decisions
 
@@ -27,9 +16,9 @@ Each larger choice is written down as an architecture decision record in
 
 | ADR | Decision |
 | --- | --- |
-| 0001 | Own React UI on the server web app's design tokens |
+| 0001 | Original React interface, superseded by 0017 |
 | 0002 | In-process libmpv via `libmpv2-sys` with a small safe layer |
-| 0003 | Video child window under a transparent WebView2 in one main window |
+| 0003 | Original WebView2 overlay, superseded by 0017 |
 | 0004 | Rust-side HTTP, tokens in Windows Credential Manager |
 | 0005 | Pinned libmpv, AGPL, NSIS per-user installer |
 | 0006 | HDR and refresh policy per monitor, restore marker |
@@ -42,6 +31,8 @@ Each larger choice is written down as an architecture decision record in
 | 0013 | Ebook and manga reader |
 | 0014 | Streaming quality, transcoding and lowering quality when buffering |
 | 0015 | In-app updates with "Restart to update" |
+| 0016 | Collected text subtitles |
+| 0017 | Native Windows interface in Slint |
 
 ## The server contract
 
@@ -53,8 +44,8 @@ the upstream file and commit it was read from. Contract tests check the client a
 
 | Path | What |
 | --- | --- |
-| `apps/desktop/src` | React UI: routes, components, player overlay, typed IPC wrappers, i18n |
-| `apps/desktop/src-tauri` | Rust host: commands, playback host/controller/relay, settings, logging |
+| `apps/native` | Slint interface, Rust host, playback controller, relay and settings |
+| `apps/desktop` | Legacy client and Windows packaging configuration |
 | `crates/player` | libmpv wrapper, option layering, state machine, seek previews |
 | `crates/display` | HDR, SDR white, refresh, DXGI luminance, restore marker |
 | `crates/silo-api` | Typed server client, sessions, credential store, events socket, mock server |

@@ -3,10 +3,14 @@ title: Browsing
 description: Home, libraries, detail pages, people and search.
 ---
 
+import { asset } from "@/lib/site";
+
 ## Home
 
 Home shows the server's own rows: a featured banner, continue watching, recently added and whatever else your server
-offers. **Edit home rows** at the bottom lets you hide, show and reorder them for your profile.
+offers. **Edit home rows** at the bottom lets you hide, show and reorder them for your profile. **Save** updates your Silo profile. **Reload from Silo** discards unsaved edits and fetches the current order without removing custom rows. Select **Explore all** to open the full list.
+
+<a href={asset("/screens/home.webp")}><img className="rounded-xl border" src={asset("/screens/home.webp")} alt="Home with Continue Watching and an Explore all link" loading="lazy" /></a>
 
 ## The sidebar
 
@@ -29,6 +33,10 @@ Every library has three tabs:
 
 Turn on **Settings → General → Quality tags on posters** to see 4K, HDR and audio badges on posters.
 
+Press Tab to reach the alphabet rail. Move with ↑ and ↓ or jump to either end with Home and End. Press Enter or Space to apply a letter, then press again to clear it.
+
+<a href={asset("/screens/library.webp")}><img className="rounded-xl border" src={asset("/screens/library.webp")} alt="Movies with Shuffle, filters, three library tabs and the alphabet rail" loading="lazy" /></a>
+
 ## Detail pages
 
 A movie or series page shows:
@@ -46,6 +54,8 @@ A movie or series page shows:
 
 If your account may edit markers, **More → Edit markers** sets the intro, recap, credits and preview times.
 
+<a href={asset("/screens/detail.webp")}><img className="rounded-xl border" src={asset("/screens/detail.webp")} alt="Movie details with audio, quality and subtitle controls" loading="lazy" /></a>
+
 ## Right-click
 
 Right-click any card to play it, start it from the beginning, mark it watched or add it to your lists.
@@ -57,5 +67,5 @@ into all, movies and series.
 
 ## Search
 
-**Search** in the sidebar searches the whole server as you type. You can narrow it to movies, shows, episodes,
+**Search** in the title bar searches the whole server as you type. You can narrow it to movies, shows, episodes,
 audiobooks, ebooks or manga; Granary remembers your choice.

@@ -16,8 +16,9 @@ You can save several servers and switch between them under **Servers** in the si
 Granary exchanges your password for a session once and never stores it. The session tokens are kept in Windows
 Credential Manager, scoped to that server's address.
 
-The Rust part of the app makes every request. The interface (WebView2) and the player (mpv) never see a token:
-artwork goes through an internal image scheme, and video through a local relay on `127.0.0.1`.
+The Rust client handles authentication and fetches artwork. For playback, a local relay on `127.0.0.1` supplies media to libmpv without handing it your server token.
+
+If profiles fail to load, choose **Try again** or return to **Servers**. Local Settings and About remain available from the server list.
 
 ## Profiles
 

@@ -3,6 +3,12 @@ title: Settings reference
 description: Every setting and its default.
 ---
 
+import { asset } from "@/lib/site";
+
+Search Settings by name, description or selected option. Matching sections stay together. Press Esc to clear the search. You can also open local Settings from the server list before signing in.
+
+<a href={asset("/screens/settings.webp")}><img className="rounded-xl border" src={asset("/screens/settings.webp")} alt="Local Settings with search and update channel selection" loading="lazy" /></a>
+
 ## General
 
 | Setting | Default | Notes |
@@ -12,6 +18,7 @@ description: Every setting and its default.
 | Quality tags on posters | Off | 4K, HDR and audio badges on poster cards. |
 | Theme music | Off | A title's theme tune, played quietly on its page; can repeat. |
 | Artwork cache | Up to 300 MB | Posters and backgrounds kept for faster browsing; Clear empties it. |
+| Update channel | Stable | Choose Beta to include prereleases. Switching back waits for a newer stable version. |
 | Download updates automatically | On | Nothing is installed until you click Restart to update. |
 
 ## Streaming quality

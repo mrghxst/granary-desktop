@@ -1,131 +1,70 @@
 <div align="center">
 
-<img src="site/public/icon.svg" width="88" height="88" alt="Granary icon">
+<img src="site/public/icon.svg" width="72" height="72" alt="">
 
 # Granary
 
-A Windows desktop app for self-hosted media servers, compatible with
-[Silo](https://github.com/Silo-Server/silo-server). It plays video through mpv, so HDR looks right on your monitor,
-and it puts every display setting it changes back when you stop.
+**A native Windows 11 player for your [Silo](https://github.com/Silo-Server/silo-server) library.**
 
-[![Platform](https://img.shields.io/badge/Windows%2011-x64-000?style=flat-square&labelColor=000)](#install)
-[![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-000?style=flat-square&labelColor=000)](LICENSE)
-[![Built with Tauri](https://img.shields.io/badge/Tauri%202-Rust%20%2B%20React-000?style=flat-square&labelColor=000)](docs/ARCHITECTURE.md)
-[![Player](https://img.shields.io/badge/libmpv-gpu--next%20%C2%B7%20D3D11-000?style=flat-square&labelColor=000)](docs/adr/0002-player-integration.md)
+Watch films in 4K HDR, listen to audiobooks and read books from your own server.
 
-[Website](https://mrghxst.github.io/granary-desktop/) ·
-[Docs](https://mrghxst.github.io/granary-desktop/docs/) ·
-[Releases](https://github.com/mrghxst/granary-desktop/releases) ·
-[Changelog](CHANGELOG.md)
+Built with Rust, Slint and libmpv. Free and open source, with no telemetry.
 
-<br>
+[**Download for Windows**](https://github.com/mrghxst/granary-desktop/releases/latest) · [Interactive tour](https://mrghxst.github.io/granary-desktop/#tour) · [Documentation](https://mrghxst.github.io/granary-desktop/docs/) · [Changelog](CHANGELOG.md)
 
-<img src="site/public/screens/detail.webp" alt="A movie page in Granary: backdrop, logo, resume button, audio and subtitle languages, cast" width="900">
+[![Granary Home showing a featured film, Continue Watching and a link to explore the full row](site/public/screens/home.webp)](site/public/screens/home.webp)
 
-</div>
-
-## Why I made it
-
-Granary started as a personal project: I use Silo at home and wanted a better way to watch on my Windows PC. In a
-browser, the web app is limited to the codecs and HDR support the browser has. It cannot change the monitor's HDR
-mode or refresh rate, and it cannot send audio to a receiver. Granary keeps the look of the web app and hands
-playback to mpv.
-
-For playback, that means:
-
-- 4K HDR10 and Dolby Vision remuxes play directly, with hardware decoding.
-- libplacebo tone-maps HDR to your monitor's real peak brightness, which Windows reports through DXGI. You can adjust
-  it per monitor, and it also works when Windows HDR is always on.
-- Switching HDR and matching the refresh rate are optional. Every change is undone when you stop, and if the app
-  crashes, at the next start.
-- It works with high refresh rates and VRR monitors.
-- Controls and the cursor fade out during playback, so nothing static stays on an OLED screen.
-- For receivers there is exclusive mode and passthrough for AC-3, E-AC-3, TrueHD, DTS and DTS-HD. Both are off by
-  default.
-
-## Features
-
-### Browsing
-
-- Home rows from the server. You can hide, show and reorder them for your profile.
-- Libraries with Recommended, Library and Collections tabs, an A to Z rail, filters, sorting and shuffle.
-- For You, Calendar, Requests and Notifications, plus Watchlist, Favorites, History and Collections.
-- Detail pages with cast and crew, box sets, extras, ratings and the language of every track.
-- A right-click menu on every card, search with type filters, and optional 4K, HDR and Atmos tags on posters.
-
-### Playback
-
-- mpv's `gpu-next` renderer on D3D11 with hardware decoding, at a rendering quality that suits your GPU.
-- A chip shows whether a title plays as Direct Play, Direct Stream or Transcoding, and why.
-- You can pick a lower quality. If a slow connection keeps buffering, Granary can lower it for you, and you can undo
-  that.
-- Seek-bar previews from the server's trickplay images, from [Seekr](https://seekr.tv) with your own API key, or from
-  frames decoded locally from the file. You choose the order.
-- Skip intro, recap and credits, chapters, next episode, a sleep timer and "Are you still watching?".
-- Track menus sorted by language, subtitle search, translation and styling, playback statistics, a mini player and
-  media keys.
-- Watch Together: start or join a Watch Party and stay in sync with the room.
-
-### Audiobooks and reading
-
-- An audiobook plays as one timeline across all its parts, with chapters, 30-second skips, speed up to 3× and a sleep
-  timer.
-- A reader for EPUB, PDF and CBZ, with page colours, text size and right-to-left reading for manga.
-- Your place is saved on the server, so your other apps pick it up.
-
-### Display and audio
-
-- HDR policy, peak brightness and black level per monitor, and a Dolby Vision switch.
-- Refresh-rate matching, skipped on VRR monitors.
-- Optional RTX and Intel Video Super Resolution, and RTX Video HDR.
-- Output device, channel layout, exclusive mode and passthrough.
-
-### Everything else
-
-- Sign-ins are stored in Windows Credential Manager. The UI never sees a token.
-- English and German, full keyboard control with shortcuts that follow your keyboard layout, and a true-black theme.
-- The artwork cache has a size limit. When the server is unreachable a banner says so, and pages reload once it is
-  back. Logs have tokens removed. If you want, you can add your own `mpv.conf`.
-- No telemetry. Updates are signed, download in the background and install only when you click Restart to update.
-
-<div align="center">
-<img src="site/public/screens/player.webp" alt="The player: Direct Play chip, seek bar and controls over the video" width="894">
-<img src="site/public/screens/home.webp" alt="Home with a featured banner and continue watching" width="440">
-<img src="site/public/screens/library.webp" alt="Library with tabs, poster tags and an A to Z rail" width="440">
-<img src="site/public/screens/series.webp" alt="A series page with seasons and episodes" width="440">
-<img src="site/public/screens/audiobook.webp" alt="The audiobook player with its chapter list" width="440">
-<img src="site/public/screens/detail-audio.webp" alt="Choosing the audio language on a movie page" width="440">
-<img src="site/public/screens/settings.webp" alt="Streaming quality and player settings" width="440">
-<br>
-<sub>The films, books and people are made up; their artwork was generated for these screenshots.</sub>
 </div>
 
 ## Install
 
-You need Windows 11 x64 with an AVX2 CPU (Intel Haswell, AMD Zen or later) and a GPU with D3D11 video decoding.
+You need **Windows 11 x64**, an AVX2 CPU, a GPU with Direct3D 11 video decoding and access to a Silo server. Granary is a client. Your server supplies the media.
 
-1. Download `Granary_<version>_x64-setup.exe` and its `.sha256` from the
-   [releases page](https://github.com/mrghxst/granary-desktop/releases) and check the hash:
+1. Get the **x64 setup EXE** and matching **.sha256** file from the [latest release](https://github.com/mrghxst/granary-desktop/releases/latest). Compare the checksum in PowerShell using the actual filename.
+
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\Granary_<version>_x64-setup.exe
+   Get-FileHash -Algorithm SHA256 .\Granary_2.1.1_x64-setup.exe
    ```
-2. Run the installer. It installs for your user only and needs no administrator rights. The build is not code-signed
-   ([`docs/signing.md`](docs/signing.md)), so SmartScreen warns you: choose More info, then Run anyway.
-3. Start Granary, add your server address and sign in.
 
-After that, Granary updates itself. New versions download in the background, are checked against Granary's signing
-key, and install when you click Restart to update (in the sidebar or on the About page). You can turn this off in
-Settings → General. Versions up to 0.6.1 have no updater, so they need the next installer once.
+2. Run the per-user installer. No administrator rights are needed. The installer is **unsigned**. Windows may warn or block installation. See [installation and signing](https://mrghxst.github.io/granary-desktop/docs/installation/).
+3. Choose **Connect to a server**, enter its address, sign in and select your profile. Use HTTPS when available. Sessions are stored in Windows Credential Manager.
 
-To uninstall, use Settings → Apps → Granary in Windows. Tick "Also delete settings and local app data" to remove settings,
-logs and the shader cache.
+**Updates** download in the background and are verified with Granary’s signing key. Select **Restart to update** when ready. Choose **Stable** or **Beta** in Settings → General, or disable automatic downloads. Local Settings and About are available before sign-in.
 
-> The Windows installer is unsigned. I use Granary with my own server, but it has not been
-> tried on many displays and receivers yet. OLED desktop monitors, VRR, Dolby Vision remuxes and bitstream passthrough
-> still need more hands-on testing; see [`MANUAL_TEST_CHECKLIST.md`](MANUAL_TEST_CHECKLIST.md).
-> [Bug reports are welcome](https://github.com/mrghxst/granary-desktop/issues). Please attach the file from About →
-> Export logs (tokens and passwords are already removed). If Windows' Smart App Control is on, it blocks unsigned apps,
-> including this one.
+To uninstall, open Windows Settings → Apps → Installed apps → Granary. Choose the data removal option if you also want to clear local settings, logs and caches.
+
+## Explore the app
+
+| [![Movies with filters, Shuffle and the alphabet rail](site/public/screens/library.webp)](site/public/screens/library.webp) | [![Movie details with audio, quality and subtitle selectors](site/public/screens/detail.webp)](site/public/screens/detail.webp) |
+| --- | --- |
+| **Browse your library** · Filter, sort, shuffle or jump to a letter. Explore full Home rows and switch between recommendations, titles and collections. | **Choose how to play** · Check the available editions, audio and subtitle tracks. Browse cast, trailers and related titles. |
+
+**Edit home rows** saves changes to your Silo profile. **Reload from Silo** discards unsaved edits and fetches your current profile order, including custom rows. Continue Watching resumes directly. Right-click for details and other actions.
+
+Find recommendations, requests, upcoming releases, notifications, favorites, watchlists and history in the sidebar. Availability follows your server and profile permissions.
+
+### Playback
+
+[![Paper Satellites playing directly with chapter markers, elapsed time and the native player controls](site/public/screens/player.webp)](site/public/screens/player.webp)
+
+- **Video** · libmpv renders through libplacebo’s `gpu-next` on Direct3D 11. Hardware decoding, HDR10 and Dolby Vision support depend on the file, GPU and display.
+- **Displays** · Adjust tone mapping per monitor, optionally switch HDR and match the refresh rate. Granary records display changes so it can restore the desktop after playback or recover on the next launch.
+- **Audio** · Choose the output device and speaker layout. Enable WASAPI exclusive mode or passthrough for compatible receivers, including TrueHD and DTS-HD.
+- **Streaming** · Inspect Direct Play, Direct Stream and transcoding decisions. Set bitrate limits or let Granary reduce quality after repeated buffering.
+- **Navigation** · Preview a seek using server trickplay, optional Seekr or local decoding. Skip intros and credits, change speed, switch episodes or use the mini player.
+- **Watch Together** · Start or join a room and keep playback in sync.
+
+| [![Filtering subtitle tracks during playback](site/public/screens/subtitles.webp)](site/public/screens/subtitles.webp) | [![General settings including automatic downloads and the update channel](site/public/screens/settings.webp)](site/public/screens/settings.webp) |
+| --- | --- |
+| **Subtitles** · Search long track lists, style captions and use server-provided downloads or translation when available. | **Preferences** · Search settings, choose English or German and switch between Midnight Cinema and True Black. |
+
+### Audiobooks and reading
+
+| [![The Quiet Orchard with its chapter selector open](site/public/screens/audiobook.webp)](site/public/screens/audiobook.webp) | [![The Last Ferry in the sepia EPUB reader](site/public/screens/book.webp)](site/public/screens/book.webp) |
+| --- | --- |
+| **Listen** · Navigate a single timeline across files. Jump between chapters, change narration speed or set a sleep timer. | **Read** · Open EPUB, PDF and CBZ titles. Adjust EPUB typography and page color or read manga right to left. |
+
+Progress syncs to your server. Select any screenshot to open it at full size. These previews use the native interface with fictional titles and original illustrations. Video stills sit behind the native controls.
 
 ## Keyboard
 
@@ -154,13 +93,18 @@ corepack enable
 pnpm install --frozen-lockfile
 ./scripts/fetch-libmpv.ps1          # pinned libmpv, SHA-256 verified, into vendor-bin/
 ./scripts/verify.ps1                # fmt, clippy -D warnings, tests, typecheck, lint, vitest, build, secret scan
-pnpm --filter desktop tauri dev     # run the app
+cargo run -p granary-native         # run the native app
 ./scripts/release-build.ps1         # NSIS installer in target/release/bundle/nsis/
 ```
 
-Debug builds include a mock server, so you can run the app without a real one. Set `GRANARY_MOCK_SERVER=1`, sign in as
-`alice` / `pw` (Kids PIN `1234`), and run `./scripts/gen-test-media.ps1` for clips you can play.
-`scripts/site-screens.mjs` takes the screenshots above from the mock.
+For the built-in demo server, set `$env:GRANARY_MOCK_SERVER = "1"` before starting a debug build. It signs in automatically. Use `1234` for the Kids profile. Generate test clips with `./scripts/gen-test-media.ps1`.
+
+To [rebuild the screenshots](https://mrghxst.github.io/granary-desktop/docs/building/#native-screenshots) on Windows, install Pillow, NumPy and FFmpeg, then run:
+
+```powershell
+py scripts/gen-mock-art.py target/site-art
+node scripts/site-screens.mjs
+```
 
 The website and docs are in [`site/`](site) (a Next.js static export with Fumadocs):
 
@@ -172,20 +116,7 @@ cd site; pnpm install; pnpm dev
 
 ## Architecture
 
-```
-┌──────────────────────── Granary main window (Slint) ─────────────────────────┐
-│  Native library and player overlay                 ← controls, menus, library │
-│  ─────────────────────────────────────────────────────────────────────────────│
-│  GranaryVideo child window  ← libmpv renders here (gpu-next, D3D11 swapchain) │
-└───────────────────────────────────────────────────────────────────────────────┘
-        ▲ commands / events (no tokens)
-┌───────┴────────────── Rust host (apps/native/src) ────────────────────────────┐
-│ silo.rs / catalog.rs ── crates/silo-api ── HTTPS ──► media server             │
-│ playback/ host · controller · relay (127.0.0.1) ── crates/player ── libmpv    │
-│ crates/display ── HDR / refresh / DXGI luminance / restore marker             │
-│ settings · redacting logs · About                                             │
-└───────────────────────────────────────────────────────────────────────────────┘
-```
+Granary 2 runs a native Slint interface. The Rust host manages authentication and routes media through a local relay to libmpv. The player renders on its own video surface with a transparent controls overlay.
 
 | Path                                 | What                                                              |
 | ------------------------------------ | ----------------------------------------------------------------- |
@@ -213,6 +144,10 @@ from a written specification under a human's supervision. The working files are 
 
 Each step had to pass `scripts/verify.ps1` before it was committed. The
 [website](https://mrghxst.github.io/granary-desktop/docs/how-it-was-built/) has more about the process.
+
+## Troubleshooting
+
+Start with the [troubleshooting guide](https://mrghxst.github.io/granary-desktop/docs/troubleshooting/). For playback issues, press **i** to inspect decoding and dropped frames. Include your GPU, display, playback mode and Granary version when [reporting a bug](https://github.com/mrghxst/granary-desktop/issues). Review exported logs for private information before sharing them. Real-world testing on OLED, VRR, Dolby Vision and receiver setups is especially helpful.
 
 ## More docs
 

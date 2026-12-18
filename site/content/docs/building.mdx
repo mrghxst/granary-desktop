@@ -20,14 +20,23 @@ corepack enable
 pnpm install --frozen-lockfile
 ./scripts/fetch-libmpv.ps1          # pinned libmpv, SHA-256 verified, into vendor-bin/
 ./scripts/verify.ps1                # fmt, clippy -D warnings, tests, typecheck, lint, vitest, build, secret scan
-pnpm --filter desktop tauri dev     # run the app
+cargo run -p granary-native           # run the app
 ./scripts/release-build.ps1         # NSIS installer in target/release/bundle/nsis/
 ```
 
 ## Without a server
 
-Debug builds include a mock server. Set `GRANARY_MOCK_SERVER=1`, sign in as `alice` / `pw`, and use `1234` as the
+Debug builds include a mock server. Set `GRANARY_MOCK_SERVER=1`. Granary signs in automatically. Use `1234` as the
 Kids PIN. To play video from the mock, first make the test clips with `./scripts/gen-test-media.ps1`.
+
+## Native screenshots
+
+With Python, Pillow, NumPy and FFmpeg installed, run these commands from the repository root on Windows. The test renders the native interface with fictional titles and original artwork. The player previews place the actual Slint overlay over an illustrated frame.
+
+```powershell
+py scripts/gen-mock-art.py target/site-art
+node scripts/site-screens.mjs
+```
 
 ## The website
 

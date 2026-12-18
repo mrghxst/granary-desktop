@@ -3,6 +3,8 @@ title: Playback
 description: The player, its controls, tracks, previews and statistics.
 ---
 
+import { asset } from "@/lib/site";
+
 ## Starting
 
 Press **Play**. A full-screen card with the title's artwork stays up until the first frame is on screen, then fades
@@ -10,6 +12,8 @@ away.
 
 The server decides how the file is delivered: Direct Play (the original file), Direct Stream (repackaged) or
 Transcoding. A chip in the player shows which one is in use; see [Streaming quality](/docs/streaming-quality).
+
+<a href={asset("/screens/player.webp")}><img className="rounded-xl border" src={asset("/screens/player.webp")} alt="Direct Play, chapter ticks and playback controls" loading="lazy" /></a>
 
 ## Controls
 
@@ -34,6 +38,10 @@ static stays on an OLED screen.
 Media keys and the Windows media overlay work too.
 
 ## Subtitles
+
+For ten or more tracks, type a language or track label into the search field. This filters tracks already available for the title.
+
+<a href={asset("/screens/subtitles.webp")}><img className="rounded-xl border" src={asset("/screens/subtitles.webp")} alt="Search field above the subtitle track list" loading="lazy" /></a>
 
 - **Find subtitles** searches the server's subtitle providers in a language and adds one. It can also have the server
   translate the subtitles you are watching.

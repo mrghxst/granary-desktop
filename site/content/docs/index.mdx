@@ -1,11 +1,10 @@
 ---
 title: Introduction
-description: A Windows desktop app for your self-hosted media server, with playback through mpv.
+description: A native Windows 11 player for your Silo library.
 ---
 
 Granary is a Windows 11 desktop app compatible with [Silo](https://github.com/Silo-Server/silo-server) media servers.
-You browse your libraries in an interface close to the server's web app, and video plays through libmpv with
-libplacebo (`gpu-next` on Direct3D 11) instead of the browser's video player.
+Browse films, series and books in a native Slint interface. Granary uses libmpv for video and audio. Bring your own Silo account and server address.
 
 <Cards>
   <Card title="Install" href="/docs/installation" description="Download, verify and run the per-user installer." />
@@ -18,7 +17,7 @@ libplacebo (`gpu-next` on Direct3D 11) instead of the browser's video player.
 
 In a browser, video is limited to the codecs and HDR support the browser has. Granary does not have that limit:
 
-- 4K HDR10 and Dolby Vision remuxes play directly, with hardware decoding.
+- Granary supports hardware decoding and Direct Play of compatible 4K HDR10 and Dolby Vision files. Results depend on your GPU, display and source.
 - HDR looks right on OLED desktop monitors, also when Windows HDR is always on. Tone mapping uses the real peak
   brightness of the monitor the player is on.
 - Playback works at high refresh rates and with VRR. The refresh rate is only changed when that helps.

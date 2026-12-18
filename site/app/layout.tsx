@@ -1,16 +1,20 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import { Provider } from "@/components/provider";
 import { asset } from "@/lib/site";
 import "./global.css";
 
-const sans = Geist({ subsets: ["latin"], variable: "--font-sans" });
-const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
+const sans = localFont({
+  src: "./jakarta.ttf",
+  variable: "--jakarta",
+  weight: "200 800",
+  display: "swap",
+});
 
-const title = "Granary · a Windows player for your self-hosted media server";
+const title = "Granary · Native Silo player for Windows 11";
 const description =
-  "Granary is a Windows 11 desktop app compatible with Silo media servers. It plays video through libmpv and libplacebo, shows HDR correctly on OLED monitors, and undoes every display change it makes.";
+  "Browse your Silo library, watch 4K HDR films, listen to audiobooks and read books in a free, open-source Windows 11 app built with Rust, Slint and libmpv.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://mrghxst.github.io"),
@@ -26,11 +30,18 @@ export const metadata: Metadata = {
   icons: { icon: asset("/icon.svg") },
 };
 
-export const viewport: Viewport = { themeColor: "#000000", colorScheme: "dark" };
+export const viewport: Viewport = {
+  themeColor: "#0d0d10",
+  colorScheme: "dark",
+};
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable} dark`} suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${sans.variable} dark`}
+      suppressHydrationWarning
+    >
       <body className="flex min-h-screen flex-col font-sans antialiased">
         <Provider>{children}</Provider>
       </body>

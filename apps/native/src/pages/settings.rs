@@ -1340,6 +1340,17 @@ pub fn wire(w: &AppWindow) {
 }
 
 #[cfg(test)]
+pub(crate) fn preview_defaults(w: &AppWindow) {
+    let p = w.global::<Prefs>();
+    let page = Page {
+        s: Some(Settings::default()),
+        ..Default::default()
+    };
+    p.set_title(p.invoke_word("settings.title".into()));
+    sync_groups(&p, settings_groups(w, &p, &page));
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

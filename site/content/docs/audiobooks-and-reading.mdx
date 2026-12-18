@@ -3,6 +3,8 @@ title: Audiobooks and reading
 description: The audiobook player and the reader for EPUB, PDF and CBZ.
 ---
 
+import { asset } from "@/lib/site";
+
 ## Audiobooks
 
 A book's page shows its author, narrator, length, chapters and the rest of its series. **Listen** opens the player.
@@ -14,7 +16,13 @@ It plays all parts of the book as one timeline with chapter marks, and has:
 Your position is saved on the server, so any other app continues where you stopped. The player opens in the window;
 it only goes full screen (`f`) when you ask for it.
 
+Open the chapter list to jump to a chapter. Select the same control again to close it.
+
+<a href={asset("/screens/audiobook.webp")}><img className="rounded-xl border" src={asset("/screens/audiobook.webp")} alt="Audiobook player showing chapter names, times and the selected chapter" loading="lazy" /></a>
+
 ## Books and manga
+
+<a href={asset("/screens/book.webp")}><img className="rounded-xl border" src={asset("/screens/book.webp")} alt="Reading an illustrated chapter in the sepia theme" loading="lazy" /></a>
 
 **Read** opens EPUB, PDF and CBZ files in the app:
 
