@@ -92,7 +92,7 @@ ffmpeg is optional and only used to make test media.
 corepack enable
 pnpm install --frozen-lockfile
 ./scripts/fetch-libmpv.ps1          # pinned libmpv, SHA-256 verified, into vendor-bin/
-./scripts/verify.ps1                # fmt, clippy -D warnings, tests, typecheck, lint, vitest, build, secret scan
+./scripts/verify.ps1                # fmt, clippy -D warnings, tests, licenses, release tags, secret scan
 cargo run -p granary-native         # run the native app
 ./scripts/release-build.ps1         # NSIS installer in target/release/bundle/nsis/
 ```
@@ -121,7 +121,7 @@ Granary 2 runs a native Slint interface. The Rust host manages authentication an
 | Path                                 | What                                                              |
 | ------------------------------------ | ----------------------------------------------------------------- |
 | [`apps/native`](apps/native)         | Granary 2 native Windows app and Slint interface                  |
-| [`apps/desktop`](apps/desktop)       | Legacy client and shared Windows installer configuration          |
+| `apps/native/windows` | Windows installer template and hooks |
 | [`crates/player`](crates/player)     | libmpv wrapper, option layering, state machine, seek previews     |
 | [`crates/display`](crates/display)   | HDR, SDR white, refresh rate, DXGI luminance, restore marker      |
 | [`crates/silo-api`](crates/silo-api) | Typed server client, credential store, events socket, mock server |

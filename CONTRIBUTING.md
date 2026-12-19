@@ -12,11 +12,10 @@ corepack enable
 pnpm install --frozen-lockfile
 ./scripts/fetch-libmpv.ps1
 ./scripts/verify.ps1
-pnpm --filter desktop tauri dev
+cargo run --locked -p granary-native
 ```
 
-You can develop without a Silo server. Set `$env:GRANARY_MOCK_SERVER = "1"` before `tauri dev`, sign in as
-`alice` / `pw`, and use Kids PIN `1234`. Run `./scripts/gen-test-media.ps1` once to get real clips to play. The mock
+You can develop without a Silo server. Set `$env:GRANARY_MOCK_SERVER = "1"` before launching the debug app. It signs in automatically. Use the Kids PIN `1234`. Run `./scripts/gen-test-media.ps1` once to get real clips to play. The mock
 works in debug builds only.
 
 Logs are in `%LOCALAPPDATA%\Granary\logs`. Raise the log detail with `$env:GRANARY_LOG = "debug"` (EnvFilter syntax).
@@ -34,14 +33,8 @@ Logs are in `%LOCALAPPDATA%\Granary\logs`. Raise the log detail with `$env:GRANA
    - The UI receives views without secrets.
    - Never log a token, password, PIN, signed URL or ticket. Test new log sites against `redact.rs`.
    - `.env.local` is never committed.
-4. **Least privilege.** A new Tauri command needs all four of these, or `ipc-contract.test.ts` fails:
-   - `#[tauri::command]` in the host;
-   - an entry in `generate_handler!` (lib.rs);
-   - an entry in `COMMANDS` (build.rs);
-   - `allow-<name>` in `capabilities/main.json`.
-
-   Do not add core or plugin permissions without an ADR.
-5. **No browser playback.** Media plays only through libmpv. `no-video.test.ts` enforces this.
+4. **Least privilege.** Validate inputs in the Rust host and keep network work off the Slint UI thread.
+5. **Native playback.** Media plays through libmpv.
 6. **Trademark.** "Silo" never appears in the app name, binary, window title, icon or installer. Only "compatible
    with Silo" is allowed, in the README and the About screen.
 7. **Licensing.**
@@ -60,10 +53,8 @@ Logs are in `%LOCALAPPDATA%\Granary\logs`. Raise the log detail with `$env:GRANA
   `#[allow(clippy::unwrap_used)] // test code`.
 - `unsafe` blocks need a `// SAFETY:` comment.
 
-**TypeScript**
-- Strict mode with `exactOptionalPropertyTypes`.
-- ESLint (typescript-eslint strict, react-hooks, jsx-a11y) with zero warnings, and Prettier.
-- Every user-visible string goes through i18next, in both `en.json` and `de.json`.
+**Slint**
+- Reuse theme tokens and shared controls. Translate new labels with `@tr` and update the German catalog.
 
 **General**
 - No `TODO` without a matching entry in `PROGRESS.md`.
@@ -74,10 +65,8 @@ Logs are in `%LOCALAPPDATA%\Granary\logs`. Raise the log detail with `$env:GRANA
 the same as CI:
 
 - libmpv pin;
-- version sync;
-- rustfmt, clippy, cargo test;
-- TypeScript typecheck, ESLint, Prettier, vitest;
-- frontend build;
+- license check and release tag tests
+- rustfmt, clippy and workspace tests
 - secret scan.
 
 Changes to playback, display or input also need a run in the real app. Where a person, real HDR panels, a receiver or
@@ -91,8 +80,5 @@ a real server are needed, add a step to [`MANUAL_TEST_CHECKLIST.md`](MANUAL_TEST
 - Run `scripts/secret-scan.ps1` before pushing. `verify.ps1` includes it.
 
 **Releases**
-- Bump the version in `apps/desktop/package.json` and the workspace `Cargo.toml`. `verify.ps1` checks that they
-  match.
-- Update `CHANGELOG.md`, then tag `vX.Y.Z`.
-- `release.yml` builds the installer, publishes it as a pre-release and feeds the in-app updater. Cutting a version is
-  the owner's decision.
+- Update the workspace version in `Cargo.toml` and refresh `Cargo.lock`. The installer reads the Cargo version.
+- Update `CHANGELOG.md`. With owner authorization, push the release tag. Stable tags publish as latest and prerelease tags as beta.

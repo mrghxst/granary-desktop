@@ -80,6 +80,6 @@ jobs:
         shell: pwsh
         run: ./scripts/fetch-libmpv.ps1
 
-      - name: Verify (fmt, clippy, tests, typecheck, lint, prettier, vitest, build, secret scan)
+      - name: Verify (fmt, clippy, tests, licenses, release tags, secret scan)
         shell: pwsh
         run: ./scripts/verify.ps1 -Install -SkipFetch

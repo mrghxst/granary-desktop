@@ -28,15 +28,12 @@ function Run([string]$Exe, [string[]]$CmdArgs) {
 $ps = (Get-Process -Id $PID).Path
 Run $ps @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'scripts/fetch-libmpv.ps1')
 if ($Install) { Run 'pnpm' @('install', '--frozen-lockfile') }
-# The native app (ADR-0017) goes into the same NSIS installer the Tauri build made (install folder, registry keys,
-# hooks and the updater's /P /R switches unchanged, so installed apps update in place). `tauri bundle` packages the
-# binary named in tauri.conf.json without building the WebView app; WebView2 is not needed any more.
+# Use the Tauri CLI solely to package the signed-update compatible NSIS installer.
 Run 'cargo' @('build', '--release', '--locked', '-p', 'granary-native')
 $release = Join-Path $root 'target\release'
 Copy-Item (Join-Path $release 'granary-native.exe') (Join-Path $release 'granary.exe') -Force
 Get-ChildItem (Join-Path $root 'target\release\bundle\nsis') -Filter '*-setup.exe*' -ErrorAction SilentlyContinue | Remove-Item -Force
-$conf = Join-Path $root 'apps\desktop\src-tauri\tauri.native.conf.json'
-Run 'pnpm' @('--filter', 'desktop', 'tauri', 'bundle', '--bundles', 'nsis', '--config', $conf)
+Run 'pnpm' @('--filter', 'granary-installer', 'tauri', 'bundle', '--bundles', 'nsis')
 
 $out = Join-Path $root 'target\release\bundle\nsis'
 $installer = Get-ChildItem $out -Filter '*-setup.exe' | Sort-Object LastWriteTime | Select-Object -Last 1

@@ -21,7 +21,7 @@ Unlike watching Silo in a browser (or a heavy WebView wrapper), Granary is a sin
 ## Operating Context
 
 - Primary surface: Native Windows 11 x64 desktop app in `apps/native` (Rust + Slint 1.19, Skia OpenGL renderer with software fallback, custom Win32 title bar with Snap Layouts, libmpv video window with transparent Slint controls overlay).
-- Secondary surfaces: Public landing page and documentation site in `site/` (Next.js + Fumadocs static export); legacy Tauri/React app in `apps/desktop` kept temporarily for bundler config and legacy tests during the 2.0 native transition.
+- Secondary surfaces: Public landing page and documentation site in `site/` (Next.js + Fumadocs static export).
 - Used on desktop monitors, high-refresh/VRR panels, OLED displays (where static chrome must fade during playback), and AV receivers.
 
 ## Capabilities and Constraints

@@ -30,7 +30,7 @@ pin bump (ADR-0005) and every change of bundled components.
 
 ## Design tokens and font
 
-- The "midnight-cinema" colour, radius and font tokens in `apps/desktop/src/styles/tokens.css` are taken from
+- The "midnight-cinema" colour, radius and font tokens in `apps/native/ui` are taken from
   `silo-server/web/src/app.css` (commit 6791aac), Copyright (c) Silo contributors, AGPL-3.0-or-later,
   https://github.com/Silo-Server/silo-server. No Silo brand assets (logo, wordmark, icons) are used.
 - Plus Jakarta Sans (variable), via `@fontsource-variable/plus-jakarta-sans` 5.3.0 — SIL Open Font License 1.1,

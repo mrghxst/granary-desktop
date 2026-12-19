@@ -377,7 +377,7 @@ fn chapter(generation: u64, index: usize, share: f64) {
             Ok(out)
         },
         move |_, r: Result<Decoded, CommandError>| match r {
-            _ if with(|b| b.render) != render => return,
+            _ if with(|b| b.render) != render => (),
             Err(e) => fail(generation, &e),
             Ok(blocks) => {
                 if with(|b| b.generation) != generation {

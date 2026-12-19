@@ -19,7 +19,7 @@ From PowerShell in the repository root:
 corepack enable
 pnpm install --frozen-lockfile
 ./scripts/fetch-libmpv.ps1          # pinned libmpv, SHA-256 verified, into vendor-bin/
-./scripts/verify.ps1                # fmt, clippy -D warnings, tests, typecheck, lint, vitest, build, secret scan
+./scripts/verify.ps1                # fmt, clippy -D warnings, tests, licenses, release tags, secret scan
 cargo run -p granary-native           # run the app
 ./scripts/release-build.ps1         # NSIS installer in target/release/bundle/nsis/
 ```

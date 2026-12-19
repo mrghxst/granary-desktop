@@ -151,6 +151,7 @@ struct Grid {
     done: bool,
     busy: bool,
     refresh_pending: bool,
+    more_pending: bool,
     items: Vec<CatalogItem>,
     columns: usize,
     lines: Option<Rc<VecModel<GridLine>>>,
@@ -308,7 +309,7 @@ fn show_controls(w: &AppWindow, g: &Grid) {
 }
 
 /// Lay the loaded items out in lines of `columns` (UI thread).
-fn layout(w: &AppWindow, g: &mut Grid, from: usize) {
+fn layout(w: &AppWindow, g: &mut Grid, from: usize, refresh_metadata: bool) {
     let cols = g.columns.max(1);
     let lines = g.lines.get_or_insert_with(|| Rc::new(VecModel::default())).clone();
     let first_line = from / cols;
@@ -339,6 +340,9 @@ fn layout(w: &AppWindow, g: &mut Grid, from: usize) {
                     && card.has_image
                     && card.id.as_str() == item.content_id
                 {
+                    if !refresh_metadata {
+                        return (card, None);
+                    }
                     let (mut updated, _) = crate::cards::card(item, false, "");
                     updated.has_image = true;
                     updated.image = card.image;
@@ -376,10 +380,14 @@ pub fn restore(anchor: Option<(String, usize)>) {
 fn fetch(w: &AppWindow) {
     let (query, first) = GRID.with(|g| {
         let mut g = g.borrow_mut();
+        if g.busy && !g.done {
+            g.more_pending = true;
+        }
         if g.busy || g.done {
             return (None, false);
         }
         g.busy = true;
+        g.more_pending = false;
         let mut q = g.query.clone();
         q.cursor = g.cursor.clone();
         q.limit = Some(PAGE);
@@ -420,7 +428,7 @@ fn fetch(w: &AppWindow) {
                             );
                         }
                         g.items.extend(page.items);
-                        layout(w, &mut g, from);
+                        layout(w, &mut g, from, false);
                         if let Some((id, limit)) = g.anchor.take() {
                             if let Some(index) = g.items[from..].iter().position(|item| item.content_id == id) {
                                 b.set_restore_index((from + index) as i32);
@@ -447,7 +455,7 @@ fn fetch(w: &AppWindow) {
                 fetch(w);
             } else {
                 crate::commands::app_ready();
-                refresh_if_pending();
+                refresh_if_pending(w);
             }
         },
     );
@@ -501,16 +509,23 @@ pub fn refresh() {
                         );
                     }
                     w.global::<Browse>().set_error("".into());
-                    layout(w, &mut g, 0);
+                    layout(w, &mut g, 0, true);
                 }),
                 Err(e) => crate::app::toast_error(&e),
             }
-            refresh_if_pending();
+            refresh_if_pending(w);
         },
     );
 }
 
-fn refresh_if_pending() {
+fn refresh_if_pending(w: &AppWindow) {
+    if GRID.with(|g| {
+        let mut g = g.borrow_mut();
+        std::mem::take(&mut g.more_pending) && !g.done
+    }) {
+        fetch(w);
+        return;
+    }
     if GRID.with(|g| std::mem::take(&mut g.borrow_mut().refresh_pending)) {
         refresh();
     }
@@ -521,6 +536,7 @@ fn restart(w: &AppWindow, query: CatalogQueryArgs) {
     GRID.with(|g| {
         let mut g = g.borrow_mut();
         g.refresh_pending = false;
+        g.more_pending = false;
         g.revision = g.revision.wrapping_add(1);
         g.query = query;
         g.cursor = None;
@@ -823,6 +839,9 @@ fn collection(w: &AppWindow, id: &str, library: &str, title: &str) {
 fn box_set(w: &AppWindow, id: &str, library: &str) {
     reset_header(w, "");
     whole(w);
+    refresh_box(id, library);
+}
+pub fn refresh_box(id: &str, library: &str) {
     let server = ctx().server();
     spawn_page(
         crate::catalog::box_set_get(ctx().state(), server, library.to_owned(), id.to_owned()),
@@ -878,10 +897,11 @@ fn whole(w: &AppWindow) {
 }
 
 fn show_items(w: &AppWindow, items: Vec<CatalogItem>) {
+    w.global::<Browse>().set_error("".into());
     GRID.with(|g| {
         let mut g = g.borrow_mut();
         g.items = items;
-        layout(w, &mut g, 0);
+        layout(w, &mut g, 0, true);
     });
     crate::commands::app_ready();
 }
@@ -890,6 +910,9 @@ fn show_items(w: &AppWindow, items: Vec<CatalogItem>) {
 fn recommendation(w: &AppWindow, kind: &str, key: &str, title: &str) {
     reset_header(w, title);
     whole(w);
+    refresh_recommendation(kind, key);
+}
+pub fn refresh_recommendation(kind: &str, key: &str) {
     let server = ctx().server();
     let key = (!key.is_empty()).then(|| key.to_owned());
     spawn_page(
@@ -979,7 +1002,7 @@ pub fn wire(w: &AppWindow) {
             let cols = cols.max(1) as usize;
             if g.columns != cols {
                 g.columns = cols;
-                layout(&w, &mut g, 0);
+                layout(&w, &mut g, 0, false);
             }
         });
     });

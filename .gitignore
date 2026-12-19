@@ -21,7 +21,10 @@ Thumbs.db
 .DS_Store
 
 # Tauri generated schemas
-apps/desktop/src-tauri/gen/
+apps/native/gen/
+# Generated leftovers from pre-2.5 worktrees
+/apps/desktop/src-tauri/gen/
+/spikes/native-ui/posters/
 
 # TypeScript incremental build info
 *.tsbuildinfo

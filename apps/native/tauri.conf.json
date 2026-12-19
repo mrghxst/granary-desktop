@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Granary",
+  "mainBinaryName": "granary",
+  "identifier": "io.github.mrghxst.granary",
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "publisher": "Granary contributors",
+    "license": "AGPL-3.0-or-later",
+    "licenseFile": "../../LICENSE",
+    "category": "Video",
+    "shortDescription": "Desktop media client",
+    "copyright": "Copyright (C) Granary contributors. Licensed under AGPL-3.0-or-later.",
+    "icon": [
+      "granary.ico"
+    ],
+    "resources": {
+      "../../vendor-bin/libmpv/libmpv-2.dll": "libmpv-2.dll",
+      "../../crates/player/mpv.conf": "mpv.conf",
+      "../../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
+      "../../THIRD_PARTY_LICENSES.txt": "THIRD_PARTY_LICENSES.txt",
+      "../../LICENSE": "LICENSE.txt"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "./windows/hooks.nsh",
+        "template": "./windows/installer.nsi",
+        "installerIcon": "./granary.ico",
+        "uninstallerIcon": "./granary.ico"
+      },
+      "webviewInstallMode": {
+        "type": "skip"
+      }
+    }
+  }
+}

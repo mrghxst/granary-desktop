@@ -1,4 +1,0 @@
-dist
-src-tauri
-node_modules
-src/lib/fixtures/buffering-quality-v1.json

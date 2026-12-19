@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run Granary's full local check suite (cargo fmt --check, clippy -D warnings, cargo test, TS typecheck, eslint, prettier, vitest, frontend build, secret scan). Use before every commit that closes a step, before every gate, and to reproduce CI locally.
+description: Run Granary's full local check suite (cargo fmt --check, clippy -D warnings, cargo test, release tag tests, licenses, secret scan). Use before every commit that closes a step, before every gate, and to reproduce CI locally.
 ---
 
 # verify
@@ -22,5 +22,4 @@ When reporting a gate, quote the command and its exit code, e.g. `scripts/verify
 
 Common fixes:
 - `rustfmt` failed → `cargo fmt --all`.
-- `prettier` failed → `pnpm --filter desktop format`.
 - `clippy` lint drift → toolchain is pinned in `rust-toolchain.toml`; fix the code, do not allow the lint globally.

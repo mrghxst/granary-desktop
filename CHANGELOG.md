@@ -5,6 +5,24 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-19
+
+### Changed
+
+- Volume and seek tracks now share the same outline, hover treatment and high-contrast style in video and audiobook players.
+- Automatic rendering uses Fast for UHD HDR on integrated GPUs when HDR output is active. Choose Balanced for sharper scaling. Explicit rendering choices and custom mpv configuration retain priority.
+- Windows packaging now lives with the native client. The archived WebView app and experiments remain available in Git history.
+
+### Fixed
+
+- Library changes refresh the loaded range without clearing the poster grid. Server event bursts are coalesced and no longer reopen a book. Discover remains interactive after switching tabs.
+- Rapid page turns, successive playback requests, stale player events and Watch Party reconnects now discard obsolete work. Settings writes run in order.
+- Quit and update wait briefly for pending saves and Watch Party cleanup. Hardware decoding changes apply at the next video.
+- Display restoration handles refused changes and Windows fallback refresh rates. Video sync factors stay within mpv's accepted range.
+- A passive same-version installer run reinstalls Granary.
+
+See the [interaction review and audit checklist](docs/impeccable-2.5.md) for measurements and verification limits.
+
 ## [2.4.0] - 2026-12-19
 
 ### Changed

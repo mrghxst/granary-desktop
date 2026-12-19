@@ -208,14 +208,19 @@ pub fn decide(
     target: Target,
     configured: &[(String, String)],
 ) -> Decision {
-    // On battery the integrated GPU can decode UHD on time but miss display deadlines
-    // during scaling and tone mapping. Keep manual choices and user mpv.conf authoritative.
-    let battery_uhd = target.on_battery
+    // Live UHD HDR playback on integrated graphics missed presentation
+    // deadlines even on AC. Leave manual profiles and user mpv.conf intact.
+    let hdr = source.dolby_vision_profile.is_some()
+        || source
+            .dynamic_range
+            .as_deref()
+            .is_some_and(|r| !r.is_empty() && !r.eq_ignore_ascii_case("sdr"));
+    let fast_uhd = (target.on_battery || (hdr && target.hdr_output))
         && player.render_quality == "auto"
         && env.gpu.uma
         && !env.user_conf
         && (source.height.unwrap_or_default() >= 2160 || source.width.unwrap_or_default() >= 3840);
-    let level = if battery_uhd {
+    let level = if fast_uhd {
         Level::Fast
     } else {
         level(&player.render_quality, env)
@@ -229,8 +234,13 @@ pub fn decide(
     }
     let mut summary = vec![(
         "render-quality".to_owned(),
-        if battery_uhd {
-            "fast (auto, integrated GPU on battery)".to_owned()
+        if fast_uhd {
+            if target.on_battery {
+                "fast (auto, integrated GPU on battery)"
+            } else {
+                "fast (auto, integrated GPU, UHD HDR)"
+            }
+            .to_owned()
         } else if player.render_quality == "auto" {
             format!(
                 "{} (auto{})",
@@ -392,6 +402,26 @@ mod tests {
         gpu.user_conf = false;
         p.render_quality = "balanced".into();
         assert!(!fast(&p, &gpu, 2160));
+    }
+
+    #[test]
+    fn uhd_hdr_auto_reduces_presentation_work_on_integrated_graphics() {
+        let source = PlaybackSource {
+            dynamic_range: Some("DOVI".into()),
+            ..sdr(2160)
+        };
+        let mut gpu = env(Vendor::Intel, true);
+        let mut p = PlayerSettings::default();
+        let fast = |p: &PlayerSettings, gpu: &Env| {
+            get(&decide(p, gpu, &source, SCREEN_1440, &configured()).options, "scale") == Some("bilinear")
+        };
+        assert!(fast(&p, &gpu));
+        assert!(!fast(&p, &env(Vendor::Nvidia, false)));
+        gpu.user_conf = true;
+        assert!(!fast(&p, &gpu));
+        gpu.user_conf = false;
+        p.render_quality = "balanced".into();
+        assert!(!fast(&p, &gpu));
     }
 
     #[test]

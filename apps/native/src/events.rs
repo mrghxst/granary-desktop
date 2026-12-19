@@ -108,6 +108,10 @@ pub fn refresh_soon(delay: Duration, interval: Duration) {
             }
             crate::pages::shell::refresh_unread();
             match crate::app::current() {
+                Some(Route::BoxSet { id, library }) => crate::pages::browse::refresh_box(&id, &library),
+                Some(Route::RecommendationSection { kind, key, .. }) => {
+                    crate::pages::browse::refresh_recommendation(&kind, &key)
+                }
                 Some(Route::Reader { .. }) | None => {}
                 Some(Route::Library { tab, .. }) if tab == "recommended" || tab == "collections" => {
                     crate::app::reload()
