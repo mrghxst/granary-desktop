@@ -172,16 +172,7 @@ pub(crate) fn order_by_settings(sections: &mut [ApiSection], rows: &[granary_sil
     }
 }
 
-pub fn reload_defaults(w: &AppWindow) {
-    crate::app::invalidate_page();
-    load_sections(w, true);
-}
-
 pub fn load(w: &AppWindow) {
-    load_sections(w, false);
-}
-
-fn load_sections(w: &AppWindow, reset: bool) {
     let p = w.global::<HomePage>();
     p.set_error("".into());
     let server = ctx().server();
@@ -198,7 +189,7 @@ fn load_sections(w: &AppWindow, reset: bool) {
         SHELVES.with(|s| s.borrow_mut().clear());
     }
     spawn_page(
-        crate::catalog::home_sections(ctx().state(), server.clone(), reset),
+        crate::catalog::home_sections(ctx().state(), server.clone()),
         move |w, r| {
             let p = w.global::<HomePage>();
             p.set_loading(false);

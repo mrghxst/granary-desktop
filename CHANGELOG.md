@@ -5,6 +5,17 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-19
+
+### Changed
+
+- Right-click a poster for a dark menu that follows the pointer on subsequent right-clicks.
+- Reload from Silo previews Home shelves in sidebar library order. Choose Save to update the profile.
+- Navigate the library grid with arrow keys and return to the selected title after opening its details.
+- Short windows use a two-column letter index. Controls respond to Windows contrast themes and text enlargement up to 115%.
+- Long audiobook chapter lists render visible rows. Keyboard seeking highlights chapter marks.
+- The website tour now fits screenshots to phones and supports centered zoom and keyboard navigation.
+
 ## [2.2.0] - 2026-12-18
 
 ### Changed

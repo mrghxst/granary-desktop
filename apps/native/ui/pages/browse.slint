@@ -4,7 +4,7 @@ import { ListView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Card, GridLine, Choice } from "../data.slint";
-import { GridRow } from "../cards.slint";
+import { GridRow, CardActions } from "../cards.slint";
 import { Nav } from "../shell.slint";
 import { LibraryTabs, Segmented } from "rows.slint";
 import { Chip, Select, Spinner, Alert, Heading, Muted, Pressable, FocusRing, Icon, Button, Badge } from "../widgets.slint";
@@ -128,6 +128,7 @@ export global Browse {
     in property <string> error;
     in property <string> empty-text;
     in property <[GridLine]> lines;
+    in-out property <int> restore-index: -1;
     // Header controls (library grid only).
     in property <bool> has-sort;
     in property <string> sort-label;
@@ -169,16 +170,21 @@ export global Browse {
 
 component LetterRail inherits FocusScope {
     // One tab stop. Moving the cursor does not trigger a server request.
+    in property <bool> compact;
     property <int> cursor: 0;
+    property <int> cols: compact ? 2 : 1;
+    changed height => { move-to(cursor); }
     function move-to(index: int) {
         cursor = clamp(index, 0, letters.length - 1);
-        let top = cursor * step;
+        let top = floor(cursor / cols) * step;
         scroll.content-y = clamp(scroll.content-y, -top, min(0px, scroll.height - top - step - 16px));
     }
     changed has-focus => { if (self.has-focus) { move-to(cursor); } }
     key-pressed(e) => {
-        if (e.text == Key.UpArrow) { move-to(cursor - 1); return accept; }
-        if (e.text == Key.DownArrow) { move-to(cursor + 1); return accept; }
+        if (e.text == Key.UpArrow) { move-to(cursor - cols); return accept; }
+        if (e.text == Key.DownArrow) { move-to(cursor + cols); return accept; }
+        if (e.text == Key.LeftArrow) { move-to(cursor - 1); return accept; }
+        if (e.text == Key.RightArrow) { move-to(cursor + 1); return accept; }
         if (e.text == Key.Home) { move-to(0); return accept; }
         if (e.text == Key.End) { move-to(letters.length - 1); return accept; }
         if (e.text == Key.Return || e.text == " ") {
@@ -188,17 +194,17 @@ component LetterRail inherits FocusScope {
         reject
     }
     property <[string]> letters: ["#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"];
-    property <length> step: min(22px, max(13px, (self.height - 16px) / 27));
-    property <length> pill-h: 27 * root.step + 16px;
-    property <length> dot: min(24px, root.step);
-    width: 36px;
-    accessible-role: list;
+    property <length> step: clamp((self.height - 16px) / ceil(27 / cols), 24px, compact ? 30px : 26px);
+    property <length> pill-h: ceil(27 / cols) * root.step + 16px;
+    property <length> dot: min(22px, root.step - 4px);
+    width: compact ? 60px : 36px;
+    accessible-role: AccessibleRole.list;
     accessible-label: @tr("Jump to letter") + " " + letters[cursor];
     // Silo-style floating pill capsule containing circular letter targets.
     capsule := Rectangle {
         x: 0;
         y: max(0px, (parent.height - root.pill-h) / 2);
-        width: 36px;
+        width: root.width;
         height: min(parent.height, root.pill-h);
         border-radius: 18px;
         background: Theme.card;
@@ -213,9 +219,9 @@ component LetterRail inherits FocusScope {
                 mouse-cursor: pointer;
                 accessible-role: button;
                 accessible-action-default => { root.move-to(i); Browse.jump(Browse.letter == l ? "" : l); }
-                x: 0;
-                width: parent.width;
-                y: 8px + i * root.step;
+                x: (i - floor(i / root.cols) * root.cols) * self.width;
+                width: root.width / root.cols;
+                y: 8px + floor(i / root.cols) * root.step;
                 height: root.step;
                 accessible-label: l;
                 accessible-checked: Browse.letter == l;
@@ -232,7 +238,7 @@ component LetterRail inherits FocusScope {
                         text: l;
                         horizontal-alignment: center;
                         vertical-alignment: center;
-                        font-size: min(11px, root.step);
+                        font-size: Theme.text-xs;
                         font-weight: Browse.letter == l ? 700 : 600;
                         color: Browse.letter == l ? Theme.primary-foreground : btn.has-hover ? Theme.foreground : Theme.muted-foreground;
                         animate color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
@@ -341,7 +347,9 @@ component Hero inherits HorizontalLayout {
 export component BrowsePage inherits Rectangle {
     // The page's side padding, as the scrolling pages use.
     property <length> pad: self.width >= 1280px ? 48px : self.width >= 1024px ? 40px : 24px;
-    property <length> grid-width: self.width - pad - (Browse.has-letters ? 60px : pad);
+    property <bool> compact-index: results.height < 676px;
+    property <length> index-space: compact-index ? 84px : 60px;
+    property <length> grid-width: self.width - pad - (Browse.has-letters ? index-space : pad);
     property <int> fit: max(2, floor((grid-width + 16px) / (Browse.card-width + 16px)));
     property <length> fitted-card: (grid-width - (fit - 1) * 16px) / fit;
     changed fit => { Browse.columns = self.fit; Browse.relayout(self.fit); }
@@ -518,12 +526,55 @@ export component BrowsePage inherits Rectangle {
                 }
             }
         }
-        Rectangle {
+        results := Rectangle {
             vertical-stretch: 1;
-            Rectangle {
+            grid := FocusScope {
                 x: 0;
                 y: 0;
                 width: root.grid-width;
+                // The cursor survives ListView recycling. Arrow keys move by title or row.
+                // During resize the requested column count changes before the model
+                // is regrouped. Use the displayed stride so the cursor never clamps
+                // against a mix of old rows and new columns.
+                property <int> columns: rows > 0 ? max(1, Browse.lines[0].cards.length) : 1;
+                property <int> rows: Browse.lines.length;
+                property <int> count: rows > 0 ? (rows - 1) * columns + Browse.lines[rows - 1].cards.length : 0;
+                property <int> cursor;
+                property <int> active-row: floor(cursor / columns);
+                property <int> active-col: cursor - active-row * columns;
+                property <Card> current: Browse.lines[active-row].cards[active-col];
+                property <int> restore: Browse.restore-index;
+                accessible-role: AccessibleRole.list;
+                accessible-label: count > 0 ? current.title + " " + current.subtitle : Browse.title;
+                focus-on-click: false;
+                function reveal() {
+                    if (rows > 0 && list.content-height > 0px) {
+                        let stride = list.content-height / rows;
+                        let top = active-row * stride;
+                        list.content-y = -clamp(-list.content-y, max(0px, top + min(stride, list.visible-height) - list.visible-height), top);
+                    }
+                }
+                changed restore => {
+                    if (restore >= 0 && restore < count) {
+                        cursor = restore;
+                        self.focus();
+                        reveal();
+                        Browse.restore-index = -1;
+                    }
+                }
+                changed has-focus => { if (self.has-focus) { reveal(); } }
+                changed count => { cursor = clamp(cursor, 0, max(0, count - 1)); }
+                key-pressed(e) => {
+                    if (count == 0) { return reject; }
+                    if (e.text == Key.Return || e.text == " ") { CardActions.open(current); return accept; }
+                    let delta = e.text == Key.LeftArrow ? -1 : e.text == Key.RightArrow ? 1
+                        : e.text == Key.UpArrow ? -columns : e.text == Key.DownArrow ? columns : 0;
+                    if (delta == 0) { return reject; }
+                    cursor = clamp(cursor + delta, 0, count - 1);
+                    self.focus();
+                    reveal();
+                    return accept;
+                }
                 height: parent.height;
                 if Browse.loading && Browse.lines.length == 0: Spinner {
                     x: (parent.width - self.width) / 2;
@@ -538,7 +589,7 @@ export component BrowsePage inherits Rectangle {
                     vertical-scrollbar-policy: always-off;
                     horizontal-scrollbar-policy: always-off;
                     // shortcut: "near the end" is the last 1.5 screens; enough for a 60-card page at 4K.
-                    changed content-height => { self.check-page(); }
+                    changed content-height => { if (grid.has-focus) { grid.reveal(); } self.check-page(); }
                     changed visible-height => { self.check-page(); }
                     changed content-y => { self.check-page(); }
                     function check-page() {
@@ -546,7 +597,9 @@ export component BrowsePage inherits Rectangle {
                             Browse.more();
                         }
                     }
-                    for line in Browse.lines: GridRow {
+                    for line[i] in Browse.lines: GridRow {
+                        highlight: grid.has-focus && grid.active-row == i ? grid.active-col : -1;
+                        focused(j) => { grid.cursor = i * grid.columns + j; grid.reveal(); }
                         line: line;
                         card-width: root.fitted-card;
                     }
@@ -558,7 +611,7 @@ export component BrowsePage inherits Rectangle {
                 }
                 // Use the window gutter for a large hit target around a quiet thumb.
                 if list.content-height > list.visible-height + 1px: rail := Rectangle {
-                    x: parent.width + (Browse.has-letters ? 48px : root.pad - 12px);
+                    x: parent.width + (Browse.has-letters ? root.index-space - 12px : root.pad - 12px);
                     y: 0;
                     width: 12px;
                     height: parent.height;
@@ -595,6 +648,7 @@ export component BrowsePage inherits Rectangle {
             }
             // Keep the index at a fixed inset from the window edge.
             if Browse.has-letters: LetterRail {
+                compact: root.compact-index;
                 x: parent.width + root.pad - self.width - 14px;
                 y: 0;
                 height: max(0px, parent.height - 12px);

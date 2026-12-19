@@ -145,6 +145,7 @@ impl Filters {
 #[derive(Default)]
 struct Grid {
     revision: u64,
+    anchor: Option<(String, usize)>,
     query: CatalogQueryArgs,
     cursor: Option<String>,
     done: bool,
@@ -353,6 +354,21 @@ fn layout(w: &AppWindow, g: &mut Grid, from: usize) {
     w.global::<Browse>().set_lines(ModelRc::from(lines));
 }
 
+/// Never page past the previously loaded range to find a moved or removed title.
+pub fn anchor(id: &str) -> Option<(String, usize)> {
+    GRID.with(|g| {
+        let g = g.borrow();
+        g.items
+            .iter()
+            .any(|item| item.content_id == id)
+            .then(|| (id.to_owned(), g.items.len()))
+    })
+}
+
+pub fn restore(anchor: Option<(String, usize)>) {
+    GRID.with(|g| g.borrow_mut().anchor = anchor);
+}
+
 fn fetch(w: &AppWindow) {
     let (query, first) = GRID.with(|g| {
         let mut g = g.borrow_mut();
@@ -401,6 +417,13 @@ fn fetch(w: &AppWindow) {
                         }
                         g.items.extend(page.items);
                         layout(w, &mut g, from);
+                        if let Some((id, limit)) = g.anchor.take() {
+                            if let Some(index) = g.items[from..].iter().position(|item| item.content_id == id) {
+                                b.set_restore_index((from + index) as i32);
+                            } else if !g.done && g.items.len() < limit {
+                                g.anchor = Some((id, limit));
+                            }
+                        }
                     }
                     Err(e) => {
                         g.done = true;
@@ -416,7 +439,11 @@ fn fetch(w: &AppWindow) {
                     }
                 }
             });
-            crate::commands::app_ready();
+            if GRID.with(|g| g.borrow().anchor.is_some() && !g.borrow().done) {
+                fetch(w);
+            } else {
+                crate::commands::app_ready();
+            }
         },
     );
 }
@@ -430,10 +457,12 @@ fn restart(w: &AppWindow, query: CatalogQueryArgs) {
         g.cursor = None;
         g.done = false;
         g.busy = false;
+        g.anchor = None;
         g.items.clear();
         g.lines = None;
     });
     let b = w.global::<Browse>();
+    b.set_restore_index(-1);
     b.set_lines(ModelRc::default());
     b.set_loading_more(false);
     fetch(w);
@@ -765,10 +794,12 @@ fn box_set(w: &AppWindow, id: &str, library: &str) {
 fn whole(w: &AppWindow) {
     let b = w.global::<Browse>();
     b.set_loading(true);
+    b.set_restore_index(-1);
     b.set_lines(ModelRc::default());
     GRID.with(|g| {
         let mut g = g.borrow_mut();
         g.query = CatalogQueryArgs::default();
+        g.anchor = None;
         g.items.clear();
         g.lines = None;
         g.cursor = None;

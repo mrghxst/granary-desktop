@@ -61,7 +61,9 @@ fn render() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/screens");
     std::fs::create_dir_all(&dir).unwrap();
     ui.show().unwrap();
-    for (width, height) in [(960, 600), (1440, 900)] {
+    for (width, height) in [(800, 500), (960, 600), (1440, 900)] {
+        ui.global::<Theme>()
+            .set_text_scale(if width == 800 { 1.15 } else { 1. });
         ui.window().set_size(slint::PhysicalSize::new(width, height));
         for page in [
             "library-grid",
@@ -166,8 +168,106 @@ fn render() {
             .unwrap();
         }
     }
+    // Restore a virtual row, cross three page seams, and activate the same title
+    // after the grid reflows. The fixture grows in the same 60-item pages as Silo.
+    nav.set_page("library-grid".into());
+    nav.set_library_tab("library".into());
+    grid.set_has_letters(true);
+    let _ = ui.window().take_snapshot().unwrap();
+    let opened = Rc::new(std::cell::RefCell::new(String::new()));
+    let seen = opened.clone();
+    ui.global::<CardActions>()
+        .on_open(move |card| *seen.borrow_mut() = card.id.to_string());
+    let key = |code: slint::platform::Key| {
+        use slint::platform::WindowEvent;
+        let text: slint::SharedString = code.into();
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        ui.window().dispatch_event(WindowEvent::KeyReleased { text });
+    };
+    let populate = |count: usize| {
+        let cards: Vec<_> = (0..count)
+            .map(|i| Card {
+                id: i.to_string().into(),
+                title: format!("Film {i}").into(),
+                ..Default::default()
+            })
+            .collect();
+        grid.set_lines(slint::ModelRc::new(slint::VecModel::from(
+            cards
+                .chunks(grid.get_columns().max(1) as usize)
+                .map(|chunk| GridLine {
+                    cards: slint::ModelRc::new(slint::VecModel::from(chunk.to_vec())),
+                })
+                .collect::<Vec<_>>(),
+        )));
+        let _ = ui.window().take_snapshot().unwrap();
+    };
+    populate(60);
+    let menu = ui.global::<CardActions>();
+    let right_click = |x, y| {
+        use slint::platform::{PointerEventButton, WindowEvent};
+        let position = slint::LogicalPosition::new(x, y);
+        let button = PointerEventButton::Right;
+        ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+        ui.window()
+            .dispatch_event(WindowEvent::PointerPressed { position, button });
+        ui.window()
+            .dispatch_event(WindowEvent::PointerReleased { position, button });
+    };
+    right_click(340., 300.);
+    assert!(menu.get_menu_open());
+    assert_eq!(menu.get_target().id.as_str(), "0");
+    // The winit event filter closes before dispatch of the next right press.
+    menu.set_menu_open(false);
+    right_click(545., 345.);
+    assert!(menu.get_menu_open());
+    assert_ne!(menu.get_target().id.as_str(), "0");
+    let mut target = menu.get_target();
+    target.can_play = true;
+    target.can_from_start = true;
+    target.can_watched = true;
+    target.can_dismiss = true;
+    menu.set_target(target);
+    slint::platform::update_timers_and_animations();
+    let pixels = ui.window().take_snapshot().unwrap();
+    image::save_buffer(
+        dir.join("poster-menu.png"),
+        pixels.as_bytes(),
+        pixels.width(),
+        pixels.height(),
+        image::ColorType::Rgba8,
+    )
+    .unwrap();
+    key(slint::platform::Key::Escape);
+    assert!(!menu.get_menu_open());
+
+    grid.set_restore_index(59);
+    slint::platform::update_timers_and_animations();
+    let _ = ui.window().take_snapshot().unwrap();
+    for end in [120, 180, 240] {
+        populate(end);
+        for _ in 0..60 {
+            key(slint::platform::Key::RightArrow);
+        }
+        key(slint::platform::Key::Return);
+        assert_eq!(*opened.borrow(), (end - 1).to_string());
+    }
+    ui.window().set_size(slint::PhysicalSize::new(960, 600));
+    let _ = ui.window().take_snapshot().unwrap();
+    populate(1000);
+    key(slint::platform::Key::Return);
+    assert_eq!(*opened.borrow(), "239");
+    grid.set_restore_index(998);
+    slint::platform::update_timers_and_animations();
+    let _ = ui.window().take_snapshot().unwrap();
+    key(slint::platform::Key::RightArrow);
+    key(slint::platform::Key::Return);
+    assert_eq!(*opened.borrow(), "999");
     nav.set_signed_in(false);
     ui.window().set_size(slint::PhysicalSize::new(960, 600));
+    ui.global::<Theme>().set_high_contrast(true);
+    ui.global::<Theme>().set_text_scale(1.15);
     ui.global::<Connect>().set_loading(false);
     ui.global::<Connect>().set_error_code("tls_untrusted".into());
     for page in ["servers", "profiles", "settings", "about"] {
@@ -235,7 +335,10 @@ fn render() {
     )
     .unwrap();
     player.set_launching(false);
-    for width in [960, 1440] {
+    for width in [800, 960, 1440] {
+        video
+            .global::<Theme>()
+            .set_text_scale(if width == 800 { 1.15 } else { 1. });
         video.window().set_size(slint::PhysicalSize::new(width, width * 9 / 16));
         let pixels = video.window().take_snapshot().unwrap();
         image::save_buffer(
@@ -282,7 +385,10 @@ fn render() {
             })
             .collect::<Vec<_>>(),
     )));
-    for width in [960, 1440] {
+    for width in [800, 960, 1440] {
+        video
+            .global::<Theme>()
+            .set_text_scale(if width == 800 { 1.15 } else { 1. });
         video.window().set_size(slint::PhysicalSize::new(width, width * 9 / 16));
         for menu in ["chapters", "speed", "sleep"] {
             player.set_book_list_open(menu == "chapters");
@@ -296,6 +402,43 @@ fn render() {
                 image::ColorType::Rgba8,
             )
             .unwrap();
+        }
+    }
+    // Exercise a long book near its end. Include layout and paint, exclude PNG encoding.
+    for count in [20, 500] {
+        player.set_menu("".into());
+        player.set_book_current(count - 3);
+        player.set_book_total(count as f32 * 360.);
+        player.set_book_at((count - 3) as f32 * 360.);
+        player.set_book_chapters(slint::ModelRc::new(slint::VecModel::from(
+            (0..count)
+                .map(|i| BookMark {
+                    title: format!(
+                        "Chapter {} · The ascent beyond the mountains and across the ocean",
+                        i + 1
+                    )
+                    .into(),
+                    start: i as f32 * 360.,
+                })
+                .collect::<Vec<_>>(),
+        )));
+        for run in 0..5 {
+            player.set_book_list_open(false);
+            video.window().take_snapshot().unwrap();
+            let start = std::time::Instant::now();
+            player.set_book_list_open(true);
+            let pixels = video.window().take_snapshot().unwrap();
+            eprintln!("{count} chapters opened in {:?}", start.elapsed());
+            if run == 0 {
+                image::save_buffer(
+                    dir.join(format!("long-book-{count}.png")),
+                    pixels.as_bytes(),
+                    pixels.width(),
+                    pixels.height(),
+                    image::ColorType::Rgba8,
+                )
+                .unwrap();
+            }
         }
     }
     video.hide().unwrap();

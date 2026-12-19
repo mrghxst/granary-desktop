@@ -183,19 +183,14 @@ impl PlayRequest {
     }
 }
 
-pub async fn home_sections(
-    state: State<'_, SiloState>,
-    server_id: String,
-    require_layout: bool,
-) -> CmdResult<Vec<Section>> {
+pub async fn home_sections(state: State<'_, SiloState>, server_id: String) -> CmdResult<Vec<Section>> {
     state
         .with_session(&server_id, |s| async move {
             let (sections, layout) = tokio::join!(s.home_sections(), s.home_layout());
             let mut sections = sections?;
-            match layout {
-                Ok(rows) => crate::pages::home::order_by_settings(&mut sections, &rows),
-                Err(e) if require_layout => return Err(e),
-                Err(_) => {} // Older servers may only support the Home feed.
+            // Older servers may only support the Home feed.
+            if let Ok(rows) = layout {
+                crate::pages::home::order_by_settings(&mut sections, &rows);
             }
             Ok(sections)
         })

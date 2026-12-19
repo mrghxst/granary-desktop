@@ -6,6 +6,14 @@ import { Icon, Pressable, FocusRing, IconButton, Bar } from "widgets.slint";
 
 // What a card can do; the Rust side runs it.
 export global CardActions {
+    in-out property <bool> menu-open;
+    in-out property <Point> anchor;
+    in-out property <Card> target;
+    public function present(item: Card, at: Point) {
+        target = item;
+        anchor = at;
+        menu-open = true;
+    }
     callback open(Card);
     callback play(Card, bool /* from start */);
     callback set-watched(Card, bool);
@@ -35,9 +43,101 @@ component TagPill inherits Rectangle {
     }
 }
 
+component PosterCommand inherits Pressable {
+    in property <image> glyph;
+    height: 38px;
+    Rectangle {
+        border-radius: Theme.radius-sm;
+        background: root.pressed ? Theme.surface-raised : root.hovered || root.has-focus ? Theme.surface-hover : transparent;
+        animate background { duration: Theme.pace; }
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 12px;
+            Icon {
+                y: (parent.height - self.height) / 2;
+                source: root.glyph;
+                tint: root.hovered || root.has-focus ? Theme.foreground : Theme.muted-foreground;
+                size: 17px;
+            }
+            Text {
+                text: root.label;
+                font-size: Theme.text-sm;
+                font-weight: 550;
+                color: Theme.foreground;
+                vertical-alignment: center;
+            }
+        }
+        FocusRing { shown: root.has-focus; target-width: parent.width; target-height: parent.height; }
+    }
+}
+
+// One menu in window coordinates, independent of virtualized card lifetimes.
+export component PosterMenu inherits FocusScope {
+    visible: CardActions.menu-open;
+    property <Card> item: CardActions.target;
+    changed visible => { if (self.visible) { self.focus(); } }
+    key-pressed(e) => {
+        if (e.text == Key.Escape) { CardActions.menu-open = false; return accept; }
+        reject
+    }
+    TouchArea { clicked => { CardActions.menu-open = false; } }
+    panel := Rectangle {
+        x: clamp(CardActions.anchor.x, 8px, root.width - self.width - 8px);
+        y: clamp(CardActions.anchor.y, 44px, root.height - self.height - 8px);
+        width: max(218px, commands.preferred-width);
+        height: commands.preferred-height;
+        background: Theme.popover;
+        border-color: Theme.border-strong;
+        border-width: 1px;
+        border-radius: Theme.radius;
+        drop-shadow-blur: 22px;
+        drop-shadow-offset-y: 6px;
+        drop-shadow-color: black.with-alpha(0.42);
+        accessible-role: groupbox;
+        accessible-label: root.item.title;
+        TouchArea { }
+        commands := VerticalLayout {
+            padding: 7px;
+            spacing: 2px;
+            if root.item.can-play: PosterCommand {
+                glyph: Icons.play;
+                label: @tr("Play");
+                clicked => { CardActions.menu-open = false; CardActions.play(root.item, false); }
+            }
+            if root.item.can-from-start: PosterCommand {
+                glyph: Icons.rotate-ccw;
+                label: @tr("Play from the beginning");
+                clicked => { CardActions.menu-open = false; CardActions.play(root.item, true); }
+            }
+            if root.item.can-watched: PosterCommand {
+                glyph: Icons.check;
+                label: @tr("Mark as watched");
+                clicked => { CardActions.menu-open = false; CardActions.set-watched(root.item, true); }
+            }
+            if root.item.can-unwatched: PosterCommand {
+                glyph: Icons.eye-off;
+                label: @tr("Mark as unwatched");
+                clicked => { CardActions.menu-open = false; CardActions.set-watched(root.item, false); }
+            }
+            if root.item.can-dismiss: PosterCommand {
+                glyph: Icons.minus;
+                label: root.item.surface == "next_up" ? @tr("Remove from Next Up") : @tr("Remove from Continue Watching");
+                clicked => { CardActions.menu-open = false; CardActions.dismiss(root.item); }
+            }
+            PosterCommand {
+                glyph: Icons.info;
+                label: @tr("Details");
+                clicked => { CardActions.menu-open = false; CardActions.open(root.item); }
+            }
+        }
+    }
+}
+
 export component PosterCard inherits Pressable {
     // Keep the tab target alive even when its artwork and menu have not been built.
     in property <bool> materialized: true;
+    in property <bool> highlighted;
     label: card.subtitle != "" ? card.title + ", " + card.subtitle : card.title;
     clicked => {
         if (card.wide && card.can-play && card.play-id != "" && card.kind != "trailer" && card.kind != "extra") {
@@ -54,38 +154,19 @@ export component PosterCard inherits Pressable {
     height: root.art-height + (card.author != "" ? 70px : 52px);
     property <length> art-height: card.wide ? card-width * 9 / 16 : card.square ? card-width : card-width * 3 / 2;
 
-    if root.materialized || root.has-focus: ContextMenuArea {
+    right-clicked(p) => {
+        CardActions.present(card, { x: root.absolute-position.x + p.x, y: root.absolute-position.y + p.y });
+    }
+    if root.materialized || root.has-focus: Rectangle {
         // Retain the layout footprint while skipping off-screen art, badges and hover effects.
         visible: root.has-focus || (root.absolute-position.x + root.width >= -64px && root.absolute-position.x <= WindowBounds.width + 64px
             && root.absolute-position.y + root.height >= -96px && root.absolute-position.y <= WindowBounds.height + 96px);
-        Menu {
-            if card.can-play: MenuItem {
-                title: @tr("Play");
-                activated => { CardActions.play(card, false); }
-            }
-            if card.can-from-start: MenuItem {
-                title: @tr("Play from the beginning");
-                activated => { CardActions.play(card, true); }
-            }
-            if card.can-watched: MenuItem {
-                title: @tr("Mark as watched");
-                activated => { CardActions.set-watched(card, true); }
-            }
-            if card.can-unwatched: MenuItem {
-                title: @tr("Mark as unwatched");
-                activated => { CardActions.set-watched(card, false); }
-            }
-            if card.can-dismiss: MenuItem {
-                title: card.surface == "next_up" ? @tr("Remove from Next Up") : @tr("Remove from Continue Watching");
-                activated => { CardActions.dismiss(card); }
-            }
-            MenuItem {
-                title: @tr("Details");
-                activated => { CardActions.open(card); }
-            }
-        }
-
         press := TouchArea {
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                    root.right-clicked({ x: self.mouse-x, y: self.mouse-y });
+                }
+            }
             mouse-cursor: pointer;
             clicked => { root.clicked(); }
 
@@ -211,7 +292,7 @@ export component PosterCard inherits Pressable {
                 y: art.y - 3px;
                 width: art.width + 6px;
                 height: art.height + 6px;
-                shown: root.has-focus;
+                shown: root.has-focus || root.highlighted;
                 radius: Theme.radius;
             }
             caption := VerticalLayout {
@@ -380,11 +461,15 @@ export component MediaRow inherits VerticalLayout {
 // One line of a poster grid; the page lays out as many lines as needed (ListView virtualises them).
 export component GridRow inherits HorizontalLayout {
     in property <GridLine> line;
+    in property <int> highlight: -1;
+    callback focused(int);
     in property <length> card-width: 160px;
     spacing: 16px;
     alignment: start;
     padding-bottom: 24px;
-    for c in line.cards: PosterCard {
+    for c[i] in line.cards: PosterCard {
+        highlighted: root.highlight == i;
+        changed has-focus => { if (self.has-focus) { root.focused(i); } }
         card: c;
         card-width: root.card-width;
     }

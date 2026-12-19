@@ -836,8 +836,8 @@ msgid "Your password is never stored; Granary keeps only the server's session to
 msgstr "Dein Passwort wird nie gespeichert; Granary behält nur das Sitzungstoken des Servers in der Windows-Anmeldeinformationsverwaltung."
 
 #: apps/native/ui/pages/home.slint
-msgid "Save changes to your Silo profile, or reload its current order and discard unsaved edits."
-msgstr "Speichere Änderungen im Silo-Profil oder lade dessen aktuelle Reihenfolge und verwirf ungespeicherte Änderungen."
+msgid "Reload from Silo arranges library rows in sidebar order and discards unsaved edits. Save applies this layout to your profile."
+msgstr "„Von Silo neu laden“ ordnet Bibliothekszeilen wie in der Seitenleiste und verwirft ungespeicherte Änderungen. Speichern übernimmt das Layout ins Profil."
 
 msgid "Search settings"
 msgstr "Einstellungen durchsuchen"

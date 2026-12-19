@@ -65,17 +65,7 @@ pub fn refresh_libraries() {
         crate::silo::libraries_list(app, ctx().state(), server),
         |w, r| match r {
             Ok(libs) => {
-                let rows: Vec<NavEntry> = libs
-                    .iter()
-                    .map(|l| NavEntry {
-                        id: l.id.clone().into(),
-                        label: l.name.clone().into(),
-                        icon: icon(&l.kind),
-                        badge: 0,
-                    })
-                    .collect();
-                super::library::remember_libraries(&libs);
-                w.global::<Nav>().set_libraries(ModelRc::new(VecModel::from(rows)));
+                apply_libraries(w, &libs);
             }
             Err(e) => {
                 crate::app::reauth(&e);
@@ -104,4 +94,18 @@ pub fn leave() {
     crate::shim::async_runtime::spawn(async {
         let _ = crate::playback::events::events_disconnect(ctx().state()).await;
     });
+}
+
+pub(super) fn apply_libraries(w: &crate::AppWindow, libs: &[crate::silo::LibraryView]) {
+    let rows: Vec<NavEntry> = libs
+        .iter()
+        .map(|l| NavEntry {
+            id: l.id.clone().into(),
+            label: l.name.clone().into(),
+            icon: icon(&l.kind),
+            badge: 0,
+        })
+        .collect();
+    super::library::remember_libraries(libs);
+    w.global::<Nav>().set_libraries(ModelRc::new(VecModel::from(rows)));
 }

@@ -39,7 +39,7 @@ To uninstall, open Windows Settings → Apps → Installed apps → Granary. Cho
 | --- | --- |
 | **Browse your library** · Filter, sort, shuffle or jump to a letter. Explore full Home rows and switch between recommendations, titles and collections. | **Choose how to play** · Check the available editions, audio and subtitle tracks. Browse cast, trailers and related titles. |
 
-**Edit home rows** saves changes to your Silo profile. **Reload from Silo** discards unsaved edits and fetches your current profile order, including custom rows. Continue Watching resumes directly. Right-click for details and other actions.
+**Edit home rows** saves changes to your Silo profile. **Reload from Silo** discards unsaved edits and previews library rows in sidebar order. Custom rows keep their slots. Choose **Save** to apply the order to your Silo profile. Continue Watching resumes directly. Right-click for details and other actions.
 
 Find recommendations, requests, upcoming releases, notifications, favorites, watchlists and history in the sidebar. Availability follows your server and profile permissions.
 

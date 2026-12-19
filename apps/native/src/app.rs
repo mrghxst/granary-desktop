@@ -168,6 +168,13 @@ pub fn reauth(e: &crate::silo::CommandError) -> bool {
 
 // ---------------------------------------------------------------- navigation
 
+fn apply_accessibility(w: &AppWindow) {
+    let theme = w.global::<crate::Theme>();
+    theme.set_text_scale(crate::window::text_scale());
+    theme.set_high_contrast(crate::window::high_contrast());
+    theme.set_reduce_motion(crate::window::reduced_motion());
+}
+
 fn scroll_now(w: &AppWindow) -> f32 {
     -w.global::<PageScroll>().get_y()
 }
@@ -179,6 +186,7 @@ fn show(w: &AppWindow, route: &Route, scroll: f32) {
         crate::theme_music::stop(false);
     }
     let nav = w.global::<Nav>();
+    w.global::<crate::CardActions>().set_menu_open(false);
     nav.set_page(route.page().into());
     nav.set_section(route.section().into());
     let signed_in = !matches!(
@@ -249,9 +257,17 @@ pub fn navigate_reset(route: Route) {
 
 pub fn back() {
     on_ui(|w| {
+        let previous = current();
         let entry = ctx().history.lock().ok().and_then(|mut h| h.back());
         if let Some(e) = entry {
+            let anchor = match previous {
+                Some(Route::Item { id }) if matches!(e.route.page(), "library-grid" | "explore") => {
+                    crate::pages::browse::anchor(&id)
+                }
+                _ => None,
+            };
             show(w, &e.route, e.scroll);
+            crate::pages::browse::restore(anchor);
         }
     });
 }
@@ -404,8 +420,7 @@ pub fn run(version: String, libmpv: crate::commands::LibmpvStatus) -> Result<(),
 
     let settings = async_runtime::block_on(app.state::<crate::settings::SettingsStore>().get());
     crate::pages::settings::apply(&win, &settings);
-    win.global::<crate::Theme>()
-        .set_reduce_motion(crate::window::reduced_motion());
+    apply_accessibility(&win);
 
     crate::pages::wire(&win);
     win.show()?;
@@ -479,6 +494,30 @@ fn attach(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let main = hwnd_of(win.window()).ok_or("main window handle")?;
     crate::window::attach_main(main);
+    // Drop the old menu *before* hit testing a new right press, so the same
+    // event reaches the next poster even when the old panel covered it.
+    use slint::winit_030::{
+        EventResult, WinitWindowAccessor,
+        winit::event::{ElementState, MouseButton, WindowEvent},
+    };
+    let menu_window = win.as_weak();
+    win.window().on_winit_window_event(move |_, event| {
+        if matches!(
+            event,
+            WindowEvent::Focused(false)
+                | WindowEvent::Resized(_)
+                | WindowEvent::MouseWheel { .. }
+                | WindowEvent::MouseInput {
+                    state: ElementState::Pressed,
+                    button: MouseButton::Right,
+                    ..
+                }
+        ) && let Some(w) = menu_window.upgrade()
+        {
+            w.global::<crate::CardActions>().set_menu_open(false);
+        }
+        EventResult::Propagate
+    });
     if let Some(p) = crate::winstate::load() {
         crate::window::apply_placement(p.x, p.y, p.width, p.height, p.maximized);
     }
@@ -514,9 +553,10 @@ fn attach(
                     let nav = w.global::<Nav>();
                     nav.set_maximized(crate::window::is_maximized());
                     nav.set_fullscreen(crate::window::is_fullscreen());
-                    w.global::<crate::Theme>()
-                        .set_reduce_motion(crate::window::reduced_motion());
-                    crate::player::sync_theme(&w);
+                    if crate::window::preferences_changed() {
+                        apply_accessibility(&w);
+                        crate::player::sync_theme(&w);
+                    }
                     ctx()
                         .scale
                         .store(w.window().scale_factor().to_bits(), Ordering::Relaxed);

@@ -11,6 +11,7 @@ export global WindowBounds {
 }
 
 export global Theme {
+    in-out property <bool> high-contrast: false;
     in-out property <bool> true-black: false;
     // Windows "Animation effects" off: no motion anywhere.
     in-out property <bool> reduce-motion: false;
@@ -19,23 +20,26 @@ export global Theme {
     out property <color> foreground: #ededf0;
     out property <color> card: true-black ? #111114 : #1c1c20;
     out property <color> popover: true-black ? #0e0e11 : #1a1a1f;
+    out property <color> player-panel: popover.with-alpha(0.99);
+    out property <color> player-caption: high-contrast ? #dedee6 : #b9b9c2;
+    out property <color> player-track: #16161ac9;
     out property <color> primary: #ededf0;
     out property <color> primary-foreground: true-black ? #000000 : #141417;
     out property <color> secondary: true-black ? #19191e : #232328;
     out property <color> muted: true-black ? #19191e : #232328;
-    out property <color> muted-foreground: #a4a4ae;
-    out property <color> subtle-foreground: #9696a2;
-    out property <color> border: true-black ? #34343d : #3a3a44;
-    out property <color> border-subtle: true-black ? #191920 : #222229;
-    out property <color> border-strong: true-black ? #51515d : #5b5b68;
-    out property <color> ring: #ededf0;
+    out property <color> muted-foreground: high-contrast ? #dedee6 : #a4a4ae;
+    out property <color> subtle-foreground: high-contrast ? #dedee6 : #9696a2;
+    out property <color> border: high-contrast ? #adadb9 : true-black ? #34343d : #3a3a44;
+    out property <color> border-subtle: high-contrast ? #adadb9 : true-black ? #191920 : #222229;
+    out property <color> border-strong: high-contrast ? #adadb9 : true-black ? #51515d : #5b5b68;
+    out property <color> ring: high-contrast ? #ffe07a : #ededf0;
     out property <color> destructive: #cd323a;
     out property <color> sidebar: true-black ? #000000 : #0f0f12;
     out property <color> surface: true-black ? #111114 : #1c1c20;
     out property <color> surface-hover: true-black ? #202027 : #26262d;
     out property <color> surface-raised: true-black ? #292932 : #2e2e36;
     // The wordmark: grey on grey, just visible.
-    out property <color> wordmark: #91919d;
+    out property <color> wordmark: high-contrast ? #dedee6 : #91919d;
     // The Windows close-button hover red.
     out property <color> caption-close: #c42b1c;
     // A favourite heart and the rating star.
@@ -55,11 +59,12 @@ export global Theme {
     // Silo's exact transition pace (160ms) across every button, pill, card, tab and menu item.
     out property <duration> pace: reduce-motion ? 0ms : 160ms;
 
-    out property <length> text-xs: 12px;
-    out property <length> text-sm: 13.5px;
-    out property <length> text-base: 14.5px;
-    out property <length> text-lg: 18px;
-    out property <length> text-xl: 20px;
+    in-out property <float> text-scale: 1;
+    out property <length> text-xs: 12px * text-scale;
+    out property <length> text-sm: 13.5px * text-scale;
+    out property <length> text-base: 14.5px * text-scale;
+    out property <length> text-lg: 18px * text-scale;
+    out property <length> text-xl: 20px * text-scale;
     out property <length> text-2xl: 24px;
     out property <length> text-3xl: 30px;
     out property <length> text-5xl: 44px;

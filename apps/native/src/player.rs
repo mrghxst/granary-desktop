@@ -185,11 +185,15 @@ fn settings() -> crate::settings::Settings {
 
 pub fn sync_theme(main: &AppWindow) {
     let theme = main.global::<crate::Theme>();
+    let scale = theme.get_text_scale();
+    let contrast = theme.get_high_contrast();
     let (black, reduced) = (theme.get_true_black(), theme.get_reduce_motion());
     on_player(move |w| {
         let t = w.global::<crate::Theme>();
         t.set_true_black(black);
         t.set_reduce_motion(reduced);
+        t.set_text_scale(scale);
+        t.set_high_contrast(contrast);
     });
 }
 

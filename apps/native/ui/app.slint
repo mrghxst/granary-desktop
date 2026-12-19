@@ -6,7 +6,7 @@ import { Icons } from "icons.slint";
 import { Errors } from "errors.slint";
 import { Card, Section, GridLine, NavEntry, Choice, Person, Fact, EpisodeRow } from "data.slint";
 import { ChoiceSearch, Icon, Button, IconButton, Spinner } from "widgets.slint";
-import { CardActions } from "cards.slint";
+import { CardActions, PosterMenu } from "cards.slint";
 import { Nav, TitleBar, Sidebar } from "shell.slint";
 import { HomePage, Home, EditRow } from "pages/home.slint";
 import { Browse, BrowsePage, FilterControl, Strings } from "pages/browse.slint";
@@ -228,6 +228,7 @@ export component AppWindow inherits Window {
                     font-weight: 600;
                 }
             }
+            PosterMenu { width: parent.width; height: parent.height; }
             if Toast.shown: Rectangle {
                 x: (parent.width - self.width) / 2;
                 y: parent.height - self.height - 28px;

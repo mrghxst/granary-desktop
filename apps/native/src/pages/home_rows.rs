@@ -54,45 +54,113 @@ pub fn wire(w: &AppWindow) {
             write(crate::catalog::home_rows_save(ctx().state(), ctx().server(), o));
         }
     });
-    p.on_edit_reset(|| {
-        // The server profile is the source of truth. DELETE would erase the user's
-        // web layout, including their custom shelves and positions.
-        close();
-        super::home::forget_cache();
-        crate::app::on_ui(|w| {
-            w.global::<crate::PageScroll>().set_y(0.0);
-            super::home::reload_defaults(w);
-        });
-    });
+    p.on_edit_reset(|| load(true));
+}
+
+/// Fill only library slots. Profile-built shelves and unrelated server rows keep
+/// their places. The original rows stay untouched for the Save comparison.
+fn library_order(rows: &[HomeRowSetting], libs: &[crate::silo::LibraryView]) -> Vec<String> {
+    let mut order: Vec<_> = rows.iter().map(|row| row.id.clone()).collect();
+    let mut slots = Vec::new();
+    let mut shelves = Vec::new();
+    for (slot, row) in rows.iter().enumerate() {
+        if row.is_custom {
+            continue;
+        }
+        let config = row.config.as_ref().unwrap_or(&serde_json::Value::Null);
+        let listening = row.id == "default-continue-listening" || config["continue_type"] == "listening";
+        let id = config
+            .get("generated_library_id")
+            .filter(|v| !v.is_null())
+            .or_else(|| config.get("filter_library_id").filter(|v| !v.is_null()))
+            .or_else(|| match config.get("library_ids")?.as_array()?.as_slice() {
+                [id] => Some(id),
+                _ => None,
+            });
+        let title = if row.default_title.is_empty() {
+            &row.title
+        } else {
+            &row.default_title
+        };
+        let name = [
+            "Recently Added in ",
+            "Recently Released in ",
+            "Recently Released Episodes in ",
+        ]
+        .iter()
+        .find_map(|prefix| title.strip_prefix(prefix));
+        let rank = if listening {
+            libs.iter()
+                .position(|lib| matches!(lib.kind.as_str(), "audiobooks" | "audiobook"))
+        } else if let Some(id) = id {
+            let key = id.as_str().map(str::to_owned).unwrap_or_else(|| id.to_string());
+            libs.iter().position(|lib| lib.id == key)
+        } else {
+            name.and_then(|name| libs.iter().position(|lib| lib.name == name))
+        };
+        if let Some(rank) = rank {
+            slots.push(slot);
+            shelves.push((rank, !listening, row.id.clone()));
+        }
+    }
+    shelves.sort_by_key(|(rank, regular, _)| (*rank, *regular));
+    for (slot, (_, _, id)) in slots.into_iter().zip(shelves) {
+        order[slot] = id;
+    }
+    order
 }
 
 pub fn open() {
     EDIT.with(|e| *e.borrow_mut() = Edit::default());
-    crate::app::on_ui(|w| {
+    load(false);
+}
+
+fn load(reset: bool) {
+    crate::app::on_ui(move |w| {
         let p = w.global::<HomePage>();
         p.set_editing(true);
-        p.set_edit_loading(true);
-        p.set_edit_busy(false);
+        p.set_edit_loading(!reset);
+        p.set_edit_busy(reset);
         p.set_edit_error("".into());
-        p.set_edit_list(ModelRc::default());
-    });
-    spawn_page(crate::catalog::home_rows(ctx().state(), ctx().server()), |w, r| {
-        let p = w.global::<HomePage>();
-        p.set_edit_loading(false);
-        match r {
-            Ok(mut page) => {
-                page.rows.sort_by_key(|r| r.position);
-                EDIT.with(|e| {
-                    let mut e = e.borrow_mut();
-                    e.order = page.rows.iter().map(|r| r.id.clone()).collect();
-                    e.hidden = page.rows.iter().filter(|r| r.hidden).map(|r| r.id.clone()).collect();
-                    e.page = Some(page);
-                });
-                show();
-            }
-            Err(e) => p.set_edit_error(error_text(w, &e)),
+        if !reset {
+            p.set_edit_list(ModelRc::default());
         }
     });
+    let server = ctx().server();
+    spawn_page(
+        async move {
+            let page = crate::catalog::home_rows(ctx().state(), server.clone()).await?;
+            let libs = if reset {
+                Some(crate::silo::libraries_list(ctx().app.clone(), ctx().state(), server).await?)
+            } else {
+                None
+            };
+            Ok((page, libs))
+        },
+        |w, r| {
+            let p = w.global::<HomePage>();
+            p.set_edit_loading(false);
+            p.set_edit_busy(false);
+            match r {
+                Ok((mut page, libs)) => {
+                    page.rows.sort_by_key(|r| r.position);
+                    EDIT.with(|e| {
+                        let mut e = e.borrow_mut();
+                        e.order = if let Some(libs) = libs {
+                            super::shell::apply_libraries(w, &libs);
+                            library_order(&page.rows, &libs)
+                        } else {
+                            page.rows.iter().map(|r| r.id.clone()).collect()
+                        };
+                        e.hidden = page.rows.iter().filter(|r| r.hidden).map(|r| r.id.clone()).collect();
+                        e.page = Some(page);
+                    });
+                    show();
+                }
+                Err(e) => p.set_edit_error(error_text(w, &e)),
+            }
+        },
+    );
 }
 
 fn close() {
@@ -267,6 +335,59 @@ mod tests {
             is_custom: custom,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn reload_groups_generated_rows_in_sidebar_order_before_save() {
+        let libs = [
+            ("4", "Movies - segmnt", "movies"),
+            ("5", "TV - segmnt", "tv"),
+            ("1", "Movies", "movies"),
+            ("2", "TV Shows", "tv"),
+            ("3", "Audiobooks", "audiobooks"),
+        ]
+        .map(|(id, name, kind)| crate::silo::LibraryView {
+            id: id.into(),
+            name: name.into(),
+            kind: kind.into(),
+        });
+        let shelf = |id: &str, config| HomeRowSetting {
+            config: Some(config),
+            ..row(id, false)
+        };
+        let rows = [
+            row("gems", false),
+            shelf("movies", serde_json::json!({"filter_library_id":1})),
+            shelf("tv", serde_json::json!({"generated_library_id":"2"})),
+            HomeRowSetting {
+                is_custom: true,
+                ..shelf("mine", serde_json::json!({"library_ids":[3]}))
+            },
+            shelf("listening", serde_json::json!({"continue_type":"listening"})),
+            shelf("books", serde_json::json!({"filter_library_id":3})),
+            shelf("new", serde_json::json!({"generated_library_id":4})),
+            shelf("new-release", serde_json::json!({"library_ids":[4]})),
+            row("Recently Added in TV - segmnt", false),
+        ];
+        let order = library_order(&rows, &libs);
+        assert_eq!(
+            order,
+            [
+                "gems",
+                "new",
+                "new-release",
+                "mine",
+                "Recently Added in TV - segmnt",
+                "movies",
+                "tv",
+                "listening",
+                "books"
+            ]
+        );
+        let writes = build_overrides(&rows, &[], &order, &HashSet::from(["books".into()]), new_id);
+        assert_eq!(writes[1].section_id, "new");
+        assert_eq!(writes[1].position, Some(1));
+        assert!(writes[8].hidden);
     }
 
     #[test]

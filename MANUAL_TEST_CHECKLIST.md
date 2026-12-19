@@ -159,6 +159,24 @@ so you can confirm they are back afterwards. Run on AC power: Windows will not e
       without a mouse; every focused control has a visible focus ring; "Skip to content" appears on the first Tab.
 - [ ] Screen reader (Narrator, Win+Ctrl+Enter): page headings, buttons in the player bar and the settings toggles are
       announced with their labels in the chosen language (English/German).
+- [ ] In a library of at least 240 titles, use arrows to pass three 60-title boundaries. Resize across a column
+      change, open a title and press Back. Check the same title is visible and Enter opens it again.
+- [ ] At 960×600, move through both columns of the letter index. End reaches Z and Home reaches #.
+      Only Enter or Space applies a keyboard selection. Check that Narrator announces the letter once.
+- [ ] Change Windows text size, contrast theme and animation effects with Granary open. Check the library,
+      offline warning, subtitle search and both players. Use Tab to focus the seek bar over a bright scene.
+- [ ] Open a long audiobook near the end. Verify the current chapter is visible, the last row is reachable
+      and choosing it seeks correctly. Reopen and close the list without changing playback.
+
+## Website tour
+- [ ] At 320, 390, 768, 990 and 1366 CSS pixels, open each screenshot and check all four edges are visible.
+      Zoom, pan with touch or arrow keys, then change screenshots. The next image should fit again.
+- [ ] On Home press Right, then Enter. Library should stay focused and selected. Enlarge the image,
+      tab through the controls and press Escape. Focus should return to the preview.
+- [ ] With caching disabled, only the first hero scene should load initially. Switch scenes quickly on a
+      throttled connection and verify the last chosen artwork appears without a blank frame.
+
+## Playback performance
 - [ ] Cold start on the target PC: start Granary from the Start menu 3 times; the start screen is usable in under
       ~2 s each time (`ready cold_start_ms=` in the log, About → Show recent log).
 - [ ] Time to first frame against your real server (installed release build): play a 1080p SDR and a 4K HDR title

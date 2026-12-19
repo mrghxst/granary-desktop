@@ -164,6 +164,58 @@ pub fn reduced_motion() -> bool {
     ok && !enabled.as_bool()
 }
 
+// Avoid querying system preferences on every move or resize.
+static PREFERENCES_CHANGED: AtomicBool = AtomicBool::new(true);
+
+pub fn preferences_changed() -> bool {
+    PREFERENCES_CHANGED.swap(false, SeqCst)
+}
+
+pub fn high_contrast() -> bool {
+    use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
+    let mut state = HIGHCONTRASTW {
+        cbSize: std::mem::size_of::<HIGHCONTRASTW>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: the initialized struct and its size match SPI_GETHIGHCONTRAST.
+    let ok = unsafe {
+        SystemParametersInfoW(
+            SPI_GETHIGHCONTRAST,
+            state.cbSize,
+            Some((&mut state as *mut HIGHCONTRASTW).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+        .is_ok()
+    };
+    ok && state.dwFlags.contains(HCF_HIGHCONTRASTON)
+}
+
+/// Windows Accessibility > Text size, separate from monitor DPI. Bound enlargement
+/// in compact controls until the full range fits at the minimum window size.
+pub fn text_scale() -> f32 {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+    use windows::core::w;
+    let mut value = 100u32;
+    let mut size = 4u32;
+    // SAFETY: DWORD-only read into a four-byte output buffer.
+    let result = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!(r"Software\Microsoft\Accessibility"),
+            w!("TextScaleFactor"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&mut value as *mut u32).cast()),
+            Some(&mut size),
+        )
+    };
+    if result.is_ok() {
+        (value as f32 / 100.).clamp(1., 1.15)
+    } else {
+        1.
+    }
+}
+
 /// Apply saved outer placement after `WM_NCCALCSIZE` is installed so the window keeps its exact size across runs.
 pub fn apply_placement(x: i32, y: i32, width: u32, height: u32, maximized: bool) {
     let h = main_hwnd();
@@ -383,7 +435,8 @@ unsafe extern "system" fn main_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _
                 }
             }
         }
-        WM_SETTINGCHANGE => {
+        WM_SETTINGCHANGE | WM_THEMECHANGED => {
+            PREFERENCES_CHANGED.store(true, SeqCst);
             changed();
         }
         _ => {}
