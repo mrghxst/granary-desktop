@@ -5,7 +5,7 @@ use crate::app::ctx;
 use crate::seekr::SeekrTrack;
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 type Pixels = SharedPixelBuffer<Rgba8Pixel>;
@@ -28,8 +28,19 @@ thread_local! {
     static LIVE: RefCell<Live> = RefCell::new(Live::default());
 }
 
+/// Cap on decoded Seekr sprite sheets kept in RAM for the current title.
+const MAX_SHEETS: usize = 8;
 /// Decoded Seekr sheets of the playing title, shared with the decode tasks.
-static SHEETS: Mutex<Option<HashMap<String, Arc<image::RgbaImage>>>> = Mutex::new(None);
+static SHEETS: Mutex<Vec<(String, Arc<image::RgbaImage>)>> = Mutex::new(Vec::new());
+/// Bumped whenever the active title changes or resets so late fetches never populate stale sheets.
+static SHEET_GEN: AtomicU64 = AtomicU64::new(0);
+
+fn clear_sheets() {
+    SHEET_GEN.fetch_add(1, Ordering::SeqCst);
+    if let Ok(mut s) = SHEETS.lock() {
+        s.clear();
+    }
+}
 
 /// Show `pixels` for request `seq`, unless a newer position was asked for meanwhile.
 fn show(seq: u64, pixels: Pixels) {
@@ -74,20 +85,32 @@ fn seekr_cue(track: &SeekrTrack, seconds: f64) -> Option<&crate::seekr::SeekrCue
 /// The Seekr tile for `seconds`, its sheet fetched once per title.
 async fn seekr_tile(track: &SeekrTrack, seconds: f64) -> Option<image::RgbaImage> {
     let cue = seekr_cue(track, seconds).cloned()?;
-    let cached = SHEETS.lock().ok().and_then(|s| s.as_ref()?.get(&cue.url).cloned());
+    let epoch = SHEET_GEN.load(Ordering::SeqCst);
+    let cached = SHEETS
+        .lock()
+        .ok()
+        .and_then(|s| s.iter().find(|(u, _)| u == &cue.url).map(|(_, img)| Arc::clone(img)));
     let sheet = match cached {
         Some(s) => s,
         None => {
             let data = crate::seekr::serve_sheet(&ctx().app, &cue.url).await.ok()?;
             let img = Arc::new(image::load_from_memory(&data.bytes).ok()?.to_rgba8());
-            if let Ok(mut s) = SHEETS.lock() {
-                s.get_or_insert_with(HashMap::new)
-                    .insert(cue.url.clone(), Arc::clone(&img));
+            if SHEET_GEN.load(Ordering::SeqCst) == epoch
+                && let Ok(mut s) = SHEETS.lock()
+                && !s.iter().any(|(u, _)| u == &cue.url)
+            {
+                if s.len() >= MAX_SHEETS {
+                    s.remove(0);
+                }
+                s.push((cue.url.clone(), Arc::clone(&img)));
             }
             img
         }
     };
-    let fits = cue.x + cue.w <= sheet.width() && cue.y + cue.h <= sheet.height() && cue.w > 0 && cue.h > 0;
+    let fits = cue.w > 0
+        && cue.h > 0
+        && cue.x.checked_add(cue.w).is_some_and(|x| x <= sheet.width())
+        && cue.y.checked_add(cue.h).is_some_and(|y| y <= sheet.height());
     fits.then(|| image::imageops::crop_imm(&*sheet, cue.x, cue.y, cue.w, cue.h).to_image())
 }
 
@@ -187,9 +210,7 @@ pub fn ambient(position: f64, on: bool) {
 /// Forget the previous title's previews.
 pub fn reset() {
     LIVE.with(|l| *l.borrow_mut() = Live::default());
-    if let Ok(mut s) = SHEETS.lock() {
-        *s = None;
-    }
+    clear_sheets();
     AMBIENT.with(|a| a.set(None));
     crate::player::with_global(|p| {
         p.set_has_preview(false);
@@ -213,6 +234,7 @@ pub fn want(seconds: f64, duration: f64) {
     let (seq, seekr, ask_seekr) = LIVE.with(|l| {
         let mut l = l.borrow_mut();
         if l.item != item {
+            clear_sheets();
             *l = Live {
                 item: item.clone(),
                 ..Live::default()

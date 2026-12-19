@@ -273,18 +273,6 @@ pub fn drag_main() {
         let _ = SendMessageW(main_hwnd(), WM_SYSCOMMAND, Some(WPARAM(0xF012)), Some(LPARAM(0)));
     }
 }
-/// Bring the window back (second launch, notification click).
-pub fn show_and_focus() {
-    let h = main_hwnd();
-    // SAFETY: our own window.
-    unsafe {
-        if IsIconic(h).as_bool() {
-            let _ = ShowWindow(h, SW_RESTORE);
-        }
-        let _ = ShowWindow(h, SW_SHOW);
-        let _ = SetForegroundWindow(h);
-    }
-}
 
 /// Borderless fullscreen on the window's monitor (UI thread). The style and placement come back on leave.
 pub fn set_fullscreen(on: bool) {

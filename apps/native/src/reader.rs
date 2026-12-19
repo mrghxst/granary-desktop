@@ -336,7 +336,14 @@ impl Flow {
     fn walk(&mut self, n: Node) {
         for c in n.children() {
             if c.is_text() {
-                self.line.push_str(c.text().unwrap_or_default());
+                let text = c.text().unwrap_or_default();
+                if self.kind == Kind::Pre {
+                    self.line.push_str(text);
+                } else {
+                    for ch in text.chars() {
+                        self.line.push(if matches!(ch, '\n' | '\r') { ' ' } else { ch });
+                    }
+                }
                 continue;
             }
             if !c.is_element() {
@@ -521,14 +528,18 @@ mod tests {
         assert_eq!((toc[1].path.as_str(), toc[1].depth), ("OEBPS/text/one.xhtml#b", 1));
 
         let ch = r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>x</title><style>p{}</style></head><body>
-            <h1>One</h1><p>First   <em>line</em><br/>second</p><script>evil()</script>
+            <h1>One</h1><p>First
+            <em>line</em><br/>second
+            part</p><pre>code
+line 2</pre><script>evil()</script>
             <div><img src="../images/cover.jpg" alt=" Cover "/></div><ul><li>a</li></ul><hr/><blockquote><p>q</p></blockquote></body></html>"#;
         let blocks = chapter_blocks(ch, "OEBPS/text/one.xhtml").unwrap();
         assert_eq!(
             blocks,
             vec![
                 Block::Heading(1, "One".into()),
-                Block::Para("First line\nsecond".into()),
+                Block::Para("First line\nsecond part".into()),
+                Block::Pre("code\nline 2".into()),
                 Block::Image("OEBPS/images/cover.jpg".into(), "Cover".into()),
                 Block::Item("a".into()),
                 Block::Rule,

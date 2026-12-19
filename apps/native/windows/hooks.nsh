@@ -1,6 +1,6 @@
 ; Granary NSIS hooks (ADR-0005). Tauri's "Delete the application data" checkbox in the uninstaller removes
 ; %APPDATA% and %LOCALAPPDATA% folders named after the bundle identifier (WebView2 data, window state). Granary keeps
-; its own data under the product name (apps/desktop/src-tauri/src/paths.rs), so remove that too when the user asked for
+; its own data under the product name (apps/native/src/paths.rs), so remove that too when the user asked for
 ; it. A silent uninstall (/S) leaves the box unticked and keeps all user data.
 ; The per-user install directory is also %LOCALAPPDATA%\Granary: the uninstaller has already deleted the program files
 ; it installed, and only the folders below are user data. The display restore marker (display-restore.json) is kept on

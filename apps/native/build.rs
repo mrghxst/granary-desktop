@@ -18,7 +18,10 @@ fn main() {
     println!("cargo:rerun-if-changed=granary.rc");
     println!("cargo:rerun-if-changed=granary.manifest");
     println!("cargo:rerun-if-changed=granary.ico");
-    let _ = embed_resource::compile("granary.rc", embed_resource::NONE);
+    if let Err(e) = embed_resource::compile("granary.rc", embed_resource::NONE).manifest_required() {
+        println!("cargo:warning=embed_resource failed: {e}");
+        std::process::exit(1);
+    }
 
     let dll = manifest.join("../../vendor-bin/libmpv/libmpv-2.dll");
     println!("cargo:rerun-if-changed={}", dll.display());

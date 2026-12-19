@@ -31,8 +31,15 @@ fn ws_error(e: tungstenite::Error) -> ApiError {
             problem: None,
             retry_after: None,
         },
-        tungstenite::Error::Io(e) => ApiError::Unreachable(e.to_string()),
-        other => ApiError::Unreachable(other.to_string()),
+        other => {
+            if let Some(kind) = crate::error::tls_problem(&other) {
+                return ApiError::Tls {
+                    kind,
+                    message: crate::error::error_chain(&other),
+                };
+            }
+            ApiError::Unreachable(crate::error::error_chain(&other))
+        }
     }
 }
 

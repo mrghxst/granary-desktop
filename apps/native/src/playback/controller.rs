@@ -337,16 +337,19 @@ async fn download_subtitle(url: String) -> Option<Arc<[u8]>> {
                 .ok()
         })
         .as_ref()?;
-    let res = client.get(&url).send().await.ok()?.error_for_status().ok()?;
+    let mut res = client.get(&url).send().await.ok()?.error_for_status().ok()?;
     if res.content_length().is_some_and(|n| n > SIDECAR_MAX) {
         return None;
     }
-    let bytes = res.bytes().await.ok()?;
-    if bytes.len() as u64 > SIDECAR_MAX {
-        return None;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = res.chunk().await.ok()? {
+        if (bytes.len() + chunk.len()) as u64 > SIDECAR_MAX {
+            return None;
+        }
+        bytes.extend_from_slice(&chunk);
     }
     tracing::debug!(bytes = bytes.len(), "sidecar subtitle downloaded ahead");
-    Some(Arc::from(&bytes[..]))
+    Some(Arc::from(bytes))
 }
 
 /// Lower-case hex, for mpv's `hex://` in-memory stream.
@@ -599,7 +602,21 @@ impl Controller {
         self.reloads = 0;
         // Until mpv reports playback, the position to resume from (and to report) is the requested start.
         self.last_source_position = start_seconds.max(0.0);
-        self.load_plan()
+        if let Err(e) = self.load_plan() {
+            if !self.server_ended && !self.session_id.is_empty() {
+                let stop = PlaybackStopBody {
+                    installation_id: self.installation_id.clone(),
+                    stop_id: self.stop_id.get_or_insert_with(mint_id).clone(),
+                    sequence: None,
+                    position: None,
+                    is_paused: None,
+                };
+                self.server_ended = true;
+                tokio::spawn(deliver_stop(Arc::clone(&self.session), self.session_id.clone(), stop));
+            }
+            return Err(e);
+        }
+        Ok(())
     }
 
     /// Display and audio output for this source, decided before the first frame (HDR switched on, refresh set,
@@ -745,10 +762,6 @@ impl Controller {
     /// only (a transcode's timeline is produced on demand and seeking it would start server work).
     pub fn preview_url(&self) -> Option<&str> {
         (self.plan.is_direct() && !self.stopped && !self.stream_url.is_empty()).then_some(self.stream_url.as_str())
-    }
-
-    pub fn stream_url(&self) -> &str {
-        &self.stream_url
     }
 
     pub fn timeline(&self) -> &Timeline {

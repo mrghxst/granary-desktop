@@ -156,7 +156,7 @@ impl ApiError {
 }
 
 /// `source()` chain joined with `: `; URLs are stripped by reqwest's `without_url` at the call sites.
-fn error_chain(e: &(dyn std::error::Error + 'static)) -> String {
+pub(crate) fn error_chain(e: &(dyn std::error::Error + 'static)) -> String {
     let mut out = e.to_string();
     let mut cur = e.source();
     while let Some(s) = cur {
@@ -169,7 +169,7 @@ fn error_chain(e: &(dyn std::error::Error + 'static)) -> String {
 
 /// Find a `rustls::Error` in the chain. tokio-rustls wraps it in an `io::Error`, which hyper-util wraps in another one;
 /// `io::Error::source()` skips the wrapped payload, so `io::Error::get_ref` is searched as well.
-fn tls_problem(e: &(dyn std::error::Error + 'static)) -> Option<TlsProblem> {
+pub(crate) fn tls_problem(e: &(dyn std::error::Error + 'static)) -> Option<TlsProblem> {
     find_rustls(e, 0).map(classify_rustls)
 }
 

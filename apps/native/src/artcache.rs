@@ -31,7 +31,8 @@ pub const KEEP_FOR: Duration = Duration::from_secs(30 * 24 * 3600);
 pub const REVALIDATE: Duration = Duration::from_secs(7 * 24 * 3600);
 /// Single images larger than this are served but not cached.
 const MAX_ENTRY: usize = 8 * 1024 * 1024;
-const MAGIC: &[u8; 4] = b"GRA1";
+const MAGIC_V1: &[u8; 4] = b"GRA1";
+const MAGIC_V2: &[u8; 4] = b"GRA2";
 const KEEP_FILE: &str = "keep.txt";
 /// At most this many kept names are remembered.
 const MAX_KEEP: usize = 5000;
@@ -73,8 +74,10 @@ pub fn cache_key(server_id: &str, reference: &str) -> String {
     let mut params: Vec<&str> = query
         .split('&')
         .filter(|p| {
-            let name = p.split('=').next().unwrap_or_default();
-            !p.is_empty() && !matches!(name, "exp" | "expires" | "sig" | "signature" | "token")
+            let name = p.split('=').next().unwrap_or_default().to_ascii_lowercase();
+            !p.is_empty()
+                && !matches!(name.as_str(), "exp" | "expires" | "sig" | "signature" | "token")
+                && !name.starts_with("x-amz-")
         })
         .collect();
     params.sort_unstable();
@@ -151,12 +154,17 @@ impl MemCache {
 fn stored_key(path: &Path) -> Option<String> {
     use std::io::Read;
     let mut f = fs::File::open(path).ok()?;
-    let mut head = [0u8; 6];
-    f.read_exact(&mut head).ok()?;
-    if &head[..4] != MAGIC {
+    let mut magic = [0u8; 4];
+    f.read_exact(&mut magic).ok()?;
+    if &magic == MAGIC_V2 {
+        let mut ts = [0u8; 8];
+        f.read_exact(&mut ts).ok()?;
+    } else if &magic != MAGIC_V1 {
         return None;
     }
-    let mut key = vec![0u8; usize::from(u16::from_le_bytes([head[4], head[5]]))];
+    let mut len = [0u8; 2];
+    f.read_exact(&mut len).ok()?;
+    let mut key = vec![0u8; usize::from(u16::from_le_bytes(len))];
     f.read_exact(&mut key).ok()?;
     String::from_utf8(key).ok()
 }
@@ -174,11 +182,16 @@ fn file_name(key: &str) -> String {
     )
 }
 
-fn encode(key: &str, content_type: &str, bytes: &[u8]) -> Option<Vec<u8>> {
+fn encode(key: &str, content_type: &str, bytes: &[u8], stored: SystemTime) -> Option<Vec<u8>> {
     let k = u16::try_from(key.len()).ok()?;
     let c = u8::try_from(content_type.len()).ok()?;
-    let mut out = Vec::with_capacity(bytes.len() + key.len() + content_type.len() + 7);
-    out.extend_from_slice(MAGIC);
+    let stored_secs = stored
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let mut out = Vec::with_capacity(bytes.len() + key.len() + content_type.len() + 15);
+    out.extend_from_slice(MAGIC_V2);
+    out.extend_from_slice(&stored_secs.to_le_bytes());
     out.extend_from_slice(&k.to_le_bytes());
     out.extend_from_slice(key.as_bytes());
     out.push(c);
@@ -187,9 +200,15 @@ fn encode(key: &str, content_type: &str, bytes: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// `(content type, image bytes)` when the file holds `key`.
-fn decode(key: &str, data: &[u8]) -> Option<(String, Vec<u8>)> {
-    let rest = data.strip_prefix(MAGIC)?;
+/// `(content type, image bytes, optional header stored time)` when the file holds `key`.
+fn decode(key: &str, data: &[u8]) -> Option<(String, Vec<u8>, Option<SystemTime>)> {
+    let (stored, rest) = if let Some(rest) = data.strip_prefix(MAGIC_V2) {
+        let (ts, rest) = rest.split_at_checked(8)?;
+        let secs = u64::from_le_bytes(ts.try_into().ok()?);
+        (SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(secs)), rest)
+    } else {
+        (None, data.strip_prefix(MAGIC_V1)?)
+    };
     let (len, rest) = rest.split_at_checked(2)?;
     let klen = usize::from(u16::from_le_bytes([len[0], len[1]]));
     let (stored_key, rest) = rest.split_at_checked(klen)?;
@@ -198,7 +217,7 @@ fn decode(key: &str, data: &[u8]) -> Option<(String, Vec<u8>)> {
     }
     let (&clen, rest) = rest.split_first()?;
     let (ctype, bytes) = rest.split_at_checked(usize::from(clen))?;
-    Some((String::from_utf8(ctype.to_vec()).ok()?, bytes.to_vec()))
+    Some((String::from_utf8(ctype.to_vec()).ok()?, bytes.to_vec(), stored))
 }
 
 impl Index {
@@ -336,12 +355,13 @@ impl ArtCache {
     pub fn get(&self, dir: &Path, key: &str) -> Option<Cached> {
         let name = file_name(key);
         let mut idx = self.index(dir);
-        let stored = idx.entries.get(&name)?.stored;
+        let indexed_stored = idx.entries.get(&name)?.stored;
         let path = idx.dir.join(&name);
-        let Some((content_type, bytes)) = fs::read(&path).ok().and_then(|d| decode(key, &d)) else {
+        let Some((content_type, bytes, header_stored)) = fs::read(&path).ok().and_then(|d| decode(key, &d)) else {
             idx.remove(&name);
             return None;
         };
+        let stored = header_stored.unwrap_or(indexed_stored);
         let now = SystemTime::now();
         if let Some(e) = idx.entries.get_mut(&name) {
             e.used = now;
@@ -361,12 +381,12 @@ impl ArtCache {
         if bytes.len() > MAX_ENTRY {
             return;
         }
-        let Some(data) = encode(key, content_type, bytes) else {
+        let now = SystemTime::now();
+        let Some(data) = encode(key, content_type, bytes, now) else {
             return;
         };
         let name = file_name(key);
         let mut idx = self.index(dir);
-        let now = SystemTime::now();
         idx.remove(&name);
         idx.evict(data.len() as u64, now);
         let path = idx.dir.join(&name);
@@ -440,6 +460,11 @@ mod tests {
         let a = cache_key("s1", "/api/v2/artwork/k?exp=1&sig=a&w=300");
         let b = cache_key("s1", "/api/v2/artwork/k?w=300&sig=b&exp=2");
         assert_eq!(a, b);
+        let s3 = cache_key(
+            "s1",
+            "/api/v2/artwork/k?w=300&X-Amz-Signature=abc&X-Amz-Expires=900&Expires=123",
+        );
+        assert_eq!(a, s3);
         assert_ne!(a, cache_key("s1", "/api/v2/artwork/k?w=600"));
         assert_ne!(a, cache_key("s2", "/api/v2/artwork/k?w=300"));
     }
@@ -455,8 +480,9 @@ mod tests {
             ("image/jpeg", &b"abc"[..], false)
         );
         assert!(c.get(&d, "k2").is_none());
-        let data = encode("k1", "image/png", b"x").unwrap();
+        let data = encode("k1", "image/png", b"x", SystemTime::now()).unwrap();
         assert!(decode("other", &data).is_none());
+        assert!(decode("k1", &data).unwrap().2.is_some());
         // A fresh index sees the same entry after a restart.
         let c2 = ArtCache::default();
         assert!(c2.get(&d, "k1").is_some());

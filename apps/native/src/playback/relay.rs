@@ -167,12 +167,13 @@ fn resolve(route: &Route, rest: &str, query: Option<&str>) -> Option<url::Url> {
     if rest == route.name && query.is_none() {
         return Some(route.target.clone());
     }
+    let lower = rest.to_ascii_lowercase();
     let safe = !rest.is_empty()
         && rest.split('/').all(|seg| !seg.is_empty() && seg != "." && seg != "..")
         && !rest.contains('\\')
-        && !rest.to_ascii_lowercase().contains("%2f")
-        && !rest.to_ascii_lowercase().contains("%5c")
-        && !rest.contains("%2e%2e")
+        && !lower.contains("%2f")
+        && !lower.contains("%5c")
+        && !lower.contains("%2e")
         && !rest.contains(':');
     if !safe {
         return None;
@@ -409,7 +410,19 @@ mod tests {
             fake.seen.lock().unwrap()[2].0,
             "https://media.example.test/api/v2/stream/seg/1.ts?x=1"
         );
-        for bad in ["../../v2/users", "..%2fx", "a//b", "a\\b", "%2e%2e/x", "http:x"] {
+        for bad in [
+            "../../v2/users",
+            "..%2fx",
+            "..%2Fx",
+            "a//b",
+            "a\\b",
+            "a%5Cb",
+            "%2e%2e/x",
+            "%2E%2E/x",
+            "%2e./x",
+            ".%2e/x",
+            "http:x",
+        ] {
             let out = raw(port, get(port, &format!("{token_dir}/{bad}"), "")).await;
             assert!(out.starts_with("HTTP/1.1 404"), "{bad}: {out}");
         }

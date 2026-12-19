@@ -27,13 +27,15 @@ struct DeviceFile {
 }
 
 impl DeviceIdentity {
-    /// Load `device.json` from `path`, creating it with a new UUID when it is missing or unreadable.
+    /// Load `device.json` from `path`, creating it with a new UUID when it is missing or invalid.
     pub fn load_or_create(path: &Path, client_version: &str) -> Result<Self> {
-        let existing = crate::registry::read_retrying(path)
-            .ok()
-            .flatten()
-            .and_then(|s| serde_json::from_str::<DeviceFile>(&s).ok())
-            .filter(|f| uuid::Uuid::parse_str(&f.device_id).is_ok());
+        let existing = match crate::registry::read_retrying(path) {
+            Ok(Some(s)) => serde_json::from_str::<DeviceFile>(&s)
+                .ok()
+                .filter(|f| uuid::Uuid::parse_str(&f.device_id).is_ok()),
+            Ok(None) => None,
+            Err(e) => return Err(ApiError::Storage(e.to_string())),
+        };
         let id = match existing {
             Some(f) => f.device_id,
             None => {

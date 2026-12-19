@@ -766,26 +766,12 @@ fn spot_step(duration: f64) -> f64 {
     (duration / 400.0).ceil().clamp(2.0, 10.0)
 }
 
-const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-fn base64(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
-        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
-        for (i, shift) in [18u32, 12, 6, 0].into_iter().enumerate() {
-            if i <= chunk.len() {
-                out.push(char::from(B64[((n >> shift) & 63) as usize]));
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
-}
-
 fn data_url(jpeg: &[u8]) -> Arc<String> {
-    Arc::new(format!("data:image/jpeg;base64,{}", base64(jpeg)))
+    use base64::Engine;
+    Arc::new(format!(
+        "data:image/jpeg;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(jpeg)
+    ))
 }
 
 /// The stream previews may read, or `None` (previews off, transcode, stopped), closing the session in that case.
@@ -941,26 +927,6 @@ pub async fn player_preview_want(
         url: hit.map(|u| (*u).clone()),
         near,
     }))
-}
-
-/// Open the playing file's previews ahead of the first hover and start the paced background fill.
-pub async fn player_preview_warm(
-    app: AppHandle,
-    host: State<'_, PlayerHost>,
-    settings: State<'_, SettingsStore>,
-) -> CmdResult<()> {
-    let Some(source) = self::source(&app, &host, &settings).await else {
-        return Ok(());
-    };
-    let session = app.state::<PreviewState>().session_for(&app, &source);
-    let mut s = lock(&session.shared.state);
-    if !s.warm_wanted {
-        s.warm_wanted = true;
-        s.fill_warm();
-    }
-    drop(s);
-    session.shared.wake.notify_all();
-    Ok(())
 }
 
 /// How much of the connection the main player can spare: [`Room::Tight`] unless a file is playing or paused (not
@@ -1268,21 +1234,6 @@ mod tests {
         assert_eq!(left, vec!["p42-1.jpg"]);
         sweep_dir(&d, 7);
         assert!(!d.exists(), "an empty folder is removed");
-    }
-
-    #[test]
-    fn base64_matches_rfc4648_vectors() {
-        for (input, want) in [
-            ("", ""),
-            ("f", "Zg=="),
-            ("fo", "Zm8="),
-            ("foo", "Zm9v"),
-            ("foob", "Zm9vYg=="),
-            ("fooba", "Zm9vYmE="),
-            ("foobar", "Zm9vYmFy"),
-        ] {
-            assert_eq!(base64(input.as_bytes()), want);
-        }
     }
 
     #[test]

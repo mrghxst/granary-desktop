@@ -226,7 +226,7 @@ fn translate() {
     };
     crate::shim::async_runtime::spawn(async move {
         let result = crate::catalog::subtitle_translate(ctx().state(), server.clone(), body).await;
-        if mine != crate::player::generation() {
+        if mine != crate::player::generation() || !crate::player::is_playing_atomic() {
             return;
         }
         let mut job = match result {
@@ -238,7 +238,7 @@ fn translate() {
             }
         };
         loop {
-            if mine != crate::player::generation() {
+            if mine != crate::player::generation() || !crate::player::is_playing_atomic() {
                 return;
             }
             let (status, percent) = (job.status.clone(), (job.progress * 100.0).round() as i32);
@@ -268,8 +268,8 @@ fn translate() {
                 _ => {}
             }
             tokio::time::sleep(POLL).await;
-            // A new file: the job goes on on the server, this panel no longer follows it.
-            if mine != crate::player::generation() {
+            // A new file or playback stopped: the job goes on on the server, this panel no longer follows it.
+            if mine != crate::player::generation() || !crate::player::is_playing_atomic() {
                 return;
             }
             match crate::catalog::subtitle_ai_job(ctx().state(), server.clone(), job.id.clone()).await {

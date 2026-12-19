@@ -490,6 +490,27 @@ async fn send_json<T: DeserializeOwned>(rb: RequestBuilder) -> Result<T> {
     serde_json::from_slice(&bytes).map_err(|e| ApiError::Decode(e.to_string()))
 }
 
+const MAX_ERROR_BYTES: usize = 64 * 1024;
+
+/// Read a response body chunk by chunk, aborting as soon as it exceeds `max` bytes.
+async fn read_capped(mut resp: reqwest::Response, max: usize, too_large: impl FnOnce() -> ApiError) -> Result<Vec<u8>> {
+    if resp.content_length().is_some_and(|n| n > max as u64) {
+        return Err(too_large());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = resp
+        .chunk()
+        .await
+        .map_err(|e| ApiError::from_transport(&e.without_url()))?
+    {
+        if bytes.len() + chunk.len() > max {
+            return Err(too_large());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
 async fn error_from_response(resp: reqwest::Response) -> ApiError {
     let status = resp.status().as_u16();
     let retry_after = resp
@@ -497,8 +518,7 @@ async fn error_from_response(resp: reqwest::Response) -> ApiError {
         .get(reqwest::header::RETRY_AFTER)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.trim().parse::<u64>().ok());
-    let problem = resp
-        .bytes()
+    let problem = read_capped(resp, MAX_ERROR_BYTES, || ApiError::Internal(String::new()))
         .await
         .ok()
         .and_then(|b| serde_json::from_slice::<Problem>(&b).ok())
@@ -636,28 +656,12 @@ impl SiloApi for HttpSiloApi {
         let Some(content_type) = raster_image_type(header) else {
             return Err(ApiError::BadArtworkUrl(format!("not a raster image ({header})")));
         };
-        let too_large = || ApiError::BadArtworkUrl("image too large".into());
-        if resp.content_length().is_some_and(|n| n > MAX_IMAGE_BYTES as u64) {
-            return Err(too_large());
-        }
-        // Read chunk by chunk so a body without Content-Length (chunked, HTTP/2) is cut off at the cap instead of
-        // being buffered whole (phase-5 review M4).
-        let mut resp = resp;
-        let mut bytes = Vec::new();
-        while let Some(chunk) = resp
-            .chunk()
-            .await
-            .map_err(|e| ApiError::from_transport(&e.without_url()))?
-        {
-            if bytes.len() + chunk.len() > MAX_IMAGE_BYTES {
-                return Err(too_large());
-            }
-            bytes.extend_from_slice(&chunk);
-        }
-        Ok(ImageData {
-            content_type: content_type.to_owned(),
-            bytes,
+        let content_type = content_type.to_owned();
+        let bytes = read_capped(resp, MAX_IMAGE_BYTES, || {
+            ApiError::BadArtworkUrl("image too large".into())
         })
+        .await?;
+        Ok(ImageData { content_type, bytes })
     }
 
     async fn playback_capabilities(&self, origin: &str, auth: &Auth) -> Result<PlaybackCapabilities> {
@@ -751,28 +755,17 @@ impl SiloApi for HttpSiloApi {
         );
         // The media client: a large book takes longer than the API client's total limit.
         let request = self.device_headers(self.media.get(format!("{origin}{path}")));
-        let mut resp = send_raw(Self::with_auth(request, auth)).await?;
-        let too_large = || ApiError::Internal("ebook too large to open".into());
-        if resp.content_length().is_some_and(|n| n > MAX_EBOOK_BYTES as u64) {
-            return Err(too_large());
-        }
+        let resp = send_raw(Self::with_auth(request, auth)).await?;
         let content_type = resp
             .headers()
             .get(reqwest::header::CONTENT_TYPE)
             .and_then(|v| v.to_str().ok())
             .unwrap_or("application/octet-stream")
             .to_owned();
-        let mut bytes = Vec::new();
-        while let Some(chunk) = resp
-            .chunk()
-            .await
-            .map_err(|e| ApiError::from_transport(&e.without_url()))?
-        {
-            if bytes.len() + chunk.len() > MAX_EBOOK_BYTES {
-                return Err(too_large());
-            }
-            bytes.extend_from_slice(&chunk);
-        }
+        let bytes = read_capped(resp, MAX_EBOOK_BYTES, || {
+            ApiError::Internal("ebook too large to open".into())
+        })
+        .await?;
         Ok(EbookBytes { content_type, bytes })
     }
 
@@ -953,23 +946,11 @@ impl SiloApi for HttpSiloApi {
 
     async fn fetch_audio(&self, url: &str) -> Result<Vec<u8>> {
         // As for artwork: no device identity, no bearer, no profile headers. The media client has no total limit.
-        let mut resp = send_raw(self.media.get(url).header("Accept", "audio/*, video/mp4")).await?;
-        let too_large = || ApiError::Internal("theme audio too large".into());
-        if resp.content_length().is_some_and(|n| n > MAX_AUDIO_BYTES as u64) {
-            return Err(too_large());
-        }
-        let mut bytes = Vec::new();
-        while let Some(chunk) = resp
-            .chunk()
-            .await
-            .map_err(|e| ApiError::from_transport(&e.without_url()))?
-        {
-            if bytes.len() + chunk.len() > MAX_AUDIO_BYTES {
-                return Err(too_large());
-            }
-            bytes.extend_from_slice(&chunk);
-        }
-        Ok(bytes)
+        let resp = send_raw(self.media.get(url).header("Accept", "audio/*, video/mp4")).await?;
+        read_capped(resp, MAX_AUDIO_BYTES, || {
+            ApiError::Internal("theme audio too large".into())
+        })
+        .await
     }
 
     async fn home_row_settings(&self, origin: &str, auth: &Auth) -> Result<HomeRowSettingCollection> {

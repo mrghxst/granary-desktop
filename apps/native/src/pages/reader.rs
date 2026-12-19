@@ -57,7 +57,7 @@ fn load_look() -> Look {
 fn save_look(l: &Look) {
     let path = look_path();
     if let Ok(json) = serde_json::to_vec_pretty(l)
-        && let Err(e) = std::fs::write(&path, json)
+        && let Err(e) = granary_silo_api::registry::write_atomic(&path, &json)
     {
         tracing::warn!(%e, "reader look not saved");
     }

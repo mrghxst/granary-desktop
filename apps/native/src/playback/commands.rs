@@ -521,20 +521,6 @@ pub async fn player_stats(
     Ok(stats)
 }
 
-pub async fn player_state(host: State<'_, PlayerHost>) -> CmdResult<super::host::UiState> {
-    Ok(host.ask(Cmd::State).await.unwrap_or_default())
-}
-
-/// Idle overlay: hide the WebView (and with it every static element) over the video; activity shows it again.
-pub fn player_overlay(app: AppHandle, visible: bool) -> CmdResult<()> {
-    #[cfg(windows)]
-    app.run_on_main_thread(move || super::video::set_overlay_visible(visible))
-        .map_err(|e| CommandError::internal(e.to_string()))?;
-    #[cfg(not(windows))]
-    let _ = (app, visible);
-    Ok(())
-}
-
 fn window_state(app: &AppHandle) -> CmdResult<WindowState> {
     let w = app
         .get_webview_window("main")
@@ -636,8 +622,4 @@ pub fn player_mini(app: AppHandle, enabled: bool) -> CmdResult<WindowState> {
     }
     drop(saved);
     emit_window(&app)
-}
-
-pub fn player_window(app: AppHandle) -> CmdResult<WindowState> {
-    window_state(&app)
 }

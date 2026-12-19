@@ -171,7 +171,9 @@ component EpubView inherits Rectangle {
         }
         flicked => { root.restore = false; }
         changed content-y => {
-            Reader.scrolled(self.content-height > self.height ? -self.content-y / (self.content-height - self.height) : 1);
+            if (!root.restore && self.content-height > self.height) {
+                Reader.scrolled(-self.content-y / (self.content-height - self.height));
+            }
         }
         body := VerticalLayout {
             x: (flick.width - root.column) / 2;

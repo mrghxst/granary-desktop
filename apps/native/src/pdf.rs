@@ -37,6 +37,9 @@ fn worker() -> &'static Mutex<Sender<Job>> {
                     }
                     Err(_) => break,
                 };
+                if job.reply.is_closed() {
+                    continue;
+                }
                 let same = open.as_ref().is_some_and(|(b, _)| Arc::ptr_eq(b, &job.bytes));
                 if !same {
                     open = imp::load(&job.bytes).ok().map(|d| (job.bytes.clone(), d));

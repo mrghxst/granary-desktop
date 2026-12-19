@@ -106,6 +106,11 @@ fn edits(
     Ok((set, clear))
 }
 
+/// Forget cached marker-edit permissions when switching profiles or leaving a server.
+pub fn forget_allowed() {
+    ALLOWED.with(|a| a.borrow_mut().clear());
+}
+
 /// The page of a movie or episode opened: offer the editor when the server allows it.
 pub fn offer(w: &AppWindow, item: &str, kind: &str) {
     let p = w.global::<Item>();
@@ -125,9 +130,10 @@ pub fn offer(w: &AppWindow, item: &str, kind: &str) {
             p.set_markers_editable(false);
             let s = server.clone();
             spawn_page(crate::catalog::markers_editable(ctx().state(), server), move |w, r| {
-                let ok = r.unwrap_or(false);
-                ALLOWED.with(|a| a.borrow_mut().insert(s, ok));
-                w.global::<Item>().set_markers_editable(ok);
+                if let Ok(ok) = r {
+                    ALLOWED.with(|a| a.borrow_mut().insert(s, ok));
+                    w.global::<Item>().set_markers_editable(ok);
+                }
             });
         }
         None => p.set_markers_editable(false),

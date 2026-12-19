@@ -6,6 +6,10 @@ use crate::play::{Choice, default_subtitle, same_language};
 use granary_silo_api::catalog::{AudioTrack, FileVersion, SubtitleTrack, WatchDetail};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::Mutex;
+
+static LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct AudioPick {
@@ -58,31 +62,48 @@ fn path() -> std::path::PathBuf {
     crate::paths::config_dir().join("player.json")
 }
 
-fn load() -> Memory {
-    std::fs::read(path())
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default()
-}
-
-fn save(m: &Memory) {
-    if let Ok(json) = serde_json::to_vec_pretty(m) {
-        let _ = std::fs::create_dir_all(crate::paths::config_dir());
-        if let Err(e) = std::fs::write(path(), json) {
-            tracing::warn!(error = %e, "player memory not saved");
+fn load_from(path: &Path) -> std::io::Result<Memory> {
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Memory::default()),
+        Err(e) => return Err(e),
+    };
+    match serde_json::from_slice(&bytes) {
+        Ok(m) => Ok(m),
+        Err(e) => {
+            let mut backup = path.as_os_str().to_os_string();
+            backup.push(".corrupt");
+            let backup = std::path::PathBuf::from(backup);
+            let _ = std::fs::rename(path, &backup);
+            tracing::warn!(error = %e, backup = %backup.display(), "corrupt player memory backed up");
+            Ok(Memory::default())
         }
     }
 }
 
+fn save_to(path: &Path, m: &Memory) {
+    if let Ok(json) = serde_json::to_vec_pretty(m)
+        && let Err(e) = granary_silo_api::registry::write_atomic(path, &json)
+    {
+        tracing::warn!(error = %e, "player memory not saved");
+    }
+}
+
 pub fn fullscreen() -> Option<bool> {
-    load().fullscreen
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    load_from(&path()).ok().and_then(|m| m.fullscreen)
 }
 
 pub fn set_fullscreen(on: bool) {
-    let mut m = load();
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let p = path();
+    let Ok(mut m) = load_from(&p) else {
+        tracing::warn!("player memory unreadable; skipping fullscreen save");
+        return;
+    };
     if m.fullscreen != Some(on) {
         m.fullscreen = Some(on);
-        save(&m);
+        save_to(&p, &m);
     }
 }
 
@@ -98,10 +119,15 @@ fn title(t: Option<&String>, embedded: Option<&String>) -> Option<String> {
 /// `subtitle: Some(None)` is "off".
 pub fn remember(server: &str, w: &WatchDetail, v: &FileVersion, audio: Option<u32>, subtitle: Option<Option<i64>>) {
     let Some(series) = &w.series_id else { return };
-    let mut m = load();
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let p = path();
+    let Ok(mut m) = load_from(&p) else {
+        tracing::warn!("player memory unreadable; skipping track pick save");
+        return;
+    };
     let picks = m.tracks.entry(key(server, series)).or_default();
     record(picks, v, audio, subtitle);
-    save(&m);
+    save_to(&p, &m);
 }
 
 fn record(picks: &mut Picks, v: &FileVersion, audio: Option<u32>, subtitle: Option<Option<i64>>) {
@@ -172,7 +198,11 @@ fn best_subtitle(tracks: &[SubtitleTrack], p: &SubtitlePick) -> Option<i64> {
 /// default; subtitles "off" still keeps a forced track the defaults chose.
 pub fn apply(server: &str, w: &WatchDetail, choice: Choice) -> Choice {
     let Some(series) = &w.series_id else { return choice };
-    let picks = load().tracks.get(&key(server, series)).cloned().unwrap_or_default();
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let picks = load_from(&path())
+        .ok()
+        .and_then(|m| m.tracks.get(&key(server, series)).cloned())
+        .unwrap_or_default();
     apply_picks(&picks, w, choice)
 }
 
@@ -278,5 +308,22 @@ mod tests {
         assert_eq!(back, picks);
         let empty: Picks = serde_json::from_str("{}").unwrap_or_default();
         assert_eq!(empty.subtitle, None);
+    }
+
+    #[test]
+    fn corrupt_memory_file_is_backed_up_and_atomic_save_roundtrips() {
+        let dir = std::env::temp_dir().join(format!("granary-mem-{}", uuid::Uuid::new_v4()));
+        let p = dir.join("player.json");
+        assert!(std::fs::create_dir_all(&dir).is_ok());
+        assert!(std::fs::write(&p, "{not valid json").is_ok());
+        assert_eq!(load_from(&p).ok().map(|m| m.fullscreen), Some(None));
+        assert!(dir.join("player.json.corrupt").exists());
+        let saved = Memory {
+            fullscreen: Some(true),
+            tracks: BTreeMap::new(),
+        };
+        save_to(&p, &saved);
+        assert_eq!(load_from(&p).ok().and_then(|m| m.fullscreen), Some(true));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

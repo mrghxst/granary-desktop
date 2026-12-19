@@ -567,6 +567,11 @@ fn library_query(g: &Grid) -> CatalogQueryArgs {
     }
 }
 
+/// Forget per-library sort/filter/letter state when switching servers or profiles.
+pub fn forget_kept() {
+    KEPT.with(|k| k.borrow_mut().clear());
+}
+
 fn keep(g: &Grid) {
     if let Some(lib) = &g.library {
         KEPT.with(|k| {

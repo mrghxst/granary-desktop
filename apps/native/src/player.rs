@@ -153,7 +153,11 @@ thread_local! {
 pub(crate) fn generation() -> u64 {
     STARTS.load(Ordering::SeqCst)
 }
+pub(crate) fn is_playing_atomic() -> bool {
+    ACTIVE.load(Ordering::SeqCst)
+}
 static STARTS: AtomicU64 = AtomicU64::new(0);
+static ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn with_window(f: impl FnOnce(&PlayerWindow)) {
     if let Some(w) = WIN.with(|w| w.borrow().as_ref().and_then(slint::Weak::upgrade)) {
@@ -1146,8 +1150,12 @@ fn start(id: String, opts: Start) {
         if STARTS.load(Ordering::SeqCst) != mine {
             return;
         }
+        let failed = !matches!(result, Ok(true));
         crate::app::on_ui(move |w| {
             if generation() == mine {
+                if failed {
+                    LIVE.with(|l| l.borrow_mut().starting = false);
+                }
                 w.global::<PlayerGlobal>().set_launching(false);
             }
         });
@@ -1156,7 +1164,7 @@ fn start(id: String, opts: Start) {
                 w.global::<PlayerGlobal>().set_loading(false);
             }
         });
-        if !matches!(result, Ok(true)) {
+        if failed {
             on_player(move |w| {
                 if generation() == mine {
                     w.global::<PlayerGlobal>().set_launching(false);
@@ -1587,6 +1595,7 @@ fn window_changed(full: bool, mini: bool) {
 
 /// Playback began or ended: the player and the library keep their own window state.
 fn active_changed(active: bool) {
+    ACTIVE.store(active, Ordering::SeqCst);
     let (browse, full, mini) = LIVE.with(|l| {
         let mut l = l.borrow_mut();
         if active {

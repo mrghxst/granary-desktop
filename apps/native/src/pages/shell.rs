@@ -21,6 +21,8 @@ pub fn enter(server: &str) {
     crate::cards::forget_items();
     super::home::forget_cache();
     super::library::forget_tabs();
+    super::browse::forget_kept();
+    super::markers::forget_allowed();
     crate::app::set_offline(false);
     let id = server.to_owned();
     on_ui(|w| {
@@ -90,6 +92,8 @@ pub fn refresh_unread() {
 pub fn leave() {
     super::home::forget_cache();
     super::library::forget_tabs();
+    super::browse::forget_kept();
+    super::markers::forget_allowed();
     crate::app::set_offline(false);
     crate::shim::async_runtime::spawn(async {
         let _ = crate::playback::events::events_disconnect(ctx().state()).await;

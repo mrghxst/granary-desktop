@@ -21,6 +21,8 @@ struct Tune {
 static TUNE: OnceLock<Option<Tune>> = OnceLock::new();
 /// The tune playing or loading (`owner/theme`), empty for none.
 static KEY: Mutex<String> = Mutex::new(String::new());
+/// Serializes mpv loadfile/stop calls so a late load never races with stop(true).
+static MPV_LOCK: Mutex<()> = Mutex::new(());
 /// Bumped on every change: a fetch or fade that finishes late belongs to an older tune.
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
@@ -106,12 +108,22 @@ pub fn title(themes: Option<&granary_silo_api::catalog::ThemeSongSet>) {
             return;
         }
         let _ = std::thread::Builder::new().name("theme-music".into()).spawn(move || {
+            if GENERATION.load(Ordering::SeqCst) != generation {
+                return;
+            }
             let Some(t) = tune() else { return };
             let name = format!("{PROTOCOL}://{generation}");
-            t.files.insert(name.clone(), Arc::from(bytes));
-            let _ = t.mpv.set_property("volume", "0");
-            let _ = t.mpv.set_property("loop-file", if looped { "inf" } else { "no" });
-            if t.mpv.command(&["loadfile", &name]).is_ok() {
+            let loaded = {
+                let _guard = MPV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                if GENERATION.load(Ordering::SeqCst) != generation {
+                    return;
+                }
+                t.files.insert(name.clone(), Arc::from(bytes));
+                let _ = t.mpv.set_property("volume", "0");
+                let _ = t.mpv.set_property("loop-file", if looped { "inf" } else { "no" });
+                t.mpv.command(&["loadfile", &name]).is_ok()
+            };
+            if loaded {
                 // Let the file open before fading in.
                 std::thread::sleep(Duration::from_millis(150));
                 fade(t, 0, VOLUME, generation);
@@ -132,6 +144,7 @@ pub fn stop(now: bool) {
         return;
     };
     if now {
+        let _guard = MPV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let _ = t.mpv.command(&["stop"]);
         return;
     }
@@ -142,7 +155,10 @@ pub fn stop(now: bool) {
             .and_then(|v| v.parse::<f64>().ok())
             .map_or(VOLUME, |v| v.round().clamp(0.0, 100.0) as u32);
         if fade(t, from, 0, generation) {
-            let _ = t.mpv.command(&["stop"]);
+            let _guard = MPV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if GENERATION.load(Ordering::SeqCst) == generation {
+                let _ = t.mpv.command(&["stop"]);
+            }
         }
     });
 }

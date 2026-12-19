@@ -81,8 +81,8 @@ impl Session {
         Self::login_replacing(api, store, origin, server_id, username, password, None).await
     }
 
-    /// As [`Self::login`]; once the password is accepted, `previous` is ended and its credential forgotten, before
-    /// the new one is stored (for the same account both have the same name).
+    /// As [`Self::login`]; once the password is accepted, the new credential is stored before `previous` is ended
+    /// (preserving the stored credential when re-logging into the same account).
     pub async fn login_replacing(
         api: Arc<dyn SiloApi>,
         store: Arc<dyn CredentialStore>,
@@ -96,14 +96,15 @@ impl Session {
         if !crate::credentials::valid_user_id(&pair.user.id) {
             return Err(ApiError::Decode("unusable user id".into()));
         }
-        if let Some(previous) = previous {
-            previous.logout().await;
-        }
         let account = AccountRecord {
             user_id: pair.user.id.clone(),
             username: pair.user.username.clone(),
         };
-        store.set(&account_key(server_id, &account.user_id), &pair.refresh_token)?;
+        let key = account_key(server_id, &account.user_id);
+        store.set(&key, &pair.refresh_token)?;
+        if let Some(previous) = previous {
+            previous.revoke_and_forget(previous.credential_key != key).await;
+        }
         let tokens = Tokens {
             access: Some(pair.access_token),
             refresh: pair.refresh_token,
@@ -282,6 +283,10 @@ impl Session {
 
     /// Revoke the server session (best effort) and forget the credential.
     pub async fn logout(&self) {
+        self.revoke_and_forget(true).await;
+    }
+
+    async fn revoke_and_forget(&self, delete_credential: bool) {
         if let Ok((auth, _)) = self.current(false).await
             && let Err(e) = self.api.logout(&self.origin, &auth).await
         {
@@ -291,7 +296,13 @@ impl Session {
             );
         }
         let _guard = self.refresh_lock.lock().await;
-        self.forget().await;
+        if delete_credential {
+            self.forget().await;
+        } else {
+            self.signed_out.store(true, Ordering::SeqCst);
+            self.tokens.write().await.access = None;
+            self.set_profile(None);
+        }
     }
 
     pub async fn current_user(&self) -> Result<Account> {
@@ -361,7 +372,13 @@ impl Session {
         if let Err(ApiError::Http { status: 401, .. }) = &result {
             let _ = self.refresh(generation).await;
         }
-        result
+        match result {
+            Err(e) if e.problem_id() == Some("profile_verification_required") => {
+                self.set_profile(None);
+                Err(ApiError::ProfileVerificationRequired)
+            }
+            other => other,
+        }
     }
 
     pub async fn home_sections(&self) -> Result<Vec<Section>> {
