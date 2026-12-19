@@ -5,6 +5,12 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.6.1] - 2026-12-19
+
+### Fixed
+
+- Native YouTube trailer playback now streams through Granary's local loopback relay with bounded 2 MiB HTTP range requests (fixing YouTube CDN 403 errors on HEAD and open-ended GET requests), selects the highest available resolution up to 4K 2160p, loads audio in parallel via `audio-file`, and automatically falls back to the browser if a stream fails to open in mpv.
+
 ## [2.6.0] - 2026-12-19
 
 ### Added

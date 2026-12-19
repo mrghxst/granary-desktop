@@ -180,11 +180,9 @@ pub enum Cmd {
         item: MediaItem,
         reply: oneshot::Sender<Result<(), (String, String)>>,
     },
-    /// Play a direct stream URL (e.g. an in-app trailer) without a Silo playback session.
+    /// Play a direct trailer stream through the local loopback relay without a Silo playback session.
     PlayDirect {
-        url: String,
-        audio_url: Option<String>,
-        user_agent: Option<String>,
+        stream: crate::trailer::TrailerStream,
         item: MediaItem,
         reply: oneshot::Sender<Result<(), (String, String)>>,
     },
@@ -314,7 +312,7 @@ impl Sink for UiSink {
 struct DirectPlayback {
     state: granary_player::PlayerState,
     loaded_at: Instant,
-    pending_audio: Option<String>,
+    loaded: bool,
 }
 
 struct Runner {
@@ -525,14 +523,8 @@ impl Runner {
                 let r = self.play(session, args, item).await;
                 let _ = reply.send(r);
             }
-            Cmd::PlayDirect {
-                url,
-                audio_url,
-                user_agent,
-                item,
-                reply,
-            } => {
-                let r = self.play_direct(url, audio_url, user_agent, item).await;
+            Cmd::PlayDirect { stream, item, reply } => {
+                let r = self.play_direct(stream, item).await;
                 let _ = reply.send(r);
             }
             Cmd::Stop { reply } => {
@@ -798,11 +790,13 @@ impl Runner {
         if let Some(mut c) = self.controller.take() {
             c.stop().await;
         }
-        if self.direct.take().is_some()
-            && let Some(b) = &self.backend
-        {
-            let _ = b.stop();
-            let _ = b.set_property("user-agent", "");
+        if self.direct.take().is_some() {
+            if let Some(b) = &self.backend {
+                let _ = b.stop();
+            }
+            if let Some(r) = &self.relay {
+                r.clear();
+            }
         }
         self.idle_since = None;
         let fail = |code: &str, e: String| (code.to_owned(), e);
@@ -850,9 +844,7 @@ impl Runner {
 
     async fn play_direct(
         &mut self,
-        url: String,
-        audio_url: Option<String>,
-        user_agent: Option<String>,
+        stream: crate::trailer::TrailerStream,
         item: MediaItem,
     ) -> Result<(), (String, String)> {
         self.play_started = Some(Instant::now());
@@ -868,12 +860,32 @@ impl Runner {
         self.idle_since = None;
         let fail = |code: &str, e: String| (code.to_owned(), e);
         let backend = self.backend().map_err(|e| fail("player_unavailable", e))?;
+        let relay = self.relay().await.map_err(|e| fail("internal", e))?;
+        relay.clear();
+
+        let video_src = crate::trailer::TrailerSource::new(&stream.video, stream.user_agent.clone())
+            .map_err(|e| fail("internal", e))?;
+        let video_local = relay
+            .register(video_src, &stream.video.url)
+            .map_err(|e| fail("internal", e.to_string()))?;
+        let audio_local = match &stream.audio {
+            Some(a) => {
+                let audio_src = crate::trailer::TrailerSource::new(a, stream.user_agent.clone())
+                    .map_err(|e| fail("internal", e))?;
+                Some(
+                    relay
+                        .register(audio_src, &a.url)
+                        .map_err(|e| fail("internal", e.to_string()))?,
+                )
+            }
+            None => None,
+        };
+
         let output = self.output.clone();
         let options = run_blocking(move || output.prepare(&PlaybackSource::default()));
         for (name, value) in options {
             let _ = backend.set_property(&name, &value);
         }
-        let _ = backend.set_property("user-agent", user_agent.as_deref().unwrap_or(""));
         let _ = backend.set_pause(false);
         self.state = UiState {
             active: true,
@@ -887,8 +899,19 @@ impl Runner {
         self.item = item;
         self.ui.playing_changed(true, false, Some(&self.item));
         self.emit_state(true);
-        if let Err(e) = backend.load(&url, None) {
-            let _ = backend.set_property("user-agent", "");
+
+        let load_res = match &audio_local {
+            Some(audio) => backend.command(&[
+                "loadfile",
+                &video_local,
+                "replace",
+                "-1",
+                &format!("audio-file={audio}"),
+            ]),
+            None => backend.load(&video_local, None),
+        };
+        if let Err(e) = load_res {
+            relay.clear();
             self.state = UiState {
                 volume: self.state.volume,
                 muted: self.state.muted,
@@ -904,7 +927,7 @@ impl Runner {
         self.direct = Some(DirectPlayback {
             state: st,
             loaded_at: Instant::now(),
-            pending_audio: audio_url,
+            loaded: false,
         });
         self.hwdec_logged = None;
         Ok(())
@@ -914,11 +937,13 @@ impl Runner {
         if let Some(mut c) = self.controller.take() {
             c.stop().await;
         }
-        if self.direct.take().is_some()
-            && let Some(b) = &self.backend
-        {
-            let _ = b.stop();
-            let _ = b.set_property("user-agent", "");
+        if self.direct.take().is_some() {
+            if let Some(b) = &self.backend {
+                let _ = b.stop();
+            }
+            if let Some(r) = &self.relay {
+                r.clear();
+            }
         }
         self.after_controller();
     }
@@ -1013,12 +1038,8 @@ impl Runner {
             self.state.volume = s.volume;
             self.state.muted = s.muted;
         } else if let Some(d) = self.direct.as_mut() {
-            if matches!(ev, MpvEvent::FileLoaded)
-                && let Some(audio) = d.pending_audio.take()
-                && let Some(b) = &self.backend
-                && let Err(e) = b.command(&["audio-add", &audio, "select"])
-            {
-                tracing::warn!(error = %e, "trailer audio track could not be added");
+            if matches!(ev, MpvEvent::FileLoaded) {
+                d.loaded = true;
             }
             d.state.apply(&ev);
             self.state.phase = Some(d.state.phase);
@@ -1030,8 +1051,13 @@ impl Runner {
             self.state.muted = d.state.muted;
             if matches!(d.state.phase, Phase::Ended | Phase::Error) {
                 if d.state.phase == Phase::Error {
+                    let code = if d.loaded {
+                        "playback_failed"
+                    } else {
+                        "trailer_open_failed"
+                    };
                     let notice = Notice::Error {
-                        code: "playback_failed".into(),
+                        code: code.into(),
                         message: d
                             .state
                             .error
@@ -1043,8 +1069,8 @@ impl Runner {
                         .emit(EVENT_NOTICE, serde_json::to_value(&notice).unwrap_or_default());
                 }
                 self.direct = None;
-                if let Some(b) = &self.backend {
-                    let _ = b.set_property("user-agent", "");
+                if let Some(r) = &self.relay {
+                    r.clear();
                 }
             }
         }

@@ -104,6 +104,8 @@ struct Live {
     book_hold: Option<(f64, Instant)>,
     /// The last plan, for the stats overlay.
     plan: Option<serde_json::Value>,
+    /// Active YouTube trailer key while opening, so an mpv open error can fall back to the browser.
+    trailer_key: Option<String>,
     toast_gen: u64,
 }
 
@@ -136,6 +138,7 @@ impl Default for Live {
             seek_hold: None,
             book_hold: None,
             plan: None,
+            trailer_key: None,
             toast_gen: 0,
         }
     }
@@ -1092,6 +1095,7 @@ pub fn play_trailer(key: String, title: String) {
         l.fired = false;
         l.laid_out = -1.0;
         l.plan = None;
+        l.trailer_key = Some(key.clone());
     });
     let shown_title = if title.is_empty() {
         "Trailer".to_owned()
@@ -1143,13 +1147,7 @@ pub fn play_trailer(key: String, title: String) {
                     has_next: false,
                 };
                 match host()
-                    .ask(|reply| crate::playback::host::Cmd::PlayDirect {
-                        url: stream.video_url,
-                        audio_url: stream.audio_url,
-                        user_agent: stream.user_agent,
-                        item,
-                        reply,
-                    })
+                    .ask(|reply| crate::playback::host::Cmd::PlayDirect { stream, item, reply })
                     .await
                 {
                     Some(Ok(())) => Ok(()),
@@ -1238,6 +1236,7 @@ fn start(id: String, opts: Start) {
         l.cancelled = false;
         l.fired = false;
         l.laid_out = -1.0;
+        l.trailer_key = None;
     });
     show_sleep();
     crate::app::on_ui(move |w| {
@@ -2189,6 +2188,27 @@ fn notice(p: serde_json::Value) {
             let code = p.get("code").and_then(|v| v.as_str()).unwrap_or_default().to_owned();
             let message = p.get("message").and_then(|v| v.as_str()).unwrap_or_default().to_owned();
             let fatal = p.get("fatal").and_then(serde_json::Value::as_bool).unwrap_or(false);
+            if code == "trailer_open_failed" {
+                crate::app::on_ui(move |_| {
+                    let key = LIVE.with(|l| {
+                        let mut l = l.borrow_mut();
+                        l.starting = false;
+                        l.trailer_key.take()
+                    });
+                    on_player(|w| {
+                        let p = w.global::<PlayerGlobal>();
+                        p.set_launching(false);
+                        p.set_loading(false);
+                    });
+                    if let Some(key) = key {
+                        tracing::warn!(error = %message, "trailer stream failed to open in mpv; opening in browser");
+                        if let Err(e) = crate::about::open_trailer(key) {
+                            crate::app::toast_error(&e);
+                        }
+                    }
+                });
+                return;
+            }
             let (c, m) = (code.clone(), message.clone());
             crate::app::on_ui(move |main| {
                 let text = main.global::<crate::Errors>().invoke_message(c.into(), m.into());
