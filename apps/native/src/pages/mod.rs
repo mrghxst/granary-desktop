@@ -245,11 +245,9 @@ pub fn wire(w: &AppWindow) {
     let a = w.global::<CardActions>();
     a.on_open(|c| {
         let route = match c.kind.as_str() {
-            // "Trailers and more" on a title page: a YouTube video opens in the browser, a local extra plays.
+            // "Trailers and more" on a title page: YouTube trailers play natively (falling back to browser).
             "trailer" => {
-                if let Err(e) = crate::about::open_trailer(c.id.to_string()) {
-                    crate::app::toast_error(&e);
-                }
+                crate::player::play_trailer(c.id.to_string(), c.title.to_string());
                 return;
             }
             "extra" => {

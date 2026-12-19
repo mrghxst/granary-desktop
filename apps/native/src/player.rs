@@ -191,10 +191,11 @@ pub fn sync_theme(main: &AppWindow) {
     let theme = main.global::<crate::Theme>();
     let scale = theme.get_text_scale();
     let contrast = theme.get_high_contrast();
-    let (black, reduced) = (theme.get_true_black(), theme.get_reduce_motion());
+    let reduced = theme.get_reduce_motion();
+    let id = theme.get_theme_id().to_string();
     on_player(move |w| {
         let t = w.global::<crate::Theme>();
-        t.set_true_black(black);
+        crate::themes::apply(&t, &id);
         t.set_reduce_motion(reduced);
         t.set_text_scale(scale);
         t.set_high_contrast(contrast);
@@ -1070,6 +1071,121 @@ pub fn play_choice(id: String, from_start: bool, choice: play::Choice, quality: 
             ..Start::default()
         },
     );
+}
+
+/// Play a YouTube trailer natively inside Granary's player, falling back to the browser if unavailable.
+pub fn play_trailer(key: String, title: String) {
+    if !crate::trailer::valid_key(&key) {
+        crate::app::toast_error(&CommandError::invalid("not a YouTube video id".into()));
+        return;
+    }
+    crate::theme_music::stop(true);
+    let mine = STARTS.fetch_add(1, Ordering::SeqCst) + 1;
+    NOW.with(|n| *n.borrow_mut() = None);
+    crate::seek_preview::reset();
+    LIVE.with(|l| {
+        let mut l = l.borrow_mut();
+        l.streak = 0;
+        l.starting = true;
+        l.anchor = None;
+        l.cancelled = false;
+        l.fired = false;
+        l.laid_out = -1.0;
+        l.plan = None;
+    });
+    let shown_title = if title.is_empty() {
+        "Trailer".to_owned()
+    } else {
+        title.clone()
+    };
+    let launch_title = shown_title.clone();
+    crate::app::on_ui(move |w| {
+        if generation() != mine {
+            return;
+        }
+        let p = w.global::<PlayerGlobal>();
+        p.set_title(launch_title.into());
+        p.set_has_launch_art(false);
+        p.set_launching(true);
+    });
+    let overlay_title = shown_title.clone();
+    with_global(move |p| {
+        p.set_title(overlay_title.into());
+        p.set_subtitle(SharedString::default());
+        p.set_loading(true);
+        p.set_launching(true);
+        p.set_has_launch_art(false);
+        p.set_error(SharedString::default());
+        p.set_hovered(0);
+        p.set_menu(SharedString::default());
+        p.set_up_next(-1);
+        p.set_asking(false);
+        p.set_skip_kind(SharedString::default());
+        p.set_show_next(false);
+        p.set_book(false);
+        p.set_audio(ModelRc::default());
+        p.set_subtitles(ModelRc::default());
+        p.set_chapter(SharedString::default());
+        p.set_has_previous(false);
+        p.set_has_next(false);
+    });
+    crate::shim::async_runtime::spawn(async move {
+        let resolved = crate::trailer::resolve(&key).await;
+        if STARTS.load(Ordering::SeqCst) != mine {
+            return;
+        }
+        let started = match resolved {
+            Ok(stream) => {
+                let item = crate::playback::host::MediaItem {
+                    title: shown_title,
+                    subtitle: String::new(),
+                    has_previous: false,
+                    has_next: false,
+                };
+                match host()
+                    .ask(|reply| crate::playback::host::Cmd::PlayDirect {
+                        url: stream.video_url,
+                        audio_url: stream.audio_url,
+                        user_agent: stream.user_agent,
+                        item,
+                        reply,
+                    })
+                    .await
+                {
+                    Some(Ok(())) => Ok(()),
+                    Some(Err((_, msg))) => Err(msg),
+                    None => Err("player host stopped".into()),
+                }
+            }
+            Err(e) => Err(e),
+        };
+        if STARTS.load(Ordering::SeqCst) != mine {
+            return;
+        }
+        let failed = started.is_err();
+        crate::app::on_ui(move |w| {
+            if generation() == mine {
+                if failed {
+                    LIVE.with(|l| l.borrow_mut().starting = false);
+                }
+                w.global::<PlayerGlobal>().set_launching(false);
+            }
+        });
+        on_player(move |w| {
+            if generation() == mine {
+                w.global::<PlayerGlobal>().set_loading(false);
+                if failed {
+                    w.global::<PlayerGlobal>().set_launching(false);
+                }
+            }
+        });
+        if let Err(err) = started {
+            tracing::warn!(error = %err, "native trailer playback failed; opening in browser");
+            if let Err(e) = crate::about::open_trailer(key) {
+                crate::app::toast_error(&e);
+            }
+        }
+    });
 }
 
 pub fn shuffle_library(library: String) {

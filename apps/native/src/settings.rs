@@ -13,7 +13,7 @@ use std::sync::Mutex;
 pub struct Settings {
     /// `system`, `en` or `de`.
     pub language: String,
-    /// `midnight-cinema` or `true-black`.
+    /// Theme ID (see `crate::themes::IDS`).
     pub theme: String,
     /// Quality tags (4K, HDR, audio) on poster cards.
     pub poster_tags: bool,
@@ -226,7 +226,7 @@ impl Settings {
     /// Clamp every value into its valid range; invalid enum strings fall back to the default.
     pub fn normalized(mut self) -> Self {
         one_of(&mut self.language, &["system", "en", "de"], "system");
-        one_of(&mut self.theme, &["midnight-cinema", "true-black"], "midnight-cinema");
+        one_of(&mut self.theme, crate::themes::IDS, "midnight-cinema");
         one_of(
             &mut self.player.hwdec,
             &["auto-safe", "auto-copy-safe", "no"],

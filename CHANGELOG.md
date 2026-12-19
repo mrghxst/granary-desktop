@@ -5,6 +5,22 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-19
+
+### Added
+
+- Nine new color themes in Settings: Catppuccin Latte, Catppuccin Frappé, Catppuccin Macchiato, Catppuccin Mocha, Rosé Pine, Tokyo Night, Nord, Dracula and Gruvbox.
+- In-app native trailer playback: YouTube trailers in "Trailers and more" now play directly inside Granary's native player (with automatic browser fallback if a stream is unavailable).
+
+### Fixed
+
+- Atomic, locked writes and corrupt-file backup for `player.json` and `reader.json`; bare-filename and unique temp-file safety in `write_atomic`.
+- EPUB reader no longer overwrites saved progress during initial restore or on short chapters, and collapses XHTML source line wraps outside `<pre>`.
+- Cleared marker-edit permissions and per-library filter/sort state across profile and server switches; transient marker-edit errors are no longer cached.
+- Fixed autoplay lockup after a failed next-episode start, server session leak on failed `load_plan()`, stale theme-music load race, and subtitle AI polling after playback stops.
+- Capped HTTP error and sidecar subtitle response reads, stored new refresh tokens before revoking old sessions on re-login, preserved `device.json` on transient I/O errors, cleared expired profile tokens in `call_profile_once`, and classified WebSocket TLS errors properly.
+- Hardened loopback relay path checks against mixed-case encoded dot segments, guarded Seekr sprite cropping against overflow with a bounded per-title cache, stripped S3 signing params in artwork cache keys, and stored artwork cache timestamps in `GRA2` headers (immune to NTFS tunneling).
+
 ## [2.5.0] - 2026-12-19
 
 ### Changed

@@ -180,6 +180,14 @@ pub enum Cmd {
         item: MediaItem,
         reply: oneshot::Sender<Result<(), (String, String)>>,
     },
+    /// Play a direct stream URL (e.g. an in-app trailer) without a Silo playback session.
+    PlayDirect {
+        url: String,
+        audio_url: Option<String>,
+        user_agent: Option<String>,
+        item: MediaItem,
+        reply: oneshot::Sender<Result<(), (String, String)>>,
+    },
     Stop {
         reply: Option<oneshot::Sender<()>>,
     },
@@ -251,6 +259,7 @@ impl Cmd {
         matches!(
             self,
             Self::Play { .. }
+                | Self::PlayDirect { .. }
                 | Self::Seek { .. }
                 | Self::Audio(_)
                 | Self::Subtitle { .. }
@@ -302,6 +311,12 @@ impl Sink for UiSink {
     }
 }
 
+struct DirectPlayback {
+    state: granary_player::PlayerState,
+    loaded_at: Instant,
+    pending_audio: Option<String>,
+}
+
 struct Runner {
     ui: Arc<dyn Ui>,
     factory: BackendFactory,
@@ -310,6 +325,7 @@ struct Runner {
     relay: Option<Arc<Relay>>,
     env: Arc<dyn Fn() -> Environment + Send + Sync>,
     controller: Option<Controller>,
+    direct: Option<DirectPlayback>,
     output: Arc<Output>,
     item: MediaItem,
     state: UiState,
@@ -343,6 +359,7 @@ impl PlayerHost {
             relay: None,
             env,
             controller: None,
+            direct: None,
             output: output.clone(),
             item: MediaItem::default(),
             state: UiState::default(),
@@ -424,7 +441,7 @@ impl Runner {
         }
         // A title that is only starting has nothing to pause yet.
         let player = match cmd {
-            Some(Cmd::Play { .. }) => None,
+            Some(Cmd::Play { .. } | Cmd::PlayDirect { .. }) => None,
             _ => self.active_backend(),
         };
         let mut paused = self.state.paused;
@@ -508,6 +525,16 @@ impl Runner {
                 let r = self.play(session, args, item).await;
                 let _ = reply.send(r);
             }
+            Cmd::PlayDirect {
+                url,
+                audio_url,
+                user_agent,
+                item,
+                reply,
+            } => {
+                let r = self.play_direct(url, audio_url, user_agent, item).await;
+                let _ = reply.send(r);
+            }
             Cmd::Stop { reply } => {
                 self.stop().await;
                 if let Some(r) = reply {
@@ -527,20 +554,26 @@ impl Runner {
                 relative,
                 reply,
             } => {
-                let r = match self.controller.as_mut() {
-                    Some(c) => {
-                        let target = if relative {
-                            c.source_position() + seconds
-                        } else {
-                            seconds
-                        };
-                        let target = match c.state().duration.map(|d| c.timeline().source_position(d)) {
-                            Some(end) if end > 1.0 => target.clamp(0.0, end - 0.5),
-                            _ => target.max(0.0),
-                        };
-                        c.seek(target).await.map_err(|e| e.to_string())
-                    }
-                    None => Err("nothing is playing".into()),
+                let r = if let Some(c) = self.controller.as_mut() {
+                    let target = if relative {
+                        c.source_position() + seconds
+                    } else {
+                        seconds
+                    };
+                    let target = match c.state().duration.map(|d| c.timeline().source_position(d)) {
+                        Some(end) if end > 1.0 => target.clamp(0.0, end - 0.5),
+                        _ => target.max(0.0),
+                    };
+                    c.seek(target).await.map_err(|e| e.to_string())
+                } else if let (Some(d), Some(b)) = (self.direct.as_ref(), self.backend.as_ref()) {
+                    let target = if relative { d.state.position + seconds } else { seconds };
+                    let target = match d.state.duration {
+                        Some(end) if end > 1.0 => target.clamp(0.0, end - 0.5),
+                        _ => target.max(0.0),
+                    };
+                    b.seek_absolute(target).map_err(|e| e.to_string())
+                } else {
+                    Err("nothing is playing".into())
                 };
                 let _ = reply.send(r);
             }
@@ -632,7 +665,9 @@ impl Runner {
             },
             Cmd::Event(received, ev) => {
                 // A replan may have loaded a replacement while these events waited in the queue.
-                if self.controller.as_ref().is_none_or(|c| received >= c.loaded_at) {
+                let fresh = self.controller.as_ref().is_none_or(|c| received >= c.loaded_at)
+                    && self.direct.as_ref().is_none_or(|d| received >= d.loaded_at);
+                if fresh {
                     self.on_event(ev).await;
                 }
             }
@@ -641,6 +676,7 @@ impl Runner {
                 if let Some(c) = self.controller.as_mut() {
                     c.on_event(&MpvEvent::Shutdown).await;
                 }
+                self.direct = None;
                 self.backend = None;
                 self.after_controller();
                 self.emit_state(true);
@@ -707,6 +743,7 @@ impl Runner {
     /// Idle release of held display changes and coalesced monitor checks.
     fn housekeeping(&mut self, now: Instant) {
         if self.controller.is_none()
+            && self.direct.is_none()
             && let Some(since) = self.idle_since
             && now.duration_since(since) >= RELEASE_GRACE
         {
@@ -749,7 +786,9 @@ impl Runner {
     }
 
     fn active_backend(&self) -> Option<Arc<dyn PlayerBackend>> {
-        self.controller.as_ref().and(self.backend.clone())
+        (self.controller.is_some() || self.direct.is_some())
+            .then(|| self.backend.clone())
+            .flatten()
     }
 
     async fn play(&mut self, session: Arc<Session>, args: StartArgs, item: MediaItem) -> Result<(), (String, String)> {
@@ -758,6 +797,12 @@ impl Runner {
         // Stop the previous attempt but keep its display changes: the new plan reuses them when it has the same needs.
         if let Some(mut c) = self.controller.take() {
             c.stop().await;
+        }
+        if self.direct.take().is_some()
+            && let Some(b) = &self.backend
+        {
+            let _ = b.stop();
+            let _ = b.set_property("user-agent", "");
         }
         self.idle_since = None;
         let fail = |code: &str, e: String| (code.to_owned(), e);
@@ -803,19 +848,87 @@ impl Runner {
         }
     }
 
+    async fn play_direct(
+        &mut self,
+        url: String,
+        audio_url: Option<String>,
+        user_agent: Option<String>,
+        item: MediaItem,
+    ) -> Result<(), (String, String)> {
+        self.play_started = Some(Instant::now());
+        self.generation = self.generation.wrapping_add(1);
+        if let Some(mut c) = self.controller.take() {
+            c.stop().await;
+        }
+        if self.direct.take().is_some()
+            && let Some(b) = &self.backend
+        {
+            let _ = b.stop();
+        }
+        self.idle_since = None;
+        let fail = |code: &str, e: String| (code.to_owned(), e);
+        let backend = self.backend().map_err(|e| fail("player_unavailable", e))?;
+        let output = self.output.clone();
+        let options = run_blocking(move || output.prepare(&PlaybackSource::default()));
+        for (name, value) in options {
+            let _ = backend.set_property(&name, &value);
+        }
+        let _ = backend.set_property("user-agent", user_agent.as_deref().unwrap_or(""));
+        let _ = backend.set_pause(false);
+        self.state = UiState {
+            active: true,
+            phase: Some(Phase::Loading),
+            position: 0.0,
+            volume: self.state.volume,
+            muted: self.state.muted,
+            props: self.state.props.clone(),
+            ..UiState::default()
+        };
+        self.item = item;
+        self.ui.playing_changed(true, false, Some(&self.item));
+        self.emit_state(true);
+        if let Err(e) = backend.load(&url, None) {
+            let _ = backend.set_property("user-agent", "");
+            self.state = UiState {
+                volume: self.state.volume,
+                muted: self.state.muted,
+                ..UiState::default()
+            };
+            self.ui.playing_changed(false, false, None);
+            self.emit_state(true);
+            self.idle_since = Some(Instant::now());
+            return Err(fail("playback_failed", e.to_string()));
+        }
+        let mut st = granary_player::PlayerState::default();
+        st.load_requested();
+        self.direct = Some(DirectPlayback {
+            state: st,
+            loaded_at: Instant::now(),
+            pending_audio: audio_url,
+        });
+        self.hwdec_logged = None;
+        Ok(())
+    }
+
     async fn stop(&mut self) {
         if let Some(mut c) = self.controller.take() {
             c.stop().await;
         }
+        if self.direct.take().is_some()
+            && let Some(b) = &self.backend
+        {
+            let _ = b.stop();
+            let _ = b.set_property("user-agent", "");
+        }
         self.after_controller();
     }
 
-    /// Clean up once the controller finished (stop, EOF, fatal error).
+    /// Clean up once the controller or direct stream finished (stop, EOF, fatal error).
     fn after_controller(&mut self) {
         if self.controller.as_ref().is_some_and(Controller::is_finished) {
             self.controller = None;
         }
-        if self.controller.is_none() && self.state.active {
+        if self.controller.is_none() && self.direct.is_none() && self.state.active {
             self.state.active = false;
             self.idle_since = Some(Instant::now());
             self.state.phase = Some(Phase::Idle);
@@ -899,6 +1012,41 @@ impl Runner {
             self.state.buffering = s.buffering;
             self.state.volume = s.volume;
             self.state.muted = s.muted;
+        } else if let Some(d) = self.direct.as_mut() {
+            if matches!(ev, MpvEvent::FileLoaded)
+                && let Some(audio) = d.pending_audio.take()
+                && let Some(b) = &self.backend
+                && let Err(e) = b.command(&["audio-add", &audio, "select"])
+            {
+                tracing::warn!(error = %e, "trailer audio track could not be added");
+            }
+            d.state.apply(&ev);
+            self.state.phase = Some(d.state.phase);
+            self.state.position = d.state.position;
+            self.state.duration = d.state.duration;
+            self.state.paused = d.state.paused;
+            self.state.buffering = d.state.buffering;
+            self.state.volume = d.state.volume;
+            self.state.muted = d.state.muted;
+            if matches!(d.state.phase, Phase::Ended | Phase::Error) {
+                if d.state.phase == Phase::Error {
+                    let notice = Notice::Error {
+                        code: "playback_failed".into(),
+                        message: d
+                            .state
+                            .error
+                            .clone()
+                            .unwrap_or_else(|| "trailer playback failed".into()),
+                        fatal: true,
+                    };
+                    self.ui
+                        .emit(EVENT_NOTICE, serde_json::to_value(&notice).unwrap_or_default());
+                }
+                self.direct = None;
+                if let Some(b) = &self.backend {
+                    let _ = b.set_property("user-agent", "");
+                }
+            }
         }
         self.after_controller();
         self.emit_state(false);

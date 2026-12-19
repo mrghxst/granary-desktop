@@ -357,7 +357,7 @@ fn render() {
     }
     nav.set_signed_in(true);
     nav.set_page("library-grid".into());
-    ui.global::<Theme>().set_true_black(true);
+    crate::themes::apply(&ui.global::<Theme>(), "true-black");
     grid.set_has_hero(true);
     grid.set_hero_initials("AM".into());
     grid.set_about("A long biography with credits and early work. ".repeat(60).into());

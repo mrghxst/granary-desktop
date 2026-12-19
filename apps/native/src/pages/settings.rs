@@ -58,10 +58,9 @@ fn window() -> Option<AppWindow> {
 /// Only switches the bundled translation when the effective language actually changed — calling
 /// `select_bundled_translation` unconditionally invalidates every `@tr(...)` binding and causes a full-window repaint.
 pub fn apply(w: &AppWindow, s: &Settings) {
-    let want_black = s.theme == "true-black";
     let theme = w.global::<Theme>();
-    if theme.get_true_black() != want_black {
-        theme.set_true_black(want_black);
+    if theme.get_theme_id().as_str() != s.theme {
+        crate::themes::apply(&theme, &s.theme);
         crate::player::sync_theme(w);
     }
     let actions = w.global::<CardActions>();
@@ -466,13 +465,7 @@ fn general(r: &mut Rows, s: &Settings) {
         &s.language,
         &[("system", "languageSystem"), ("en", "languageEn"), ("de", "languageDe")],
     );
-    r.pick(
-        "theme",
-        "theme",
-        Some("themeHint"),
-        &s.theme,
-        &[("midnight-cinema", "themeDefault"), ("true-black", "themeBlack")],
-    );
+    r.pick("theme", "theme", Some("themeHint"), &s.theme, crate::themes::CHOICES);
     r.toggle("posterTags", "posterTags", Some("posterTagsHint"), s.poster_tags);
     r.toggle("themeMusic", "themeMusic", Some("themeMusicHint"), s.theme_music);
     if s.theme_music {
