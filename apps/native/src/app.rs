@@ -56,6 +56,55 @@ impl Ctx {
     }
 }
 
+// Serialize writes to each destination without making local settings wait for network saves.
+#[derive(PartialEq, Eq, Hash)]
+pub enum Save {
+    Settings,
+    Reader,
+    Audio,
+    Party,
+}
+thread_local! {
+    static SAVES: std::cell::RefCell<std::collections::HashMap<Save, async_runtime::JoinHandle<()>>> = Default::default();
+}
+pub fn save(key: Save, task: impl Future<Output = ()> + Send + 'static) {
+    SAVES.with_borrow_mut(|jobs| {
+        let previous = jobs.remove(&key);
+        jobs.insert(
+            key,
+            async_runtime::spawn(async move {
+                if let Some(prev) = previous {
+                    let _ = prev.await;
+                }
+                task.await;
+            }),
+        );
+    });
+}
+pub fn finish_ui() {
+    crate::pages::reader::flush();
+    crate::player::flush_book();
+    if crate::party::active() {
+        crate::party::leave();
+    }
+    if let Some(p) = crate::winstate::current() {
+        crate::winstate::save(&p);
+    }
+    let jobs = SAVES.take();
+    async_runtime::block_on(async {
+        if tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            for job in jobs.into_values() {
+                let _ = job.await;
+            }
+        })
+        .await
+        .is_err()
+        {
+            tracing::warn!("timed out saving final state");
+        }
+    });
+}
+
 /// Run `f` on the UI thread with the main window (dropped silently once the window is gone).
 pub fn on_ui(f: impl FnOnce(&AppWindow) + Send + 'static) {
     let win = ctx().win.clone();
@@ -472,9 +521,7 @@ pub fn run(version: String, libmpv: crate::commands::LibmpvStatus) -> Result<(),
     slint::run_event_loop_until_quit()?;
     drop(keep_timer);
 
-    if let Some(p) = crate::winstate::current() {
-        crate::winstate::save(&p);
-    }
+    finish_ui();
     drop(player);
     if let Some(host) = app.try_state::<crate::playback::host::PlayerHost>() {
         // Report the final position, release the server session and restore the display state before the process

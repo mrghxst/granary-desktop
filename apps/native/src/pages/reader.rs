@@ -89,6 +89,7 @@ enum Body {
 struct Book {
     /// Bumped per book: results for an earlier one are dropped (and its handle closed).
     generation: u64,
+    render: u64,
     server: String,
     content: String,
     file: String,
@@ -338,6 +339,10 @@ fn open_epub(generation: u64, handle: String, start: f64) {
 type Decoded = Vec<(Block, Option<crate::art::Pixels>)>;
 
 fn chapter(generation: u64, index: usize, share: f64) {
+    let render = with(|b| {
+        b.render += 1;
+        b.render
+    });
     let Some((handle, path)) = with(|b| match &b.body {
         Body::Epub { spine, .. } => Some((b.handle.clone()?, spine.get(index)?.clone())),
         _ => None,
@@ -372,6 +377,7 @@ fn chapter(generation: u64, index: usize, share: f64) {
             Ok(out)
         },
         move |_, r: Result<Decoded, CommandError>| match r {
+            _ if with(|b| b.render) != render => return,
             Err(e) => fail(generation, &e),
             Ok(blocks) => {
                 if with(|b| b.generation) != generation {
@@ -427,6 +433,10 @@ fn toc_marks() {
 }
 
 fn comic_page(generation: u64, page: usize) {
+    let render = with(|b| {
+        b.render += 1;
+        b.render
+    });
     let Some((handle, name, count)) = with(|b| match &b.body {
         Body::Comic { pages, .. } => Some((b.handle.clone()?, pages.get(page)?.clone(), pages.len())),
         _ => None,
@@ -449,7 +459,7 @@ fn comic_page(generation: u64, page: usize) {
             crate::art::decode(&bytes.0, MAX_IMAGE.0, MAX_IMAGE.1).ok_or_else(bad_book)
         },
         move |_, r| {
-            if with(|b| b.generation) != generation {
+            if with(|b| (b.generation, b.render)) != (generation, render) {
                 return;
             }
             ui(|r| r.set_page_loading(false));
@@ -463,8 +473,19 @@ fn comic_page(generation: u64, page: usize) {
 
 /// Render a PDF page: `page`, or the one `start` falls on once the page count is known.
 fn pdf_page(generation: u64, page: Option<u32>, start: f64) {
-    let Some((bytes, width)) = with(|b| match &b.body {
-        Body::Pdf { bytes, .. } => Some((bytes.clone(), b.width.max(800))),
+    let render = with(|b| {
+        b.render += 1;
+        b.render
+    });
+    let Some((bytes, width)) = with(|b| match &mut b.body {
+        Body::Pdf {
+            bytes, page: requested, ..
+        } => {
+            if let Some(p) = page {
+                *requested = p;
+            }
+            Some((bytes.clone(), b.width.max(800)))
+        }
         _ => None,
     }) else {
         return;
@@ -483,7 +504,7 @@ fn pdf_page(generation: u64, page: Option<u32>, start: f64) {
             Ok::<_, String>((want, shown.pages, px))
         },
         move |_, r| {
-            if with(|b| b.generation) != generation {
+            if with(|b| (b.generation, b.render)) != (generation, render) {
                 return;
             }
             ui(|r| r.set_page_loading(false));
@@ -530,7 +551,7 @@ fn position(f: f64) {
     }
 }
 
-fn flush() {
+pub(crate) fn flush() {
     let Some((server, content, file, (f, at))) = with(|b| {
         let p = b.pending.take()?;
         b.saved = p.0;
@@ -538,7 +559,7 @@ fn flush() {
     }) else {
         return;
     };
-    crate::shim::async_runtime::spawn(async move {
+    crate::app::save(crate::app::Save::Reader, async move {
         let saved = crate::books::ebook_progress_save(
             ctx().state(),
             server,

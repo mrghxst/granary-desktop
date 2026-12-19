@@ -181,7 +181,8 @@ pub fn max_factor(refresh_hz: f64, fps: f64) -> u32 {
     if fps <= 0.0 {
         return 5;
     }
-    ((refresh_hz / fps).ceil() as u32 + 1).max(5)
+    // The bundled mpv rejects values above 10 and keeps the previous title’s setting.
+    ((refresh_hz / fps).ceil() as u32).saturating_add(1).clamp(5, 10)
 }
 
 /// ADR-0006 refresh selection. `modes` are the refresh rates available at the current resolution and colour format
@@ -206,7 +207,7 @@ pub fn refresh_plan(
     };
     let Some(fps) = content.fps.filter(|f| f.is_finite() && *f > 1.0) else {
         return RefreshPlan {
-            max_factor: 21,
+            max_factor: 10,
             ..keep(RefreshReason::UnknownFps, 0.0)
         };
     };
@@ -427,7 +428,7 @@ mod tests {
 
     #[test]
     fn auto_keeps_a_refresh_that_already_fits() {
-        // 240 Hz fits 23.976 within 0.1 % (10.01): display-resample absorbs the NTSC offset; ratio ~10 → factor 12.
+        // 240 Hz fits 23.976 within 0.1 % (10.01): display-resample absorbs the NTSC offset; cap at mpv’s maximum.
         let p = refresh_plan(
             Rational::new(240, 1),
             &[],
@@ -438,7 +439,7 @@ mod tests {
         assert_eq!(p.switch_to, None);
         assert_eq!(p.reason, RefreshReason::AlreadyFits);
         assert_eq!(p.video_sync, "display-resample");
-        assert_eq!(p.max_factor, 12);
+        assert_eq!(p.max_factor, 10);
     }
 
     #[test]
@@ -553,7 +554,7 @@ mod tests {
         let p = refresh_plan(Rational::new(165, 1), &modes, &c, RefreshStrategy::Auto, false);
         assert_eq!(
             (p.switch_to, p.reason, p.max_factor),
-            (None, RefreshReason::UnknownFps, 21)
+            (None, RefreshReason::UnknownFps, 10)
         );
     }
 

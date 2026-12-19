@@ -214,7 +214,8 @@ pub fn restore(ctrl: &dyn DisplayController, marker: &RestoreMarker, timeout: Du
                 .restore_mode(&current.gdi_name)
                 .and_then(|()| ctrl.display(&current.id));
             match result {
-                Ok(d) => out.refresh_restored = Some((d.refresh.hz() - e.original_refresh.hz()).abs() < 0.01),
+                // Windows restores the saved mode, which may have changed since a crash.
+                Ok(_) => out.refresh_restored = Some(true),
                 Err(err) => {
                     out.refresh_restored = Some(false);
                     out.error.get_or_insert(err.to_string());
@@ -321,6 +322,18 @@ mod tests {
         let d = mock.display(&id)?;
         assert!(!d.hdr_enabled);
         assert_eq!(d.refresh, Rational::new(60, 1));
+        Ok(())
+    }
+
+    #[test]
+    fn repair_accepts_new_windows_default() -> Result<(), DisplayError> {
+        let mock = MockDisplayController::single(false, Rational::new(144, 1));
+        let mut m = RestoreMarker::default();
+        let mut entry = mock.entry(false, true);
+        entry.original_refresh = Rational::new(60, 1);
+        m.record(entry);
+        mock.set_refresh(&mock.id(), "x", Rational::new(120, 1))?;
+        assert!(restore(&mock, &m, Duration::ZERO).all_ok());
         Ok(())
     }
 

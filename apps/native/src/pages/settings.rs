@@ -1022,9 +1022,9 @@ fn change(f: impl FnOnce(&mut Settings)) {
         apply(&w, &s);
         render(&w);
     }
-    spawn(
-        crate::settings::settings_set(ctx().state(), ctx().state(), s),
-        move |w, r| match r {
+    crate::app::save(crate::app::Save::Settings, async move {
+        let r = crate::settings::settings_set(ctx().state(), ctx().state(), s.clone()).await;
+        crate::app::on_ui(move |w| match r {
             Ok(saved) => {
                 if previous.0 != saved.update_beta || (!previous.1 && saved.auto_update) {
                     crate::update::preferences_changed(
@@ -1032,6 +1032,9 @@ fn change(f: impl FnOnce(&mut Settings)) {
                         previous.0 != saved.update_beta,
                         saved.auto_update,
                     );
+                }
+                if PAGE.with(|x| x.borrow().s.as_ref() != Some(&s)) {
+                    return;
                 }
                 apply(w, &saved);
                 let changed = PAGE.with(|x| {
@@ -1045,8 +1048,8 @@ fn change(f: impl FnOnce(&mut Settings)) {
                 }
             }
             Err(e) => show_error(w, &e),
-        },
-    );
+        });
+    });
 }
 
 /// The saved preferences of one monitor (created on first change, named as Windows names it).

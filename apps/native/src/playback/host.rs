@@ -215,7 +215,7 @@ pub enum Cmd {
     Network(oneshot::Sender<Option<NetworkReading>>),
     State(oneshot::Sender<UiState>),
     MediaKey(&'static str),
-    Event(MpvEvent),
+    Event(Instant, MpvEvent),
     /// mpv's event thread ended (the core shut down).
     BackendGone,
     /// Settings were saved: apply the audio and display options live.
@@ -630,7 +630,12 @@ impl Runner {
                 }
                 other => self.ui.emit(EVENT_MEDIA_KEY, serde_json::json!(other)),
             },
-            Cmd::Event(ev) => self.on_event(ev).await,
+            Cmd::Event(received, ev) => {
+                // A replan may have loaded a replacement while these events waited in the queue.
+                if self.controller.as_ref().is_none_or(|c| received >= c.loaded_at) {
+                    self.on_event(ev).await;
+                }
+            }
             Cmd::BackendGone => {
                 tracing::error!("the player core shut down; it will be restarted for the next playback");
                 if let Some(c) = self.controller.as_mut() {
@@ -1134,8 +1139,8 @@ mod tests {
         // Pause and stop while a quality change waits; a seek asked for before the stop is dropped.
         api.set_playback_delay(Duration::ZERO);
         assert!(host.ask(play).await.unwrap().is_ok());
-        host.send(Cmd::Event(MpvEvent::FileLoaded));
-        host.send(Cmd::Event(MpvEvent::PlaybackRestart));
+        host.send(Cmd::Event(Instant::now(), MpvEvent::FileLoaded));
+        host.send(Cmd::Event(Instant::now(), MpvEvent::PlaybackRestart));
         host.ask(Cmd::State).await.unwrap();
         api.set_playback_delay(slow);
         let (reply, quality) = oneshot::channel();
@@ -1256,6 +1261,7 @@ mod tests {
             no_output(),
         );
         let args = demo_args();
+        let stale = Instant::now();
         let r = host
             .ask(|reply| Cmd::Play {
                 session: Arc::new(session),
@@ -1266,6 +1272,8 @@ mod tests {
             .await
             .unwrap();
         assert!(r.is_ok(), "{r:?}");
+        host.send(Cmd::Event(stale, MpvEvent::FileLoaded));
+        assert_eq!(host.ask(Cmd::State).await.unwrap().phase, Some(Phase::Loading));
         for ev in [
             MpvEvent::FileLoaded,
             MpvEvent::PlaybackRestart,
@@ -1278,7 +1286,7 @@ mod tests {
                 value: PropValue::Str("d3d11va".into()),
             },
         ] {
-            host.send(Cmd::Event(ev));
+            host.send(Cmd::Event(Instant::now(), ev));
         }
         let state = host.ask(Cmd::State).await.unwrap();
         assert!(state.active);

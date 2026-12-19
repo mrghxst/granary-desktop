@@ -183,6 +183,7 @@ impl DisplaySession {
             hdr = HdrDecision::StaySdr(policy::SdrReason::Unsupported);
         }
         if hdr == HdrDecision::Enable {
+            let before = (self.marker.clone(), self.leftover.clone());
             self.record(&d, true, false)?;
             // On battery Windows can accept the HDR request without applying it. set_hdr already
             // waits up to 1.5 s before trying the legacy API. Budget both waits together for Auto,
@@ -209,6 +210,10 @@ impl DisplaySession {
                     self.refused.push((key.clone(), power));
                     // Undo a half-applied toggle now; the marker still covers a crash.
                     let _ = ctrl.set_hdr(&d.id, false);
+                    if ctrl.display(&d.id).is_ok_and(|now| now.hdr_enabled == d.hdr_enabled) {
+                        (self.marker, self.leftover) = before;
+                        self.persist()?;
+                    }
                     hdr = HdrDecision::StaySdr(policy::SdrReason::Unsupported);
                 }
             }
@@ -234,10 +239,15 @@ impl DisplaySession {
         let mut plan = policy::refresh_plan(d.refresh, &modes, content, strategy, policy.prefs.vrr);
         let mut refresh_switched = false;
         if let Some(to) = plan.switch_to {
+            let before = (self.marker.clone(), self.leftover.clone());
             self.record(&d, false, true)?;
             match ctrl.set_refresh(&d.id, &d.gdi_name, to) {
                 Ok(()) => refresh_switched = true,
                 Err(e) => {
+                    if ctrl.display(&d.id).is_ok_and(|now| now.refresh == d.refresh) {
+                        (self.marker, self.leftover) = before;
+                        self.persist()?;
+                    }
                     notes.push(format!("refresh switch to {:.3} Hz failed: {e}", to.hz()));
                     plan = RefreshPlan {
                         switch_to: None,
@@ -385,6 +395,7 @@ mod tests {
         let mut s = DisplaySession::new(path("hdrfail"), zero());
         let a = s.prepare(&m, GDI, &hdr10(24.0), &Policy::default())?;
         assert!(!a.hdr_output && !a.hdr_switched);
+        assert!(s.changed().is_empty());
         assert!(a.notes.iter().any(|n| n.contains("HDR switch failed")));
         Ok(())
     }
@@ -524,6 +535,7 @@ mod tests {
         assert!(!a.refresh_switched);
         assert_eq!(a.plan.switch_to, None);
         assert_eq!(opt(&a, "display-fps-override"), Some("165.000000"));
+        assert!(s.changed().is_empty());
         assert!(a.notes.iter().any(|n| n.contains("refresh switch")));
         Ok(())
     }

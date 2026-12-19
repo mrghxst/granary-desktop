@@ -294,6 +294,44 @@ fn render() {
     key(slint::platform::Key::RightArrow);
     key(slint::platform::Key::Return);
     assert_eq!(*opened.borrow(), "999");
+    // Exercise physical DPI independently of Granary's text preference. Cross the
+    // pagination boundary and verify keyboard recovery after dismissing a menu.
+    slint::select_bundled_translation("de").unwrap();
+    ui.global::<Theme>().set_text_scale(1.15);
+    for percent in [125, 150, 175, 200] {
+        let scale_factor = percent as f32 / 100.;
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor });
+        ui.window()
+            .set_size(slint::PhysicalSize::new(960 * percent / 100, 600 * percent / 100));
+        slint::platform::update_timers_and_animations();
+        populate(60);
+        grid.set_restore_index(59);
+        slint::platform::update_timers_and_animations();
+        populate(120);
+        key(slint::platform::Key::RightArrow);
+        key(slint::platform::Key::Menu);
+        slint::platform::update_timers_and_animations();
+        assert_eq!(menu.get_target().id.as_str(), "60");
+        let pixels = ui.window().take_snapshot().unwrap();
+        assert_eq!(pixels.width(), 960 * percent / 100);
+        image::save_buffer(
+            dir.join(format!("menu-de-{percent}.png")),
+            pixels.as_bytes(),
+            pixels.width(),
+            pixels.height(),
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+        key(slint::platform::Key::Escape);
+        slint::platform::update_timers_and_animations();
+        key(slint::platform::Key::RightArrow);
+        key(slint::platform::Key::Return);
+        assert_eq!(*opened.borrow(), "61");
+    }
+    ui.window()
+        .dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 1. });
+    slint::select_bundled_translation("en").unwrap();
     nav.set_signed_in(false);
     ui.window().set_size(slint::PhysicalSize::new(960, 600));
     ui.global::<Theme>().set_high_contrast(true);

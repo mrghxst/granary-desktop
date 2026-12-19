@@ -69,22 +69,74 @@ fn server_event(p: &serde_json::Value) {
     refresh_soon(Duration::from_millis(400), Duration::from_secs(5));
 }
 
-static PENDING: Mutex<Option<Instant>> = Mutex::new(None);
+#[derive(Default)]
+struct Refresh {
+    scheduled: bool,
+    last: Option<Instant>,
+}
 
-/// Reload the page once `delay` after the first event of a burst; later events of the burst ride along. A burst
-/// longer than `max` reloads again afterwards.
-pub fn refresh_soon(delay: Duration, max: Duration) {
-    {
-        let mut p = PENDING.lock().unwrap_or_else(|e| e.into_inner());
-        if p.is_some_and(|t| t.elapsed() < max) {
-            return;
+impl Refresh {
+    fn schedule(&mut self, now: Instant, delay: Duration, interval: Duration) -> Option<Duration> {
+        if self.scheduled {
+            return None;
         }
-        *p = Some(Instant::now());
+        self.scheduled = true;
+        let remaining = self
+            .last
+            .map_or(Duration::ZERO, |last| interval.saturating_sub(now.duration_since(last)));
+        Some(delay.max(remaining))
     }
+}
+
+static REFRESH: Mutex<Refresh> = Mutex::new(Refresh {
+    scheduled: false,
+    last: None,
+});
+
+pub fn refresh_soon(delay: Duration, interval: Duration) {
+    let mut state = REFRESH.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(wait) = state.schedule(Instant::now(), delay, interval) else {
+        return;
+    };
     crate::shim::async_runtime::spawn(async move {
-        tokio::time::sleep(delay).await;
-        *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        crate::pages::shell::refresh_unread();
-        crate::app::reload();
+        tokio::time::sleep(wait).await;
+        on_ui(|_| {
+            {
+                let mut state = REFRESH.lock().unwrap_or_else(|e| e.into_inner());
+                state.last = Some(Instant::now());
+                state.scheduled = false;
+            }
+            crate::pages::shell::refresh_unread();
+            match crate::app::current() {
+                Some(Route::Reader { .. }) | None => {}
+                Some(Route::Library { tab, .. }) if tab == "recommended" || tab == "collections" => {
+                    crate::app::reload()
+                }
+                Some(
+                    Route::Library { .. }
+                    | Route::Explore { .. }
+                    | Route::Search { .. }
+                    | Route::List { .. }
+                    | Route::Person { .. }
+                    | Route::Collection { .. },
+                ) => crate::pages::browse::refresh(),
+                _ => crate::app::reload(),
+            }
+        });
     });
+}
+
+#[test]
+fn bursts_schedule_one_trailing_refresh() {
+    let mut state = Refresh::default();
+    let now = Instant::now();
+    let delay = Duration::from_millis(400);
+    let interval = Duration::from_secs(5);
+    assert_eq!(state.schedule(now, delay, interval), Some(delay));
+    state.last = Some(now + delay);
+    state.scheduled = false;
+    assert_eq!(state.schedule(now + delay * 2, delay, interval), Some(interval - delay));
+    for n in 3..13 {
+        assert_eq!(state.schedule(now + delay * n, delay, interval), None);
+    }
 }

@@ -92,7 +92,7 @@ jobs:
           $app = Join-Path $dir 'granary.exe'
           $remove = Join-Path $dir 'uninstall.exe'
           if (Test-Path $dir) { throw 'Expected a clean runner directory' }
-          foreach ($mode in @('/S', '/P /UPDATE')) {
+          foreach ($mode in @('/S', '/P', '/P /UPDATE')) {
             # NSIS requires /D to be last and unquoted, including paths with spaces.
             $p = Start-Process $installer.FullName -ArgumentList "$mode /NS /D=$dir" -PassThru -Wait
             if ($p.ExitCode -ne 0) { throw "Setup failed ($mode): $($p.ExitCode)" }

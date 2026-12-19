@@ -157,7 +157,7 @@ fn mpv_factory(app_version: String, hwdec: String) -> BackendFactory {
         let gone = tx.clone();
         mpv.spawn_events(move |e| {
             let shutdown = matches!(e, granary_player::MpvEvent::Shutdown);
-            let _ = tx.send(Cmd::Event(e));
+            let _ = tx.send(Cmd::Event(std::time::Instant::now(), e));
             if shutdown {
                 let _ = gone.send(Cmd::BackendGone);
             }
@@ -381,9 +381,13 @@ pub async fn player_play(
     host: State<'_, PlayerHost>,
     silo: State<'_, SiloState>,
     request: PlayRequest,
+    current: impl FnOnce() -> bool,
 ) -> CmdResult<()> {
     request.validate()?;
     let session = silo.with_session(&request.server_id, |s| async move { Ok(s) }).await?;
+    if !current() {
+        return Ok(());
+    }
     let profile_id = session.profile().map(|p| p.id).ok_or(ApiError::ProfileRequired)?;
     tracing::info!(
         item_id = %request.item_id,

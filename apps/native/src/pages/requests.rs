@@ -182,6 +182,7 @@ fn discover(w: &AppWindow) {
             Ok(s) => s,
             Err(e) => return failed(w, &e),
         };
+        PAGE.with(|p| p.borrow_mut().offers.clear());
         let rows: Vec<OfferRow> = sections
             .iter()
             .enumerate()

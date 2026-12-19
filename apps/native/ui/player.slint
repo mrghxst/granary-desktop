@@ -693,17 +693,16 @@ component PlaybackTime inherits HorizontalLayout {
 
 component VolumeTrack inherits Rectangle {
     in property <bool> engaged;
-    height: 10px;
-    border-radius: 5px;
-    border-width: 1px;
-    border-color: white.with-alpha(engaged ? 0.92 : 0.60);
+    height: engaged ? 12px : 9px;
+    border-radius: self.height / 2;
+    border-width: 0.65px;
+    border-color: white.with-alpha(Theme.high-contrast || engaged ? 0.70 : 0.30);
     background: Theme.player-track;
-    animate border-color { duration: Theme.pace; }
+    clip: true;
+    animate height { duration: Theme.pace; }
     Rectangle {
-        x: 2px;
-        y: 2px;
-        height: parent.height - 4px;
-        width: (parent.width - 4px) * (Player.muted ? 0 : clamp(Player.volume / 100, 0, 1));
+        x: 0;
+        width: parent.width * (Player.muted ? 0 : clamp(Player.volume / 100, 0, 1));
         border-radius: min(self.width, self.height) / 2;
         background: white;
     }

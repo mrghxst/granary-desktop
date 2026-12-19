@@ -150,6 +150,7 @@ struct Grid {
     cursor: Option<String>,
     done: bool,
     busy: bool,
+    refresh_pending: bool,
     items: Vec<CatalogItem>,
     columns: usize,
     lines: Option<Rc<VecModel<GridLine>>>,
@@ -338,7 +339,10 @@ fn layout(w: &AppWindow, g: &mut Grid, from: usize) {
                     && card.has_image
                     && card.id.as_str() == item.content_id
                 {
-                    return (card, None);
+                    let (mut updated, _) = crate::cards::card(item, false, "");
+                    updated.has_image = true;
+                    updated.image = card.image;
+                    return (updated, None);
                 }
                 crate::cards::card(item, false, "")
             })
@@ -443,15 +447,80 @@ fn fetch(w: &AppWindow) {
                 fetch(w);
             } else {
                 crate::commands::app_ready();
+                refresh_if_pending();
             }
         },
     );
+}
+
+/// Keep the virtual list mounted and replace the loaded range in one pass.
+pub fn refresh() {
+    let Some((mut query, revision, count)) = GRID.with(|g| {
+        let mut g = g.borrow_mut();
+        if g.busy {
+            g.refresh_pending = true;
+            return None;
+        }
+        g.busy = true;
+        Some((g.query.clone(), g.revision, g.items.len()))
+    }) else {
+        return;
+    };
+    let server = ctx().server();
+    query.cursor = None;
+    query.limit = Some(PAGE);
+    spawn_page(
+        async move {
+            let mut items = Vec::with_capacity(count);
+            loop {
+                let page = crate::catalog::catalog_browse(ctx().state(), server.clone(), query.clone()).await?;
+                let cursor = page.page.and_then(|p| p.next_cursor);
+                let end = page.items.is_empty() || cursor.is_none() || cursor == query.cursor;
+                items.extend(page.items);
+                if end || items.len() >= count {
+                    return Ok::<_, crate::silo::CommandError>((items, cursor, end, page.total));
+                }
+                query.cursor = cursor;
+            }
+        },
+        move |w, r| {
+            if GRID.with(|g| g.borrow().revision != revision) {
+                return;
+            }
+            GRID.with(|g| g.borrow_mut().busy = false);
+            match r {
+                Ok((items, cursor, end, total)) => GRID.with(|g| {
+                    let mut g = g.borrow_mut();
+                    g.cursor = cursor;
+                    g.done = end;
+                    g.items = items;
+                    if g.library.is_some() {
+                        w.global::<Browse>().set_subtitle(
+                            w.global::<Strings>()
+                                .invoke_items(total.clamp(0, i64::from(i32::MAX)) as i32),
+                        );
+                    }
+                    w.global::<Browse>().set_error("".into());
+                    layout(w, &mut g, 0);
+                }),
+                Err(e) => crate::app::toast_error(&e),
+            }
+            refresh_if_pending();
+        },
+    );
+}
+
+fn refresh_if_pending() {
+    if GRID.with(|g| std::mem::take(&mut g.borrow_mut().refresh_pending)) {
+        refresh();
+    }
 }
 
 /// Start over with `query` (a new page, or a sort or filter change).
 fn restart(w: &AppWindow, query: CatalogQueryArgs) {
     GRID.with(|g| {
         let mut g = g.borrow_mut();
+        g.refresh_pending = false;
         g.revision = g.revision.wrapping_add(1);
         g.query = query;
         g.cursor = None;

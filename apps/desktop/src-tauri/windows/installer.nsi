@@ -366,8 +366,6 @@ Function PageReinstallUpdateSelection
   ${EndIf}
 FunctionEnd
 Function PageLeaveReinstall
-  ${NSD_GetState} $R2 $R1
-
   ; If migrating from Wix, always uninstall
   ${If} $WixMode = 1
     Goto reinst_uninstall
@@ -379,6 +377,11 @@ Function PageLeaveReinstall
   ${EndIf}
 
   ; $R0 holds whether same(0)/upgrading(1)/downgrading(-1) version
+  ; Passive setup has no selection controls. Replace files in place.
+  ${If} $PassiveMode = 1
+    Goto reinst_done
+  ${EndIf}
+  ${NSD_GetState} $R2 $R1
   ; $R1 holds the radio buttons state:
   ;   1 => first choice was selected
   ;   0 => second choice was selected

@@ -597,7 +597,7 @@ pub fn left_player() {
 pub fn leave() {
     with(reset);
     show();
-    crate::shim::async_runtime::spawn(async move {
+    crate::app::save(crate::app::Save::Party, async move {
         let c = ctx();
         if let Err(e) = crate::together::together_leave(c.app.clone(), c.state(), c.state()).await {
             tracing::warn!(code = %e.code, "leaving the room failed");

@@ -230,6 +230,7 @@ pub struct Controller {
     stream_url: String,
     /// The stream goes through the loopback relay.
     relayed: bool,
+    pub(super) loaded_at: Instant,
     state: PlayerState,
     sequence: i64,
     last_progress: Option<Instant>,
@@ -428,6 +429,7 @@ impl Controller {
             plan: PlaybackPlan::default(),
             stream_url: String::new(),
             relayed: false,
+            loaded_at: Instant::now(),
             state: PlayerState::default(),
             sequence: 0,
             last_progress: None,
@@ -671,6 +673,7 @@ impl Controller {
             self.state.paused = false;
         }
         self.state.load_requested();
+        self.loaded_at = Instant::now();
         self.backend
             .load(&self.stream_url, Some(start))
             .map_err(|e| ControllerError::Player(e.to_string()))

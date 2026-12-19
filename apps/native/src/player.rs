@@ -1273,11 +1273,12 @@ async fn prepare_and_play(
         .await
         .map(|a| a.effective_value)
         .unwrap_or_default();
-    crate::playback::commands::player_subtitle_style(host(), appearance);
+
+    let prefs = crate::quality::quality_settings(silo, server.to_owned()).await.ok();
     if STARTS.load(Ordering::SeqCst) != mine {
         return Ok(true);
     }
-    let prefs = crate::quality::quality_settings(silo, server.to_owned()).await.ok();
+    crate::playback::commands::player_subtitle_style(host(), appearance);
     let at = episodes.iter().position(|e| e.content_id == w.content_id);
     let has_previous = at.is_some_and(|i| i > 0);
     let has_next = at.is_some_and(|i| i + 1 < episodes.len());
@@ -1378,7 +1379,7 @@ async fn prepare_and_play(
         });
         menus();
     });
-    crate::playback::commands::player_play(host(), silo, request).await?;
+    crate::playback::commands::player_play(host(), silo, request, || STARTS.load(Ordering::SeqCst) == mine).await?;
     Ok(true)
 }
 
@@ -1770,6 +1771,13 @@ thread_local! {
     static BOOK_SAVE: RefCell<(Option<Instant>, bool)> = const { RefCell::new((None, false)) };
 }
 
+pub fn flush_book() {
+    let position = LIVE.with(|l| l.borrow().position);
+    if position > 0.0 {
+        book_progress(Some(position), true, true);
+    }
+}
+
 /// An audiobook's position across its parts (`syncProgress`): every 10 s while playing, when it pauses, and when a
 /// part ends or the player stops (`force`). `None` is the end of the part playing.
 fn book_progress(position: Option<f64>, paused: bool, force: bool) {
@@ -1798,7 +1806,7 @@ fn book_progress(position: Option<f64>, paused: bool, force: bool) {
         due
     });
     if due && total > 0.0 {
-        crate::shim::async_runtime::spawn(async move {
+        crate::app::save(crate::app::Save::Audio, async move {
             if let Err(e) = catalog::title_progress(ctx().state::<SiloState>(), server, id, at, total).await {
                 tracing::debug!(code = %e.code, "book position not saved");
             }

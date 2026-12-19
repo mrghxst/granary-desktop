@@ -82,6 +82,7 @@ async fn run(
         status(&app, "connecting", None);
         match session.open_room(&room_id, &token).await {
             Ok(mut socket) => {
+                while out.try_recv().is_ok() {}
                 tracing::info!("room socket connected");
                 let opened = std::time::Instant::now();
                 status(&app, "connected", None);

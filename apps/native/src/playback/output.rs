@@ -311,7 +311,21 @@ impl Output {
             monitor_height: inner.active.as_ref().and_then(|a| a.monitor_height),
             hdr_output: inner.active.as_ref().is_some_and(|a| a.hdr_output),
         };
-        let d = rendering::decide_now(&settings.player, &self.render, source, target);
+        let mut d = rendering::decide_now(&settings.player, &self.render, source, target);
+        if all {
+            let override_value = std::fs::read_to_string(crate::paths::config_dir().join("mpv.conf"))
+                .ok()
+                .and_then(|s| {
+                    granary_player::options::parse_conf(&s)
+                        .into_iter()
+                        .rev()
+                        .find(|(k, _)| k == "hwdec")
+                });
+            d.options
+                .push(override_value.unwrap_or_else(|| ("hwdec".into(), settings.player.hwdec.clone())));
+        } else if let Some(setting) = inner.render_options.iter().find(|(k, _)| k == "hwdec") {
+            d.options.push(setting.clone());
+        }
         tracing::info!(summary = ?d.summary, "rendering options decided");
         inner.render_summary = d.summary;
         let changed = d

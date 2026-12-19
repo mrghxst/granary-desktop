@@ -295,10 +295,12 @@ pub async fn update_install(app: AppHandle, state: crate::shim::State<'_, Update
     let quit = app.clone();
     let result = crate::shim::async_runtime::spawn_blocking(move || {
         update.install(&bytes, move || {
-            #[cfg(windows)]
-            if let Some(p) = crate::winstate::current() {
-                crate::winstate::save(&p);
-            }
+            let (tx, rx) = std::sync::mpsc::channel();
+            crate::app::on_ui(move |_| {
+                crate::app::finish_ui();
+                let _ = tx.send(());
+            });
+            let _ = rx.recv_timeout(Duration::from_secs(3));
             // As on a normal quit: final position, server session released, display state restored, log flushed.
             if let Some(host) = quit.try_state::<crate::playback::host::PlayerHost>() {
                 host.shutdown_blocking(Duration::from_secs(5));
