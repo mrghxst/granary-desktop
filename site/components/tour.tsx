@@ -1,14 +1,21 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Maximize2, X } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Maximize2,
+  ZoomIn,
+  ZoomOut,
+  X,
+} from "lucide-react";
 import { asset } from "@/lib/site";
 
 const screens = [
   [
     "home",
     "Home",
-    "Resume a film or explore a whole row. Reload from Silo brings back your profile’s saved order.",
+    "Resume a film or explore a whole row. Arrange Home rows to match the libraries in your sidebar.",
     "Paper Satellites above a row of films with watch progress",
   ],
   [
@@ -59,7 +66,20 @@ export function Tour() {
   const [index, setIndex] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const [id, name, description, alt] = screens[index];
+  const viewport = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(false);
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (zoom) el?.focus({ preventScroll: true });
+    if (el)
+      el.scrollTo(
+        zoom ? (el.scrollWidth - el.clientWidth) / 2 : 0,
+        zoom ? (el.scrollHeight - el.clientHeight) / 2 : 0,
+      );
+  }, [zoom, id]);
+
   function step(by: number) {
+    setZoom(false);
     setIndex((i) => (i + by + screens.length) % screens.length);
   }
   const arrows = (
@@ -82,20 +102,26 @@ export function Tour() {
     />
   );
   return (
-    <section
-      id="tour"
-      className="wrap tour"
-      aria-label="Screenshot gallery"
-      onKeyDown={(e) => {
-        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-        if (e.target instanceof HTMLElement && e.target.closest(".enlarged"))
-          return;
-        e.preventDefault();
-        step(e.key === "ArrowRight" ? 1 : -1);
-      }}
-    >
+    <section id="tour" className="wrap tour" aria-label="Screenshot gallery">
       <div className="selector">
-        <div className="choices">
+        <div
+          className="choices"
+          role="group"
+          aria-label="Screenshots"
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+            e.preventDefault();
+            const buttons = Array.from(
+              e.currentTarget.querySelectorAll("button"),
+            );
+            const from = buttons.indexOf(e.target as HTMLButtonElement);
+            const next =
+              (from + (e.key === "ArrowRight" ? 1 : -1) + buttons.length) %
+              buttons.length;
+            setIndex(next);
+            buttons[next].focus();
+          }}
+        >
           {screens.map((screen, i) => (
             <button
               key={screen[0]}
@@ -121,10 +147,20 @@ export function Tour() {
       <div className="caption" aria-live="polite">
         <strong>{name}</strong> {description}
       </div>
-      <dialog ref={dialog} aria-label="Full size screenshots">
+      <dialog
+        ref={dialog}
+        onClose={() => setZoom(false)}
+        aria-label="Full size screenshots"
+      >
         <div className="viewer-bar">
           <strong aria-live="polite">{name}</strong>
           {arrows}
+          <button
+            aria-label={zoom ? "Fit screenshot" : "Zoom in"}
+            onClick={() => setZoom(!zoom)}
+          >
+            {zoom ? <ZoomOut /> : <ZoomIn />}
+          </button>
           <button
             aria-label="Close gallery"
             onClick={() => dialog.current?.close()}
@@ -133,11 +169,12 @@ export function Tour() {
           </button>
         </div>
         <div
-          key={id}
+          ref={viewport}
           className="enlarged"
-          tabIndex={0}
+          data-zoom={zoom}
+          tabIndex={zoom ? 0 : -1}
           role="region"
-          aria-label="Scroll to inspect screenshot"
+          aria-label={zoom ? "Scroll to inspect screenshot" : name}
         >
           {picture}
         </div>

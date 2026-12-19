@@ -7,12 +7,24 @@
   --font-mono: ui-monospace, Consolas, monospace;
 }
 
+:root {
+  --focus-accent: #ffcca9;
+}
+.dark,
 .landing {
+  --color-fd-ring: var(--focus-accent);
+  --color-fd-foreground: #faf9f6;
+  --color-fd-muted-foreground: #b5b4bc;
+}
+.landing {
+  color-scheme: dark;
+  --canvas: #0d0d10;
+  --ink: #fff;
   --edge: #ffffff26;
-  --muted: #b5b4bc;
+  --muted: var(--color-fd-muted-foreground);
   --gutter: max(6vw, (100vw - 1184px) / 2);
-  background: #0d0d10;
-  color: #faf9f6;
+  background: var(--canvas);
+  color: var(--color-fd-foreground);
   line-height: 1.55;
   letter-spacing: -0.015em;
 }
@@ -28,7 +40,7 @@
     border-color 0.2s;
 }
 .landing :focus-visible {
-  outline: 3px solid #ffcca9;
+  outline: 3px solid var(--focus-accent);
   outline-offset: 4px;
 }
 .landing
@@ -61,13 +73,22 @@
   font-size: 21px;
   letter-spacing: -0.04em;
 }
+.landing :is(header, footer, .actions) a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.landing nav a {
+  min-width: 44px;
+  justify-content: center;
+}
 .landing nav {
   gap: 34px;
   font-size: 14px;
   font-weight: 600;
 }
 .landing :is(nav, footer, .actions) a:hover {
-  color: #ffccab;
+  color: var(--focus-accent);
 }
 .landing .hero {
   position: relative;
@@ -155,9 +176,9 @@
   margin-right: 14px;
 }
 .film-picker button {
-  width: 36px;
+  width: 44px;
   height: 44px;
-  padding-inline: 3px;
+  padding-inline: 5px;
 }
 .film-picker button::before {
   display: block;
@@ -194,7 +215,7 @@
   background: #2b2b31;
 }
 .choices button:hover {
-  color: white;
+  color: var(--ink);
 }
 .stepper {
   gap: 8px;
@@ -265,13 +286,13 @@
 }
 .caption strong {
   margin-right: 10px;
-  color: white;
+  color: var(--ink);
 }
 .landing dialog {
   padding: 0;
   margin: auto;
   background: #101013;
-  color: white;
+  color: var(--ink);
   width: min(96vw, 1520px);
   max-width: none;
   border-radius: 14px;
@@ -292,12 +313,22 @@ body:has(.landing dialog[open]) {
 }
 .enlarged {
   overflow: auto;
-  max-height: 78dvh;
+  max-height: min(78dvh, 100dvh - 110px);
+  overscroll-behavior: contain;
+}
+.enlarged:focus-visible {
+  outline-offset: -4px;
+}
+.enlarged[data-zoom="true"] img {
+  width: max(1440px, 160%);
+  max-height: none;
 }
 .enlarged img {
   display: block;
   width: 100%;
-  min-width: 960px;
+  height: auto;
+  max-height: inherit;
+  object-fit: contain;
   max-width: none;
 }
 .capabilities {
@@ -346,7 +377,7 @@ body:has(.landing dialog[open]) {
   color: var(--muted);
 }
 .guides a:hover {
-  color: #ffccab;
+  color: var(--focus-accent);
   border-color: currentColor;
 }
 .start {
@@ -375,7 +406,7 @@ body:has(.landing dialog[open]) {
 }
 .landing footer strong {
   margin-right: auto;
-  color: white;
+  color: var(--ink);
   font-size: 19px;
 }
 @media (max-width: 980px) {
@@ -407,7 +438,7 @@ body:has(.landing dialog[open]) {
     height: 74px;
   }
   .landing nav {
-    gap: 18px;
+    gap: 6px;
     font-size: 13px;
   }
   .landing .brand {
@@ -504,6 +535,25 @@ body:has(.landing dialog[open]) {
   .landing footer div {
     gap: 14px;
     font-size: 13px;
+  }
+}
+@media (max-width: 520px) {
+  .landing .viewer-bar {
+    padding: 8px;
+    gap: 4px;
+    font-size: 14px;
+  }
+  .viewer-bar strong {
+    overflow-wrap: anywhere;
+  }
+  .viewer-bar > button {
+    flex-shrink: 0;
+  }
+  .viewer-bar .stepper {
+    gap: 4px;
+  }
+  .viewer-bar svg {
+    width: 20px;
   }
 }
 @media (max-width: 420px) {
