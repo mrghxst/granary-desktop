@@ -190,6 +190,7 @@ fn render() {
             .map(|i| Card {
                 id: i.to_string().into(),
                 title: format!("Film {i}").into(),
+                can_play: true,
                 ..Default::default()
             })
             .collect();
@@ -239,8 +240,37 @@ fn render() {
         image::ColorType::Rgba8,
     )
     .unwrap();
+    ui.global::<Theme>().set_text_scale(1.15);
+    let pixels = ui.window().take_snapshot().unwrap();
+    image::save_buffer(
+        dir.join("poster-menu-large.png"),
+        pixels.as_bytes(),
+        pixels.width(),
+        pixels.height(),
+        image::ColorType::Rgba8,
+    )
+    .unwrap();
+    ui.global::<Theme>().set_text_scale(1.);
     key(slint::platform::Key::Escape);
     assert!(!menu.get_menu_open());
+
+    grid.set_restore_index(3);
+    slint::platform::update_timers_and_animations();
+    key(slint::platform::Key::Menu);
+    slint::platform::update_timers_and_animations();
+    assert!(menu.get_menu_open());
+    assert_eq!(menu.get_target().id.as_str(), "3");
+    key(slint::platform::Key::Escape);
+    slint::platform::update_timers_and_animations();
+    key(slint::platform::Key::RightArrow);
+    key(slint::platform::Key::Menu);
+    slint::platform::update_timers_and_animations();
+    assert_eq!(menu.get_target().id.as_str(), "4");
+    key(slint::platform::Key::UpArrow);
+    key(slint::platform::Key::Return);
+    assert_eq!(opened.borrow().as_str(), "4");
+    assert!(!menu.get_menu_open());
+    slint::platform::update_timers_and_animations();
 
     grid.set_restore_index(59);
     slint::platform::update_timers_and_animations();
@@ -335,6 +365,17 @@ fn render() {
     )
     .unwrap();
     player.set_launching(false);
+    video.global::<Theme>().set_high_contrast(true);
+    let contrast = video.window().take_snapshot().unwrap();
+    image::save_buffer(
+        dir.join("player-contrast.png"),
+        contrast.as_bytes(),
+        contrast.width(),
+        contrast.height(),
+        image::ColorType::Rgba8,
+    )
+    .unwrap();
+    video.global::<Theme>().set_high_contrast(false);
     for width in [800, 960, 1440] {
         video
             .global::<Theme>()

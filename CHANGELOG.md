@@ -5,6 +5,15 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-19
+
+### Changed
+
+- Poster menus use smaller rows and fit their labels. In the library grid, open actions with Shift+F10 or the Menu key. Use arrows to select an action and Escape to return to the title.
+- Short audiobook windows fit more chapters above the timeline. The chapter picker uses stronger outlines in high contrast.
+- Playback controls have a darker backing on bright scenes, especially when Windows high contrast is enabled.
+- Documentation buttons are easier to tap, with immediate keyboard focus feedback in light and dark themes.
+
 ## [2.3.0] - 2026-12-19
 
 ### Changed

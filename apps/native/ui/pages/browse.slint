@@ -563,9 +563,25 @@ export component BrowsePage inherits Rectangle {
                     }
                 }
                 changed has-focus => { if (self.has-focus) { reveal(); } }
+                property <bool> menu-open: CardActions.menu-open;
+                changed menu-open => {
+                    if (!menu-open && CardActions.keyboard) {
+                        CardActions.keyboard = false;
+                        self.focus();
+                    }
+                }
                 changed count => { cursor = clamp(cursor, 0, max(0, count - 1)); }
                 key-pressed(e) => {
                     if (count == 0) { return reject; }
+                    if (e.text == Key.Menu || (e.text == Key.F10 && e.modifiers.shift)) {
+                        let stride = list.content-height / rows;
+                        CardActions.keyboard = true;
+                        CardActions.present(current, {
+                            x: self.absolute-position.x + active-col * (root.fitted-card + 16px) + 12px,
+                            y: self.absolute-position.y + list.content-y + active-row * stride + 16px
+                        });
+                        return accept;
+                    }
                     if (e.text == Key.Return || e.text == " ") { CardActions.open(current); return accept; }
                     let delta = e.text == Key.LeftArrow ? -1 : e.text == Key.RightArrow ? 1
                         : e.text == Key.UpArrow ? -columns : e.text == Key.DownArrow ? columns : 0;

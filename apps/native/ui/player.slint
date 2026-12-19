@@ -1444,11 +1444,12 @@ component BookPill inherits Pressable {
 
 // The book's chapters beside it; the one playing is highlighted and scrolled into view.
 component BookChapters inherits Rectangle {
-    property <length> row-h: 54px;
+    in property <length> row-h: 54px;
+    in property <length> header-h: 52px;
     border-radius: 16px;
     background: Theme.player-panel;
     border-width: 1px;
-    border-color: white.with-alpha(0.1);
+    border-color: Theme.border;
     clip: true;
     accessible-role: list;
     accessible-label: @tr("Chapters");
@@ -1457,7 +1458,7 @@ component BookChapters inherits Rectangle {
         HorizontalLayout {
             padding-left: 20px;
             padding-right: 8px;
-            height: 52px;
+            height: root.header-h;
             spacing: 8px;
             Text {
                 vertical-alignment: center;
@@ -1502,7 +1503,7 @@ component BookChapters inherits Rectangle {
                     Rectangle {
                         border-radius: 10px;
                         border-width: 1px;
-                        border-color: white.with-alpha(i == Player.book-current ? 0.38 : parent.hovered ? 0.23 : 0.10);
+                        border-color: Theme.high-contrast ? Theme.border : white.with-alpha(i == Player.book-current ? 0.38 : parent.hovered ? 0.23 : 0.10);
                         background: i == Player.book-current ? #303036 : parent.hovered ? #25252a : #19191e;
                         animate background, border-color { duration: Theme.pace; }
                         if i == Player.book-current: Rectangle {
@@ -1984,7 +1985,9 @@ component BookView inherits Rectangle {
         y: root.compact ? 64px : 80px;
         width: root.wide ? min(400px, root.width / 2 - 308px) : min(480px, root.width - 32px);
         property <length> available: root.wide ? min(660px, root.height - 104px) : column.y + times.y - self.y - (root.compact ? 50px : 64px);
-        height: 54px + min(Player.book-chapters.length, max(1, floor((available - 54px) / 54px))) * 54px;
+        row-h: available < 270px ? 42px : 54px;
+        header-h: available < 270px ? 40px : 52px;
+        height: self.header-h + 2px + min(Player.book-chapters.length, max(1, floor((available - self.header-h - 2px) / self.row-h))) * self.row-h;
     }
 }
 
@@ -2178,7 +2181,7 @@ export component PlayerWindow inherits Window {
             opacity: Player.bars ? 1 : 0;
             visible: Player.bars && !Player.launching;
             animate opacity { duration: Theme.reduce-motion ? 0ms : 220ms; }
-            background: @linear-gradient(180deg, black.with-alpha(0.7) 0%, transparent 100%);
+            background: @linear-gradient(180deg, black.with-alpha(Theme.high-contrast ? 0.98 : 0.82) 0%, black.with-alpha(Theme.high-contrast ? 0.92 : 0.62) 60%, transparent 100%);
             HorizontalLayout {
                 padding: 18px;
                 spacing: 8px;
@@ -2269,7 +2272,7 @@ export component PlayerWindow inherits Window {
             visible: Player.bars && !Player.launching;
             opacity: Player.bars ? 1 : 0;
             animate opacity { duration: Theme.reduce-motion ? 0ms : 220ms; }
-            background: @linear-gradient(0deg, black.with-alpha(0.88) 0%, black.with-alpha(0.57) 60%, transparent 100%);
+            background: @linear-gradient(0deg, black.with-alpha(Theme.high-contrast ? 1 : 0.88) 0%, black.with-alpha(Theme.high-contrast ? 0.95 : 0.68) 60%, transparent 100%);
             VerticalLayout {
                 padding-left: Player.mini ? 12px : 28px;
                 padding-right: Player.mini ? 12px : 28px;
