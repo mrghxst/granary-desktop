@@ -9,12 +9,56 @@
 
 :root {
   --focus-accent: #ffcca9;
+  --docs-focus: #813c17;
 }
 .dark,
 .landing {
+  --docs-focus: var(--focus-accent);
   --color-fd-ring: var(--focus-accent);
   --color-fd-foreground: #faf9f6;
   --color-fd-muted-foreground: #b5b4bc;
+}
+/* Give the docs tools a larger hit area without enlarging the glyphs. */
+:is(#nd-sidebar, #nd-sidebar-mobile, #nd-subnav) :is(button, a[aria-label]),
+button:is([data-search], [aria-controls="nd-sidebar"], [data-theme-toggle]) {
+  min-inline-size: 36px;
+  min-block-size: 36px;
+}
+#nd-subnav button,
+button[data-toc-popover-trigger] {
+  min-block-size: 44px;
+}
+#nd-subnav button {
+  min-inline-size: 44px;
+}
+article :is(h2, h3, h4) button[aria-live] {
+  min-inline-size: 32px;
+  min-block-size: 32px;
+}
+article :is(h2, h3, h4) button[aria-live]:focus-visible {
+  opacity: 1;
+  transition: none;
+}
+@media (hover: none) {
+  article :is(h2, h3, h4) button[aria-live] {
+    opacity: 1;
+  }
+}
+:is(#nd-subnav, #nd-sidebar, #nd-sidebar-mobile, article, [role="dialog"])
+  :is(a, button):focus-visible,
+button[data-toc-popover-trigger]:focus-visible {
+  outline: 2px solid var(--docs-focus);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+@media (forced-colors: active) {
+  :root {
+    --focus-accent: Highlight;
+    --docs-focus: Highlight;
+  }
+  .landing button[aria-pressed="true"] {
+    border: 2px solid Highlight;
+  }
 }
 .landing {
   color-scheme: dark;
