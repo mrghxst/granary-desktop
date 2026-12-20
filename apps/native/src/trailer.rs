@@ -633,6 +633,7 @@ async fn resolve_ytdlp(key: &str) -> Result<TrailerStream, String> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)] // test code
 mod tests {
     use super::*;
 
