@@ -805,8 +805,13 @@ component ChapterTick inherits Rectangle {
     in property <float> fraction;
     in property <bool> played;
     in property <bool> scrubbing;
+    // Round in window coordinates so fractional track offsets and DPI never change a tick's weight.
+    in property <length> track-width;
+    in property <length> track-left;
+    property <length> pixel: 1phx;
+    x: round((track-left + track-width * fraction - self.width / 2) / pixel) * pixel - track-left;
     y: 2px;
-    width: 1.5px;
+    width: max(1, round(1.5px / pixel)) * pixel;
     visible: fraction > 0 && fraction < 1;
     background: played ? #18181b.with-alpha(scrubbing ? 0.65 : 0.38)
                        : white.with-alpha(scrubbing ? 0.72 : 0.45);
@@ -846,7 +851,8 @@ component SeekBar inherits SliderKeys {
         }
         for t in Player.ticks: ChapterTick {
             fraction: t;
-            x: parent.width * self.fraction - self.width / 2;
+            track-width: parent.width;
+            track-left: parent.absolute-position.x;
             height: parent.height - 4px;
             played: t <= root.shown;
             scrubbing: root.has-focus || drag.has-hover || drag.pressed;
@@ -1728,7 +1734,8 @@ component BookSeekBar inherits SliderKeys {
         if Player.book-chapters.length <= 80 && Player.book-total > 0: Rectangle {
             for c in Player.book-chapters: ChapterTick {
                 fraction: c.start / Player.book-total;
-                x: parent.width * self.fraction - self.width / 2;
+                track-width: parent.width;
+                track-left: parent.absolute-position.x;
                 height: parent.height - 4px;
                 played: c.start <= Player.book-at;
                 scrubbing: root.has-focus || drag.has-hover || drag.pressed;

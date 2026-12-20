@@ -45,6 +45,9 @@ fn remember(item: &CatalogItem) {
 pub fn register(model: &Rc<VecModel<Card>>) -> u64 {
     MODELS.with(|m| {
         let mut m = m.borrow_mut();
+        if let Some((&id, _)) = m.1.iter().find(|(_, w)| w.as_ptr() == Rc::as_ptr(model)) {
+            return id;
+        }
         m.0 += 1;
         let id = m.0;
         if id.is_multiple_of(64) {
@@ -57,6 +60,53 @@ pub fn register(model: &Rc<VecModel<Card>>) -> u64 {
 
 fn registered(id: u64) -> Option<Rc<VecModel<Card>>> {
     MODELS.with(|m| m.borrow().1.get(&id).and_then(Weak::upgrade))
+}
+
+/// Update every visible copy, including duplicates across home shelves. Only retain
+/// the old flags for rollback so a failed request never discards newly loaded art.
+pub fn mark_watched(id: &str, on: bool) -> impl FnOnce() + Send + use<> {
+    let mut undo = Vec::new();
+    MODELS.with(|models| {
+        for (&key, weak) in &models.borrow().1 {
+            let Some(model) = weak.upgrade() else { continue };
+            for (index, mut card) in model.iter().enumerate() {
+                if card.id != id {
+                    continue;
+                }
+                undo.push((
+                    key,
+                    index,
+                    card.played,
+                    card.progress,
+                    card.can_from_start,
+                    card.can_unwatched,
+                ));
+                card.played = on;
+                card.progress = 0.0;
+                card.can_from_start = false;
+                card.can_watched = !on;
+                card.can_unwatched = on;
+                model.set_row_data(index, card);
+            }
+        }
+    });
+    let id = id.to_owned();
+    move || {
+        for (key, index, played, progress, restart, unwatch) in undo {
+            if let Some(model) = registered(key)
+                && let Some(mut card) = model.row_data(index)
+                && card.id.as_str() == id
+                && card.played == on
+            {
+                card.played = played;
+                card.progress = progress;
+                card.can_from_start = restart;
+                card.can_watched = !played;
+                card.can_unwatched = unwatch;
+                model.set_row_data(index, card);
+            }
+        }
+    }
 }
 
 /// The dismissal for a card on a home surface, when the server has what it needs to anchor it: next-up cards hold
@@ -362,6 +412,28 @@ pub fn section(id: &str, title: &str, wide: bool, link: bool, cards: &Rc<VecMode
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn watched_change_and_rollback_reach_duplicate_posters() {
+        let card = Card {
+            id: "a".into(),
+            progress: 0.25,
+            can_watched: true,
+            can_unwatched: true,
+            can_from_start: true,
+            ..Default::default()
+        };
+        let model = Rc::new(VecModel::from(vec![card.clone(), Card::default(), card]));
+        assert_eq!(register(&model), register(&model));
+        let rollback = mark_watched("a", true);
+        assert_eq!(model.iter().map(|c| c.played).collect::<Vec<_>>(), [true, false, true]);
+        rollback();
+        assert!(model.iter().filter(|c| c.id == "a").all(|c| !c.played
+            && c.can_watched
+            && c.can_unwatched
+            && c.can_from_start
+            && c.progress == 0.25));
+    }
 
     #[test]
     fn runtimes_read_like_the_web_app() {

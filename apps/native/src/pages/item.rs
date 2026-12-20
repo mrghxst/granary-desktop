@@ -280,6 +280,13 @@ fn show(w: &AppWindow, d: CatalogItemDetail, first: bool) {
         if let Some(b) = &d.audiobook {
             book_rails(w, &d.content_id, b);
         }
+    } else if let Some(series) = series {
+        // Server events and watched changes refresh the season the user is viewing.
+        if let Some(selected) = PAGE.with(|pg| pg.borrow().season) {
+            load_episodes(w, series, selected);
+        } else {
+            load_seasons(series, season);
+        }
     } else if playable {
         load_watch(&d.content_id);
     }
@@ -788,16 +795,35 @@ fn load_episodes(w: &AppWindow, series: String, season: i64) {
         crate::catalog::season_episodes(ctx().state(), server, series, season),
         move |w, r| {
             let p = w.global::<Item>();
-            p.set_episodes_loading(false);
             if PAGE.with(|pg| pg.borrow().season) != Some(season) {
                 return;
             }
+            p.set_episodes_loading(false);
             match r {
                 Ok(e) => episodes(w, &e),
                 Err(e) => toast_error(&e),
             }
         },
     );
+}
+
+fn episode_card(row: EpisodeRow) -> crate::Card {
+    crate::Card {
+        id: row.id.clone(),
+        play_id: row.id,
+        title: row.title,
+        kind: "episode".into(),
+        wide: true,
+        image: row.image,
+        has_image: row.has_image,
+        progress: row.progress,
+        played: row.played,
+        can_play: true,
+        can_from_start: row.progress > 0.0,
+        can_watched: !row.played,
+        can_unwatched: row.played || row.progress > 0.0,
+        ..Default::default()
+    }
 }
 
 fn episodes(w: &AppWindow, list: &[Episode]) {
@@ -829,19 +855,41 @@ fn episodes(w: &AppWindow, list: &[Episode]) {
             )
         })
         .unzip();
-    let model = Rc::new(VecModel::from(rows));
-    w.global::<Item>().set_episodes(ModelRc::from(model.clone()));
-    PAGE.with(|pg| pg.borrow_mut().episodes = Some(model));
+    // Preserve the row controls, scroll position and any stills already loaded.
+    let existing = PAGE.with(|pg| pg.borrow().episodes.clone());
+    let model = if let Some(model) = existing
+        && model.row_count() == rows.len()
+        && model.iter().zip(&rows).all(|(old, new)| old.id == new.id)
+    {
+        for (i, mut row) in rows.into_iter().enumerate() {
+            if let Some(old) = model.row_data(i) {
+                row.image = old.image;
+                row.has_image = old.has_image;
+                model.set_row_data(i, row);
+            }
+        }
+        model
+    } else {
+        let model = Rc::new(VecModel::from(rows));
+        w.global::<Item>().set_episodes(ModelRc::from(model.clone()));
+        PAGE.with(|pg| pg.borrow_mut().episodes = Some(model.clone()));
+        model
+    };
     let scale = ctx().scale();
     let (pw, ph) = ((176.0 * scale) as u32, (99.0 * scale) as u32);
     for (i, r) in refs.into_iter().enumerate() {
         let Some(reference) = r else { continue };
+        if model.row_data(i).is_some_and(|row| row.has_image) {
+            continue;
+        }
+        let episode_id = list[i].content_id.clone();
         fill(reference, pw, ph, move |pg, image| {
             if pg.generation != generation {
                 return;
             }
             if let Some(m) = &pg.episodes
                 && let Some(mut row) = m.row_data(i)
+                && row.id.as_str() == episode_id
             {
                 row.image = image;
                 row.has_image = true;
@@ -1088,15 +1136,81 @@ fn similar(w: &AppWindow, id: &str) {
     );
 }
 
+fn mark_rows(model: &VecModel<EpisodeRow>, id: &str, all: bool, on: bool) -> Vec<(String, bool, f32)> {
+    let mut previous = Vec::new();
+    for (i, mut row) in model.iter().enumerate() {
+        if all || row.id == id {
+            previous.push((row.id.to_string(), row.played, row.progress));
+            row.played = on;
+            row.progress = 0.0;
+            model.set_row_data(i, row);
+        }
+    }
+    previous
+}
+
+/// One path for the detail button, poster menus and episode menus.
+pub(super) fn mark_watched(w: &AppWindow, id: String, on: bool) {
+    let undo_cards = cards::mark_watched(&id, on);
+    let p = w.global::<Item>();
+    let (detail, rows) = PAGE.with(|pg| {
+        let pg = pg.borrow();
+        (
+            pg.detail.as_ref().is_some_and(|d| d.content_id == id),
+            pg.episodes.clone(),
+        )
+    });
+    let old = p.get_watched();
+    if detail {
+        p.set_watched(on);
+    }
+    let previous = rows.map(|m| mark_rows(&m, &id, detail, on)).unwrap_or_default();
+    let server = ctx().server();
+    crate::app::spawn(
+        crate::catalog::catalog_set_flag(ctx().state(), server.clone(), id.clone(), UserFlag::Watched, on),
+        move |w, result| {
+            if server != ctx().server() {
+                return;
+            }
+            if let Err(e) = result {
+                undo_cards();
+                PAGE.with(|pg| {
+                    let pg = pg.borrow();
+                    let p = w.global::<Item>();
+                    if detail && pg.detail.as_ref().is_some_and(|d| d.content_id == id) && p.get_watched() == on {
+                        p.set_watched(old);
+                    }
+                    if let Some(m) = &pg.episodes {
+                        for (i, mut row) in m.iter().enumerate() {
+                            if row.played == on
+                                && let Some((_, played, progress)) = previous.iter().find(|v| v.0 == row.id.as_str())
+                            {
+                                row.played = *played;
+                                row.progress = *progress;
+                                m.set_row_data(i, row);
+                            }
+                        }
+                    }
+                });
+                toast_error(&e);
+            }
+            crate::events::refresh_soon(std::time::Duration::ZERO, std::time::Duration::from_secs(1));
+        },
+    );
+}
+
 /// Set a flag optimistically; a failure puts it back.
 fn set_flag(w: &AppWindow, flag: UserFlag, on: bool) {
     let Some(id) = PAGE.with(|pg| pg.borrow().detail.as_ref().map(|d| d.content_id.clone())) else {
         return;
     };
+    if flag == UserFlag::Watched {
+        return mark_watched(w, id, on);
+    }
     let apply = move |w: &AppWindow, on: bool| {
         let p = w.global::<Item>();
         match flag {
-            UserFlag::Watched => p.set_watched(on),
+            UserFlag::Watched => {}
             UserFlag::Favorite => p.set_favorite(on),
             UserFlag::Watchlist => p.set_watchlist(on),
             UserFlag::NotInterested => p.set_not_interested(on),
@@ -1113,8 +1227,6 @@ fn set_flag(w: &AppWindow, flag: UserFlag, on: bool) {
                     apply(w, !on);
                 }
                 toast_error(&e);
-            } else if flag == UserFlag::Watched {
-                crate::events::refresh_soon(std::time::Duration::from_millis(300), std::time::Duration::from_secs(2));
             }
         },
     );
@@ -1284,8 +1396,10 @@ pub fn wire(w: &AppWindow) {
             }
         }
         p.set_episodes(ModelRc::default());
+        PAGE.with(|pg| pg.borrow_mut().episodes = None);
         load_episodes(&w, series, n);
     });
+    p.on_episode_card(episode_card);
     p.on_play_episode(|id| crate::player::play(id.to_string(), false));
     p.on_open_episode(|id| crate::app::navigate(Route::Item { id: id.to_string() }));
     p.on_open_person(|id| {
@@ -1303,6 +1417,33 @@ pub fn wire(w: &AppWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn episode_actions_follow_watch_state_and_only_update_the_target() {
+        let model = VecModel::from(vec![
+            EpisodeRow {
+                id: "a".into(),
+                progress: 0.4,
+                ..Default::default()
+            },
+            EpisodeRow {
+                id: "b".into(),
+                ..Default::default()
+            },
+        ]);
+        let card = |i| episode_card(model.row_data(i).unwrap_or_default());
+        let partial = card(0);
+        assert_eq!(partial.play_id, "a");
+        assert!(partial.can_play && partial.can_from_start && partial.can_watched && partial.can_unwatched);
+        let previous = mark_rows(&model, "a", false, true);
+        assert_eq!(previous, vec![("a".into(), false, 0.4)]);
+        assert!(card(0).played && card(0).can_unwatched && !card(0).can_watched && !card(0).can_from_start);
+        assert!(!card(1).played && !card(1).can_unwatched);
+        mark_rows(&model, "series", true, true);
+        assert!(card(0).played && card(1).played);
+        mark_rows(&model, "series", true, false);
+        assert!(model.iter().all(|e| !e.played && e.progress == 0.0));
+    }
 
     #[test]
     fn qualities_stop_at_the_files_resolution() {

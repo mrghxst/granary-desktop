@@ -266,21 +266,11 @@ pub fn wire(w: &AppWindow) {
         crate::app::navigate(route);
     });
     a.on_play(crate::player::play_card);
-    a.on_set_watched(|c, on| {
-        let server = ctx().server();
-        crate::app::spawn(
-            crate::catalog::catalog_set_flag(
-                ctx().state(),
-                server,
-                c.id.to_string(),
-                granary_silo_api::api::UserFlag::Watched,
-                on,
-            ),
-            |_, r| match r {
-                Ok(()) => crate::events::refresh_soon(std::time::Duration::ZERO, std::time::Duration::from_secs(1)),
-                Err(e) => crate::app::toast_error(&e),
-            },
-        );
+    let weak = w.as_weak();
+    a.on_set_watched(move |c, on| {
+        if let Some(w) = weak.upgrade() {
+            item::mark_watched(&w, c.id.to_string(), on);
+        }
     });
     a.on_dismiss(|c| {
         let Some(item) = crate::cards::item(&c.id) else { return };

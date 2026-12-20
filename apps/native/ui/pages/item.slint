@@ -2,9 +2,9 @@
 // the box set and similar titles.
 import { Theme, WindowBounds } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { Choice, Person, Fact, Section, EpisodeRow } from "../data.slint";
+import { Choice, Person, Fact, Section, EpisodeRow, Card } from "../data.slint";
 import { Icon, Pressable, FocusRing, Button, IconButton, Select, Chip, Alert, Muted, Spinner, Bar, Badge, Field } from "../widgets.slint";
-import { MediaRow } from "../cards.slint";
+import { MediaRow, CardActions } from "../cards.slint";
 
 // A manga chapter on its series' page.
 export struct BookChapter {
@@ -116,6 +116,7 @@ export global Item {
     callback choose-season(string);
     callback play-episode(string);
     callback open-episode(string);
+    callback episode-card(EpisodeRow) -> Card;
     callback open-person(string);
     callback open-box-set();
     // The marker editor (movie or episode, when the server allows `marker_edit`).
@@ -1030,7 +1031,10 @@ component EpisodeLine inherits Rectangle {
     in property <EpisodeRow> e;
     height: row.preferred-height;
     border-radius: Theme.radius;
-    // A card per episode, as in the WebView build.
+    function show-menu(position: Point) {
+        CardActions.keyboard = false;
+        CardActions.present(Item.episode-card(root.e), position);
+    }
     background: open.hovered ? Theme.surface-hover : Theme.card;
     border-width: 1px;
     border-color: open.hovered ? Theme.border-strong : Theme.border;
@@ -1039,6 +1043,7 @@ component EpisodeLine inherits Rectangle {
     open := Pressable {
         label: e.title;
         clicked => { Item.open-episode(e.id); }
+        right-clicked(p) => { root.show-menu({ x: open.absolute-position.x + p.x, y: open.absolute-position.y + p.y }); }
     }
     row := HorizontalLayout {
         padding: 12px;
@@ -1048,6 +1053,7 @@ component EpisodeLine inherits Rectangle {
             height: 108px;
             label: @tr("Play {}", e.title);
             clicked => { Item.play-episode(e.id); }
+            right-clicked(p) => { root.show-menu({ x: play.absolute-position.x + p.x, y: play.absolute-position.y + p.y }); }
             Rectangle {
                 border-radius: Theme.radius-sm;
                 background: Theme.surface-raised;

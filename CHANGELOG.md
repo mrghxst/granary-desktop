@@ -5,6 +5,19 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-20
+
+Granary 3.0 is a stable release. It's been running well on my PC.
+
+### Added
+
+- Right-click an episode's thumbnail or row in the season list to play it, open its details, or mark it watched or unwatched.
+
+### Fixed
+
+- Watched badges update immediately on episode rows and posters. Refreshing a series keeps the selected season in view.
+- Chapter markers use consistent widths on video and audiobook timelines, including at fractional display scales.
+
 ## [2.9.0] - 2026-12-20
 
 ### Changed

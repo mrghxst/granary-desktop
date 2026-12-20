@@ -354,6 +354,8 @@ fn layout(w: &AppWindow, g: &mut Grid, from: usize, refresh_metadata: bool) {
         let m = Rc::new(VecModel::from(cards));
         if refs.iter().any(Option::is_some) {
             crate::cards::fill(&m, refs);
+        } else {
+            crate::cards::register(&m);
         }
         lines.push(GridLine {
             cards: ModelRc::from(m),

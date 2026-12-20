@@ -27,6 +27,69 @@ fn native_page_snapshots() {
         .unwrap();
 }
 
+#[test]
+#[ignore = "requires an isolated Slint software platform"]
+fn episode_context_menu() {
+    std::thread::Builder::new()
+        .stack_size(32 * 1024 * 1024)
+        .spawn(|| {
+            use slint::platform::{PointerEventButton, WindowEvent};
+            slint::platform::set_platform(Box::new(Preview)).unwrap();
+            let ui = AppWindow::new().unwrap();
+            pages::item::wire(&ui);
+            ui.global::<Nav>().set_signed_in(true);
+            ui.global::<Nav>().set_page("item".into());
+            ui.global::<Theme>().set_reduce_motion(true);
+            let item = ui.global::<Item>();
+            item.set_title("Series".into());
+            item.set_seasons(slint::ModelRc::new(slint::VecModel::from(vec![Choice {
+                label: "Season 1".into(),
+                selected: true,
+                ..Default::default()
+            }])));
+            let menu = ui.global::<CardActions>();
+            ui.show().unwrap();
+            ui.window().set_size(slint::PhysicalSize::new(1440, 900));
+            for (x, played) in [(120., false), (480., true)] {
+                item.set_episodes(slint::ModelRc::new(slint::VecModel::from(vec![EpisodeRow {
+                    id: "pilot".into(),
+                    title: "1. Pilot".into(),
+                    played,
+                    ..Default::default()
+                }])));
+                slint::platform::update_timers_and_animations();
+                let _ = ui.window().take_snapshot().unwrap();
+                let position = slint::LogicalPosition::new(ui.get_sidebar_width() + x, 670.);
+                let button = PointerEventButton::Right;
+                ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+                ui.window()
+                    .dispatch_event(WindowEvent::PointerPressed { position, button });
+                ui.window()
+                    .dispatch_event(WindowEvent::PointerReleased { position, button });
+                let pixels = ui.window().take_snapshot().unwrap();
+                let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/episode-menu.png");
+                image::save_buffer(
+                    path,
+                    pixels.as_bytes(),
+                    pixels.width(),
+                    pixels.height(),
+                    image::ColorType::Rgba8,
+                )
+                .unwrap();
+                assert!(menu.get_menu_open(), "right click at {x}");
+                let card = menu.get_target();
+                assert_eq!(card.id, "pilot");
+                assert_eq!(card.can_watched, !played);
+                assert_eq!(card.can_unwatched, played);
+                menu.set_menu_open(false);
+            }
+            ui.hide().unwrap();
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
 fn render() {
     slint::platform::set_platform(Box::new(Preview)).unwrap();
     let ui = AppWindow::new().unwrap();
@@ -387,8 +450,41 @@ fn render() {
     player.set_chapter("The ascent".into());
     player.set_has_next(true);
     player.set_has_previous(true);
-    player.set_ticks(slint::ModelRc::new(slint::VecModel::from(vec![0.12, 0.35, 0.56, 0.82])));
     video.show().unwrap();
+    video.global::<Theme>().set_reduce_motion(true);
+    // Compare the same frame with and without ticks, including both sides of the playhead.
+    for scale_factor in [1.0_f32, 1.25, 1.5, 2.0] {
+        video
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor });
+        video.window().set_size(slint::PhysicalSize::new(1440, 900));
+        player.set_ticks(slint::ModelRc::default());
+        slint::platform::update_timers_and_animations();
+        let base = video.window().take_snapshot().unwrap();
+        let ticks = (1..43).map(|i| i as f32 / 43.).collect::<Vec<_>>();
+        player.set_ticks(slint::ModelRc::new(slint::VecModel::from(ticks)));
+        let marked = video.window().take_snapshot().unwrap();
+        let mut changed = vec![false; 1440];
+        for (i, (a, b)) in base.as_slice().iter().zip(marked.as_slice()).enumerate() {
+            if a != b {
+                changed[i % 1440] = true;
+            }
+        }
+        let widths: Vec<_> = changed
+            .split(|v| !*v)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.len())
+            .collect();
+        assert_eq!(
+            widths,
+            vec![(1.5 * scale_factor).round() as usize; 42],
+            "DPI {scale_factor}"
+        );
+    }
+    video
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 1. });
+    player.set_ticks(slint::ModelRc::new(slint::VecModel::from(vec![0.12, 0.35, 0.56, 0.82])));
     video.window().set_size(slint::PhysicalSize::new(960, 540));
     video.global::<Theme>().set_reduce_motion(true);
     player.set_launch_title("A day in the mountains".into());

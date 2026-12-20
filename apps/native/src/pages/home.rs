@@ -143,6 +143,7 @@ fn apply_sections(w: &AppWindow, server: &str, sections: &[ApiSection]) {
                 return None;
             }
             let m = Rc::new(VecModel::from(models));
+            cards::register(&m);
             shelves.push(Shelf {
                 cards: m.clone(),
                 pending,
