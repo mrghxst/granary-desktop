@@ -85,34 +85,53 @@ pub fn cached(server: &str, reference: &str, w: u32, h: u32) -> Option<Pixels> {
     mem_get(&key(server, reference, w, h))
 }
 
-/// Fetch, decode and scale one picture so it covers `w`×`h` physical pixels (aspect kept). `None` when it is missing
-/// or not an image.
-pub async fn load(app: &AppHandle, server_id: &str, reference: &str, w: u32, h: u32) -> Option<Pixels> {
+/// Outcome of an artwork fetch so callers can retry transient errors without hammering permanently missing images.
+pub enum LoadResult {
+    Ready(Pixels),
+    Missing,
+    Retryable,
+}
+
+pub fn is_permanent_status(status: crate::shim::http::StatusCode) -> bool {
+    matches!(status.0, 400 | 401 | 403 | 404 | 410 | 415)
+}
+
+/// Fetch, decode and scale one picture so it covers `w`×`h` physical pixels (aspect kept), distinguishing permanent
+/// misses from transient failures.
+pub async fn load_status(app: &AppHandle, server_id: &str, reference: &str, w: u32, h: u32) -> LoadResult {
     if reference.is_empty() || server_id.is_empty() {
-        return None;
+        return LoadResult::Missing;
     }
     let key = key(server_id, reference, w, h);
     if let Some(hit) = mem_get(&key) {
-        return Some(hit);
+        return LoadResult::Ready(hit);
     }
     let mut hash = DefaultHasher::new();
     key.hash(&mut hash);
     let _flight = FLIGHTS[hash.finish() as usize % FLIGHTS.len()].lock().await;
     if let Some(hit) = mem_get(&key) {
-        return Some(hit);
+        return LoadResult::Ready(hit);
     }
-    let _load = LOADS.acquire().await.ok()?;
+    let Ok(_load) = LOADS.acquire().await else {
+        return LoadResult::Retryable;
+    };
     if let Some(hit) = mem_get(&key) {
-        return Some(hit);
+        return LoadResult::Ready(hit);
     }
     let resp = crate::catalog::serve_image(app, &uri(server_id, reference)).await;
     if resp.status() != crate::shim::http::StatusCode::OK {
         tracing::debug!(status = ?resp.status(), "artwork unavailable");
-        return None;
+        return if is_permanent_status(resp.status()) {
+            LoadResult::Missing
+        } else {
+            LoadResult::Retryable
+        };
     }
-    let _decode = DECODES.acquire().await.ok()?;
+    let Ok(_decode) = DECODES.acquire().await else {
+        return LoadResult::Retryable;
+    };
     if let Some(hit) = mem_get(&key) {
-        return Some(hit);
+        return LoadResult::Ready(hit);
     }
     let bytes = resp.body;
     let Some(px) = async_runtime::spawn_blocking(move || decode(&bytes, w, h))
@@ -121,10 +140,19 @@ pub async fn load(app: &AppHandle, server_id: &str, reference: &str, w: u32, h: 
         .flatten()
     else {
         tracing::debug!("artwork could not be decoded");
-        return None;
+        return LoadResult::Missing;
     };
     mem_put(key, px.clone());
-    Some(px)
+    LoadResult::Ready(px)
+}
+
+/// Fetch, decode and scale one picture so it covers `w`×`h` physical pixels (aspect kept). `None` when it is missing
+/// or not an image.
+pub async fn load(app: &AppHandle, server_id: &str, reference: &str, w: u32, h: u32) -> Option<Pixels> {
+    match load_status(app, server_id, reference, w, h).await {
+        LoadResult::Ready(px) => Some(px),
+        LoadResult::Missing | LoadResult::Retryable => None,
+    }
 }
 
 /// Decode and scale to cover `w`×`h` (never up). Exposed for tests.
@@ -186,5 +214,20 @@ mod tests {
         let px = decode(&png, 800, 800).unwrap();
         assert_eq!((px.width(), px.height()), (400, 600));
         assert!(decode(b"not an image", 10, 10).is_none());
+    }
+
+    #[test]
+    fn classifies_permanent_vs_retryable_artwork_statuses() {
+        use crate::shim::http::StatusCode;
+        assert!(is_permanent_status(StatusCode(404)));
+        assert!(is_permanent_status(StatusCode(410)));
+        assert!(is_permanent_status(StatusCode(400)));
+        assert!(is_permanent_status(StatusCode(401)));
+        assert!(is_permanent_status(StatusCode(403)));
+        assert!(is_permanent_status(StatusCode(415)));
+        assert!(!is_permanent_status(StatusCode(408)));
+        assert!(!is_permanent_status(StatusCode(429)));
+        assert!(!is_permanent_status(StatusCode(502)));
+        assert!(!is_permanent_status(StatusCode(503)));
     }
 }

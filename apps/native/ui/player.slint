@@ -538,6 +538,7 @@ component ChoiceRow inherits Pressable {
 // A row that opens another menu.
 export component LinkRow inherits Pressable {
     in property <string> text;
+    in property <string> value;
     height: 40px;
     Rectangle {
         border-radius: 10px;
@@ -545,6 +546,7 @@ export component LinkRow inherits Pressable {
         HorizontalLayout {
             padding-left: 12px;
             padding-right: 12px;
+            spacing: 8px;
             Text {
                 text: root.text;
                 vertical-alignment: center;
@@ -552,6 +554,12 @@ export component LinkRow inherits Pressable {
                 font-size: Theme.text-sm;
                 font-weight: 500;
                 color: white.with-alpha(0.85);
+            }
+            if root.value != "": Text {
+                text: root.value;
+                vertical-alignment: center;
+                font-size: Theme.text-xs;
+                color: white.with-alpha(0.55);
             }
             Icon {
                 y: (parent.height - self.height) / 2;
@@ -1293,6 +1301,57 @@ component Menus inherits Rectangle {
             down => { root.step("video-zoom", Player.zoom, -0.1, -2, 2); }
             up => { root.step("video-zoom", Player.zoom, 0.1, -2, 2); }
             reset => { Player.set-prop("video-zoom", "0"); }
+        }
+    }
+    if Player.menu == "more": Panel {
+        x: parent.width - self.width;
+        y: parent.height - self.height;
+        room: parent.height;
+        heading: @tr("More");
+        closed => { root.close(); }
+        LinkRow {
+            text: @tr("Speed");
+            value: abs(Player.speed - 1) < 0.001 ? @tr("Normal") : @tr("{}×", Player.speed);
+            label: @tr("Speed");
+            clicked => {
+                Player.book-list-open = false;
+                Player.menu = "speed";
+            }
+        }
+        LinkRow {
+            text: @tr("Sleep timer");
+            value: Player.sleep-kind == "time" ? Player.sleep-left : Player.sleep-kind == "episode" ? @tr("End") : @tr("Off");
+            label: @tr("Sleep timer");
+            clicked => {
+                Player.book-list-open = false;
+                Player.menu = "sleep";
+            }
+        }
+        Divider { }
+        LinkRow {
+            text: @tr("Stats");
+            value: Player.stats-open ? @tr("On") : @tr("Off");
+            label: @tr("Stats");
+            clicked => {
+                Player.action("stats");
+                root.close();
+            }
+        }
+        LinkRow {
+            text: @tr("Keyboard shortcuts");
+            label: @tr("Keyboard shortcuts");
+            clicked => {
+                Player.help-open = !Player.help-open;
+                root.close();
+            }
+        }
+        LinkRow {
+            text: Player.mini ? @tr("Leave the mini player") : @tr("Mini player");
+            label: self.text;
+            clicked => {
+                Player.action("mini");
+                root.close();
+            }
         }
     }
 }
@@ -2389,26 +2448,6 @@ export component PlayerWindow inherits Window {
                     }
                     if !Player.mini: Round {
                         y: (parent.height - self.height) / 2;
-                        icon: Icons.gauge;
-                        label: @tr("Speed");
-                        active: Player.menu == "speed" || abs(Player.speed - 1) > 0.001;
-                        clicked => {
-                        Player.book-list-open = false;
-                        Player.menu = Player.menu == "speed" ? "" : "speed";
-                    }
-                    }
-                    if !Player.mini: Round {
-                        y: (parent.height - self.height) / 2;
-                        icon: Icons.moon;
-                        label: Player.sleep-kind == "time" ? @tr("Sleep timer, {} left", Player.sleep-left) : @tr("Sleep timer");
-                        active: Player.menu == "sleep" || Player.sleep-kind != "off";
-                        clicked => {
-                        Player.book-list-open = false;
-                        Player.menu = Player.menu == "sleep" ? "" : "sleep";
-                    }
-                    }
-                    if !Player.mini: Round {
-                        y: (parent.height - self.height) / 2;
                         icon: Icons.rectangle-horizontal;
                         label: @tr("Picture");
                         active: Player.menu == "picture";
@@ -2416,22 +2455,15 @@ export component PlayerWindow inherits Window {
                     }
                     if !Player.mini: Round {
                         y: (parent.height - self.height) / 2;
-                        icon: Icons.info;
-                        label: @tr("Stats");
-                        active: Player.stats-open;
-                        clicked => { Player.action("stats"); }
+                        icon: Icons.ellipsis;
+                        label: @tr("More");
+                        active: Player.menu == "more" || Player.menu == "speed" || Player.menu == "sleep" || Player.sleep-kind != "off" || abs(Player.speed - 1) > 0.001 || Player.stats-open || Player.help-open;
+                        clicked => { Player.menu = Player.menu == "more" ? "" : "more"; }
                     }
-                    if !Player.mini: Round {
-                        y: (parent.height - self.height) / 2;
-                        icon: Icons.keyboard;
-                        label: @tr("Keyboard shortcuts");
-                        active: Player.help-open;
-                        clicked => { Player.help-open = !Player.help-open; }
-                    }
-                    Round {
+                    if Player.mini: Round {
                         y: (parent.height - self.height) / 2;
                         icon: Icons.picture-in-picture-2;
-                        label: Player.mini ? @tr("Leave the mini player") : @tr("Mini player");
+                        label: @tr("Leave the mini player");
                         clicked => { Player.action("mini"); }
                     }
                     Round {

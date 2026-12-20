@@ -473,6 +473,7 @@ pub fn run(version: String, libmpv: crate::commands::LibmpvStatus) -> Result<(),
 
     crate::pages::wire(&win);
     win.show()?;
+    crate::commands::app_ready();
 
     // Closing the main window ends the app; the hidden player controls window must not keep it running.
     win.window().on_close_requested(|| {

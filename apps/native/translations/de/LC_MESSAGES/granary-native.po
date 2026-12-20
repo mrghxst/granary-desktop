@@ -3074,3 +3074,15 @@ msgstr "Ende bestätigen"
 
 msgid "Confirm withdrawal"
 msgstr "Rücknahme bestätigen"
+
+msgid "Close footnote"
+msgstr "Fußnote schließen"
+
+msgid "Footnote"
+msgstr "Fußnote"
+
+msgid "Go to note"
+msgstr "Zur Fußnote"
+
+msgid "On"
+msgstr "An"

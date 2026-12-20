@@ -15,10 +15,10 @@
   ./scripts/measure-perf.ps1 -Exe target/release/granary.exe -Runs 5
 #>
 param(
-  [string]$Exe = "target/release/granary.exe",
+  [string]$Exe = "target/release/granary-native.exe",
   [int]$Runs = 5,
   [int]$IdleSeconds = 30,
-  [string]$Out = "docs/evidence/phase-8/perf.json"
+  [string]$Out = "docs/evidence/native-2.8/perf.json"
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -26,7 +26,7 @@ Set-Location $root
 $exePath = (Resolve-Path $Exe).Path
 $logDir = Join-Path $env:LOCALAPPDATA "Granary\logs"
 
-if (Get-Process granary -ErrorAction SilentlyContinue) {
+if (Get-Process granary, granary-native -ErrorAction SilentlyContinue) {
   throw "Granary is already running; close it first (single instance)."
 }
 

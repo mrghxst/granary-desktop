@@ -31,6 +31,7 @@ pub mod player;
 pub mod quality;
 pub mod quality_view;
 pub mod reader;
+mod reader_entities;
 pub mod redact;
 pub mod seek_preview;
 pub mod seekr;

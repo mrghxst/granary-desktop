@@ -2,6 +2,7 @@
 //! package, contents and chapters, comic page order, and the saved position. Nothing here touches the network or
 //! the UI. EPUB chapters are reflowed into native text blocks; nothing in a book runs.
 use roxmltree::{Document, Node, ParsingOptions};
+use std::collections::HashMap;
 
 /// Resolve `href` against the archive path `base` (a file), dropping any fragment; `None` when it leaves the book.
 pub fn resolve_href(base: &str, href: &str) -> Option<String> {
@@ -60,41 +61,6 @@ fn with_fragment(path: String, href: &str) -> String {
         _ => path,
     }
 }
-
-/// HTML entities XHTML books use without declaring them (XML knows only five).
-const ENTITIES: &[(&str, &str)] = &[
-    ("&nbsp;", "\u{a0}"),
-    ("&mdash;", "—"),
-    ("&ndash;", "–"),
-    ("&hellip;", "…"),
-    ("&lsquo;", "‘"),
-    ("&rsquo;", "’"),
-    ("&ldquo;", "“"),
-    ("&rdquo;", "”"),
-    ("&laquo;", "«"),
-    ("&raquo;", "»"),
-    ("&copy;", "©"),
-    ("&shy;", "\u{ad}"),
-    ("&Auml;", "Ä"),
-    ("&auml;", "ä"),
-    ("&Ouml;", "Ö"),
-    ("&ouml;", "ö"),
-    ("&Uuml;", "Ü"),
-    ("&uuml;", "ü"),
-    ("&szlig;", "ß"),
-    ("&egrave;", "è"),
-    ("&eacute;", "é"),
-    ("&ecirc;", "ê"),
-    ("&agrave;", "à"),
-    ("&ccedil;", "ç"),
-    ("&ntilde;", "ñ"),
-    ("&oacute;", "ó"),
-    ("&aacute;", "á"),
-    ("&iacute;", "í"),
-    ("&uacute;", "ú"),
-    ("&euro;", "€"),
-    ("&bull;", "•"),
-];
 
 fn parse(text: &str) -> Option<Document<'_>> {
     let opt = ParsingOptions {
@@ -245,13 +211,277 @@ pub enum Block {
 }
 
 fn entities(text: &str) -> String {
-    let mut s = text.to_owned();
-    for (from, to) in ENTITIES {
-        if s.contains(from) {
-            s = s.replace(from, to);
+    crate::reader_entities::decode_named_entities(text)
+}
+
+/// A parsed chapter: its rendered blocks (with anchors and inline markup) plus extracted footnotes.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Chapter {
+    pub blocks: Vec<ChapterBlock>,
+    pub footnotes: HashMap<String, Footnote>,
+}
+
+/// One chapter block paired with Slint `StyledText` markdown and any HTML `id`/`xml:id` anchors it contains.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChapterBlock {
+    pub block: Block,
+    pub markup: String,
+    pub anchors: Vec<String>,
+}
+
+/// An inline footnote/endnote extracted from an EPUB chapter.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Footnote {
+    pub id: String,
+    pub text: String,
+    pub markup: String,
+    pub target: String,
+}
+
+#[derive(Clone, Copy, Default)]
+struct InlineState {
+    bold: bool,
+    italic: bool,
+    underline: bool,
+    code: bool,
+    sup: bool,
+}
+
+fn push_md_escaped(out: &mut String, text: &str) {
+    for ch in text.chars() {
+        match ch {
+            '\\' | '*' | '_' | '[' | ']' | '`' | '<' | '>' | '~' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            _ => out.push(ch),
         }
     }
-    s
+}
+
+fn escape_link_dest(url: &str) -> String {
+    let mut out = String::with_capacity(url.len());
+    for ch in url.chars() {
+        match ch {
+            ' ' => out.push_str("%20"),
+            '(' => out.push_str("%28"),
+            ')' => out.push_str("%29"),
+            '<' => out.push_str("%3C"),
+            '>' => out.push_str("%3E"),
+            '\\' => out.push_str("%5C"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn escape_leading_block_marker(md: &str) -> String {
+    let trimmed = md.trim_start_matches(' ');
+    let prefix_len = md.len() - trimmed.len();
+    let needs_escape = trimmed.starts_with('#')
+        || trimmed.starts_with('>')
+        || trimmed.starts_with("---")
+        || trimmed.starts_with("***")
+        || trimmed.starts_with("___")
+        || trimmed.starts_with("- ")
+        || trimmed.starts_with("+ ");
+    if !needs_escape {
+        return md.to_owned();
+    }
+    let mut out = String::with_capacity(md.len() + 2);
+    out.push_str(&md[..prefix_len]);
+    out.push('\\');
+    out.push_str(trimmed);
+    out
+}
+
+fn has_attr_token(n: Node, attr_name: &str, tokens: &[&str]) -> bool {
+    n.attributes().any(|a| {
+        a.name() == attr_name
+            && a.value()
+                .split_whitespace()
+                .any(|v| tokens.iter().any(|t| v.eq_ignore_ascii_case(t)))
+    })
+}
+
+fn node_id<'a, 'i>(n: Node<'a, 'i>) -> Option<&'a str> {
+    n.attributes()
+        .find(|a| a.name() == "id")
+        .map(|a| a.value())
+        .filter(|v| !v.is_empty())
+}
+
+fn is_footnote_node(n: Node) -> bool {
+    let name = n.tag_name().name();
+    if has_attr_token(n, "type", &["footnote", "endnote", "rearnote", "note"])
+        || has_attr_token(n, "role", &["doc-footnote", "doc-endnote"])
+    {
+        return true;
+    }
+    name == "aside" && node_id(n).is_some()
+}
+
+fn resolve_link_target(base: &str, href: &str) -> Option<String> {
+    let trimmed = href.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Some(frag) = trimmed.strip_prefix('#') {
+        if frag.is_empty() {
+            return None;
+        }
+        return Some(format!("{base}#{frag}"));
+    }
+    let path = resolve_href(base, trimmed)?;
+    Some(with_fragment(path, trimmed))
+}
+
+fn extract_node_plain_and_md(n: Node, base: &str, state: InlineState, plain: &mut String, md: &mut String) {
+    for c in n.children() {
+        if c.is_text() {
+            let text = c.text().unwrap_or_default();
+            let norm: String = text
+                .chars()
+                .map(|ch| if matches!(ch, '\n' | '\r') { ' ' } else { ch })
+                .collect();
+            plain.push_str(&norm);
+            push_inline_md(md, &norm, state);
+            continue;
+        }
+        if !c.is_element() {
+            continue;
+        }
+        let name = c.tag_name().name();
+        if SKIP.contains(&name) {
+            continue;
+        }
+        match name {
+            "br" => {
+                plain.push('\n');
+                md.push('\n');
+            }
+            "a" => {
+                let mut inner_plain = String::new();
+                let mut inner_md = String::new();
+                extract_node_plain_and_md(c, base, state, &mut inner_plain, &mut inner_md);
+                let inner_trim = inner_plain.trim();
+                plain.push_str(&inner_plain);
+                let target = c.attribute("href").and_then(|h| resolve_link_target(base, h));
+                let is_noteref = has_attr_token(c, "type", &["noteref"])
+                    || has_attr_token(c, "role", &["doc-noteref"])
+                    || state.sup
+                    || (inner_trim.starts_with('[') && inner_trim.ends_with(']') && inner_trim.len() <= 8);
+                if let Some(t) = target
+                    && !inner_md.trim().is_empty()
+                {
+                    let scheme = if is_noteref { "granary-note" } else { "granary-book" };
+                    md.push('[');
+                    md.push_str(inner_md.trim());
+                    md.push_str("](");
+                    md.push_str(scheme);
+                    md.push(':');
+                    md.push_str(&escape_link_dest(&t));
+                    md.push(')');
+                } else {
+                    md.push_str(&inner_md);
+                }
+            }
+            "b" | "strong" => {
+                let mut next = state;
+                next.bold = true;
+                extract_node_plain_and_md(c, base, next, plain, md);
+            }
+            "i" | "em" | "cite" | "var" | "dfn" => {
+                let mut next = state;
+                next.italic = true;
+                extract_node_plain_and_md(c, base, next, plain, md);
+            }
+            "u" | "ins" => {
+                let mut next = state;
+                next.underline = true;
+                extract_node_plain_and_md(c, base, next, plain, md);
+            }
+            "code" | "kbd" | "samp" | "tt" => {
+                let mut next = state;
+                next.code = true;
+                extract_node_plain_and_md(c, base, next, plain, md);
+            }
+            "sup" => {
+                let mut next = state;
+                next.sup = true;
+                extract_node_plain_and_md(c, base, next, plain, md);
+            }
+            _ => extract_node_plain_and_md(c, base, state, plain, md),
+        }
+    }
+}
+
+fn push_inline_md(out: &mut String, text: &str, state: InlineState) {
+    if text.is_empty() {
+        return;
+    }
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        out.push(' ');
+        return;
+    }
+    let lead = text.starts_with(char::is_whitespace);
+    let trail = text.ends_with(char::is_whitespace);
+    if lead {
+        out.push(' ');
+    }
+    let mut wrapped = String::new();
+    if state.code {
+        wrapped.push('`');
+        wrapped.push_str(&trimmed.replace('`', "'"));
+        wrapped.push('`');
+    } else {
+        push_md_escaped(&mut wrapped, trimmed);
+    }
+    let styled = if state.code {
+        wrapped
+    } else {
+        let mut s = wrapped;
+        if state.italic {
+            s = format!("*{s}*");
+        }
+        if state.bold {
+            s = format!("**{s}**");
+        }
+        if state.underline {
+            s = format!("<u>{s}</u>");
+        }
+        s
+    };
+    out.push_str(&styled);
+    if trail {
+        out.push(' ');
+    }
+}
+
+fn normalize_plain(raw: &str, pre: bool) -> String {
+    if pre {
+        raw.trim_matches('\n').to_owned()
+    } else {
+        raw.split('\n')
+            .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+            .collect::<Vec<_>>()
+            .join("\n")
+            .trim()
+            .to_owned()
+    }
+}
+
+fn normalize_md(raw: &str, pre: bool) -> String {
+    if pre {
+        return raw.trim_matches('\n').to_owned();
+    }
+    let joined = raw
+        .split('\n')
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    escape_leading_block_marker(joined.trim())
 }
 
 const SKIP: &[&str] = &[
@@ -293,9 +523,13 @@ const BLOCKS: &[&str] = &[
 
 struct Flow {
     path: String,
-    out: Vec<Block>,
+    out: Vec<ChapterBlock>,
+    footnotes: HashMap<String, Footnote>,
     line: String,
+    md: String,
+    anchors: Vec<String>,
     kind: Kind,
+    inline: InlineState,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -308,29 +542,54 @@ enum Kind {
 }
 
 impl Flow {
-    fn flush(&mut self) {
-        let text = if self.kind == Kind::Pre {
-            self.line.trim_matches('\n').to_owned()
-        } else {
-            self.line
-                .split('\n')
-                .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
-                .collect::<Vec<_>>()
-                .join("\n")
-                .trim()
-                .to_owned()
+    fn record_anchor(&mut self, n: Node) {
+        if let Some(id) = node_id(n)
+            && !self.anchors.iter().any(|a| a == id)
+        {
+            self.anchors.push(id.to_owned());
+        }
+    }
+
+    fn record_footnote(&mut self, n: Node) {
+        let Some(id) = node_id(n) else {
+            return;
         };
+        let mut plain = String::new();
+        let mut md = String::new();
+        extract_node_plain_and_md(n, &self.path, InlineState::default(), &mut plain, &mut md);
+        let text = normalize_plain(&plain, false);
+        let markup = normalize_md(&md, false);
+        if !text.is_empty() {
+            self.footnotes.insert(
+                id.to_owned(),
+                Footnote {
+                    id: id.to_owned(),
+                    text,
+                    markup,
+                    target: format!("{}#{id}", self.path),
+                },
+            );
+        }
+    }
+
+    fn flush(&mut self) {
+        let pre = self.kind == Kind::Pre;
+        let text = normalize_plain(&self.line, pre);
+        let markup = normalize_md(&self.md, pre);
+        let anchors = std::mem::take(&mut self.anchors);
         self.line.clear();
+        self.md.clear();
         if text.is_empty() {
             return;
         }
-        self.out.push(match self.kind {
+        let block = match self.kind {
             Kind::Para => Block::Para(text),
             Kind::Heading(l) => Block::Heading(l, text),
             Kind::Quote => Block::Quote(text),
             Kind::Item => Block::Item(text),
             Kind::Pre => Block::Pre(text),
-        });
+        };
+        self.out.push(ChapterBlock { block, markup, anchors });
     }
 
     fn walk(&mut self, n: Node) {
@@ -339,10 +598,14 @@ impl Flow {
                 let text = c.text().unwrap_or_default();
                 if self.kind == Kind::Pre {
                     self.line.push_str(text);
+                    self.md.push_str(text);
                 } else {
-                    for ch in text.chars() {
-                        self.line.push(if matches!(ch, '\n' | '\r') { ' ' } else { ch });
-                    }
+                    let norm: String = text
+                        .chars()
+                        .map(|ch| if matches!(ch, '\n' | '\r') { ' ' } else { ch })
+                        .collect();
+                    self.line.push_str(&norm);
+                    push_inline_md(&mut self.md, &norm, self.inline);
                 }
                 continue;
             }
@@ -353,8 +616,14 @@ impl Flow {
             if SKIP.contains(&name) {
                 continue;
             }
+            if is_footnote_node(c) {
+                self.record_footnote(c);
+            }
             match name {
-                "br" => self.line.push('\n'),
+                "br" => {
+                    self.line.push('\n');
+                    self.md.push('\n');
+                }
                 "img" | "image" => {
                     let src = c
                         .attributes()
@@ -363,12 +632,84 @@ impl Flow {
                     if let Some(p) = src.and_then(|s| resolve_href(&self.path, s)) {
                         let alt = c.attribute("alt").unwrap_or_default().trim().to_owned();
                         self.flush();
-                        self.out.push(Block::Image(p, alt));
+                        let anchors = node_id(c).map(|id| vec![id.to_owned()]).unwrap_or_default();
+                        self.out.push(ChapterBlock {
+                            block: Block::Image(p, alt),
+                            markup: String::new(),
+                            anchors,
+                        });
                     }
                 }
                 "hr" => {
                     self.flush();
-                    self.out.push(Block::Rule);
+                    let anchors = node_id(c).map(|id| vec![id.to_owned()]).unwrap_or_default();
+                    self.out.push(ChapterBlock {
+                        block: Block::Rule,
+                        markup: String::new(),
+                        anchors,
+                    });
+                }
+                "a" if self.kind != Kind::Pre => {
+                    self.record_anchor(c);
+                    let mut inner_plain = String::new();
+                    let mut inner_md = String::new();
+                    extract_node_plain_and_md(c, &self.path, self.inline, &mut inner_plain, &mut inner_md);
+                    let inner_trim = inner_plain.trim();
+                    self.line.push_str(&inner_plain);
+                    let target = c.attribute("href").and_then(|h| resolve_link_target(&self.path, h));
+                    let is_noteref = has_attr_token(c, "type", &["noteref"])
+                        || has_attr_token(c, "role", &["doc-noteref"])
+                        || self.inline.sup
+                        || (inner_trim.starts_with('[') && inner_trim.ends_with(']') && inner_trim.len() <= 8);
+                    if let Some(t) = target
+                        && !inner_md.trim().is_empty()
+                    {
+                        let scheme = if is_noteref { "granary-note" } else { "granary-book" };
+                        self.md.push('[');
+                        self.md.push_str(inner_md.trim());
+                        self.md.push_str("](");
+                        self.md.push_str(scheme);
+                        self.md.push(':');
+                        self.md.push_str(&escape_link_dest(&t));
+                        self.md.push(')');
+                    } else {
+                        self.md.push_str(&inner_md);
+                    }
+                }
+                "b" | "strong" if self.kind != Kind::Pre => {
+                    self.record_anchor(c);
+                    let prev = self.inline;
+                    self.inline.bold = true;
+                    self.walk(c);
+                    self.inline = prev;
+                }
+                "i" | "em" | "cite" | "var" | "dfn" if self.kind != Kind::Pre => {
+                    self.record_anchor(c);
+                    let prev = self.inline;
+                    self.inline.italic = true;
+                    self.walk(c);
+                    self.inline = prev;
+                }
+                "u" | "ins" if self.kind != Kind::Pre => {
+                    self.record_anchor(c);
+                    let prev = self.inline;
+                    self.inline.underline = true;
+                    self.walk(c);
+                    self.inline = prev;
+                }
+                "code" | "kbd" | "samp" | "tt" if self.kind != Kind::Pre => {
+                    self.record_anchor(c);
+                    let prev = self.inline;
+                    self.inline.code = true;
+                    self.walk(c);
+                    self.inline = prev;
+                }
+                "sup" if self.kind != Kind::Pre => {
+                    self.record_anchor(c);
+                    let prev = self.inline;
+                    self.inline.sup = true;
+                    self.walk(c);
+                    self.inline = prev;
                 }
                 _ if BLOCKS.contains(&name) => {
                     self.flush();
@@ -382,31 +723,47 @@ impl Flow {
                         "pre" => Kind::Pre,
                         _ => outer,
                     };
+                    self.record_anchor(c);
                     self.walk(c);
                     self.flush();
                     self.kind = outer;
                 }
-                _ => self.walk(c),
+                _ => {
+                    self.record_anchor(c);
+                    self.walk(c);
+                }
             }
         }
     }
 }
 
-/// A chapter as text blocks and images, in reading order; `None` when it is not XHTML this reader can read.
-// shortcut: inline styling (italics, bold, links) and book CSS are dropped; render runs of text if readers miss them.
-pub fn chapter_blocks(xhtml: &str, path: &str) -> Option<Vec<Block>> {
+/// Parse an EPUB chapter into styled blocks, anchors, and footnotes; `None` when it is not readable XHTML.
+pub fn chapter_content(xhtml: &str, path: &str) -> Option<Chapter> {
     let fixed = entities(xhtml);
     let doc = parse(&fixed)?;
     let body = named(doc.root(), "body").next().unwrap_or(doc.root_element());
     let mut flow = Flow {
         path: path.to_owned(),
         out: Vec::new(),
+        footnotes: HashMap::new(),
         line: String::new(),
+        md: String::new(),
+        anchors: Vec::new(),
         kind: Kind::Para,
+        inline: InlineState::default(),
     };
+    flow.record_anchor(body);
     flow.walk(body);
     flow.flush();
-    Some(flow.out)
+    Some(Chapter {
+        blocks: flow.out,
+        footnotes: flow.footnotes,
+    })
+}
+
+/// A chapter as text blocks and images, in reading order; `None` when it is not XHTML this reader can read.
+pub fn chapter_blocks(xhtml: &str, path: &str) -> Option<Vec<Block>> {
+    chapter_content(xhtml, path).map(|c| c.blocks.into_iter().map(|b| b.block).collect())
 }
 
 /// Compare names the way people number pages (`page2` before `page10`), case-insensitively.
@@ -467,6 +824,11 @@ pub fn fraction_location(fraction: f64) -> String {
     format!("fraction:{:.6}", fraction.clamp(0.0, 1.0))
 }
 
+/// Exact saved location for an EPUB chapter and scroll share, avoiding end-of-chapter rounding drift.
+pub fn epub_location(chapter: usize, share: f64) -> String {
+    format!("epub:{chapter}:{:.6}", share.clamp(0.0, 1.0))
+}
+
 /// Where to reopen a book: a `fraction:` location, else the stored progress (a CFI from the web reader is not
 /// understood here).
 pub fn restore_fraction(location: &str, progress: f64) -> f64 {
@@ -478,6 +840,27 @@ pub fn restore_fraction(location: &str, progress: f64) -> f64 {
         .or(Some(progress).filter(|p| p.is_finite()))
         .unwrap_or(0.0)
         .clamp(0.0, 1.0)
+}
+
+/// Restore an EPUB `(chapter, share)` position from `epub:<chapter>:<share>`, `fraction:<f>`, or `progress`.
+pub fn restore_epub_position(location: &str, progress: f64, chapters: usize) -> (usize, f64) {
+    if chapters == 0 {
+        return (0, 0.0);
+    }
+    if let Some(rest) = location.trim().strip_prefix("epub:")
+        && let Some((ch_s, sh_s)) = rest.split_once(':')
+        && let (Ok(ch), Ok(sh)) = (ch_s.parse::<usize>(), sh_s.parse::<f64>())
+        && sh.is_finite()
+    {
+        return (ch.min(chapters - 1), sh.clamp(0.0, 1.0));
+    }
+    let start = restore_fraction(location, progress);
+    if start >= 1.0 - 1e-6 {
+        return (chapters - 1, 1.0);
+    }
+    let scaled = start * chapters as f64;
+    let at = (scaled.floor() as usize).min(chapters - 1);
+    (at, (scaled - at as f64).clamp(0.0, 1.0))
 }
 
 /// The page (0-based) a fraction falls on, a page counting as read once shown.
@@ -573,5 +956,64 @@ line 2</pre><script>evil()</script>
         assert_eq!(restore_fraction("epubcfi(/6/4)", 0.3), 0.3);
         assert_eq!(restore_fraction("fraction:7", 0.0), 1.0);
         assert_eq!((page_for(0.0, 10), page_for(0.3, 10), page_for(1.0, 10)), (0, 2, 9));
+    }
+
+    #[test]
+    fn html5_entities_inline_styles_links_footnotes_and_exact_restore() {
+        // Direct entity decoder checks: preserves XML predefined entities, comments, CDATA, and unknown names.
+        assert_eq!(
+            entities("&trade; &rarr; &alpha; &LT;tag&GT; &amp; &unknown; <!-- &hearts; --> <![CDATA[&copy;]]>"),
+            "™ → α &lt;tag&gt; &amp; &unknown; <!-- &hearts; --> <![CDATA[&copy;]]>"
+        );
+
+        let ch = r##"<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body>
+            <!-- &hearts; in comment -->
+            <p id="intro"><strong>Bold</strong> and <em>italic</em> &trade; &rarr; &alpha; &LT;tag&GT; &amp;
+            <code>x_1</code> <u>note</u>
+            <a href="#fn1" epub:type="noteref">[1]</a>
+            <a href="two.xhtml#sec">Ch&nbsp;2</a>
+            <a href="https://example.com">ext</a></p>
+            <aside id="fn1" epub:type="footnote"><p>Footnote body with <em>emphasis</em>.</p></aside>
+            <pre>&lt;raw&gt; <![CDATA[&copy;]]></pre>
+            </body></html>"##;
+        let parsed = chapter_content(ch, "OEBPS/text/one.xhtml").unwrap();
+        assert!(parsed.blocks[0].anchors.iter().any(|a| a == "intro"));
+        assert!(parsed.blocks[0].markup.contains("**Bold**"));
+        assert!(parsed.blocks[0].markup.contains("*italic*"));
+        assert!(parsed.blocks[0].markup.contains("™"));
+        assert!(parsed.blocks[0].markup.contains("→"));
+        assert!(parsed.blocks[0].markup.contains("α"));
+        assert!(parsed.blocks[0].markup.contains("`x_1`"));
+        assert!(parsed.blocks[0].markup.contains("<u>note</u>"));
+        assert!(
+            parsed.blocks[0]
+                .markup
+                .contains("(granary-note:OEBPS/text/one.xhtml#fn1)")
+        );
+        assert!(
+            parsed.blocks[0]
+                .markup
+                .contains("(granary-book:OEBPS/text/two.xhtml#sec)")
+        );
+        assert!(!parsed.blocks[0].markup.contains("https://example.com"));
+        let note = parsed.footnotes.get("fn1").unwrap();
+        assert!(note.text.contains("Footnote body with emphasis."));
+        assert!(note.markup.contains("*emphasis*"));
+        assert_eq!(note.target, "OEBPS/text/one.xhtml#fn1");
+
+        // Pre block kept raw XML entities + literal CDATA.
+        match &parsed.blocks.last().unwrap().block {
+            Block::Pre(t) => assert_eq!(t, "<raw> &copy;"),
+            other => panic!("expected pre block, got {other:?}"),
+        }
+
+        // Exact end-of-chapter restoration (zero drift across chapter boundary).
+        let loc = epub_location(0, 1.0);
+        assert_eq!(loc, "epub:0:1.000000");
+        assert_eq!(restore_epub_position(&loc, 0.25, 4), (0, 1.0));
+        assert_eq!(restore_epub_position(&epub_location(2, 0.375), 0.5, 4), (2, 0.375));
+        assert_eq!(restore_epub_position("fraction:1.000000", 1.0, 4), (3, 1.0));
+        assert_eq!(restore_epub_position("epubcfi(/6/4)", 0.5, 4), (2, 0.0));
+        assert_eq!(restore_epub_position("epub:99:0.5", 0.0, 4), (3, 0.5));
     }
 }

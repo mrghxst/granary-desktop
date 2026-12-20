@@ -156,27 +156,22 @@ export component NotificationsPage inherits VerticalLayout {
         alignment: start;
         Spinner { }
     }
-    if !Inbox.loading && Inbox.error == "" && Inbox.items.length == 0: Rectangle {
-        height: 240px;
-        border-radius: Theme.radius-lg;
-        background: Theme.card;
-        border-width: 1px;
-        border-color: Theme.border;
-        VerticalLayout {
+    if !Inbox.loading && Inbox.error == "" && Inbox.items.length == 0: VerticalLayout {
+        alignment: center;
+        padding-top: 48px;
+        padding-bottom: 48px;
+        spacing: 8px;
+        HorizontalLayout {
             alignment: center;
-            spacing: 10px;
-            HorizontalLayout {
-                alignment: center;
-                Icon {
-                    source: Icons.bell-off;
-                    size: 36px;
-                    tint: Theme.muted-foreground;
-                }
+            Icon {
+                source: Icons.bell-off;
+                size: 28px;
+                tint: Theme.muted-foreground;
             }
-            Muted {
-                text: @tr("No notifications.");
-                horizontal-alignment: center;
-            }
+        }
+        Muted {
+            text: @tr("No notifications.");
+            horizontal-alignment: center;
         }
     }
     VerticalLayout {

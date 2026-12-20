@@ -66,6 +66,7 @@ component UpdatePill inherits Pressable {
     in property <bool> compact;
     enabled: Nav.update-phase == "ready";
     label: Nav.update-phase == "installing" ? @tr("Installing…") : Nav.update-phase == "ready" ? @tr("Restart to update to {}", Nav.update-version) : @tr("Downloading update {}", Nav.update-version);
+    accessible-live-region: polite;
     height: 38px;
     clicked => { Nav.install-update(); }
     Rectangle {

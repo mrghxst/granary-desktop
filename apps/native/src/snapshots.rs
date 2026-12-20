@@ -722,6 +722,7 @@ fn render_site() {
             .map(|(kind, text)| ReadBlock {
                 kind: kind.into(),
                 text: text.into(),
+                styled: slint::StyledText::from_plain_text(text),
                 image: if kind == "img" {
                     art("backdrop-m11")
                 } else {

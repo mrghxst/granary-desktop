@@ -906,4 +906,33 @@ mod tests {
         assert!(MkvIndex::load(&mut Mem(b"\x00\x00\x00\x18ftypisom".to_vec(), 0)).is_err());
         assert!(MkvIndex::load(&mut Mem(Vec::new(), 0)).is_err());
     }
+
+    #[test]
+    fn rejects_truncated_and_corrupt_matroska_inputs() {
+        // Truncated EBML header.
+        let good = sample(true);
+        for cut in [1usize, 4, 16, 32] {
+            assert!(
+                MkvIndex::load(&mut Mem(good[..cut.min(good.len())].to_vec(), 0)).is_err(),
+                "expected failure for truncated input of {cut} bytes"
+            );
+        }
+        // Invalid vint lengths / leading zero byte.
+        assert_eq!(read_vint(&[]), None);
+        assert_eq!(read_vint(&[0x40]), None);
+        assert_eq!(read_vint(&[0x01, 0, 0]), None);
+        // Out-of-bounds cue lookup returns None safely rather than panicking.
+        let idx = MkvIndex::load(&mut Mem(good.clone(), 0)).unwrap();
+        assert!(idx.cue_for(f64::INFINITY).is_none());
+        assert!(idx.cue_for(f64::NEG_INFINITY).is_none());
+        let mut bogus_cue = Cue {
+            time: 0,
+            cluster: u64::MAX - 4,
+            relative: Some(u64::MAX - 2),
+        };
+        assert!(idx.frame_file(&mut Mem(good.clone(), 0), &bogus_cue).is_err());
+        bogus_cue.cluster = good.len() as u64 + 1024;
+        bogus_cue.relative = None;
+        assert!(idx.frame_file(&mut Mem(good, 0), &bogus_cue).is_err());
+    }
 }

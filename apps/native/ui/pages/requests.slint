@@ -352,31 +352,26 @@ component AskLine inherits Rectangle {
     }
 }
 
-component Empty inherits Rectangle {
+component Empty inherits VerticalLayout {
     in property <string> text;
-    height: 240px;
-    border-radius: Theme.radius-lg;
-    background: Theme.card;
-    border-width: 1px;
-    border-color: Theme.border;
-    VerticalLayout {
+    alignment: center;
+    padding-top: 48px;
+    padding-bottom: 48px;
+    spacing: 8px;
+    padding-left: 24px;
+    padding-right: 24px;
+    HorizontalLayout {
         alignment: center;
-        spacing: 10px;
-        padding-left: 24px;
-        padding-right: 24px;
-        HorizontalLayout {
-            alignment: center;
-            Icon {
-                source: Icons.inbox;
-                size: 36px;
-                tint: Theme.muted-foreground;
-            }
+        Icon {
+            source: Icons.inbox;
+            size: 28px;
+            tint: Theme.muted-foreground;
         }
-        Muted {
-            text: root.text;
-            wrap: word-wrap;
-            horizontal-alignment: center;
-        }
+    }
+    Muted {
+        text: root.text;
+        wrap: word-wrap;
+        horizontal-alignment: center;
     }
 }
 

@@ -214,42 +214,37 @@ export component CalendarPage inherits VerticalLayout {
             text: @tr("Nothing scheduled for {}.", Agenda.nothing-on);
         }
     }
-    if !Agenda.loading && Agenda.error == "" && Agenda.rows.length == 0 && Agenda.nothing-on == "": Rectangle {
-        height: 240px;
-        border-radius: Theme.radius-lg;
-        background: Theme.card;
-        border-width: 1px;
-        border-color: Theme.border;
-        VerticalLayout {
+    if !Agenda.loading && Agenda.error == "" && Agenda.rows.length == 0 && Agenda.nothing-on == "": VerticalLayout {
+        alignment: center;
+        padding-top: 48px;
+        padding-bottom: 48px;
+        spacing: 8px;
+        padding-left: 24px;
+        padding-right: 24px;
+        HorizontalLayout {
             alignment: center;
-            spacing: 10px;
-            padding-left: 24px;
-            padding-right: 24px;
-            HorizontalLayout {
-                alignment: center;
-                Icon {
-                    source: Icons.calendar-days;
-                    size: 36px;
-                    tint: Theme.muted-foreground;
-                }
+            Icon {
+                source: Icons.calendar-days;
+                size: 28px;
+                tint: Theme.muted-foreground;
             }
-            Muted {
-                horizontal-alignment: center;
-                wrap: word-wrap;
-                text: Agenda.filter == "trending" ? @tr("Nothing trending is scheduled this week.")
-                    : Agenda.filter == "everything" ? @tr("Nothing is scheduled this week.")
-                    : @tr("Nothing is scheduled this week for the titles you follow.");
-            }
-            HorizontalLayout {
-                alignment: center;
-                spacing: 8px;
-                for f in [{ v: "following", l: @tr("Following") }, { v: "trending", l: @tr("Trending") }, { v: "everything", l: @tr("Everything") }]: HorizontalLayout {
-                    if Agenda.filter != f.v: Chip {
-                        text: f.l;
-                        clicked => {
-                            Agenda.filter = f.v;
-                            Agenda.filter-changed(f.v);
-                        }
+        }
+        Muted {
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            text: Agenda.filter == "trending" ? @tr("Nothing trending is scheduled this week.")
+                : Agenda.filter == "everything" ? @tr("Nothing is scheduled this week.")
+                : @tr("Nothing is scheduled this week for the titles you follow.");
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 8px;
+            for f in [{ v: "following", l: @tr("Following") }, { v: "trending", l: @tr("Trending") }, { v: "everything", l: @tr("Everything") }]: HorizontalLayout {
+                if Agenda.filter != f.v: Chip {
+                    text: f.l;
+                    clicked => {
+                        Agenda.filter = f.v;
+                        Agenda.filter-changed(f.v);
                     }
                 }
             }

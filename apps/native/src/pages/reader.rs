@@ -4,13 +4,14 @@
 //! page position counts the page on screen as read. Look (text size, colours, right to left) stays on this computer.
 use crate::app::{ctx, spawn};
 use crate::nav::Route;
-use crate::reader::{self, Block, TocEntry};
+use crate::reader::{self, Block, ChapterBlock, Footnote, TocEntry};
 use crate::silo::CommandError;
 use crate::{AppWindow, ReadBlock, Reader, TocLine};
 use granary_silo_api::catalog::{CatalogItemDetail, FileVersion};
 use serde::{Deserialize, Serialize};
-use slint::{ComponentHandle, Image, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, SharedString, StyledText, Timer, TimerMode, VecModel};
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -71,6 +72,11 @@ enum Body {
         spine: Vec<String>,
         toc: Vec<TocEntry>,
         chapter: usize,
+        share: f64,
+        anchors: HashMap<String, f64>,
+        footnotes: HashMap<String, Footnote>,
+        jump_history: Vec<(usize, f64)>,
+        footnote_target: Option<String>,
     },
     Pdf {
         bytes: Arc<Vec<u8>>,
@@ -85,6 +91,8 @@ enum Body {
     },
 }
 
+type PendingSave = (f64, String, Option<(usize, f64)>);
+
 #[derive(Default)]
 struct Book {
     /// Bumped per book: results for an earlier one are dropped (and its handle closed).
@@ -97,7 +105,8 @@ struct Book {
     body: Body,
     fraction: f64,
     saved: f64,
-    pending: Option<(f64, String)>,
+    saved_epub: Option<(usize, f64)>,
+    pending: Option<PendingSave>,
     timer: Timer,
     next: Option<String>,
     width: u32,
@@ -203,8 +212,8 @@ pub fn load(w: &AppWindow, id: &str) {
             // The position first: without it nothing opens, or page 1 would be saved over the reader's place.
             let saved = crate::books::ebook_progress(c.state(), server.clone(), content.clone()).await?;
             let book = crate::books::book_open(c.state(), c.state(), server, content, file.clone()).await?;
-            let start = saved.map_or(0.0, |p| reader::restore_fraction(&p.location, p.progress));
-            Ok((item, series, Some((file, book, start))))
+            let (location, progress) = saved.map_or((String::new(), 0.0), |p| (p.location, p.progress));
+            Ok((item, series, Some((file, book, location, progress))))
         },
         move |_, r: Result<(CatalogItemDetail, Option<CatalogItemDetail>, Option<_>), CommandError>| match r {
             Err(e) => fail(generation, &e),
@@ -217,12 +226,13 @@ fn opened_book(
     generation: u64,
     item: &CatalogItemDetail,
     series: Option<&CatalogItemDetail>,
-    opened: Option<(String, crate::books::BookInfo, f64)>,
+    opened: Option<(String, crate::books::BookInfo, String, f64)>,
 ) {
-    let Some((file, book, start)) = opened else {
+    let Some((file, book, location, progress)) = opened else {
         ui(|r| r.set_no_file(true));
         return;
     };
+    let start = reader::restore_fraction(&location, progress);
     if with(|b| b.generation) != generation {
         let _ = crate::books::book_close(ctx().state(), book.handle);
         return;
@@ -245,15 +255,18 @@ fn opened_book(
         b.handle = Some(book.handle.clone());
         b.fraction = start;
         b.saved = start;
+        b.saved_epub = None;
         b.next = next.clone();
     });
     ui(|r| {
         r.set_title(title.into());
         r.set_has_next(next.is_some());
         r.set_fraction(start as f32);
+        r.set_can_go_back(false);
+        r.set_footnote_open(false);
     });
     match book.format {
-        crate::books::BookFormat::Epub => open_epub(generation, book.handle, start),
+        crate::books::BookFormat::Epub => open_epub(generation, book.handle, location, progress),
         crate::books::BookFormat::Pdf => match crate::books::pdf_bytes(ctx().state(), &book.handle) {
             Ok(bytes) => {
                 with(|b| {
@@ -292,7 +305,7 @@ fn bad_book() -> CommandError {
     CommandError::plain("unsupported_book", "this book could not be read".into())
 }
 
-fn open_epub(generation: u64, handle: String, start: f64) {
+fn open_epub(generation: u64, handle: String, location: String, progress: f64) {
     let h = handle.clone();
     spawn(
         async move {
@@ -316,29 +329,41 @@ fn open_epub(generation: u64, handle: String, start: f64) {
                     return;
                 }
                 let n = spine.len();
-                let at = ((start * n as f64).floor() as usize).min(n - 1);
-                let share = start * n as f64 - at as f64;
+                let (at, share) = reader::restore_epub_position(&location, progress, n);
+                let exact_fraction = ((at as f64 + share) / n.max(1) as f64).clamp(0.0, 1.0);
                 with(|b| {
+                    b.fraction = exact_fraction;
+                    b.saved = exact_fraction;
+                    b.saved_epub = Some((at, share));
                     b.body = Body::Epub {
                         spine,
                         toc,
                         chapter: at,
+                        share,
+                        anchors: HashMap::new(),
+                        footnotes: HashMap::new(),
+                        jump_history: Vec::new(),
+                        footnote_target: None,
                     }
                 });
                 ui(|r| {
                     r.set_format("epub".into());
                     r.set_chapters(n as i32);
+                    r.set_fraction(exact_fraction as f32);
                 });
-                chapter(generation, at, share.clamp(0.0, 1.0));
+                chapter(generation, at, share, None);
             }
         },
     );
 }
 
 /// A chapter's blocks, with its images decoded.
-type Decoded = Vec<(Block, Option<crate::art::Pixels>)>;
+type Decoded = (
+    Vec<(ChapterBlock, Option<crate::art::Pixels>)>,
+    HashMap<String, Footnote>,
+);
 
-fn chapter(generation: u64, index: usize, share: f64) {
+fn chapter(generation: u64, index: usize, share: f64, anchor: Option<String>) {
     let render = with(|b| {
         b.render += 1;
         b.render
@@ -350,18 +375,28 @@ fn chapter(generation: u64, index: usize, share: f64) {
         return;
     };
     with(|b| {
-        if let Body::Epub { chapter, .. } = &mut b.body {
+        if let Body::Epub {
+            chapter,
+            share: s,
+            anchors,
+            footnotes,
+            ..
+        } = &mut b.body
+        {
             *chapter = index;
+            *s = share;
+            anchors.clear();
+            footnotes.clear();
         }
     });
     toc_marks();
     spawn(
         async move {
             let text = entry_text(&handle, &path).await?;
-            let blocks = reader::chapter_blocks(&text, &path).ok_or_else(bad_book)?;
-            let mut out: Decoded = Vec::with_capacity(blocks.len());
-            for b in blocks {
-                let px = match &b {
+            let parsed = reader::chapter_content(&text, &path).ok_or_else(bad_book)?;
+            let mut out = Vec::with_capacity(parsed.blocks.len());
+            for cb in parsed.blocks {
+                let px = match &cb.block {
                     Block::Image(p, _) => crate::books::book_entry(ctx().state(), handle.clone(), p.clone())
                         .await
                         .ok()
@@ -369,25 +404,51 @@ fn chapter(generation: u64, index: usize, share: f64) {
                     _ => None,
                 };
                 // An image that cannot be shown is left out.
-                if matches!(b, Block::Image(..)) && px.is_none() {
+                if matches!(cb.block, Block::Image(..)) && px.is_none() {
                     continue;
                 }
-                out.push((b, px));
+                out.push((cb, px));
             }
-            Ok(out)
+            Ok((out, parsed.footnotes))
         },
         move |_, r: Result<Decoded, CommandError>| match r {
             _ if with(|b| b.render) != render => (),
             Err(e) => fail(generation, &e),
-            Ok(blocks) => {
+            Ok((blocks, footnotes)) => {
                 if with(|b| b.generation) != generation {
                     return;
                 }
+                let mut anchors = HashMap::new();
+                let count = blocks.len().max(1);
+                for (idx, (cb, _)) in blocks.iter().enumerate() {
+                    let frac = (idx as f64) / (count.saturating_sub(1).max(1) as f64);
+                    for a in &cb.anchors {
+                        anchors.entry(a.clone()).or_insert(frac);
+                    }
+                }
+                let target_share = anchor
+                    .as_deref()
+                    .and_then(|a| anchors.get(a).copied())
+                    .unwrap_or(share)
+                    .clamp(0.0, 1.0);
+                with(|b| {
+                    if let Body::Epub {
+                        anchors: dst_anchors,
+                        footnotes: dst_notes,
+                        share: s,
+                        ..
+                    } = &mut b.body
+                    {
+                        *dst_anchors = anchors;
+                        *dst_notes = footnotes;
+                        *s = target_share;
+                    }
+                });
                 let rows: Vec<ReadBlock> = blocks.into_iter().map(read_block).collect();
                 ui(|r| {
                     r.set_chapter(index as i32);
                     r.set_blocks(ModelRc::new(VecModel::from(rows)));
-                    r.set_scroll_to(share as f32);
+                    r.set_scroll_to(target_share as f32);
                     r.set_scroll_token(r.get_scroll_token() + 1);
                 });
             }
@@ -395,8 +456,25 @@ fn chapter(generation: u64, index: usize, share: f64) {
     );
 }
 
-fn read_block((b, px): (Block, Option<crate::art::Pixels>)) -> ReadBlock {
-    let (kind, text) = match b {
+fn to_styled(kind: &str, markup: &str, plain: &str) -> StyledText {
+    let md = match kind {
+        "h1" | "h2" | "h3" if !markup.is_empty() => format!("**{markup}**"),
+        "quote" if !markup.is_empty() => format!("*{markup}*"),
+        "li" => format!("•  {markup}"),
+        "pre" => return StyledText::from_plain_text(plain),
+        _ => markup.to_owned(),
+    };
+    StyledText::from_markdown(&md).unwrap_or_else(|_| {
+        if kind == "li" {
+            StyledText::from_plain_text(&format!("•  {plain}"))
+        } else {
+            StyledText::from_plain_text(plain)
+        }
+    })
+}
+
+fn read_block((cb, px): (ChapterBlock, Option<crate::art::Pixels>)) -> ReadBlock {
+    let (kind, text) = match cb.block {
         Block::Heading(l, t) => (format!("h{l}"), t),
         Block::Para(t) => ("p".into(), t),
         Block::Quote(t) => ("quote".into(), t),
@@ -405,10 +483,16 @@ fn read_block((b, px): (Block, Option<crate::art::Pixels>)) -> ReadBlock {
         Block::Image(_, alt) => ("img".into(), alt),
         Block::Rule => ("hr".into(), String::new()),
     };
+    let styled = if kind == "img" || kind == "hr" {
+        StyledText::default()
+    } else {
+        to_styled(&kind, &cb.markup, &text)
+    };
     let ratio = px.as_ref().map_or(0.0, |p| p.height() as f32 / p.width().max(1) as f32);
     ReadBlock {
         kind: kind.into(),
         text: text.into(),
+        styled,
         image: px.map(Image::from_rgba8).unwrap_or_default(),
         ratio,
     }
@@ -416,7 +500,9 @@ fn read_block((b, px): (Block, Option<crate::art::Pixels>)) -> ReadBlock {
 
 fn toc_marks() {
     let lines = with(|b| match &b.body {
-        Body::Epub { spine, toc, chapter } => {
+        Body::Epub {
+            spine, toc, chapter, ..
+        } => {
             let here = spine.get(*chapter).cloned().unwrap_or_default();
             toc.iter()
                 .map(|t| TocLine {
@@ -452,7 +538,7 @@ fn comic_page(generation: u64, page: usize) {
         r.set_page_index(page as i32);
         r.set_page_loading(true);
     });
-    position((page + 1) as f64 / count as f64);
+    position((page + 1) as f64 / count as f64, None);
     spawn(
         async move {
             let bytes = crate::books::book_entry(ctx().state(), handle, name).await?;
@@ -526,7 +612,7 @@ fn pdf_page(generation: u64, page: Option<u32>, start: f64) {
                         r.set_page_index(page as i32);
                         r.set_pages(pages as i32);
                     });
-                    position(f64::from(page + 1) / f64::from(pages.max(1)));
+                    position(f64::from(page + 1) / f64::from(pages.max(1)), None);
                 }
                 Err(e) => fail(generation, &CommandError::plain("unsupported_book", e)),
             }
@@ -535,15 +621,20 @@ fn pdf_page(generation: u64, page: Option<u32>, start: f64) {
 }
 
 /// The reader moved: show it, and save it a second after it settles.
-fn position(f: f64) {
+fn position(f: f64, epub: Option<(usize, f64)>) {
     let f = f.clamp(0.0, 1.0);
     ui(|r| r.set_fraction(f as f32));
     let due = with(|b| {
         b.fraction = f;
-        if (f - b.saved).abs() < 0.0005 && b.pending.is_none() {
+        let same_epub = match (epub, b.saved_epub) {
+            (Some((c1, s1)), Some((c2, s2))) => c1 == c2 && (s1 - s2).abs() < 0.0005,
+            (None, None) => true,
+            _ => false,
+        };
+        if (f - b.saved).abs() < 0.0005 && same_epub && b.pending.is_none() {
             return false;
         }
-        b.pending = Some((f, event_time()));
+        b.pending = Some((f, event_time(), epub));
         true
     });
     if due {
@@ -552,24 +643,20 @@ fn position(f: f64) {
 }
 
 pub(crate) fn flush() {
-    let Some((server, content, file, (f, at))) = with(|b| {
+    let Some((server, content, file, (f, at, epub))) = with(|b| {
         let p = b.pending.take()?;
         b.saved = p.0;
+        b.saved_epub = p.2;
         Some((b.server.clone(), b.content.clone(), b.file.clone(), p))
     }) else {
         return;
     };
+    let location = match epub {
+        Some((ch, sh)) => reader::epub_location(ch, sh),
+        None => reader::fraction_location(f),
+    };
     crate::app::save(crate::app::Save::Reader, async move {
-        let saved = crate::books::ebook_progress_save(
-            ctx().state(),
-            server,
-            content,
-            file,
-            reader::fraction_location(f),
-            f,
-            at,
-        )
-        .await;
+        let saved = crate::books::ebook_progress_save(ctx().state(), server, content, file, location, f, at).await;
         if let Err(e) = saved {
             tracing::warn!(code = %e.code, "reading progress not saved");
         }
@@ -612,7 +699,7 @@ fn step(by: i32) {
         Body::None => None,
     });
     match target {
-        Some(("epub", i)) => chapter(generation, i, 0.0),
+        Some(("epub", i)) => chapter(generation, i, 0.0, None),
         Some(("comic", i)) => comic_page(generation, i),
         Some((_, i)) => pdf_page(generation, Some(i as u32), 0.0),
         None => {}
@@ -620,28 +707,213 @@ fn step(by: i32) {
 }
 
 fn scrolled(share: f32) {
-    let f = with(|b| match &b.body {
-        Body::Epub { spine, chapter, .. } => {
-            Some((*chapter as f64 + f64::from(share).clamp(0.0, 1.0)) / spine.len().max(1) as f64)
+    let clamped = f64::from(share).clamp(0.0, 1.0);
+    let update = with(|b| match &mut b.body {
+        Body::Epub {
+            spine,
+            chapter,
+            share: cur,
+            ..
+        } => {
+            *cur = clamped;
+            Some((
+                (*chapter as f64 + clamped) / spine.len().max(1) as f64,
+                Some((*chapter, clamped)),
+            ))
         }
         _ => None,
     });
-    if let Some(f) = f {
-        position(f);
+    if let Some((f, epub)) = update {
+        position(f, epub);
     }
 }
 
-fn jump(path: &str) {
+fn push_history() {
+    let can_back = with(|b| match &mut b.body {
+        Body::Epub {
+            chapter,
+            share,
+            jump_history,
+            ..
+        } => {
+            jump_history.push((*chapter, *share));
+            if jump_history.len() > 32 {
+                jump_history.remove(0);
+            }
+            true
+        }
+        _ => false,
+    });
+    ui(|r| r.set_can_go_back(can_back));
+}
+
+fn go_back() {
     let generation = with(|b| b.generation);
-    let file = path.split('#').next().unwrap_or_default();
+    let prev = with(|b| match &mut b.body {
+        Body::Epub { jump_history, .. } => {
+            let entry = jump_history.pop();
+            (entry, !jump_history.is_empty())
+        }
+        _ => (None, false),
+    });
+    ui(|r| r.set_can_go_back(prev.1));
+    if let Some((ch, sh)) = prev.0 {
+        chapter(generation, ch, sh, None);
+    }
+}
+
+fn jump_internal(path: &str, record_history: bool) {
+    let generation = with(|b| b.generation);
+    let (file, anchor) = match path.split_once('#') {
+        Some((f, a)) if !a.is_empty() => (f, Some(a.to_owned())),
+        _ => (path, None),
+    };
+    let same_chapter = with(|b| match &b.body {
+        Body::Epub {
+            spine,
+            chapter,
+            anchors,
+            ..
+        } => {
+            let cur_file = spine.get(*chapter).map(String::as_str).unwrap_or_default();
+            if file == cur_file
+                && let Some(a) = anchor.as_deref()
+                && let Some(target_share) = anchors.get(a).copied()
+            {
+                return Some(target_share);
+            }
+            None
+        }
+        _ => None,
+    });
+    if let Some(target_share) = same_chapter {
+        if record_history {
+            push_history();
+        }
+        with(|b| {
+            if let Body::Epub { share, .. } = &mut b.body {
+                *share = target_share;
+            }
+        });
+        ui(|r| {
+            r.set_scroll_to(target_share as f32);
+            r.set_scroll_token(r.get_scroll_token() + 1);
+        });
+        return;
+    }
     let at = with(|b| match &b.body {
         Body::Epub { spine, .. } => spine.iter().position(|s| s == file),
         _ => None,
     });
-    // shortcut: a link to a place inside a chapter opens the chapter at its top; scroll to the anchor if asked.
     if let Some(i) = at {
-        chapter(generation, i, 0.0);
+        if record_history {
+            push_history();
+        }
+        chapter(generation, i, 0.0, anchor);
     }
+}
+
+fn jump(path: &str) {
+    jump_internal(path, false);
+}
+
+fn show_footnote(note: &Footnote) {
+    with(|b| {
+        if let Body::Epub { footnote_target, .. } = &mut b.body {
+            *footnote_target = Some(note.target.clone());
+        }
+    });
+    let styled = StyledText::from_markdown(&note.markup).unwrap_or_else(|_| StyledText::from_plain_text(&note.text));
+    let plain = note.text.clone();
+    ui(|r| {
+        r.set_footnote_styled(styled);
+        r.set_footnote_plain(plain.into());
+        r.set_footnote_has_target(true);
+        r.set_footnote_open(true);
+    });
+}
+
+fn close_footnote() {
+    with(|b| {
+        if let Body::Epub { footnote_target, .. } = &mut b.body {
+            *footnote_target = None;
+        }
+    });
+    ui(|r| r.set_footnote_open(false));
+}
+
+fn open_footnote_target() {
+    let target = with(|b| match &mut b.body {
+        Body::Epub { footnote_target, .. } => footnote_target.take(),
+        _ => None,
+    });
+    ui(|r| r.set_footnote_open(false));
+    if let Some(t) = target {
+        jump_internal(&t, true);
+    }
+}
+
+fn link_clicked(url: &str) {
+    if let Some(target) = url.strip_prefix("granary-book:") {
+        close_footnote();
+        jump_internal(target, true);
+        return;
+    }
+    let Some(target) = url.strip_prefix("granary-note:") else {
+        return;
+    };
+    let Some((file, frag)) = target.split_once('#') else {
+        jump_internal(target, true);
+        return;
+    };
+    let (generation, handle, local_note, in_spine) = with(|b| match &b.body {
+        Body::Epub {
+            spine,
+            chapter,
+            footnotes,
+            ..
+        } => {
+            let cur_file = spine.get(*chapter).map(String::as_str).unwrap_or_default();
+            let note = if file == cur_file {
+                footnotes.get(frag).cloned()
+            } else {
+                None
+            };
+            let valid = spine.iter().any(|s| s == file);
+            (b.generation, b.handle.clone(), note, valid)
+        }
+        _ => (b.generation, None, None, false),
+    });
+    if let Some(note) = local_note {
+        show_footnote(&note);
+        return;
+    }
+    if !in_spine {
+        return;
+    }
+    let Some(handle) = handle else {
+        return;
+    };
+    let file_owned = file.to_owned();
+    let frag_owned = frag.to_owned();
+    let target_owned = target.to_owned();
+    spawn(
+        async move {
+            let text = entry_text(&handle, &file_owned).await.ok()?;
+            let parsed = reader::chapter_content(&text, &file_owned)?;
+            parsed.footnotes.get(&frag_owned).cloned()
+        },
+        move |_, note: Option<Footnote>| {
+            if with(|b| b.generation) != generation {
+                return;
+            }
+            if let Some(n) = note {
+                show_footnote(&n);
+            } else {
+                jump_internal(&target_owned, true);
+            }
+        },
+    );
 }
 
 fn width_changed(logical: f32) {
@@ -693,6 +965,10 @@ pub fn wire(w: &AppWindow) {
     r.on_step(step);
     r.on_scrolled(scrolled);
     r.on_jump(|p| jump(&p));
+    r.on_link_clicked(|u| link_clicked(&u));
+    r.on_go_back(go_back);
+    r.on_close_footnote(close_footnote);
+    r.on_open_footnote_target(open_footnote_target);
     r.on_width_changed(width_changed);
 }
 

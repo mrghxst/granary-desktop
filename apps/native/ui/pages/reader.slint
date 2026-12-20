@@ -10,6 +10,7 @@ export struct ReadBlock {
     // "h1" "h2" "h3" "p" "quote" "li" "pre" "img" "hr"
     kind: string,
     text: string,
+    styled: styled-text,
     image: image,
     ratio: float,
 }
@@ -59,10 +60,20 @@ export global Reader {
     callback step(int);
     callback scrolled(float);
     callback jump(string);
+    callback link-clicked(string);
+    callback go-back();
+    callback close-footnote();
+    callback open-footnote-target();
     callback width-changed(length);
+    in property <bool> can-go-back;
+    in property <bool> footnote-open;
+    in property <styled-text> footnote-styled;
+    in property <string> footnote-plain;
+    in property <bool> footnote-has-target;
 
     out property <color> paper: theme == "light" ? #f6f3ee : theme == "sepia" ? #f1e7d0 : #141417;
     out property <color> ink: theme == "light" ? #1d1b18 : theme == "sepia" ? #3b2f1e : #d9d6d0;
+    out property <color> link: theme == "light" ? #1d4ed8 : theme == "sepia" ? #8a4b08 : #7aa2f7;
 
     public pure function theme-name(t: string) -> string {
         if (t == "light") { return @tr("Light"); }
@@ -89,19 +100,20 @@ component TextBlock inherits Rectangle {
         height: 1px;
         background: Reader.ink.with-alpha(0.3);
     }
-    words := Text {
+    words := StyledText {
         visible: block.kind != "img" && block.kind != "hr";
         x: block.kind == "quote" || block.kind == "li" ? 1.4 * em : 0;
         y: block.kind == "h1" || block.kind == "h2" ? 0.4 * em : 0;
         width: parent.width - self.x;
-        text: block.kind == "li" ? "•  " + block.text : block.text;
-        wrap: word-wrap;
-        color: block.kind == "quote" ? Reader.ink.with-alpha(0.8) : Reader.ink;
-        font-family: block.kind == "pre" ? "Consolas" : "Georgia";
-        font-size: block.kind == "h1" ? 1.6 * em : block.kind == "h2" ? 1.35 * em : block.kind == "h3" ? 1.15 * em : block.kind == "pre" ? 0.85 * em : em;
-        font-weight: block.kind == "h1" || block.kind == "h2" || block.kind == "h3" ? 700 : 400;
-        font-italic: block.kind == "quote";
+        text: block.styled;
+        default-color: block.kind == "quote" ? Reader.ink.with-alpha(0.8) : Reader.ink;
+        link-color: Reader.link;
+        default-font-family: block.kind == "pre" ? "Consolas" : "Georgia";
+        default-font-size: block.kind == "h1" ? 1.6 * em : block.kind == "h2" ? 1.35 * em : block.kind == "h3" ? 1.15 * em : block.kind == "pre" ? 0.85 * em : em;
+        selectable: true;
         accessible-role: text;
+        accessible-label: block.text;
+        link-clicked(link) => { Reader.link-clicked(link); }
     }
 }
 
@@ -289,7 +301,11 @@ export component ReaderPage inherits Rectangle {
     init => { keys.focus(); }
     keys := FocusScope {
         key-pressed(e) => {
-            if (e.text == Key.Escape) { Reader.close(); return accept; }
+            if (e.text == Key.Escape) {
+                if (Reader.footnote-open) { Reader.close-footnote(); return accept; }
+                Reader.close();
+                return accept;
+            }
             if (Reader.format == "epub") {
                 if (e.text == Key.PageDown || e.text == " ") { Reader.page-turn = 1; return accept; }
                 if (e.text == Key.PageUp) { Reader.page-turn = -1; return accept; }
@@ -321,6 +337,13 @@ export component ReaderPage inherits Rectangle {
                         font-size: Theme.text-sm;
                         font-weight: 600;
                         color: Theme.foreground;
+                    }
+                    if Reader.format == "epub" && Reader.can-go-back: Chip {
+                        y: (parent.height - self.height) / 2;
+                        text: @tr("Back");
+                        has-icon: true;
+                        icon: Icons.arrow-left;
+                        clicked => { Reader.go-back(); }
                     }
                     if Reader.format == "epub" && Reader.toc.length > 0: Contents {
                         y: (parent.height - self.height) / 2;
@@ -416,6 +439,59 @@ export component ReaderPage inherits Rectangle {
                 }
                 if Reader.error == "" && Reader.format == "epub": EpubView { }
                 if Reader.error == "" && (Reader.format == "pdf" || Reader.format == "comic"): PageView { }
+                if Reader.footnote-open: Rectangle {
+                    x: 0;
+                    y: parent.height - self.height;
+                    width: parent.width;
+                    height: min(note-layout.preferred-height + 24px, parent.height * 0.45);
+                    background: Theme.popover;
+                    border-width: 1px;
+                    border-color: Theme.border-strong;
+                    drop-shadow-blur: 24px;
+                    drop-shadow-offset-y: -6px;
+                    drop-shadow-color: black.with-alpha(0.45);
+                    accessible-role: region;
+                    accessible-label: @tr("Footnote");
+                    note-layout := VerticalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Text {
+                                horizontal-stretch: 1;
+                                text: @tr("Footnote");
+                                font-size: Theme.text-xs;
+                                font-weight: 600;
+                                color: Theme.muted-foreground;
+                                vertical-alignment: center;
+                            }
+                            if Reader.footnote-has-target: Chip {
+                                text: @tr("Go to note");
+                                clicked => { Reader.open-footnote-target(); }
+                            }
+                            IconButton {
+                                icon: Icons.x;
+                                label: @tr("Close footnote");
+                                clicked => { Reader.close-footnote(); }
+                            }
+                        }
+                        Flickable {
+                            vertical-stretch: 1;
+                            content-height: note-body.preferred-height;
+                            note-body := StyledText {
+                                width: parent.width;
+                                text: Reader.footnote-styled;
+                                default-color: Theme.foreground;
+                                link-color: Theme.primary;
+                                default-font-family: "Georgia";
+                                default-font-size: Theme.text-sm;
+                                accessible-role: text;
+                                accessible-label: Reader.footnote-plain;
+                                link-clicked(link) => { Reader.link-clicked(link); }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

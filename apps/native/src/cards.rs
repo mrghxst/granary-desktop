@@ -294,12 +294,26 @@ pub fn fill_range(model: &Rc<VecModel<Card>>, start: usize, refs: Vec<Option<Str
         let server = server.clone();
         let app = ctx().app.clone();
         crate::shim::async_runtime::spawn(async move {
-            let Some(px) = crate::art::load(&app, &server, &reference, pw, ph).await else {
-                on_ui(move |_| {
-                    if let Some(m) = registered(id) {
-                        crate::pages::home::retry_art(&m, i, reference);
+            let mut backoff_ms = 1000u64;
+            let px = loop {
+                match crate::art::load_status(&app, &server, &reference, pw, ph).await {
+                    crate::art::LoadResult::Ready(px) => break Some(px),
+                    crate::art::LoadResult::Missing => break None,
+                    crate::art::LoadResult::Retryable => {
+                        if backoff_ms > 3000 {
+                            on_ui(move |_| {
+                                if let Some(m) = registered(id) {
+                                    crate::pages::home::retry_art(&m, i, reference);
+                                }
+                            });
+                            break None;
+                        }
+                        tokio::time::sleep(std::time::Duration::from_millis(backoff_ms)).await;
+                        backoff_ms *= 3;
                     }
-                });
+                }
+            };
+            let Some(px) = px else {
                 return;
             };
             on_ui(move |_| {
