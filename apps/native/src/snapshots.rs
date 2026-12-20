@@ -391,6 +391,15 @@ fn render() {
     video.show().unwrap();
     video.window().set_size(slint::PhysicalSize::new(960, 540));
     video.global::<Theme>().set_reduce_motion(true);
+    player.set_launch_title("A day in the mountains".into());
+    player.set_launch_subtitle("Official Trailer".into());
+    let solid = |color: [u8; 4]| {
+        let px = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&color, 1, 1);
+        slint::Image::from_rgba8(px)
+    };
+    player.set_launch_poster(solid([180, 95, 30, 255]));
+    player.set_launch_art(solid([60, 120, 160, 255]));
+    player.set_has_launch_art(true);
     player.set_launching(true);
     slint::platform::update_timers_and_animations();
     let pixels = video.window().take_snapshot().unwrap();

@@ -208,7 +208,6 @@ export component AppWindow inherits Window {
             if Player.launching: LaunchScreen {
                 y: 40px;
                 height: parent.height - 40px;
-                TouchArea { }
             }
             if root.shell && root.sidebar-width < 164px && Nav.hint != "": Rectangle {
                 x: root.sidebar-width + 6px;

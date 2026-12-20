@@ -7,37 +7,6 @@ import { Icons } from "icons.slint";
 import { Choice } from "data.slint";
 import { ChoiceSearch, Field, Icon, Pressable, FocusRing, Spinner, Button } from "widgets.slint";
 
-export component LaunchScreen inherits Rectangle {
-    background: black;
-    if Player.has-launch-art: Image {
-        width: parent.width;
-        height: parent.height;
-        source: Player.launch-art;
-        image-fit: cover;
-        accessible-role: none;
-    }
-    Rectangle {
-        background: @linear-gradient(180deg, black.with-alpha(0.38) 0%, black.with-alpha(0.56) 55%, black.with-alpha(0.96) 100%);
-    }
-    HorizontalLayout {
-        padding-left: 48px;
-        padding-right: 48px;
-        padding-bottom: 52px;
-        y: parent.height - self.height;
-        height: 100px;
-        spacing: 18px;
-        Spinner { size: 26px; y: 11px; }
-        Text {
-            text: Player.title == "" ? "Granary" : Player.title;
-            overflow: elide;
-            color: Theme.foreground;
-            font-size: 30px;
-            font-weight: 700;
-            vertical-alignment: center;
-        }
-    }
-}
-
 // A subtitle search result.
 export struct FindResult {
     title: string,
@@ -182,8 +151,12 @@ export global Player {
         return a;
     }
     in property <string> title;
-    // From Play until the first frame: the title's backdrop behind the spinner.
+    // From Play until the first frame: share the title card across the library and video windows.
     in-out property <bool> launching;
+    in property <image> launch-poster;
+    in property <image> launch-logo;
+    in property <string> launch-title;
+    in property <string> launch-subtitle;
     in property <image> launch-art;
     in property <bool> has-launch-art;
     // Ambient letterbox: mpv's display aspect and the two bands (tiny pictures of the edges, drawn stretched).
@@ -368,6 +341,107 @@ component Round inherits Pressable {
 }
 
 // A menu's frame: title, close button, and its rows scrolling below.
+export component LaunchScreen inherits Rectangle {
+    background: black;
+    clip: true;
+    property <length> inset: root.width >= 1024px ? 64px : 32px;
+    property <length> poster-w: min(root.width >= 1024px ? 208px : 160px, root.height * 0.42);
+    property <bool> poster-visible: Player.launch-poster.width > 0 && root.width >= 560px;
+    property <float> zoom: 1;
+    changed visible => { root.zoom = root.visible && !Theme.reduce-motion ? 1.06 : 1; }
+    init => { if (!Theme.reduce-motion) { root.zoom = 1.06; } }
+    animate zoom { duration: Theme.reduce-motion ? 0ms : 14s; easing: ease-out; }
+    TouchArea { }
+    Image {
+        width: root.width * root.zoom;
+        height: root.height * root.zoom;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        source: Player.has-launch-art ? Player.launch-art : Player.launch-poster;
+        image-fit: cover;
+        opacity: Player.has-launch-art ? 0.6 : 0.24;
+        accessible-role: none;
+    }
+    Rectangle {
+        background: @radial-gradient(circle, transparent 0%, black.with-alpha(0.55) 68%, black 100%);
+    }
+    Rectangle {
+        background: @linear-gradient(0deg, black 0%, black.with-alpha(0.7) 33%, transparent 68%);
+    }
+    Round {
+        x: 16px;
+        y: 16px;
+        icon: Icons.arrow-left;
+        label: @tr("Back");
+        clicked => { Player.stop(); }
+    }
+    if root.poster-visible: Rectangle {
+        x: root.inset;
+        y: root.height - root.inset - self.height;
+        width: root.poster-w;
+        height: self.width * 1.5;
+        clip: true;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: white.with-alpha(0.1);
+        drop-shadow-blur: 36px;
+        drop-shadow-offset-y: 14px;
+        drop-shadow-color: black.with-alpha(0.75);
+        Image {
+            source: Player.launch-poster;
+            width: parent.width;
+            height: parent.height;
+            image-fit: cover;
+        }
+    }
+    VerticalLayout {
+        x: root.inset + (root.poster-visible ? root.poster-w + 40px : 0px);
+        width: min(768px, root.width - self.x - root.inset);
+        y: root.height - root.inset - self.height;
+        height: self.preferred-height;
+        spacing: 18px;
+        if Player.launch-logo.width > 0: Image {
+            source: Player.launch-logo;
+            width: min(parent.width, 448px, self.height * Player.launch-logo.width / max(1, Player.launch-logo.height));
+            height: min(128px, root.height * 0.2);
+            image-fit: contain;
+        }
+        if Player.launch-logo.width == 0: Text {
+            text: Player.launch-title == "" ? "Granary" : Player.launch-title;
+            overflow: elide;
+            color: white;
+            font-size: root.width >= 1024px ? 54px : 34px;
+            font-weight: 700;
+        }
+        if Player.launch-subtitle != "": Text {
+            text: Player.launch-subtitle;
+            color: white.with-alpha(0.75);
+            font-size: 18px;
+            overflow: elide;
+        }
+        VerticalLayout {
+            spacing: 10px;
+            Rectangle {
+                width: min(448px, parent.width);
+                height: 2px;
+                background: white.with-alpha(0.15);
+                clip: true;
+                Rectangle {
+                    width: parent.width / 3;
+                    x: !Player.launching || Theme.reduce-motion ? self.width : (mod(animation-tick() / 1ms, 1400) / 1400) * (parent.width + self.width) - self.width;
+                    background: white;
+                }
+            }
+            Text {
+                text: @tr("PREPARING PLAYBACK");
+                font-size: 12px;
+                letter-spacing: 2px;
+                color: white.with-alpha(0.6);
+            }
+        }
+    }
+}
+
 component Panel inherits Rectangle {
     in property <string> heading;
     in property <length> room: 480px;
@@ -2181,7 +2255,7 @@ export component PlayerWindow inherits Window {
         LaunchScreen {
             opacity: Player.launching ? 1 : 0;
             visible: self.opacity > 0;
-            animate opacity { duration: Theme.reduce-motion ? 0ms : 240ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+            animate opacity { duration: Theme.reduce-motion || Player.launching ? 0ms : 280ms; easing: ease-out; }
         }
 
         if root.slow && !Player.launching: Spinner {

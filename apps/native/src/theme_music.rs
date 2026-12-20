@@ -143,12 +143,15 @@ pub fn stop(now: bool) {
     let Some(t) = TUNE.get().and_then(Option::as_ref) else {
         return;
     };
-    if now {
-        let _guard = MPV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let _ = t.mpv.command(&["stop"]);
-        return;
-    }
     let _ = std::thread::Builder::new().name("theme-fade".into()).spawn(move || {
+        // Neither mpv's command queue nor the previous load may block a UI click.
+        if now {
+            let _guard = MPV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if GENERATION.load(Ordering::SeqCst) == generation {
+                let _ = t.mpv.command(&["stop"]);
+            }
+            return;
+        }
         let from = t
             .mpv
             .get_property("volume")

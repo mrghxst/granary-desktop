@@ -113,7 +113,7 @@ fn apply_sections(w: &AppWindow, server: &str, sections: &[ApiSection]) {
                 let hero_id = f.content_id.clone();
                 let owner = server.to_owned();
                 crate::app::spawn(
-                    async move { crate::art::load(&app, &srv, &b, bw, bh).await },
+                    async move { crate::art::foreground(&app, &srv, &b, bw, bh).await },
                     move |w, px| {
                         if ctx().server() == owner
                             && w.global::<HomePage>().get_hero().id.as_str() == hero_id

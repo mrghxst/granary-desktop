@@ -35,7 +35,11 @@ impl Ui for TauriUi {
         }
         #[cfg(windows)]
         {
-            let _ = self.app.run_on_main_thread(move || super::video::set_playing(active));
+            // Phase changes (seeking, buffering, paused) do not require a
+            // window move or a focus change. Only attach/detach on a load/stop.
+            if item.is_some() || !active {
+                let _ = self.app.run_on_main_thread(move || super::video::set_playing(active));
+            }
             if let Ok(mut a) = self.awake.lock() {
                 if a.is_none() && playing {
                     *a = super::platform::KeepAwake::new();

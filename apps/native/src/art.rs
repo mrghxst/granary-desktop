@@ -85,6 +85,39 @@ pub fn cached(server: &str, reference: &str, w: u32, h: u32) -> Option<Pixels> {
     mem_get(&key(server, reference, w, h))
 }
 
+/// Reuse an already decoded card on the first paint, before a larger copy is ready.
+pub fn preview(server: &str, reference: &str) -> Option<Pixels> {
+    let prefix = format!("{}|", crate::artcache::cache_key(server, reference));
+    let g = MEM.lock().unwrap_or_else(|e| e.into_inner());
+    g.as_ref()?
+        .map
+        .iter()
+        .filter(|(k, px)| k.starts_with(&prefix) && px.width() >= 64)
+        .map(|(_, px)| px)
+        .max_by_key(|px| px.width())
+        .cloned()
+}
+
+// Reserve capacity for the selected title even when hundreds of cards are queued.
+// Separate flight locks prevent an unrelated queued card from blocking a foreground fetch.
+static FOREGROUND: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+static PRIORITY_FLIGHTS: LazyLock<[tokio::sync::Mutex<()>; 128]> =
+    LazyLock::new(|| std::array::from_fn(|_| tokio::sync::Mutex::new(())));
+
+pub async fn foreground(app: &AppHandle, server: &str, reference: &str, w: u32, h: u32) -> Option<Pixels> {
+    for delay in [0, 350, 1200] {
+        if delay > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+        }
+        match fetch(app, server, reference, w, h, true).await {
+            LoadResult::Ready(px) => return Some(px),
+            LoadResult::Missing => return None,
+            LoadResult::Retryable => {}
+        }
+    }
+    None
+}
+
 /// Outcome of an artwork fetch so callers can retry transient errors without hammering permanently missing images.
 pub enum LoadResult {
     Ready(Pixels),
@@ -99,6 +132,10 @@ pub fn is_permanent_status(status: crate::shim::http::StatusCode) -> bool {
 /// Fetch, decode and scale one picture so it covers `w`×`h` physical pixels (aspect kept), distinguishing permanent
 /// misses from transient failures.
 pub async fn load_status(app: &AppHandle, server_id: &str, reference: &str, w: u32, h: u32) -> LoadResult {
+    fetch(app, server_id, reference, w, h, false).await
+}
+
+async fn fetch(app: &AppHandle, server_id: &str, reference: &str, w: u32, h: u32, priority: bool) -> LoadResult {
     if reference.is_empty() || server_id.is_empty() {
         return LoadResult::Missing;
     }
@@ -108,17 +145,31 @@ pub async fn load_status(app: &AppHandle, server_id: &str, reference: &str, w: u
     }
     let mut hash = DefaultHasher::new();
     key.hash(&mut hash);
-    let _flight = FLIGHTS[hash.finish() as usize % FLIGHTS.len()].lock().await;
+    let (flights, loads) = if priority {
+        (&PRIORITY_FLIGHTS, &FOREGROUND)
+    } else {
+        (&FLIGHTS, &LOADS)
+    };
+    let _flight = flights[hash.finish() as usize % flights.len()].lock().await;
     if let Some(hit) = mem_get(&key) {
         return LoadResult::Ready(hit);
     }
-    let Ok(_load) = LOADS.acquire().await else {
+    let Ok(_load) = loads.acquire().await else {
         return LoadResult::Retryable;
     };
     if let Some(hit) = mem_get(&key) {
         return LoadResult::Ready(hit);
     }
-    let resp = crate::catalog::serve_image(app, &uri(server_id, reference)).await;
+    // A stalled poster should not occupy a slot for the API client's full timeout.
+    let request = uri(server_id, reference);
+    let Ok(resp) = tokio::time::timeout(
+        std::time::Duration::from_secs(7),
+        crate::catalog::serve_image(app, &request),
+    )
+    .await
+    else {
+        return LoadResult::Retryable;
+    };
     if resp.status() != crate::shim::http::StatusCode::OK {
         tracing::debug!(status = ?resp.status(), "artwork unavailable");
         return if is_permanent_status(resp.status()) {
@@ -169,7 +220,7 @@ pub fn decode(bytes: &[u8], w: u32, h: u32) -> Option<Pixels> {
     } else {
         img
     };
-    let rgba = img.to_rgba8();
+    let rgba = img.into_rgba8();
     Some(SharedPixelBuffer::clone_from_slice(
         rgba.as_raw(),
         rgba.width(),
@@ -189,6 +240,16 @@ mod tests {
         assert_ne!(a, key("two", "poster?id=5", 160, 240));
         assert_ne!(a, key("one", "poster?id=5", 320, 480));
         assert_ne!(a, key("one", "poster?id=6", 160, 240));
+    }
+
+    #[test]
+    fn preview_reuses_the_largest_card_only_for_the_same_server_and_image() {
+        for width in [200, 280, 12] {
+            mem_put(key("preview", "art?id=5&sig=old", width, 300), Pixels::new(width, 300));
+        }
+        assert_eq!(preview("preview", "art?sig=new&id=5").unwrap().width(), 280);
+        assert!(preview("preview", "art?id=50").is_none());
+        assert!(preview("other", "art?id=5").is_none());
     }
 
     #[test]

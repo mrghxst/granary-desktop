@@ -363,11 +363,14 @@ impl ArtCache {
         };
         let stored = header_stored.unwrap_or(indexed_stored);
         let now = SystemTime::now();
-        if let Some(e) = idx.entries.get_mut(&name) {
+        // Keep precise in-memory recency but avoid reopening every cached poster
+        // for writing on each page visit. Disk timestamps only matter after restart.
+        let touch = idx.entries.get_mut(&name).is_some_and(|e| {
+            let elapsed = now.duration_since(e.used).unwrap_or_default();
             e.used = now;
-        }
-        // The modification time doubles as the last-used stamp across restarts.
-        if let Ok(f) = fs::File::options().write(true).open(&path) {
+            elapsed >= Duration::from_secs(3600)
+        });
+        if touch && let Ok(f) = fs::File::options().write(true).open(&path) {
             let _ = f.set_modified(now);
         }
         Some(Cached {

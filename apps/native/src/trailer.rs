@@ -1,6 +1,6 @@
 //! Resolves YouTube trailer IDs to direct playable streams and serves them through Granary's loopback relay
 //! with bounded 512 KiB HTTP range requests (required by YouTube's iOS adaptive endpoints, which return 403 on
-//! HEAD or open-ended GET requests). Tries InnerTube iOS first (pure HTTP, up to 4K 2160p, zero external tools)
+//! HEAD or open-ended GET requests). Tries InnerTube iOS Producer then iOS (pure HTTP)
 //! and falls back to `yt-dlp` on `PATH` if installed; the player falls back to the browser if playback fails.
 use crate::playback::relay::{FetchFuture, MediaSource};
 use bytes::Bytes;
@@ -14,6 +14,7 @@ use std::time::Duration;
 const INNERTUBE_URL: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
 const IOS_UA: &str = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)";
 const PRODUCER_UA: &str = "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)";
+const BLOCK_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(12);
 const CHUNK_BYTES: u64 = 512 * 1024;
 const MAX_BODY: usize = 4 * 1024 * 1024;
@@ -163,7 +164,7 @@ impl TrailerSource {
                 }
             };
             if let Ok(mut cache) = self.cache.lock() {
-                if cache.len() >= 128 {
+                if cache.len() >= 32 {
                     cache.pop_front();
                 }
                 cache.push_back((start, data.clone()));
@@ -177,7 +178,7 @@ impl TrailerSource {
         use std::io::Error;
         let clean = |e: reqwest::Error| Error::other(e.without_url());
         let mut resp = upstream_get(&self.client, url, self.user_agent.as_deref(), Some((start, last)))
-            .timeout(REQUEST_TIMEOUT)
+            .timeout(BLOCK_TIMEOUT)
             .send()
             .await
             .map_err(clean)?;
@@ -286,15 +287,20 @@ impl MediaSource for TrailerSource {
                     out_headers.push(("content-type".into(), ct));
                 }
 
-                // Dropping the HTTP body on a seek cancels any pending download or retry.
-                let body = stream::try_unfold((source, url, req_start), move |(source, url, pos)| async move {
-                    if pos > req_end {
-                        return Ok(None);
-                    }
-                    let data = source.read_at(&url, total, pos, req_end).await?;
-                    let next = pos + data.len() as u64;
-                    Ok(Some((data, (source, url, next))))
-                });
+                // Keep one block in flight ahead of playback. buffered preserves order
+                // and dropping the response on seek cancels both requests.
+                let blocks = (req_start / CHUNK_BYTES)..=(req_end / CHUNK_BYTES);
+                let body = stream::iter(blocks)
+                    .map(move |block| {
+                        let source = source.clone();
+                        let url = url.clone();
+                        async move {
+                            source
+                                .read_at(&url, total, req_start.max(block * CHUNK_BYTES), req_end)
+                                .await
+                        }
+                    })
+                    .buffered(2);
                 return Ok(MediaResponse {
                     status,
                     headers: out_headers,
@@ -350,13 +356,24 @@ pub async fn resolve(key: &str) -> Result<TrailerStream, String> {
     if !valid_key(key) {
         return Err("invalid YouTube video id".into());
     }
-    // Some responses advertise 4K but only serve the first minute. Check both
-    // tracks before committing the player to a URL that cannot seek.
-    for (name, version, ua) in [("IOS", "20.10.4", IOS_UA), ("IOS_PRODUCER", "0.147.945", PRODUCER_UA)] {
-        match resolve_innertube(key, name, version, ua).await {
-            Ok(stream) => return Ok(stream),
-            Err(err) => tracing::debug!(client = name, error = %err, "trailer source unavailable"),
+    // Prefer the reliable HD endpoint. If it stalls, let the alternate client
+    // compete without waiting through another full request timeout.
+    let primary = resolve_innertube(key, "IOS_PRODUCER", "0.147.945", PRODUCER_UA);
+    let alternate = resolve_innertube(key, "IOS", "20.10.4", IOS_UA);
+    tokio::pin!(primary, alternate);
+    let result = tokio::select! {
+        r = &mut primary => match r {
+            Ok(stream) => Ok(stream),
+            Err(_) => alternate.await,
+        },
+        () = tokio::time::sleep(Duration::from_millis(800)) => tokio::select! {
+            r = &mut primary => match r { Ok(stream) => Ok(stream), Err(_) => alternate.await },
+            r = &mut alternate => match r { Ok(stream) => Ok(stream), Err(_) => primary.await },
         }
+    };
+    match result {
+        Ok(stream) => return Ok(stream),
+        Err(err) => tracing::debug!(error = %err, "trailer sources unavailable"),
     }
     resolve_ytdlp(key).await
 }

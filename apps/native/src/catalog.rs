@@ -939,7 +939,13 @@ fn image_response(r: Result<ImageData, CommandError>) -> Response<Vec<u8>> {
             .body(bytes),
         Err(e) => {
             tracing::debug!(code = %e.code, "artwork not served");
-            builder.status(StatusCode::NOT_FOUND).body(Vec::new())
+            // Preserve retryable failures through the native image adapter.
+            let status = match (e.status, e.code.as_str()) {
+                (Some(code @ 400..=599), _) => StatusCode(code),
+                (_, "timeout" | "unreachable") => StatusCode(503),
+                _ => StatusCode::NOT_FOUND,
+            };
+            builder.status(status).body(Vec::new())
         }
     };
     built.unwrap_or_else(|_| Response::new(Vec::new()))
@@ -1198,6 +1204,11 @@ mod tests {
             bytes: b"<svg/>".to_vec(),
         }));
         assert_eq!(svg.status(), StatusCode::NOT_FOUND);
+        let timeout = image_response(Err(CommandError::from(granary_silo_api::ApiError::Timeout)));
+        assert_eq!(timeout.status(), StatusCode(503));
+        let mut limited = CommandError::plain("http", String::new());
+        limited.status = Some(429);
+        assert_eq!(image_response(Err(limited)).status(), StatusCode(429));
         assert!(svg.body().is_empty());
         let jpeg = image_response(Ok(ImageData {
             content_type: "Image/JPEG; charset=binary".into(),

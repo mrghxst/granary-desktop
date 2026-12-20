@@ -206,6 +206,7 @@ pub fn sync_theme(main: &AppWindow) {
 }
 
 pub fn create(main: &AppWindow) -> Result<Player, Box<dyn std::error::Error>> {
+    main.global::<PlayerGlobal>().on_stop(cancel_launch);
     let w = PlayerWindow::new()?;
     wire(&w);
     w.show()?;
@@ -348,7 +349,10 @@ fn seek_to(seconds: f64) {
                 target
             };
             l.position = clamped;
-            l.seek_hold = Some((clamped, Instant::now() + Duration::from_millis(1500)));
+            // Late CDN ranges can leave the previous time-pos visible for
+            // several seconds. Release as soon as mpv confirms the new target.
+            let hold = if l.trailer_key.is_some() { 6000 } else { 1500 };
+            l.seek_hold = Some((clamped, Instant::now() + Duration::from_millis(hold)));
         });
         let dur = LIVE.with(|l| l.borrow().duration);
         with_global(|p| {
@@ -359,12 +363,30 @@ fn seek_to(seconds: f64) {
                 p.set_remaining_text(format!("-{}", format_time(dur - clamped)).into());
             }
         });
-        room_seek(target);
+        if LIVE.with(|l| l.borrow().trailer_key.is_some()) {
+            // Coalesce repeated key presses before mpv opens new audio and video ranges.
+            thread_local! { static SEEK: slint::Timer = slint::Timer::default(); }
+            let mine = generation();
+            SEEK.with(|timer| {
+                timer.start(slint::TimerMode::SingleShot, Duration::from_millis(85), move || {
+                    if generation() == mine && LIVE.with(|l| l.borrow().active) {
+                        room_seek(if dur > 0.0 { target.min(dur) } else { target });
+                    }
+                })
+            });
+        } else {
+            room_seek(target);
+        }
     }
 }
 
 fn skip_by(seconds: f64) {
-    if !party::gate(party::Request::Skip(seconds)) {
+    if let Some(pos) = LIVE.with(|l| {
+        let l = l.borrow();
+        l.trailer_key.as_ref().map(|_| l.position)
+    }) {
+        seek_to(pos + seconds);
+    } else if !party::gate(party::Request::Skip(seconds)) {
         run(async move { crate::playback::commands::player_seek(host(), seconds, true).await });
     }
 }
@@ -580,6 +602,7 @@ fn action(a: &str) {
                 action("stop");
             }
         }
+        "stop" if LIVE.with(|l| l.borrow().starting) => cancel_launch(),
         "stop" => {
             set_sleep(Sleep::Off);
             party::left_player();
@@ -942,12 +965,112 @@ pub fn play_room(server: String, id: String, file: Option<String>, at: f64) {
     );
 }
 
-/// The title's backdrop behind the spinner until the first frame (the WebView build's launch screen).
-fn launch_art(server: &str, backdrop: Option<String>, mine: u64) {
-    let Some(reference) = backdrop else { return };
+fn cancel_launch() {
+    STARTS.fetch_add(1, Ordering::SeqCst);
+    LIVE.with(|l| {
+        let mut l = l.borrow_mut();
+        l.starting = false;
+        l.trailer_key = None;
+    });
+    if let Some(main) = ctx().win.upgrade() {
+        main.global::<PlayerGlobal>().set_launching(false);
+    }
+    with_global(|p| {
+        p.set_launching(false);
+        p.set_loading(false);
+    });
+    set_sleep(Sleep::Off);
+    party::left_player();
+    host().send(crate::playback::host::Cmd::Stop { reply: None });
+}
+
+#[derive(Default)]
+pub struct LaunchTitle {
+    pub title: String,
+    pub poster: Option<String>,
+    pub backdrop: Option<String>,
+    pub logo: Option<String>,
+}
+
+fn begin_launch(id: &str, trailer: Option<String>, card: Option<&crate::Card>, mine: u64) {
+    let server = ctx().server();
+    let page = crate::pages::item::launch_title(id, trailer.is_some());
+    let use_page = page.is_some();
+    let mut info = page
+        .or_else(|| {
+            let c = crate::cards::item(card.map_or(id, |c| c.id.as_str()))?;
+            Some(LaunchTitle {
+                title: c.series_title.unwrap_or(c.title),
+                poster: c.series_poster_url.or(c.poster_url),
+                backdrop: c.backdrop_url,
+                logo: c.logo_url,
+            })
+        })
+        .unwrap_or_default();
+    if trailer.is_some() && info.backdrop.is_none() {
+        info.backdrop = Some(format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg"));
+    }
+    // Called on the UI thread. Seed both windows before either can paint.
+    if let Some(main) = ctx().win.upgrade() {
+        let item = main.global::<crate::Item>();
+        let preview = |reference: &Option<String>| {
+            reference
+                .as_deref()
+                .and_then(|r| crate::art::preview(&server, r))
+                .map(slint::Image::from_rgba8)
+                .unwrap_or_default()
+        };
+        // The image can still be on screen after the decoded LRU has evicted it.
+        let poster = if let Some(c) = card.filter(|c| c.has_image && !c.wide) {
+            c.image.clone()
+        } else if use_page && item.get_has_poster() {
+            item.get_poster()
+        } else {
+            preview(&info.poster)
+        };
+        let logo = if use_page && item.get_has_logo() {
+            item.get_logo()
+        } else {
+            preview(&info.logo)
+        };
+        let backdrop = if let Some(c) = card.filter(|c| c.has_image && c.wide) {
+            c.image.clone()
+        } else if use_page && item.get_backdrop().size().width > 0 {
+            item.get_backdrop()
+        } else {
+            preview(&info.backdrop)
+        };
+        let init = |p: PlayerGlobal<'_>| {
+            p.set_launch_title(info.title.as_str().into());
+            p.set_launch_subtitle(trailer.as_deref().unwrap_or_default().into());
+            p.set_launch_poster(poster.clone());
+            p.set_launch_logo(logo.clone());
+            p.set_launch_art(backdrop.clone());
+            p.set_has_launch_art(backdrop.size().width > 0);
+            p.set_launching(true);
+        };
+        init(main.global::<PlayerGlobal>());
+        with_global(init);
+        let px = |v: f32| (v * ctx().scale()) as u32;
+        for (reference, image, w, h, slot) in [
+            (info.poster, poster, 280., 420., 1),
+            (info.backdrop, backdrop, 1600., 900., 0),
+            (info.logo, logo, 416., 104., 2),
+        ] {
+            if (image.size().width == 0 || (slot == 0 && !use_page && image.size().width < 960))
+                && let Some(reference) = reference
+            {
+                launch_art(&server, reference, px(w), px(h), slot, mine);
+            }
+        }
+        main.window().request_redraw();
+    }
+}
+
+fn launch_art(server: &str, reference: String, w: u32, h: u32, slot: u8, mine: u64) {
     let (server, app) = (server.to_owned(), ctx().app.clone());
     crate::shim::async_runtime::spawn(async move {
-        let Some(px) = crate::art::load(&app, &server, &reference, 1280, 720).await else {
+        let Some(px) = crate::art::foreground(&app, &server, &reference, w, h).await else {
             return;
         };
         crate::app::on_ui(move |main| {
@@ -955,17 +1078,21 @@ fn launch_art(server: &str, backdrop: Option<String>, mine: u64) {
                 return;
             }
             let image = slint::Image::from_rgba8(px);
-            let launch = main.global::<PlayerGlobal>();
-            if launch.get_launching() {
-                launch.set_launch_art(image.clone());
-                launch.set_has_launch_art(true);
-            }
-            with_global(|p| {
-                if p.get_launching() && STARTS.load(Ordering::SeqCst) == mine {
-                    p.set_launch_art(image);
-                    p.set_has_launch_art(true);
+            let apply = |p: PlayerGlobal<'_>| {
+                if !p.get_launching() {
+                    return;
                 }
-            });
+                match slot {
+                    1 => p.set_launch_poster(image.clone()),
+                    2 => p.set_launch_logo(image.clone()),
+                    _ => {
+                        p.set_launch_art(image.clone());
+                        p.set_has_launch_art(true);
+                    }
+                }
+            };
+            apply(main.global::<PlayerGlobal>());
+            with_global(apply);
         });
     });
 }
@@ -1083,6 +1210,7 @@ pub fn play_trailer(key: String, title: String) {
         return;
     }
     crate::theme_music::stop(true);
+    crate::quality_view::end();
     let mine = STARTS.fetch_add(1, Ordering::SeqCst) + 1;
     NOW.with(|n| *n.borrow_mut() = None);
     crate::seek_preview::reset();
@@ -1105,23 +1233,12 @@ pub fn play_trailer(key: String, title: String) {
     } else {
         title.clone()
     };
-    let launch_title = shown_title.clone();
-    crate::app::on_ui(move |w| {
-        if generation() != mine {
-            return;
-        }
-        let p = w.global::<PlayerGlobal>();
-        p.set_title(launch_title.into());
-        p.set_has_launch_art(false);
-        p.set_launching(true);
-    });
+    begin_launch(&key, Some(shown_title.clone()), None, mine);
     let overlay_title = shown_title.clone();
     with_global(move |p| {
         p.set_title(overlay_title.into());
         p.set_subtitle(SharedString::default());
         p.set_loading(true);
-        p.set_launching(true);
-        p.set_has_launch_art(false);
         p.set_error(SharedString::default());
         p.set_hovered(0);
         p.set_menu(SharedString::default());
@@ -1137,7 +1254,14 @@ pub fn play_trailer(key: String, title: String) {
         p.set_has_next(false);
     });
     crate::shim::async_runtime::spawn(async move {
-        let resolved = crate::trailer::resolve(&key).await;
+        let resolved = tokio::select! {
+            result = crate::trailer::resolve(&key) => result,
+            () = async {
+                while generation() == mine {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+            } => return,
+        };
         if STARTS.load(Ordering::SeqCst) != mine {
             return;
         }
@@ -1215,7 +1339,22 @@ fn next_options(automatic: bool) -> Start {
     }
 }
 
+pub fn play_card(card: crate::Card, from_start: bool) {
+    start_with_card(
+        card.play_id.to_string(),
+        Start {
+            from_start,
+            ..Start::default()
+        },
+        Some(&card),
+    );
+}
+
 fn start(id: String, opts: Start) {
+    start_with_card(id, opts, None);
+}
+
+fn start_with_card(id: String, opts: Start, card: Option<&crate::Card>) {
     let server = ctx().server();
     if server.is_empty() {
         return;
@@ -1242,19 +1381,9 @@ fn start(id: String, opts: Start) {
         l.trailer_key = None;
     });
     show_sleep();
-    crate::app::on_ui(move |w| {
-        if generation() != mine {
-            return;
-        }
-        let p = w.global::<PlayerGlobal>();
-        p.set_title("".into());
-        p.set_has_launch_art(false);
-        p.set_launching(true);
-    });
+    begin_launch(&id, None, card, mine);
     with_global(|p| {
         p.set_loading(true);
-        p.set_launching(true);
-        p.set_has_launch_art(false);
         p.set_error(SharedString::default());
         p.set_hovered(0);
         p.set_menu(SharedString::default());
@@ -1323,19 +1452,33 @@ async fn prepare_and_play(
     };
     let id = queue.as_ref().map_or(id, |q| q.current.content_id.as_str());
     let w = catalog::watch_state(silo, server.to_owned(), id.to_owned()).await?;
-    let heading = play::media_lines(&w).0;
-    let overlay_title = heading.clone();
-    on_player(move |w| {
-        if generation() == mine {
-            w.global::<PlayerGlobal>().set_title(overlay_title.into());
-        }
-    });
+    let (heading, sub) = play::media_lines(&w);
     crate::app::on_ui(move |main| {
         if generation() == mine {
-            main.global::<PlayerGlobal>().set_title(heading.into());
+            let apply = |p: PlayerGlobal<'_>| {
+                p.set_launch_title(heading.as_str().into());
+                p.set_launch_subtitle(sub.as_deref().unwrap_or_default().into());
+            };
+            apply(main.global::<PlayerGlobal>());
+            with_global(apply);
         }
     });
-    launch_art(server, w.backdrop_url.clone(), mine);
+    if let Some(reference) = w.backdrop_url.clone() {
+        let server = server.to_owned();
+        crate::app::on_ui(move |main| {
+            if generation() == mine && !main.global::<PlayerGlobal>().get_has_launch_art() {
+                let scale = ctx().scale();
+                launch_art(
+                    &server,
+                    reference,
+                    (1600. * scale) as u32,
+                    (900. * scale) as u32,
+                    0,
+                    mine,
+                );
+            }
+        });
+    }
     // An audiobook's versions are its parts: the book position picks the part and the place in it.
     let mut opts = opts.clone();
     if w.kind == "audiobook" && opts.file.is_none() {
@@ -1751,6 +1894,7 @@ fn active_changed(active: bool) {
         let mut l = l.borrow_mut();
         l.seek_hold = None;
         l.book_hold = None;
+        l.trailer_key = None;
     });
 }
 
@@ -1872,6 +2016,7 @@ fn state(p: &serde_json::Value) {
     // Ambient bands are drawn only while the movie controls are on screen.
     // Avoid seeking and decoding additional frames during uninterrupted playback.
     let ambient = active
+        && LIVE.with(|l| l.borrow().trailer_key.is_none())
         && video_aspect > 0.0
         && with_global_ret(|p| p.get_bars() && !p.get_book())
         && {

@@ -312,6 +312,7 @@ impl Sink for UiSink {
 struct DirectPlayback {
     state: granary_player::PlayerState,
     loaded_at: Instant,
+    last_progress: Instant,
     loaded: bool,
 }
 
@@ -486,6 +487,27 @@ impl Runner {
     }
 
     async fn tick(&mut self) {
+        // A dead CDN connection can leave mpv reconnecting indefinitely. Stop
+        // the file and release both routes so the next click can start fresh.
+        if let Some(d) = &mut self.direct {
+            if d.state.paused && d.loaded {
+                d.last_progress = Instant::now();
+            } else if d.last_progress.elapsed() >= Duration::from_secs(20) {
+                let notice = Notice::Error {
+                    code: if d.loaded {
+                        "playback_failed"
+                    } else {
+                        "trailer_open_failed"
+                    }
+                    .into(),
+                    message: "Trailer playback timed out".into(),
+                    fatal: true,
+                };
+                self.ui
+                    .emit(EVENT_NOTICE, serde_json::to_value(&notice).unwrap_or_default());
+                self.stop().await;
+            }
+        }
         if let Some(c) = self.controller.as_mut() {
             c.tick(Instant::now()).await;
         }
@@ -905,7 +927,11 @@ impl Runner {
 
         // Keep-open pauses the shared core at EOF, including a temporary EOF during a
         // seek. Let mpv release both trailer tracks and use END_FILE for completion.
-        let mut options = String::from("keep-open=no,hr-seek=yes");
+        // The shared core is tuned for large remuxes. A trailer has a separate
+        // audio demuxer and its own range cache, so limit read-ahead on both.
+        let mut options = String::from(
+            "keep-open=no,hr-seek=yes,cache-pause-wait=1,cache-secs=12,demuxer-max-bytes=32MiB,demuxer-max-back-bytes=12MiB,stream-buffer-size=512KiB",
+        );
         if let Some(audio) = audio_local {
             options.push_str(",audio-file=");
             options.push_str(&audio);
@@ -924,11 +950,16 @@ impl Runner {
             self.idle_since = Some(Instant::now());
             return Err(fail("playback_failed", e.to_string()));
         }
-        let mut st = granary_player::PlayerState::default();
+        let mut st = granary_player::PlayerState {
+            volume: self.state.volume,
+            muted: self.state.muted,
+            ..Default::default()
+        };
         st.load_requested();
         self.direct = Some(DirectPlayback {
             state: st,
             loaded_at,
+            last_progress: loaded_at,
             loaded: false,
         });
         self.hwdec_logged = None;
@@ -1013,7 +1044,9 @@ impl Runner {
             }
             // Once per session, at the first frame: the decoder of this file (a reused core keeps the property
             // value, so a change notification may never come).
-            MpvEvent::PlaybackRestart if self.hwdec_logged.is_none() && self.controller.is_some() => {
+            MpvEvent::PlaybackRestart
+                if self.hwdec_logged.is_none() && (self.controller.is_some() || self.direct.is_some()) =>
+            {
                 let hw = self
                     .state
                     .props
@@ -1040,7 +1073,7 @@ impl Runner {
             self.state.volume = s.volume;
             self.state.muted = s.muted;
         } else if let Some(d) = self.direct.as_mut() {
-            if matches!(ev, MpvEvent::FileLoaded) {
+            if matches!(ev, MpvEvent::PlaybackRestart) {
                 d.loaded = true;
             }
             // eof-reached can pulse while the demuxers resync. Only END_FILE
@@ -1048,16 +1081,22 @@ impl Runner {
             if matches!(&ev, MpvEvent::Property { name, .. } if name == "eof-reached") {
                 return;
             }
+            let previous = d.state.position;
             d.state.apply(&ev);
-            self.state.phase = Some(d.state.phase);
+            if d.state.position != previous || matches!(ev, MpvEvent::PlaybackRestart | MpvEvent::Seek) {
+                d.last_progress = Instant::now();
+            }
+            // FILE_LOADED precedes the first decoded frame. Keep the title
+            // card up through decoder setup and the initial buffer fill.
+            self.state.phase = Some(if d.loaded { d.state.phase } else { Phase::Loading });
             self.state.position = d.state.position;
             self.state.duration = d.state.duration;
             self.state.paused = d.state.paused;
             self.state.buffering = d.state.buffering;
             self.state.volume = d.state.volume;
             self.state.muted = d.state.muted;
-            if matches!(d.state.phase, Phase::Ended | Phase::Error) {
-                if d.state.phase == Phase::Error {
+            if matches!(d.state.phase, Phase::Ended | Phase::Error | Phase::Idle) {
+                if d.state.phase == Phase::Error || !d.loaded {
                     let code = if d.loaded {
                         "playback_failed"
                     } else {
@@ -1423,7 +1462,8 @@ mod tests {
     #[ignore = "requires live YouTube and libmpv-2.dll beside the test executable"]
     async fn trailer_live_mpv_replay() {
         use granary_player::mpv::Mpv;
-        let stream = crate::trailer::resolve("aqz-KE-bpKQ").await.unwrap();
+        let key = std::env::var("GRANARY_TEST_YOUTUBE_ID").unwrap_or_else(|_| "aqz-KE-bpKQ".into());
+        let stream = crate::trailer::resolve(&key).await.unwrap();
         assert!(stream.audio.is_some());
         let opts = [
             ("vo", "null"),
@@ -1452,7 +1492,12 @@ mod tests {
             Arc::new(Environment::default),
             no_output(),
         );
-        for targets in [&[0., 120., 10., 220., 35.][..], &[0., 60.][..]] {
+        let first = if key == "aqz-KE-bpKQ" {
+            [0., 120., 10., 220., 35.]
+        } else {
+            [0., 80., 10., 110., 35.]
+        };
+        for targets in [&first[..], &[0., 60.][..]] {
             host.ask(|reply| Cmd::PlayDirect {
                 stream: stream.clone(),
                 item: MediaItem::default(),
@@ -1494,6 +1539,14 @@ mod tests {
                     tokio::time::sleep(Duration::from_millis(100)).await;
                 }
             }
+            for paused in [true, false] {
+                host.send(Cmd::Pause(Some(paused)));
+                let start = Instant::now();
+                while host.ask(Cmd::State).await.unwrap().paused != paused {
+                    assert!(start.elapsed() < Duration::from_secs(3));
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+            }
             host.ask(|reply| Cmd::Stop { reply: Some(reply) }).await.unwrap();
         }
         mpv.quit();
@@ -1529,6 +1582,9 @@ mod tests {
             .unwrap()
             .unwrap();
             host.send(Cmd::Event(Instant::now(), MpvEvent::FileLoaded));
+            assert_eq!(host.ask(Cmd::State).await.unwrap().phase, Some(Phase::Loading));
+            host.send(Cmd::Event(Instant::now(), MpvEvent::PlaybackRestart));
+            assert_eq!(host.ask(Cmd::State).await.unwrap().phase, Some(Phase::Playing));
             for seconds in [45.0, 5.0, 90.0] {
                 host.ask(|reply| Cmd::Seek {
                     seconds,

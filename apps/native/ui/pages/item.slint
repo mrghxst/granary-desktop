@@ -1326,6 +1326,22 @@ export component ItemView inherits VerticalLayout {
         height: 448px;
         border-radius: 16px;
         background: Theme.card;
+        clip: true;
+        Image {
+            width: parent.width;
+            height: parent.height;
+            source: Item.backdrop;
+            image-fit: cover;
+            opacity: 0.45;
+        }
+        if Item.has-poster: Image {
+            x: 40px;
+            y: parent.height - self.height - 40px;
+            width: 200px;
+            height: 300px;
+            source: Item.poster;
+            image-fit: cover;
+        }
         Spinner { }
     }
     if Item.title != "" && !Item.audiobook: Hero { }

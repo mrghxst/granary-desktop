@@ -265,7 +265,7 @@ pub fn wire(w: &AppWindow) {
         };
         crate::app::navigate(route);
     });
-    a.on_play(|c, from_start| crate::player::play(c.play_id.to_string(), from_start));
+    a.on_play(crate::player::play_card);
     a.on_set_watched(|c, on| {
         let server = ctx().server();
         crate::app::spawn(

@@ -5,6 +5,19 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-20
+
+### Changed
+
+- Restored the original playback loading screen with a poster, backdrop, title and animated progress line. Trailers reuse the movie or series artwork.
+- Show cached artwork while details load and prioritize the images needed for the current screen.
+
+### Fixed
+
+- Retry temporary artwork failures and reduce disk writes when browsing cached posters.
+- Improve native YouTube playback with faster stream selection, buffered reads, coalesced seeks and recovery from stalled playback.
+- Keep the interface responsive when switching from theme music to playback.
+
 ## [2.8.0] - 2026-12-20
 
 ### Added

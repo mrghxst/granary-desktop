@@ -32,6 +32,31 @@ thread_local! {
     static PAGE: RefCell<Page> = RefCell::new(Page::default());
 }
 
+/// Only borrow the displayed artwork for the title (or one of its episodes or extras).
+pub fn launch_title(id: &str, trailer: bool) -> Option<crate::player::LaunchTitle> {
+    PAGE.with(|pg| {
+        let pg = pg.borrow();
+        let d = pg.detail.as_ref()?;
+        let matches = if trailer {
+            d.videos.iter().any(|v| v.site_key == id)
+        } else {
+            d.content_id == id
+                || d.play_content_id.as_deref() == Some(id)
+                || d.extras.iter().any(|x| x.content_id == id)
+                || pg
+                    .episodes
+                    .as_ref()
+                    .is_some_and(|rows| rows.iter().any(|row| row.id == id))
+        };
+        (matches && pg.generation == ctx().page_gen()).then(|| crate::player::LaunchTitle {
+            title: d.title.clone(),
+            poster: d.poster_url.clone(),
+            backdrop: d.backdrop_url.clone(),
+            logo: d.logo_url.clone(),
+        })
+    })
+}
+
 const PLAYABLE: &[&str] = &["movie", "episode", "audiobook"];
 const WRITER_JOBS: &[&str] = &[
     "Screenplay",
@@ -48,6 +73,20 @@ pub fn load(w: &AppWindow, id: &str) {
     let same = PAGE.with(|pg| pg.borrow().detail.as_ref().is_some_and(|d| d.content_id == id));
     if !same {
         clear(w);
+        if let Some(card) = cards::item(id) {
+            let cached =
+                |url: Option<String>| crate::art::preview(&ctx().server(), &url?).map(slint::Image::from_rgba8);
+            if card.kind != "episode"
+                && let Some(img) = cached(card.poster_url.or(card.series_poster_url))
+            {
+                p.set_poster(img);
+                p.set_has_poster(true);
+            }
+            if let Some(img) = cached(card.backdrop_url) {
+                p.set_backdrop(img);
+                p.set_blurred(false);
+            }
+        }
     }
     p.set_loading(true);
     p.set_error(SharedString::default());
@@ -219,8 +258,11 @@ fn show(w: &AppWindow, d: CatalogItemDetail, first: bool) {
         pg.series = series.clone();
     });
 
-    if first {
+    // A previous page generation may have discarded the in-flight images.
+    if first || !p.get_has_poster() || p.get_backdrop().size().width == 0 || !p.get_has_logo() {
         artwork(&d, generation);
+    }
+    if first {
         cast(w, &d, generation);
         if playable {
             load_watch(&d.content_id);
@@ -403,7 +445,7 @@ fn artwork(d: &CatalogItemDetail, generation: u64) {
         let server = ctx().server();
         let app = ctx().app.clone();
         crate::shim::async_runtime::spawn(async move {
-            let Some(pixels) = crate::art::load(&app, &server, &reference, w, h).await else {
+            let Some(pixels) = crate::art::foreground(&app, &server, &reference, w, h).await else {
                 return;
             };
             on_ui(move |w| {
