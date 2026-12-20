@@ -193,3 +193,17 @@ so you can confirm they are back afterwards. Run on AC power: Windows will not e
 - [ ] Uninstall from Settings → Apps with "Delete the application data" ticked: `%APPDATA%\Granary`,
       `%LOCALAPPDATA%\Granary\logs` and `shader-cache` are gone; unticked (or `uninstall.exe /S`): they stay.
       Saved sign-ins (Credential Manager, "Granary") are removed by "Remove" on the start screen, not by the uninstaller.
+
+## Granary 2.8 checks
+- [ ] EPUB reader: open a book with HTML5 entities (`&trade;`, `&rarr;`, `&alpha;`), inline bold/italic/code/underline,
+      intra-book links and footnotes. Verify footnote drawer opens, "Go to note" jumps cleanly, Back returns to the
+      exact prior position, and stopping at the very end of a non-final chapter reopens at the end of that chapter.
+- [ ] Video player toolbar: verify Audio, Subtitles, Quality, Picture and Full screen stay direct, and the More (`…`)
+      menu opens Speed, Sleep timer, Stats, Keyboard shortcuts and Mini player with active indicator dots when any
+      secondary option is active (non-1× speed, sleep timer running, stats open).
+- [ ] Compact rail & Narrator (Win+Ctrl+Enter): tab across compact rail icons (labels shown on focus/hover and spoken
+      once), open the player More menu, click a footnote link, and verify update-pill status changes announce politely.
+- [ ] Artwork states: block or simulate a 404 image vs a 503 image; confirm 404 stops retrying while 503 retries with
+      backoff. Check Collections, Notifications, Calendar and Requests empty states render compactly without heavy borders.
+- [ ] Updater binding: verify a real release update feed installs cleanly when the minisign trusted comment contains
+      the matching `file:Granary_<version>_x64-setup.exe`, and rejects mismatched versions.

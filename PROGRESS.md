@@ -4,7 +4,7 @@ Granary 2.x is the stable Windows client. Run `cargo run --locked -p granary-nat
 
 ## Current work
 
-2.5.0 covers browse refresh, reader and player races, display recovery, save ordering and Windows packaging. See [the changelog](CHANGELOG.md) for releases and [the architecture guide](docs/ARCHITECTURE.md) for the code map. Real Narrator speech and cross-monitor transitions need manual evidence.
+2.8.0 upgrades the EPUB reader (full HTML5 entities, exact end-of-chapter restore, inline styles, selectable text, intra-book links, footnote drawer + Back pill), groups secondary video player utilities into a More (`…`) menu, compacts empty states, separates permanent vs retryable artwork errors, completes German translations and update-pill live region, binds updater versions to minisign trusted comments with failure fixtures, and updates native performance baselines in `docs/perf.md`. See [the changelog](CHANGELOG.md) for releases and [the architecture guide](docs/ARCHITECTURE.md) for the code map. Real Narrator speech, fresh cold-start `measure-perf.ps1` run (skipped while PID 14692 was open), long live-server UHD HDR playback, and cross-monitor transitions remain in [MANUAL_TEST_CHECKLIST.md](MANUAL_TEST_CHECKLIST.md).
 
 ## Historical log through the native transition
 - 2026-12-14: native screens restyled to match the WebView build (audiobook page, cast groups, episode cards, library tabs, segmented tabs, list pages, settings rows); verify.ps1 OK.

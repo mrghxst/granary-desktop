@@ -5,6 +5,22 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-20
+
+### Added
+- EPUB reader now decodes the full HTML5 named entity table (2,125 entries, preserving XML safety, comments, and CDATA), renders inline bold, italic, underline, and code styling via native `StyledText`, makes text selectable, and supports clickable intra-book links and footnotes with an inline footnote drawer, "Go to note", and a Back pill.
+- Video player bottom toolbar now groups secondary utilities (Speed, Sleep timer, Stats, Keyboard shortcuts, and Mini player) into a More (`…`) menu while keeping Audio, Subtitles, Quality, Picture, and Full screen direct, with active indicator dots when any secondary option is active.
+- Updater signature verification now binds the feed version to the minisign trusted comment (`file:Granary_<version>_x64-setup.exe`), with automated tests against real release signature format and malformed feeds/Matroska inputs.
+
+### Changed
+- Collections, Recommendations, Notifications, Calendar, and Requests empty states now use compact centered icon + message layouts without heavy 240 px framed borders.
+- Artwork loading now distinguishes permanent misses (400/401/403/404/410/415 or undecodable bodies) from transient failures (408/429/5xx), stopping wasted retries on missing art and retrying transient errors with exponential backoff.
+- Update pill announces progress/readiness changes politely for screen readers (`accessible-live-region: polite`). Added missing German translations for the new reader footnote and player overflow labels (769 `@tr` strings, 0 missing).
+- Restored native `app_ready()` cold-start logging and updated `scripts/measure-perf.ps1` and `docs/perf.md` for `granary-native.exe`, including release-mode 4K HDR10 and 1080p SDR seek-preview benchmark baselines.
+
+### Fixed
+- EPUB reader now saves and restores exact `epub:<chapter>:<share>` positions so stopping at the very end of a non-final chapter reopens there instead of jumping to the next chapter, while remaining compatible with legacy `fraction:` and web `epubcfi(...)` locations.
+
 ## [2.7.0] - 2026-12-20
 
 ### Fixed

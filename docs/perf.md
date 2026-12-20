@@ -1,8 +1,37 @@
-# Performance (Phase 8)
+# Performance
 
 Measured on the development machine: Windows 11 Pro 26200, Intel Core Ultra laptop with Intel Arc 140V
-graphics, internal 2880×1800 panel at 60/120 Hz. Every number has a script that reproduces it, and the raw
-results are in `docs/evidence/phase-8/`.
+graphics, internal 2880×1800 panel at 60/120 Hz. Every number has a script or test command that reproduces it.
+
+## Native client baseline (2.8.0)
+
+Captured on 2026-12-20 against the release build of `granary-player` and the live `granary-native` process.
+
+| Metric | Result | How |
+|---|---|---|
+| Seek-preview decode, HDR10 HEVC Main10 2160p (`current`) | **64.3 ms** median (40.2 ms min, 6 frames) | `cargo test -p granary-player --release --locked --test preview_bench -- --ignored --nocapture` |
+| Seek-preview decode, HDR10 HEVC Main10 2160p (`slice threads 4`) | **60.6 ms** median (37.0 ms min, 6 frames) | same run |
+| Seek-preview decode, HDR10 HEVC Main10 2160p (`demuxer=mkv`) | **61.3 ms** median (37.0 ms min, 6 frames) | same run |
+| Seek-preview decode, HDR10 HEVC Main10 2160p (`no filter`) | **216.5 ms** median (194.0 ms min, 6 frames) | same run |
+| Seek-preview decode, SDR H.264 1080p (`current`) | **28.8 ms** median (27.4 ms min, 6 frames) | same run |
+| Seek-preview decode, SDR H.264 1080p (`demuxer=mkv`) | **28.3 ms** median (26.5 ms min, 6 frames) | same run |
+| Seek-preview decode, SDR H.264 1080p (`no filter`) | **47.6 ms** median (46.0 ms min, 6 frames) | same run |
+| Live native process footprint (active session, ~45 min uptime) | **498 MiB** working set / **1075.3 MiB** private, 1 process (70 threads) | `Get-Process granary-native` (PID 14692) |
+
+### Measurement notes and limits
+- **Cold-start hook restored:** `apps/native/src/app.rs` now calls `commands::app_ready()` immediately after the main window is shown, logging `ready cold_start_ms=…` so `scripts/measure-perf.ps1` works directly with `target/release/granary-native.exe`.
+- **Fresh cold-start run deferred:** `scripts/measure-perf.ps1` requires Granary not to be running (single instance); it was not run during the 2.8.0 pass to leave the active desktop session (PID 14692) undisturbed. Run `./scripts/measure-perf.ps1 -Exe target/release/granary-native.exe -Runs 5` after closing Granary to record fresh idle startup and memory numbers.
+- **UHD HDR presentation drops:** the short 2.5.0 SiloServer comparison is recorded in `docs/impeccable-2.5.md` (Automatic Fast profile: 0 presentation drops over 32.5 s). Longer 2–5 min live-server release playback and cross-monitor HDR transitions remain open in `MANUAL_TEST_CHECKLIST.md`.
+
+```powershell
+# Reproducible native checks
+./scripts/measure-perf.ps1 -Exe target/release/granary-native.exe -Runs 5
+cargo test -p granary-player --release --locked --test preview_bench -- --ignored --nocapture
+```
+
+## Historical baseline (Phase 8, retired WebView2 client)
+
+Raw results remain in `docs/evidence/phase-8/`.
 
 ## Results
 
