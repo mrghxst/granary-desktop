@@ -1,5 +1,5 @@
 //! Resolves YouTube trailer IDs to direct playable streams and serves them through Granary's loopback relay
-//! with bounded 2 MiB HTTP range requests (required by YouTube's iOS adaptive endpoints, which return 403 on
+//! with bounded 512 KiB HTTP range requests (required by YouTube's iOS adaptive endpoints, which return 403 on
 //! HEAD or open-ended GET requests). Tries InnerTube iOS first (pure HTTP, up to 4K 2160p, zero external tools)
 //! and falls back to `yt-dlp` on `PATH` if installed; the player falls back to the browser if playback fails.
 use crate::playback::relay::{FetchFuture, MediaSource};
@@ -13,8 +13,9 @@ use std::time::Duration;
 
 const INNERTUBE_URL: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
 const IOS_UA: &str = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)";
+const PRODUCER_UA: &str = "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(12);
-const CHUNK_BYTES: u64 = 2 * 1024 * 1024;
+const CHUNK_BYTES: u64 = 512 * 1024;
 const MAX_BODY: usize = 4 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,8 +64,10 @@ fn media_client() -> Option<reqwest::Client> {
 }
 
 /// Loopback relay source for a single trailer track. Translates mpv's `HEAD` and open-ended `Range: bytes=N-`
-/// requests into bounded 2 MiB ranged `GET` requests so YouTube's `googlevideo.com` CDN returns 206 instead of 403.
+/// requests into bounded 512 KiB ranged `GET` requests so YouTube's `googlevideo.com` CDN returns 206 instead of 403.
+#[derive(Clone)]
 pub struct TrailerSource {
+    cache: Arc<std::sync::Mutex<std::collections::VecDeque<(u64, Bytes)>>>,
     client: reqwest::Client,
     user_agent: Option<String>,
     content_length: Option<u64>,
@@ -75,6 +78,7 @@ impl TrailerSource {
     pub fn new(track: &TrailerTrack, user_agent: Option<String>) -> Result<Arc<Self>, String> {
         let client = media_client().ok_or_else(|| "media http client unavailable".to_owned())?;
         Ok(Arc::new(Self {
+            cache: Arc::default(),
             client,
             user_agent,
             content_length: track.content_length,
@@ -133,8 +137,79 @@ fn upstream_get(
     rb
 }
 
+impl TrailerSource {
+    // Align reads so a seek back into an already downloaded region needs no CDN round trip.
+    async fn read_at(&self, url: &str, total: u64, pos: u64, end: u64) -> std::io::Result<Bytes> {
+        let start = pos / CHUNK_BYTES * CHUNK_BYTES;
+        let last = start.saturating_add(CHUNK_BYTES - 1).min(total - 1);
+        let cached = self.cache.lock().ok().and_then(|cache| {
+            cache
+                .iter()
+                .find(|(offset, _)| *offset == start)
+                .map(|(_, data)| data.clone())
+        });
+        let data = if let Some(data) = cached {
+            data
+        } else {
+            let mut attempts = 0;
+            let data = loop {
+                match self.download(url, total, start, last).await {
+                    Ok(data) => break data,
+                    Err(e) if attempts >= 2 => return Err(e),
+                    Err(_) => {
+                        attempts += 1;
+                        tokio::time::sleep(Duration::from_millis(150 * attempts)).await;
+                    }
+                }
+            };
+            if let Ok(mut cache) = self.cache.lock() {
+                if cache.len() >= 128 {
+                    cache.pop_front();
+                }
+                cache.push_back((start, data.clone()));
+            }
+            data
+        };
+        Ok(data.slice((pos - start) as usize..=(end.min(last) - start) as usize))
+    }
+
+    async fn download(&self, url: &str, total: u64, start: u64, last: u64) -> std::io::Result<Bytes> {
+        use std::io::Error;
+        let clean = |e: reqwest::Error| Error::other(e.without_url());
+        let mut resp = upstream_get(&self.client, url, self.user_agent.as_deref(), Some((start, last)))
+            .timeout(REQUEST_TIMEOUT)
+            .send()
+            .await
+            .map_err(clean)?;
+        let expected = format!("bytes {start}-{last}/{total}");
+        match resp.status().as_u16() {
+            206 if resp
+                .headers()
+                .get(reqwest::header::CONTENT_RANGE)
+                .and_then(|h| h.to_str().ok())
+                == Some(expected.as_str()) => {}
+            200 if start == 0 && last + 1 == total => {}
+            status => return Err(Error::other(format!("invalid trailer range response (HTTP {status})"))),
+        }
+        // Publish only complete blocks. A retry must never duplicate bytes already sent to mpv.
+        let size = (last - start + 1) as usize;
+        let mut data = Vec::with_capacity(size);
+        while let Some(chunk) = resp.chunk().await.map_err(clean)? {
+            if chunk.len() > size - data.len() {
+                return Err(Error::other("oversized trailer range"));
+            }
+            data.extend_from_slice(&chunk);
+        }
+        if data.len() != size {
+            return Err(Error::other("truncated trailer range"));
+        }
+        Ok(Bytes::from(data))
+    }
+}
+
 impl MediaSource for TrailerSource {
     fn fetch(&self, url: String, head: bool, headers: Vec<(String, String)>) -> FetchFuture {
+        let source = self.clone();
         let client = self.client.clone();
         let ua = self.user_agent.clone();
         let known_len = self.content_length.or_else(|| extract_clen(&url));
@@ -172,7 +247,7 @@ impl MediaSource for TrailerSource {
 
             let req_range = parse_range(&headers);
 
-            // Known-length adaptive stream: fetch consecutive bounded 2 MiB ranges from upstream.
+            // Known-length adaptive stream: fetch consecutive bounded 512 KiB ranges from upstream.
             if let Some(total) = known_len.filter(|&n| n > 0) {
                 let (req_start, req_end) = match req_range {
                     Some((s, e)) => {
@@ -196,27 +271,6 @@ impl MediaSource for TrailerSource {
                     None => (0, total - 1),
                 };
 
-                let first_end = (req_start + CHUNK_BYTES - 1).min(req_end);
-                let first_resp = upstream_get(&client, &url, ua.as_deref(), Some((req_start, first_end)))
-                    .send()
-                    .await
-                    .map_err(|e| ApiError::Unreachable(e.without_url().to_string()))?;
-                let first_status = first_resp.status().as_u16();
-                if !matches!(first_status, 200 | 206) {
-                    return Err(ApiError::Http {
-                        status: first_status,
-                        problem: None,
-                        retry_after: None,
-                    });
-                }
-
-                let ct = content_type.or_else(|| {
-                    first_resp
-                        .headers()
-                        .get(reqwest::header::CONTENT_TYPE)
-                        .and_then(|v| v.to_str().ok())
-                        .map(str::to_owned)
-                });
                 let resp_len = req_end - req_start + 1;
                 let mut out_headers = vec![
                     ("accept-ranges".into(), "bytes".into()),
@@ -228,53 +282,19 @@ impl MediaSource for TrailerSource {
                 } else {
                     200
                 };
-                if let Some(ct) = ct {
+                if let Some(ct) = content_type {
                     out_headers.push(("content-type".into(), ct));
                 }
 
-                let (tx, rx) = tokio::sync::mpsc::channel::<std::io::Result<Bytes>>(8);
-                tokio::spawn(async move {
-                    let mut stream_first = first_resp.bytes_stream();
-                    while let Some(item) = stream_first.next().await {
-                        let mapped = item.map_err(|e| std::io::Error::other(e.without_url().to_string()));
-                        if tx.send(mapped).await.is_err() {
-                            return;
-                        }
+                // Dropping the HTTP body on a seek cancels any pending download or retry.
+                let body = stream::try_unfold((source, url, req_start), move |(source, url, pos)| async move {
+                    if pos > req_end {
+                        return Ok(None);
                     }
-                    let mut next_start = first_end + 1;
-                    while next_start <= req_end {
-                        let chunk_end = (next_start + CHUNK_BYTES - 1).min(req_end);
-                        let resp = match upstream_get(&client, &url, ua.as_deref(), Some((next_start, chunk_end)))
-                            .send()
-                            .await
-                        {
-                            Ok(r) if matches!(r.status().as_u16(), 200 | 206) => r,
-                            Ok(r) => {
-                                let _ = tx
-                                    .send(Err(std::io::Error::other(format!(
-                                        "upstream HTTP {}",
-                                        r.status().as_u16()
-                                    ))))
-                                    .await;
-                                return;
-                            }
-                            Err(e) => {
-                                let _ = tx.send(Err(std::io::Error::other(e.without_url().to_string()))).await;
-                                return;
-                            }
-                        };
-                        let mut s = resp.bytes_stream();
-                        while let Some(item) = s.next().await {
-                            let mapped = item.map_err(|e| std::io::Error::other(e.without_url().to_string()));
-                            if tx.send(mapped).await.is_err() {
-                                return;
-                            }
-                        }
-                        next_start = chunk_end + 1;
-                    }
+                    let data = source.read_at(&url, total, pos, req_end).await?;
+                    let next = pos + data.len() as u64;
+                    Ok(Some((data, (source, url, next))))
                 });
-
-                let body = stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|item| (item, rx)) });
                 return Ok(MediaResponse {
                     status,
                     headers: out_headers,
@@ -330,22 +350,53 @@ pub async fn resolve(key: &str) -> Result<TrailerStream, String> {
     if !valid_key(key) {
         return Err("invalid YouTube video id".into());
     }
-    match resolve_innertube(key).await {
-        Ok(stream) => Ok(stream),
-        Err(first_err) => {
-            tracing::debug!(error = %first_err, "innertube trailer resolve failed; trying yt-dlp");
-            resolve_ytdlp(key).await.map_err(|_| first_err)
+    // Some responses advertise 4K but only serve the first minute. Check both
+    // tracks before committing the player to a URL that cannot seek.
+    for (name, version, ua) in [("IOS", "20.10.4", IOS_UA), ("IOS_PRODUCER", "0.147.945", PRODUCER_UA)] {
+        match resolve_innertube(key, name, version, ua).await {
+            Ok(stream) => return Ok(stream),
+            Err(err) => tracing::debug!(client = name, error = %err, "trailer source unavailable"),
         }
     }
+    resolve_ytdlp(key).await
 }
 
-async fn resolve_innertube(key: &str) -> Result<TrailerStream, String> {
+async fn probe_tail(track: &TrailerTrack, ua: &str) -> Result<(), String> {
+    let Some(total) = track.content_length.filter(|n| *n > 0) else {
+        return Ok(());
+    };
+    let client = media_client().ok_or_else(|| "media client unavailable".to_owned())?;
+    let start = total.saturating_sub(1024);
+    let resp = upstream_get(&client, &track.url, Some(ua), Some((start, total - 1)))
+        .timeout(Duration::from_secs(4))
+        .send()
+        .await
+        .map_err(|e| e.without_url().to_string())?;
+    let expected = format!("bytes {start}-{}/{total}", total - 1);
+    if resp.status() != 206
+        || resp
+            .headers()
+            .get(reqwest::header::CONTENT_RANGE)
+            .and_then(|v| v.to_str().ok())
+            != Some(expected.as_str())
+    {
+        return Err(format!("trailer tail unavailable (HTTP {})", resp.status()));
+    }
+    let bytes = resp.bytes().await.map_err(|e| e.without_url().to_string())?;
+    if bytes.len() as u64 != total - start {
+        return Err("truncated trailer probe".into());
+    }
+    Ok(())
+}
+
+async fn resolve_innertube(key: &str, name: &str, version: &str, ua: &str) -> Result<TrailerStream, String> {
     let http = api_client().ok_or_else(|| "http client unavailable".to_owned())?;
     let body = serde_json::json!({
         "context": {
             "client": {
-                "clientName": "IOS",
-                "clientVersion": "20.10.4",
+                "clientName": name,
+                "userAgent": ua,
+                "clientVersion": version,
                 "deviceMake": "Apple",
                 "deviceModel": "iPhone16,2",
                 "osName": "iPhone",
@@ -360,7 +411,7 @@ async fn resolve_innertube(key: &str) -> Result<TrailerStream, String> {
     });
     let mut resp = http
         .post(INNERTUBE_URL)
-        .header(reqwest::header::USER_AGENT, IOS_UA)
+        .header(reqwest::header::USER_AGENT, ua)
         .json(&body)
         .send()
         .await
@@ -377,7 +428,14 @@ async fn resolve_innertube(key: &str) -> Result<TrailerStream, String> {
         }
         bytes.extend_from_slice(&chunk);
     }
-    parse_innertube(&bytes)
+    let stream = parse_innertube(&bytes, ua)?;
+    tokio::try_join!(probe_tail(&stream.video, ua), async {
+        if let Some(audio) = &stream.audio {
+            probe_tail(audio, ua).await?;
+        }
+        Ok(())
+    })?;
+    Ok(stream)
 }
 
 #[derive(Deserialize)]
@@ -448,7 +506,7 @@ fn to_track(f: &Format) -> Option<TrailerTrack> {
     })
 }
 
-fn parse_innertube(bytes: &[u8]) -> Result<TrailerStream, String> {
+fn parse_innertube(bytes: &[u8], ua: &str) -> Result<TrailerStream, String> {
     let resp: PlayerResponse = serde_json::from_slice(bytes).map_err(|e| format!("bad player json: {e}"))?;
     if let Some(ps) = &resp.playability_status
         && ps.status.as_deref() != Some("OK")
@@ -490,7 +548,7 @@ fn parse_innertube(bytes: &[u8]) -> Result<TrailerStream, String> {
         return Ok(TrailerStream {
             video,
             audio: Some(audio),
-            user_agent: Some(IOS_UA.to_owned()),
+            user_agent: Some(ua.to_owned()),
         });
     }
     if let Some(hls) = data.hls_manifest_url.filter(|u| u.starts_with("https://")) {
@@ -501,7 +559,7 @@ fn parse_innertube(bytes: &[u8]) -> Result<TrailerStream, String> {
                 content_type: Some("application/vnd.apple.mpegurl".into()),
             },
             audio: None,
-            user_agent: Some(IOS_UA.to_owned()),
+            user_agent: Some(ua.to_owned()),
         });
     }
     if let Some(muxed) = data
@@ -514,7 +572,7 @@ fn parse_innertube(bytes: &[u8]) -> Result<TrailerStream, String> {
         return Ok(TrailerStream {
             video: muxed,
             audio: None,
-            user_agent: Some(IOS_UA.to_owned()),
+            user_agent: Some(ua.to_owned()),
         });
     }
     Err("no direct trailer stream found".into())
@@ -578,6 +636,87 @@ async fn resolve_ytdlp(key: &str) -> Result<TrailerStream, String> {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn trailer_seek_retries_bad_ranges_and_reuses_complete_blocks() {
+        use futures_util::TryStreamExt;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/video", listener.local_addr().unwrap());
+        let total = CHUNK_BYTES + 4;
+        let server = tokio::spawn(async move {
+            for attempt in 0..4 {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut buf = [0; 2048];
+                let n = socket.read(&mut buf).await.unwrap();
+                let request = String::from_utf8_lossy(&buf[..n]);
+                let (start, end) = if attempt == 0 {
+                    (0, CHUNK_BYTES - 1)
+                } else {
+                    (CHUNK_BYTES, total - 1)
+                };
+                assert!(request.contains(&format!("bytes={start}-{end}")));
+                let range = if attempt == 1 {
+                    "0-3".into()
+                } else {
+                    format!("{start}-{end}")
+                };
+                let len = end - start + 1;
+                let response = format!(
+                    "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {range}/{total}\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n"
+                );
+                socket.write_all(response.as_bytes()).await.unwrap();
+                let size = if attempt == 2 { 1 } else { len as usize };
+                socket.write_all(&vec![attempt; size]).await.unwrap();
+            }
+        });
+        let source = TrailerSource::new(
+            &TrailerTrack {
+                url: url.clone(),
+                content_length: Some(total),
+                content_type: None,
+            },
+            None,
+        )
+        .unwrap();
+        for pos in [CHUNK_BYTES - 2, CHUNK_BYTES + 1, CHUNK_BYTES - 2] {
+            let resp = source
+                .fetch(url.clone(), false, vec![("Range".into(), format!("bytes={pos}-"))])
+                .await
+                .unwrap();
+            assert_eq!(resp.status, 206);
+            let chunks = resp.body.try_collect::<Vec<_>>().await.unwrap();
+            let expected = if pos < CHUNK_BYTES {
+                vec![0, 0, 3, 3, 3, 3]
+            } else {
+                vec![3, 3, 3]
+            };
+            assert_eq!(chunks.concat(), expected);
+        }
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    #[ignore = "requires live YouTube access"]
+    async fn trailer_live_seek() {
+        use futures_util::TryStreamExt;
+        let stream = resolve("aqz-KE-bpKQ").await.unwrap();
+        for track in std::iter::once(&stream.video).chain(stream.audio.iter()) {
+            let source = TrailerSource::new(track, stream.user_agent.clone()).unwrap();
+            let total = track.content_length.unwrap();
+            for pos in [0, total / 2, total - 1024, 1024] {
+                let resp = source
+                    .fetch(
+                        track.url.clone(),
+                        false,
+                        vec![("Range".into(), format!("bytes={pos}-{}", pos + 1023))],
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(resp.body.try_collect::<Vec<_>>().await.unwrap().concat().len(), 1024);
+            }
+        }
+    }
+
     #[test]
     fn picks_highest_resolution_video_and_default_audio() {
         let json = br#"{
@@ -592,7 +731,7 @@ mod tests {
                 ]
             }
         }"#;
-        let stream = parse_innertube(json).ok();
+        let stream = parse_innertube(json, IOS_UA).ok();
         assert_eq!(
             stream,
             Some(TrailerStream {
@@ -617,7 +756,7 @@ mod tests {
             "playabilityStatus": { "status": "OK" },
             "streamingData": { "hlsManifestUrl": "https://manifest.example/master.m3u8" }
         }"#;
-        let got = parse_innertube(hls).ok();
+        let got = parse_innertube(hls, IOS_UA).ok();
         assert_eq!(
             got.as_ref().map(|s| s.video.url.as_str()),
             Some("https://manifest.example/master.m3u8")
@@ -625,7 +764,7 @@ mod tests {
         assert_eq!(got.and_then(|s| s.audio), None);
 
         let blocked = br#"{"playabilityStatus": {"status": "LOGIN_REQUIRED", "reason": "Sign in"}}"#;
-        assert!(parse_innertube(blocked).is_err());
+        assert!(parse_innertube(blocked, IOS_UA).is_err());
 
         assert_eq!(
             parse_range(&[("range".into(), "bytes=0-1023".into())]),

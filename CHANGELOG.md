@@ -5,6 +5,12 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-20
+
+### Fixed
+- Native YouTube trailers now check that both video and audio support seeking before playback. Granary tries another stream when the highest quality fails that check.
+- Seeking retries incomplete downloads and reuses recently played sections. Stopping and reopening a trailer clears the previous playback position.
+
 ## [2.6.1] - 2026-12-19
 
 ### Fixed

@@ -669,6 +669,9 @@ impl Runner {
                     c.on_event(&MpvEvent::Shutdown).await;
                 }
                 self.direct = None;
+                if let Some(relay) = &self.relay {
+                    relay.clear();
+                }
                 self.backend = None;
                 self.after_controller();
                 self.emit_state(true);
@@ -900,16 +903,15 @@ impl Runner {
         self.ui.playing_changed(true, false, Some(&self.item));
         self.emit_state(true);
 
-        let load_res = match &audio_local {
-            Some(audio) => backend.command(&[
-                "loadfile",
-                &video_local,
-                "replace",
-                "-1",
-                &format!("audio-file={audio}"),
-            ]),
-            None => backend.load(&video_local, None),
-        };
+        // Keep-open pauses the shared core at EOF, including a temporary EOF during a
+        // seek. Let mpv release both trailer tracks and use END_FILE for completion.
+        let mut options = String::from("keep-open=no,hr-seek=yes");
+        if let Some(audio) = audio_local {
+            options.push_str(",audio-file=");
+            options.push_str(&audio);
+        }
+        let loaded_at = Instant::now();
+        let load_res = backend.command(&["loadfile", &video_local, "replace", "-1", &options]);
         if let Err(e) = load_res {
             relay.clear();
             self.state = UiState {
@@ -926,7 +928,7 @@ impl Runner {
         st.load_requested();
         self.direct = Some(DirectPlayback {
             state: st,
-            loaded_at: Instant::now(),
+            loaded_at,
             loaded: false,
         });
         self.hwdec_logged = None;
@@ -1040,6 +1042,11 @@ impl Runner {
         } else if let Some(d) = self.direct.as_mut() {
             if matches!(ev, MpvEvent::FileLoaded) {
                 d.loaded = true;
+            }
+            // eof-reached can pulse while the demuxers resync. Only END_FILE
+            // should tear down the routes that a pending seek still needs.
+            if matches!(&ev, MpvEvent::Property { name, .. } if name == "eof-reached") {
+                return;
             }
             d.state.apply(&ev);
             self.state.phase = Some(d.state.phase);
@@ -1409,6 +1416,148 @@ mod tests {
         ] {
             assert!(validate_property(bad, "x").is_err(), "{bad}");
         }
+    }
+
+    #[cfg(windows)]
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "requires live YouTube and libmpv-2.dll beside the test executable"]
+    async fn trailer_live_mpv_replay() {
+        use granary_player::mpv::Mpv;
+        let stream = crate::trailer::resolve("aqz-KE-bpKQ").await.unwrap();
+        assert!(stream.audio.is_some());
+        let opts = [
+            ("vo", "null"),
+            ("ao", "null"),
+            ("config", "no"),
+            ("idle", "yes"),
+            ("cache", "yes"),
+            ("keep-open", "yes"),
+            ("ytdl", "no"),
+        ]
+        .map(|(k, v)| (k.to_owned(), v.to_owned()));
+        let mpv = Mpv::new(&opts).unwrap();
+        let b = mpv.clone();
+        let host = PlayerHost::start(
+            Arc::new(Recorder::default()),
+            Box::new(move |tx| {
+                for (name, format) in granary_player::state::OBSERVED {
+                    b.observe(name, *format).unwrap();
+                }
+                b.spawn_events(move |ev| {
+                    let _ = tx.send(Cmd::Event(Instant::now(), ev));
+                })
+                .unwrap();
+                Ok(b.clone() as Arc<dyn PlayerBackend>)
+            }),
+            Arc::new(Environment::default),
+            no_output(),
+        );
+        for targets in [&[0., 120., 10., 220., 35.][..], &[0., 60.][..]] {
+            host.ask(|reply| Cmd::PlayDirect {
+                stream: stream.clone(),
+                item: MediaItem::default(),
+                reply,
+            })
+            .await
+            .unwrap()
+            .unwrap();
+            for &seconds in targets {
+                if seconds > 0. {
+                    host.ask(|reply| Cmd::Seek {
+                        seconds,
+                        relative: false,
+                        reply,
+                    })
+                    .await
+                    .unwrap()
+                    .unwrap();
+                }
+                let start = Instant::now();
+                loop {
+                    let state = host.ask(Cmd::State).await.unwrap();
+                    if state.position > seconds + 0.4 && state.position < seconds + 4. && !state.paused {
+                        eprintln!(
+                            "reached {}s in {:?}, height {:?}",
+                            state.position,
+                            start.elapsed(),
+                            mpv.get_property("height")
+                        );
+                        assert!(mpv.get_property("audio-codec-name").is_some());
+                        break;
+                    }
+                    assert!(
+                        state.active && start.elapsed() < Duration::from_secs(30),
+                        "target {seconds}, position {}, phase {:?}",
+                        state.position,
+                        state.phase
+                    );
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+            }
+            host.ask(|reply| Cmd::Stop { reply: Some(reply) }).await.unwrap();
+        }
+        mpv.quit();
+    }
+
+    #[tokio::test]
+    async fn trailer_survives_seek_eof_and_can_reopen() {
+        use crate::trailer::{TrailerStream, TrailerTrack};
+        let backend = Arc::new(MockBackend::default());
+        let b = backend.clone();
+        let host = PlayerHost::start(
+            Arc::new(Recorder::default()),
+            Box::new(move |_| Ok(b.clone() as Arc<dyn PlayerBackend>)),
+            Arc::new(Environment::default),
+            no_output(),
+        );
+        let track = TrailerTrack {
+            url: "https://example.test/video".into(),
+            content_length: Some(1000),
+            content_type: None,
+        };
+        for _ in 0..2 {
+            host.ask(|reply| Cmd::PlayDirect {
+                stream: TrailerStream {
+                    video: track.clone(),
+                    audio: Some(track.clone()),
+                    user_agent: None,
+                },
+                item: MediaItem::default(),
+                reply,
+            })
+            .await
+            .unwrap()
+            .unwrap();
+            host.send(Cmd::Event(Instant::now(), MpvEvent::FileLoaded));
+            for seconds in [45.0, 5.0, 90.0] {
+                host.ask(|reply| Cmd::Seek {
+                    seconds,
+                    relative: false,
+                    reply,
+                })
+                .await
+                .unwrap()
+                .unwrap();
+                host.send(Cmd::Event(Instant::now(), MpvEvent::Seek));
+                host.send(Cmd::Event(
+                    Instant::now(),
+                    MpvEvent::Property {
+                        name: "eof-reached".into(),
+                        value: PropValue::Flag(true),
+                    },
+                ));
+                host.send(Cmd::Event(Instant::now(), MpvEvent::PlaybackRestart));
+                assert_eq!(host.ask(Cmd::State).await.unwrap().phase, Some(Phase::Playing));
+            }
+            host.send(Cmd::Event(
+                Instant::now(),
+                MpvEvent::EndFile {
+                    reason: granary_player::EndReason::Eof,
+                },
+            ));
+            assert!(!host.ask(Cmd::State).await.unwrap().active);
+        }
+        assert_eq!(backend.calls().iter().filter(|c| c.contains("keep-open=no")).count(), 2);
     }
 
     #[tokio::test]

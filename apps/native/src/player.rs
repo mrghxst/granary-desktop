@@ -1095,6 +1095,9 @@ pub fn play_trailer(key: String, title: String) {
         l.fired = false;
         l.laid_out = -1.0;
         l.plan = None;
+        l.seek_hold = None;
+        l.position = 0.0;
+        l.duration = 0.0;
         l.trailer_key = Some(key.clone());
     });
     let shown_title = if title.is_empty() {

@@ -953,8 +953,7 @@ fn book_rails(w: &AppWindow, id: &str, b: &granary_silo_api::catalog::AudiobookD
     }
 }
 
-/// "Trailers and more": the title's local extras (they play like any item) and its YouTube videos (opened in the
-/// browser), as the WebView build's `TrailersAndMore`.
+/// Local extras use normal library playback. Remote YouTube clips use the native trailer relay.
 fn trailers(w: &AppWindow, d: &CatalogItemDetail) {
     let p = w.global::<Item>();
     let card = |id: String, kind: &str, title: String, subtitle: String, play: bool| crate::Card {
