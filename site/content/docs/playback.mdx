@@ -28,7 +28,8 @@ static stays on an OLED screen.
 - **Next episode** comes with a countdown, also across seasons, and there is a previous episode button. If autoplay
   is off or you cancel the countdown, a Next episode button stays at the end.
 - The Quality menu shows how the title plays and why, and offers lower qualities.
-- The sleep timer (moon icon) pauses after 15 to 120 minutes of playing, or at the end of the video.
+- Open **More (⋯)** for speed, the sleep timer, statistics, shortcuts and the mini player.
+- The sleep timer pauses after 15 to 120 minutes of playing, or at the end of the video.
 - After three episodes in a row that started by themselves, the next one waits and asks "Are you still watching?".
   You can change this in Settings.
 - There are also speed, aspect ratio, picture settings and chapters.
@@ -51,14 +52,18 @@ For ten or more tracks, type a language or track label into the search field. Th
 
 ## Seek previews
 
-Granary tries these sources in order. You can reorder them or turn them off under **Settings → Player → Preview
-sources**.
+Hover over the timeline to check a scene while the film keeps playing. With [Seekr.tv](https://seekr.tv), Granary can show ready-made thumbnails even when your server has none. You can also use local previews without a Seekr account.
 
-1. Server previews: images the server made.
-2. Seekr: ready-made previews from [seekr.tv](https://seekr.tv), with your own API key.
-3. Generate locally: frames decoded from the file itself (Direct Play only). For MKV files, Granary reads the
-   keyframe index and fetches one keyframe per preview, so previews are detailed and quick even on large remote
-   files.
+### Set up Seekr.tv
+
+1. Get an API key from [Seekr.tv](https://seekr.tv). Open **Settings → Player** and turn on seek-bar previews.
+2. Enter your **Seekr API key** below **Preview sources**. Check for **Key saved**.
+3. Enable **Seekr** and move it above **Generate locally**. Leave local previews on for Direct Play files when Seekr has no match.
+4. Play a film or episode and move the pointer along the bar. The first lookup can take a moment.
+
+**No thumbnail?** Check the source order. Putting local decoding first skips Seekr. Granary 3 lists server previews in Settings, but the native player currently uses only Seekr and local frames. Seekr needs a matching title ID, and local decoding needs Direct Play.
+
+**Privacy.** Granary stores your key in Windows Credential Manager. It sends Seekr a TMDB or IMDb ID and runtime. Episodes also include season and episode numbers. Your video stays on your server or PC. Disable Seekr to stop lookups or choose **Remove** to delete the saved key.
 
 ## Picture
 

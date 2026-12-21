@@ -23,7 +23,7 @@ You need **Windows 11 x64**, an AVX2 CPU, a GPU with Direct3D 11 video decoding 
 1. Get the **x64 setup EXE** and matching **.sha256** file from the [latest release](https://github.com/mrghxst/granary-desktop/releases/latest). Compare the checksum in PowerShell using the actual filename.
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\Granary_2.1.1_x64-setup.exe
+   Get-FileHash -Algorithm SHA256 .\Granary_3.0.0_x64-setup.exe
    ```
 
 2. Run the per-user installer. No administrator rights are needed. The installer is **unsigned**. Windows may warn or block installation. See [installation and signing](https://mrghxst.github.io/granary-desktop/docs/installation/).
@@ -37,11 +37,17 @@ To uninstall, open Windows Settings → Apps → Installed apps → Granary. Cho
 
 | [![Movies with filters, Shuffle and the alphabet rail](site/public/screens/library.webp)](site/public/screens/library.webp) | [![Movie details with audio, quality and subtitle selectors](site/public/screens/detail.webp)](site/public/screens/detail.webp) |
 | --- | --- |
-| **Browse your library** · Filter, sort, shuffle or jump to a letter. Explore full Home rows and switch between recommendations, titles and collections. | **Choose how to play** · Check the available editions, audio and subtitle tracks. Browse cast, trailers and related titles. |
+| **Browse your library** · Filter, sort, shuffle or jump to a letter. Explore full Home rows and switch between recommendations, titles and collections. | **Choose how to play** · Check the available editions, audio and subtitle tracks. Watch YouTube trailers in Granary, with a browser fallback. Right-click an episode to play it or mark it watched. |
 
 **Edit home rows** saves changes to your Silo profile. **Reload from Silo** discards unsaved edits and previews library rows in sidebar order. Custom rows keep their slots. Choose **Save** to apply the order to your Silo profile. Continue Watching resumes directly. Right-click for details and other actions.
 
 Find recommendations, requests, upcoming releases, notifications, favorites, watchlists and history in the sidebar. Availability follows your server and profile permissions.
+
+### Find a scene with [Seekr.tv](https://seekr.tv)
+
+Hover over the timeline to see a scene before you jump. Granary can fetch ready-made thumbnails for matching films and episodes, even if your Silo server has never generated previews.
+
+In **Settings → Player**, turn on seek-bar previews, save your **Seekr API key** and put **Seekr** above **Generate locally**. Leave local previews enabled for Direct Play files without a match. Granary stores the key in Windows Credential Manager. [Setup and what gets shared](https://mrghxst.github.io/granary-desktop/docs/playback/#seek-previews)
 
 ### Playback
 
@@ -51,18 +57,18 @@ Find recommendations, requests, upcoming releases, notifications, favorites, wat
 - **Displays** · Adjust tone mapping per monitor, optionally switch HDR and match the refresh rate. Granary records display changes so it can restore the desktop after playback or recover on the next launch.
 - **Audio** · Choose the output device and speaker layout. Enable WASAPI exclusive mode or passthrough for compatible receivers, including TrueHD and DTS-HD.
 - **Streaming** · Inspect Direct Play, Direct Stream and transcoding decisions. Set bitrate limits or let Granary reduce quality after repeated buffering.
-- **Navigation** · Preview a seek using server trickplay, optional Seekr or local decoding. Skip intros and credits, change speed, switch episodes or use the mini player.
+- **Navigation** · Skip intros and credits, change speed, switch episodes or use the mini player.
 - **Watch Together** · Start or join a room and keep playback in sync.
 
 | [![Filtering subtitle tracks during playback](site/public/screens/subtitles.webp)](site/public/screens/subtitles.webp) | [![General settings including automatic downloads and the update channel](site/public/screens/settings.webp)](site/public/screens/settings.webp) |
 | --- | --- |
-| **Subtitles** · Search long track lists, style captions and use server-provided downloads or translation when available. | **Preferences** · Search settings, choose English or German and switch between Midnight Cinema and True Black. |
+| **Subtitles** · Search long track lists, style captions and use server-provided downloads or translation when available. | **Preferences** · Search settings, choose English or German and pick from 11 themes, including True Black, Nord and Catppuccin Latte. |
 
 ### Audiobooks and reading
 
 | [![The Quiet Orchard with its chapter selector open](site/public/screens/audiobook.webp)](site/public/screens/audiobook.webp) | [![The Last Ferry in the sepia EPUB reader](site/public/screens/book.webp)](site/public/screens/book.webp) |
 | --- | --- |
-| **Listen** · Navigate a single timeline across files. Jump between chapters, change narration speed or set a sleep timer. | **Read** · Open EPUB, PDF and CBZ titles. Adjust EPUB typography and page color or read manga right to left. |
+| **Listen** · Navigate a single timeline across files. Jump between chapters, change narration speed or set a sleep timer. | **Read** · Open EPUB, PDF and CBZ titles. Follow EPUB links, open footnotes in place or read manga right to left. |
 
 Progress syncs to your server. Select any screenshot to open it at full size. These previews use the native interface with fictional titles and original illustrations. Video stills sit behind the native controls.
 
@@ -116,11 +122,11 @@ cd site; pnpm install; pnpm dev
 
 ## Architecture
 
-Granary 2 runs a native Slint interface. The Rust host manages authentication and routes media through a local relay to libmpv. The player renders on its own video surface with a transparent controls overlay.
+Granary 3 runs a native Slint interface. The Rust host manages authentication and routes media through a local relay to libmpv. The player renders on its own video surface with a transparent controls overlay.
 
 | Path                                 | What                                                              |
 | ------------------------------------ | ----------------------------------------------------------------- |
-| [`apps/native`](apps/native)         | Granary 2 native Windows app and Slint interface                  |
+| [`apps/native`](apps/native)         | Granary 3 native Windows app and Slint interface                  |
 | `apps/native/windows` | Windows installer template and hooks |
 | [`crates/player`](crates/player)     | libmpv wrapper, option layering, state machine, seek previews     |
 | [`crates/display`](crates/display)   | HDR, SDR white, refresh rate, DXGI luminance, restore marker      |

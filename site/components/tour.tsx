@@ -57,7 +57,7 @@ const screens = [
   [
     "settings",
     "Settings",
-    "Find a preference by typing its name. Local settings stay available before sign-in.",
+    "Search settings or try one of 11 themes, from Catppuccin Latte to True Black.",
     "Searchable Settings with theme and automatic update options",
   ],
 ] as const;

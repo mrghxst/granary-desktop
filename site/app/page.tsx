@@ -13,7 +13,7 @@ const guides = [
   ],
   [
     "Home and libraries",
-    "Reorder shelves, search across libraries and follow new releases in your calendar. Keep favorites and watch history with your profile.",
+    "Arrange shelves, watch trailers in the player and right-click an episode to play it or mark it watched.",
     "browsing",
   ],
   [
@@ -22,9 +22,9 @@ const guides = [
     "audio",
   ],
   [
-    "Playback and tracks",
-    "Preview a seek, skip an intro or find subtitles. Granary remembers your track choices for the next episode.",
-    "playback",
+    "Seekr.tv previews",
+    "Hover over the timeline to find a scene before you jump. Use your own Seekr key for films and episodes, even without previews on your server.",
+    "playback/#seek-previews",
   ],
   [
     "Streaming quality",
@@ -38,7 +38,7 @@ const guides = [
   ],
   [
     "Books and manga",
-    "Listen across files on one chapter timeline, or open EPUB, PDF and CBZ titles in the built-in reader.",
+    "Listen across files on one timeline. Follow EPUB footnotes without losing your place, or read PDFs and CBZ comics.",
     "audiobooks-and-reading",
   ],
   [
@@ -100,7 +100,7 @@ export default function Home() {
       </div>
       <Tour />
       <section className="wrap capabilities" id="features">
-        <h2>Inside Granary</h2>
+        <h2>Inside Granary 3</h2>
         <p>
           Granary connects to your own{" "}
           <a href="https://github.com/Silo-Server/silo-server">Silo server</a>.

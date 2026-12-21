@@ -3,7 +3,7 @@ title: Architecture
 description: How the native Windows client connects Slint, Silo and libmpv.
 ---
 
-Granary 2 runs the library and playback controls in **Slint**. Rust handles server requests, user settings and display changes. A separate video surface lets libmpv render through Direct3D 11 while the controls fade independently.
+Granary 3 runs the library and playback controls in **Slint**. Rust handles server requests, user settings and display changes. A separate video surface lets libmpv render through Direct3D 11 while the controls fade independently.
 
 1. The Silo client authenticates the selected profile and requests a playback plan.
 2. A local relay supplies the media to libmpv. Server credentials stay with the Rust client.
