@@ -400,6 +400,17 @@ fn render() {
     ui.global::<Theme>().set_high_contrast(true);
     ui.global::<Theme>().set_text_scale(1.15);
     ui.global::<Connect>().set_loading(false);
+    ui.global::<Connect>()
+        .set_profiles(slint::ModelRc::new(slint::VecModel::from(
+            (1..=6)
+                .map(|i| ProfileRow {
+                    name: format!("Profile {i}").into(),
+                    id: i.to_string().into(),
+                    initial: i.to_string().into(),
+                    ..Default::default()
+                })
+                .collect::<Vec<_>>(),
+        )));
     ui.global::<Connect>().set_error_code("tls_untrusted".into());
     for page in ["servers", "profiles", "settings", "about"] {
         nav.set_page(page.into());
@@ -419,6 +430,52 @@ fn render() {
         .unwrap();
     }
     nav.set_signed_in(true);
+    nav.set_page("reader".into());
+    let reader = ui.global::<Reader>();
+    reader.set_format("epub".into());
+    let anchor = Rc::new(std::cell::Cell::new(-1.0));
+    let observed = anchor.clone();
+    reader.on_scrolled(move |at| observed.set(at));
+    let visible = Rc::new(std::cell::RefCell::new(std::collections::HashSet::new()));
+    let seen = visible.clone();
+    reader.on_picture(move |i, near, _| {
+        if near {
+            seen.borrow_mut().insert(i);
+        } else {
+            seen.borrow_mut().remove(&i);
+        }
+    });
+    reader.set_picture_token(1);
+    reader.set_blocks(slint::ModelRc::new(slint::VecModel::from(vec![
+        ReadBlock {
+            kind: "img".into(),
+            ratio: 0.9,
+            ..Default::default()
+        };
+        20
+    ])));
+    for _ in 0..3 {
+        ui.window().take_snapshot().unwrap();
+        slint::platform::update_timers_and_animations();
+    }
+    assert!(
+        visible.borrow().contains(&0) && visible.borrow().len() < 6,
+        "nearby illustrations {:?}",
+        visible.borrow()
+    );
+    assert_eq!(anchor.get(), -1.0, "opening a book must not save a jump");
+    reader.set_anchor_block(12);
+    reader.set_scroll_token(1);
+    for _ in 0..3 {
+        ui.window().take_snapshot().unwrap();
+        slint::platform::update_timers_and_animations();
+    }
+    assert!(
+        anchor.get() > 0.5 && visible.borrow().contains(&12) && !visible.borrow().contains(&0),
+        "anchor {}, visible {:?}",
+        anchor.get(),
+        visible.borrow()
+    );
     nav.set_page("library-grid".into());
     crate::themes::apply(&ui.global::<Theme>(), "true-black");
     grid.set_has_hero(true);

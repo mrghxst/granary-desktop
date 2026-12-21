@@ -201,12 +201,13 @@ fn search(w: &AppWindow, q: String) {
     let r = w.global::<Requests>();
     let n = PAGE.with(|p| {
         let mut p = p.borrow_mut();
+        p.offers.retain(|(key, ..)| !key.starts_with('s'));
         p.search += 1;
         p.search
     });
+    r.set_results(ModelRc::default());
     if q.is_empty() {
         r.set_searched("".into());
-        r.set_results(ModelRc::default());
         r.set_loading(false);
         return;
     }

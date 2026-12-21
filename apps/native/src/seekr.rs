@@ -93,7 +93,7 @@ pub struct SeekrTrack {
     pub cues: Vec<SeekrCue>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum SeekrError {
     /// No key configured, or Seekr rejected it.
     Unauthorized,
@@ -367,12 +367,9 @@ impl SeekrState {
 // ---- Tauri commands -------------------------------------------------------------------------------------------
 
 use crate::settings::SettingsStore;
-use crate::shim::{AppHandle, Manager, Runtime, State};
+use crate::shim::State;
 use crate::silo::{CommandError, SiloState};
 use granary_silo_api::secret::Secret;
-
-/// Image-scheme server id for Seekr tile sheets (`http://granary-img.localhost/~seekr?u=<sheet url>`).
-pub const SHEET_SERVER: &str = "~seekr";
 
 fn stored_key(silo: &SiloState) -> Option<Secret> {
     silo.credentials()
@@ -384,7 +381,7 @@ fn stored_key(silo: &SiloState) -> Option<Secret> {
 
 /// Whether a Seekr key is saved (the key itself never leaves the host).
 pub async fn seekr_key_status(silo: State<'_, SiloState>) -> Result<bool, CommandError> {
-    Ok(stored_key(&silo).is_some())
+    Ok(silo.credentials().get(KEY_NAME)?.is_some_and(|k| !k.is_empty()))
 }
 
 /// Save a key after Seekr accepted it (`true`), or delete it with `null`. A rejected key is not saved (`false`).
@@ -394,12 +391,12 @@ pub async fn seekr_key_set(
     key: Option<String>,
 ) -> Result<bool, CommandError> {
     let store = silo.credentials();
-    let Some(key) = key.map(|k| k.trim().to_owned()).filter(|k| !k.is_empty()) else {
+    let Some(key) = key.map(|k| k.trim().to_owned()) else {
         store.delete(KEY_NAME)?;
         seekr.invalidate();
         return Ok(false);
     };
-    if key.len() > 256 || !key.bytes().all(|b| b.is_ascii_graphic()) {
+    if key.is_empty() || key.len() > 256 || !key.bytes().all(|b| b.is_ascii_graphic()) {
         return Ok(false);
     }
     let valid = seekr
@@ -472,15 +469,6 @@ pub async fn preview_seekr(
             Ok(None)
         }
     }
-}
-
-/// One tile sheet for the image scheme.
-pub async fn serve_sheet<R: Runtime>(app: &AppHandle<R>, url: &str) -> Result<ImageData, CommandError> {
-    app.state::<SeekrState>()
-        .sheet(url)
-        .await
-        .map(|img| (*img).clone())
-        .map_err(|e| CommandError::plain("not_found", format!("Seekr sheet: {e:?}")))
 }
 
 #[cfg(test)]

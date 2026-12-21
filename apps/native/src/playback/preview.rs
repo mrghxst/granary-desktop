@@ -787,6 +787,25 @@ async fn source(app: &AppHandle, host: &PlayerHost, settings: &SettingsStore) ->
 }
 
 impl PreviewState {
+    /// None while opening or decoding, Some(None) on a definitive miss.
+    pub fn pending_frame(&self, generation: u64, seconds: f64) -> Option<Option<Arc<String>>> {
+        let current = lock(&self.session);
+        let Some(session) = current.as_ref().filter(|s| s.generation == generation) else {
+            return Some(None);
+        };
+        let s = lock(&session.shared.state);
+        if matches!(s.mode, Mode::Opening) {
+            return None;
+        }
+        let Some(key) = s.key_for(seconds) else {
+            return Some(None);
+        };
+        if s.failed.get(&key).is_some_and(|f| f.tries >= TRIES) {
+            return Some(None);
+        }
+        s.frames.keys.get(&key).cloned().map(Some)
+    }
+
     /// Drop the open session (playback stopped): its threads end after the read or decode they are in.
     pub fn close(&self) {
         *lock(&self.session) = None;

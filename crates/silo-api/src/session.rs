@@ -42,6 +42,14 @@ pub struct Session {
     signed_out: AtomicBool,
 }
 
+fn require_profile(auth: &Auth, expected: &str) -> Result<()> {
+    if auth.profile.as_ref().is_some_and(|p| p.id == expected) {
+        Ok(())
+    } else {
+        Err(ApiError::ProfileRequired)
+    }
+}
+
 fn expiry(expires_in: i64) -> Option<Instant> {
     let secs = u64::try_from(expires_in).ok()?;
     Instant::now().checked_add(Duration::from_secs(secs))
@@ -101,9 +109,20 @@ impl Session {
             username: pair.user.username.clone(),
         };
         let key = account_key(server_id, &account.user_id);
-        store.set(&key, &pair.refresh_token)?;
-        if let Some(previous) = previous {
-            previous.revoke_and_forget(previous.credential_key != key).await;
+        if let Some(old) = previous {
+            let _guard = old.refresh_lock.lock().await;
+            store.set(&key, &pair.refresh_token)?;
+            let access = old.tokens.write().await.access.take();
+            old.signed_out.store(true, Ordering::SeqCst);
+            old.set_profile(None);
+            if old.credential_key != key {
+                old.forget().await;
+            }
+            if let Some(access) = access {
+                old.revoke(access).await;
+            }
+        } else {
+            store.set(&key, &pair.refresh_token)?;
         }
         let tokens = Tokens {
             access: Some(pair.access_token),
@@ -283,25 +302,20 @@ impl Session {
 
     /// Revoke the server session (best effort) and forget the credential.
     pub async fn logout(&self) {
-        self.revoke_and_forget(true).await;
+        let auth = self.current(false).await;
+        let _guard = self.refresh_lock.lock().await;
+        if self.is_signed_out() {
+            return;
+        }
+        self.forget().await;
+        if let Ok((auth, _)) = auth {
+            self.revoke(auth.access).await;
+        }
     }
 
-    async fn revoke_and_forget(&self, delete_credential: bool) {
-        if let Ok((auth, _)) = self.current(false).await
-            && let Err(e) = self.api.logout(&self.origin, &auth).await
-        {
-            tracing::warn!(
-                code = e.code(),
-                "logout request failed; forgetting the credential anyway"
-            );
-        }
-        let _guard = self.refresh_lock.lock().await;
-        if delete_credential {
-            self.forget().await;
-        } else {
-            self.signed_out.store(true, Ordering::SeqCst);
-            self.tokens.write().await.access = None;
-            self.set_profile(None);
+    async fn revoke(&self, access: Secret) {
+        if let Err(e) = self.api.logout(&self.origin, &Auth { access, profile: None }).await {
+            tracing::warn!(code = e.code(), "logout request failed");
         }
     }
 
@@ -785,7 +799,13 @@ impl Session {
     /// Mint a ticket and open the events socket (silo-api.md §9). The socket request itself carries no profile
     /// headers (`EventsSocketV2Api.kt@ee178d8` L146); the ticket is bound to the profile proof.
     /// Save a title's position (an audiobook across its parts) with `syncProgress`, sent once.
-    pub async fn sync_title_progress(&self, content_id: &str, position_ms: i64, duration_ms: i64) -> Result<()> {
+    pub async fn sync_title_progress(
+        &self,
+        profile: &str,
+        content_id: &str,
+        position_ms: i64,
+        duration_ms: i64,
+    ) -> Result<()> {
         let items = [ProgressSyncItem {
             media_item_id: content_id.to_owned(),
             position_ms,
@@ -794,7 +814,10 @@ impl Session {
         }];
         let items = &items;
         let result = self
-            .call_profile_once(|auth| async move { self.api.sync_progress(&self.origin, &auth, items).await })
+            .call_profile_once(|auth| async move {
+                require_profile(&auth, profile)?;
+                self.api.sync_progress(&self.origin, &auth, items).await
+            })
             .await?;
         match result.items.first() {
             Some(o) if o.status == "success" => Ok(()),
@@ -819,11 +842,13 @@ impl Session {
     /// Safe to retry: the server keeps only strictly newer events, and a retry carries the same `updated_at`.
     pub async fn ebook_progress_save(
         &self,
+        profile: &str,
         content_id: &str,
         save: &EbookProgressSave,
     ) -> Result<Option<EbookProgress>> {
         let body = self
             .call_profile(|auth| async move {
+                require_profile(&auth, profile)?;
                 self.api
                     .ebook_progress_save(&self.origin, &auth, content_id, save)
                     .await
@@ -957,6 +982,28 @@ mod tests {
         // The rotated refresh token was persisted.
         let stored = store.get(&account_key("srv", "1")).ok().flatten();
         assert!(stored.is_some_and(|t| api.is_live_refresh(t.expose())));
+    }
+
+    #[tokio::test]
+    async fn replacing_a_resumed_login_does_not_rotate_the_old_token() -> Result<()> {
+        let (api, store, first) = signed_in().await;
+        let old = Session::resume(api.clone(), store.clone(), ORIGIN, "srv", first.account().clone())?
+            .ok_or(ApiError::NotSignedIn)?;
+        let (new, _) = Session::login_replacing(
+            api.clone(),
+            store.clone(),
+            ORIGIN,
+            "srv",
+            "alice",
+            &Secret::new("pw"),
+            Some(&old),
+        )
+        .await?;
+        assert!(old.is_signed_out());
+        assert_eq!(api.refresh_calls(), 0);
+        let saved = store.get(&account_key("srv", "1"))?.ok_or(ApiError::NotSignedIn)?;
+        assert!(saved.expose() == new.tokens.read().await.refresh.expose());
+        Ok(())
     }
 
     #[tokio::test]

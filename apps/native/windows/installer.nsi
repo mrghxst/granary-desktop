@@ -601,6 +601,16 @@ Function .onInit
   ${GetOptions} $CMDLINE "/UPDATE" $UpdateMode
   ${IfNot} ${Errors}
     StrCpy $UpdateMode 1
+    ; Let the updater save progress and restore displays after setup successfully starts.
+    ${GetOptions} $CMDLINE "/WAITPID=" $0
+    ${IfNot} ${Errors}
+      System::Call 'kernel32::OpenProcess(i 0x100000, i 0, i r0) p.r1'
+      ${If} $1 != 0
+        System::Call 'kernel32::WaitForSingleObject(p r1, i 15000)'
+        System::Call 'kernel32::CloseHandle(p r1)'
+      ${EndIf}
+    ${EndIf}
+    ClearErrors
   ${EndIf}
 
   !if "${DISPLAYLANGUAGESELECTOR}" == "true"

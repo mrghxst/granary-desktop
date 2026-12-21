@@ -20,8 +20,6 @@ export struct ProfileRow {
     initial: string,
     kids: bool,
     locked: bool,
-    avatar: image,
-    has-avatar: bool,
 }
 
 export global Connect {
@@ -430,13 +428,7 @@ component ProfileTile inherits Pressable {
                     border-color: root.chosen ? Theme.primary : root.hovered ? Theme.foreground.with-alpha(0.4) : white.with-alpha(0.1);
                     clip: true;
                     animate border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
-                    if root.p.has-avatar: Image {
-                        source: root.p.avatar;
-                        image-fit: cover;
-                        width: parent.width;
-                        height: parent.height;
-                    }
-                    if !root.p.has-avatar: Text {
+                    Text {
                         text: root.p.initial;
                         font-size: 32px;
                         font-weight: 700;
@@ -519,10 +511,14 @@ export component ProfilesPage inherits Rectangle {
                 alignment: center;
                 Spinner { size: 26px; }
             }
-            HorizontalLayout {
-                alignment: center;
-                spacing: 18px;
-                for p in Connect.profiles: ProfileTile {
+            tiles := Rectangle {
+                property <int> columns: max(1, floor((self.width + 18px) / 194px));
+                height: max(0px, ceil(Connect.profiles.length / self.columns) * 230px - 18px);
+                for p[i] in Connect.profiles: ProfileTile {
+                    property <int> tile-row: floor(i / tiles.columns);
+                    property <int> count: min(tiles.columns, Connect.profiles.length - self.tile-row * tiles.columns);
+                    x: (tiles.width - self.count * 194px + 18px) / 2 + mod(i, tiles.columns) * 194px;
+                    y: self.tile-row * 230px;
                     p: p;
                     chosen: Connect.pin-for == p.id;
                     enabled: !Connect.profile-busy;

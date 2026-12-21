@@ -224,8 +224,7 @@ fn is_event_time(t: &str) -> bool {
 
 /// Save the profile's place in a book (`saveEbookProgress`); returns what the server keeps.
 pub async fn ebook_progress_save(
-    silo: State<'_, SiloState>,
-    server_id: String,
+    target: &crate::silo::SaveTarget,
     content_id: String,
     file_id: String,
     location: String,
@@ -248,11 +247,10 @@ pub async fn ebook_progress_save(
         progress,
         updated_at,
     };
-    silo.with_session(&server_id, |s| async move {
-        let save = save;
-        s.ebook_progress_save(&content_id, &save).await
-    })
-    .await
+    Ok(target
+        .session
+        .ebook_progress_save(&target.profile, &content_id, &save)
+        .await?)
 }
 
 #[cfg(test)]

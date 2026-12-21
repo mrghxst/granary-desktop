@@ -11,7 +11,7 @@ use crate::{AppWindow, Party, PartyMember};
 use serde::{Deserialize, Deserializer};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::cell::RefCell;
-use std::collections::HashMap;
+
 use std::time::Duration;
 
 /// Pings come quickly until a few clock samples are in, then rarely.
@@ -212,7 +212,8 @@ struct State {
     report: Timer,
     due: Timer,
     /// Whether each server offers Watch Together to this profile (asked once per server).
-    offered: HashMap<String, bool>,
+    offered: Option<bool>,
+    profile_epoch: u64,
 }
 
 thread_local! {
@@ -665,22 +666,35 @@ fn join(code: String) {
     );
 }
 
+pub fn profile_changed() {
+    with(|s| {
+        s.profile_epoch += 1;
+        s.offered = None;
+    });
+}
+
 /// Whether the current server offers Watch Together to this profile; asks once and calls back with the answer.
 pub fn offered(then: impl FnOnce(&AppWindow, bool) + Send + 'static) {
     let server = ctx().server();
-    if let Some(known) = with(|s| s.offered.get(&server).copied()) {
+    if let Some(known) = with(|s| s.offered) {
         if let Some(w) = ctx().win.upgrade() {
             then(&w, known);
         }
         return;
     }
+    let epoch = with(|s| s.profile_epoch);
     let s2 = server.clone();
     spawn(
         async move { crate::together::together_capabilities(ctx().state(), s2).await },
         move |w, r| {
-            let yes = r.is_ok_and(|c| c.state == "available" && c.allowed);
-            with(|s| s.offered.insert(server, yes));
-            then(w, yes);
+            if server != ctx().server() || epoch != with(|s| s.profile_epoch) {
+                return;
+            }
+            let yes = r.ok().map(|c| c.state == "available" && c.allowed);
+            if yes.is_some() {
+                with(|s| s.offered = yes);
+            }
+            then(w, yes.unwrap_or(false));
         },
     );
 }
@@ -768,6 +782,18 @@ mod tests {
             panic!("closed connection pinged")
         });
         with(|s| assert_eq!(s.link, "closed"));
+    }
+
+    #[test]
+    fn profile_change_drops_allowed_and_denied_capabilities() {
+        for answer in [false, true] {
+            let epoch = with(|s| {
+                s.offered = Some(answer);
+                s.profile_epoch
+            });
+            profile_changed();
+            assert_eq!(with(|s| (s.profile_epoch, s.offered)), (epoch + 1, None));
+        }
     }
 
     #[test]

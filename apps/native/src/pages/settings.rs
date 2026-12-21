@@ -652,7 +652,6 @@ fn player(r: &mut Rows, p: &Prefs, page: &Page, s: &Settings) {
         let total = pl.preview_sources.len();
         for (i, src) in pl.preview_sources.iter().enumerate() {
             let (word, hint) = match src.id.as_str() {
-                "server" => ("previewSourceServer", "previewSourceServerHint"),
                 "seekr" => ("previewSourceSeekr", "previewSourceSeekrHint"),
                 _ => ("previewSourceLocal", "previewSourceLocalHint"),
             };
@@ -1002,13 +1001,21 @@ fn redraw() {
     }
 }
 
+fn rollback(page: &mut Page, failed: &Settings, saved: &Settings) -> bool {
+    if page.s.as_ref() != Some(failed) {
+        return false;
+    }
+    page.s = Some(saved.clone());
+    true
+}
+
 /// Change the settings with `f` and save them; the page and the whole UI follow the saved value without
 /// tearing down the page controls.
 fn change(f: impl FnOnce(&mut Settings)) {
     let Some(mut s) = PAGE.with(|x| x.borrow().s.clone()) else {
         return;
     };
-    let previous = (s.update_beta, s.auto_update);
+
     f(&mut s);
     PAGE.with(|x| x.borrow_mut().s = Some(s.clone()));
     if let Some(w) = window() {
@@ -1016,6 +1023,8 @@ fn change(f: impl FnOnce(&mut Settings)) {
         render(&w);
     }
     crate::app::save(crate::app::Save::Settings, async move {
+        let previous = ctx().state::<crate::settings::SettingsStore>().current();
+        let previous = (previous.update_beta, previous.auto_update);
         let r = crate::settings::settings_set(ctx().state(), ctx().state(), s.clone()).await;
         crate::app::on_ui(move |w| match r {
             Ok(saved) => {
@@ -1040,7 +1049,14 @@ fn change(f: impl FnOnce(&mut Settings)) {
                     render(w);
                 }
             }
-            Err(e) => show_error(w, &e),
+            Err(e) => {
+                let saved = ctx().state::<crate::settings::SettingsStore>().current();
+                if PAGE.with_borrow_mut(|page| rollback(page, &s, &saved)) {
+                    apply(w, &saved);
+                    render(w);
+                }
+                show_error(w, &e);
+            }
         });
     });
 }
@@ -1212,12 +1228,17 @@ fn seekr_key(key: Option<String>) {
     busy(true);
     let removing = key.is_none();
     spawn(
-        crate::seekr::seekr_key_set(ctx().state(), ctx().state(), key),
+        async move {
+            let accepted = crate::seekr::seekr_key_set(ctx().state(), ctx().state(), key).await?;
+            crate::seekr::seekr_key_status(ctx().state())
+                .await
+                .map(|saved| (accepted, saved))
+        },
         move |w, r| {
             match r {
-                Ok(saved) => {
+                Ok((accepted, saved)) => {
                     PAGE.with(|x| x.borrow_mut().seekr = Some(saved));
-                    if !saved && !removing {
+                    if !accepted && !removing {
                         crate::app::toast(w.global::<Prefs>().invoke_word("seekrKeyInvalid".into()));
                     }
                 }
@@ -1412,6 +1433,23 @@ mod tests {
                 ("autoUpdate".into(), true),
             ]
         );
+    }
+
+    #[test]
+    fn failed_edit_does_not_overwrite_a_later_edit() {
+        let saved = Settings::default();
+        let mut first = saved.clone();
+        first.update_beta = !saved.update_beta;
+        let mut second = first.clone();
+        second.auto_update = !saved.auto_update;
+        let mut page = Page {
+            s: Some(second.clone()),
+            ..Default::default()
+        };
+        assert!(!rollback(&mut page, &first, &saved));
+        assert_eq!(page.s.as_ref(), Some(&second));
+        assert!(rollback(&mut page, &second, &saved));
+        assert_eq!(page.s, Some(saved));
     }
 
     #[test]

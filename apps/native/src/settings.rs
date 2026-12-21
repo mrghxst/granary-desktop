@@ -43,7 +43,7 @@ pub struct PlayerSettings {
     pub seek_step: u32,
     /// Seek-bar previews decoded locally when the server has no trickplay sheets (ADR-0009).
     pub seek_previews: bool,
-    /// Where previews come from, tried in this order (ADR-0011): `server` trickplay, `seekr` (needs a key),
+    /// Where previews come from, tried in this order (ADR-0011): `seekr` (needs a key),
     /// `local` decoding. Every id appears exactly once.
     pub preview_sources: Vec<PreviewSource>,
     /// The picture's colours glow into the black bars of wide films while the controls show (opt-in).
@@ -74,7 +74,7 @@ impl Default for PreviewSource {
     }
 }
 
-pub const PREVIEW_SOURCE_IDS: [&str; 3] = ["server", "seekr", "local"];
+pub const PREVIEW_SOURCE_IDS: [&str; 2] = ["seekr", "local"];
 
 fn default_preview_sources() -> Vec<PreviewSource> {
     PREVIEW_SOURCE_IDS
@@ -417,10 +417,10 @@ mod tests {
             .iter()
             .map(|p| (p.id.as_str(), p.enabled))
             .collect();
-        assert_eq!(ids, vec![("local", true), ("seekr", false), ("server", true)]);
+        assert_eq!(ids, vec![("local", true), ("seekr", false)]);
         assert!(s.player.preview_source_on("local") && !s.player.preview_source_on("seekr"));
         let d = Settings::default().normalized();
-        assert_eq!(d.player.preview_sources[0].id, "server");
+        assert_eq!(d.player.preview_sources[0].id, "seekr");
     }
 
     #[test]

@@ -36,6 +36,7 @@ pub struct Player {
 
 /// What plays now, for the menus, previous/next and autoplay.
 struct Now {
+    save_target: Option<crate::silo::SaveTarget>,
     server: String,
     watch: WatchDetail,
     file_id: String,
@@ -1584,6 +1585,7 @@ async fn prepare_and_play(
         .map(|e| e.title.clone())
         .unwrap_or_default();
     let now = Now {
+        save_target: ctx().state::<SiloState>().save_target(server),
         server: server.to_owned(),
         file_id: choice.file_id.clone(),
         audio: choice.audio_index,
@@ -2060,7 +2062,7 @@ fn book_progress(position: Option<f64>, paused: bool, force: bool) {
         let part = parts[n.watch.versions.iter().position(|v| v.file_id == n.file_id)?];
         let at = position.map_or(part.end, |p| part.start + p.min(part.end - part.start));
         Some((
-            n.server.clone(),
+            n.save_target.clone()?,
             n.watch.content_id.clone(),
             at,
             crate::audiobook::duration(&parts),
@@ -2079,7 +2081,7 @@ fn book_progress(position: Option<f64>, paused: bool, force: bool) {
     });
     if due && total > 0.0 {
         crate::app::save(crate::app::Save::Audio, async move {
-            if let Err(e) = catalog::title_progress(ctx().state::<SiloState>(), server, id, at, total).await {
+            if let Err(e) = catalog::title_progress(server, id, at, total).await {
                 tracing::debug!(code = %e.code, "book position not saved");
             }
         });

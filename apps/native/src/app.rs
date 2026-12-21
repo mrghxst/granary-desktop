@@ -87,7 +87,9 @@ pub fn finish_ui() {
     if crate::party::active() {
         crate::party::leave();
     }
-    if let Some(p) = crate::winstate::current() {
+    if crate::playback::commands::window_state(&ctx().app).is_ok_and(|mode| !mode.mini)
+        && let Some(p) = crate::winstate::current()
+    {
         crate::winstate::save(&p);
     }
     let jobs = SAVES.take();

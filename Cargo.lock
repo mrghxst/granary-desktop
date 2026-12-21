@@ -1813,7 +1813,7 @@ dependencies = [
 
 [[package]]
 name = "granary-display"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1824,7 +1824,7 @@ dependencies = [
 
 [[package]]
 name = "granary-native"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -1860,7 +1860,7 @@ dependencies = [
 
 [[package]]
 name = "granary-player"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "flate2",
  "jpeg-encoder",
@@ -1873,7 +1873,7 @@ dependencies = [
 
 [[package]]
 name = "granary-silo-api"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -5419,6 +5419,7 @@ dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
+ "signal-hook-registry",
  "socket2",
  "tokio-macros",
  "windows-sys 0.61.2",

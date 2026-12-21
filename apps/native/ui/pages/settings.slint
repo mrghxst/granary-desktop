@@ -150,8 +150,6 @@ export global Prefs {
     pure function word-2(key: string) -> string {
         if (key == "seekPreviewsHint") { return @tr("Thumbnails while you hover the seek bar. Sources are tried in the order below; the first one that has previews for the file is used."); }
         if (key == "previewSources") { return @tr("Preview sources"); }
-        if (key == "previewSourceServer") { return @tr("Server previews"); }
-        if (key == "previewSourceServerHint") { return @tr("Preview images the server generated for the file."); }
         if (key == "previewSourceSeekr") { return @tr("Seekr"); }
         if (key == "previewSourceSeekrHint") { return @tr("Ready-made previews from seekr.tv for movies and episodes it knows, with your own API key. Sends the title’s TMDB/IMDb id and runtime to Seekr."); }
         if (key == "previewSourceLocal") { return @tr("Generate locally"); }
@@ -403,6 +401,7 @@ component Row inherits VerticalLayout {
             password: setting.kind == "secret";
             enabled: setting.enabled;
             function commit() {
+                if (setting.kind == "secret" && self.text == "") { return; }
                 if (setting.kind == "number" && !Prefs.valid-number(setting.key, self.text)) {
                     self.text = setting.value;
                 } else {

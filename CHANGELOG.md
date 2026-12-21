@@ -5,6 +5,17 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-21
+
+### Fixed
+
+- Keep new sign-ins intact when older sessions expire. Bind audiobook and reading saves to the original profile and refresh Watch Together availability on profile changes.
+- Save EPUB jumps, retry failed reading updates, and count comic pages only after rendering. Load nearby illustrations on demand and open PDFs directly at the saved page.
+- Show the first Seekr preview without another mouse movement, share sheet downloads and recover expired previews. Settings shows supported sources and preserves the saved key after an invalid replacement.
+- Keep subtitle gaps out of cached coverage and prefer exact refresh rates with audio passthrough. Stop stalled trailer helpers and release disabled preview workers.
+- Preserve normal window size on exit from mini mode, wrap large profile lists and release old search results.
+- Restore saved settings after write failures and keep downloads available when setup cannot launch. Find stable updates even after several pages of prereleases.
+
 ## [3.0.0] - 2026-12-20
 
 Granary 3.0 is a stable release. It's been running well on my PC.

@@ -208,41 +208,45 @@ impl HttpRange {
             s => return Err(io::Error::other(format!("range request answered {s}"))),
         }
         let mut out = Vec::with_capacity(usize::try_from(len.min(64 * 1024 * 1024)).unwrap_or(0));
-        if chunked {
-            loop {
+        let mut limit = if chunked { len } else { length.unwrap_or(len).min(len) };
+        let mut enough = enough;
+        let mut piece = vec![0u8; 64 * 1024];
+        while (out.len() as u64) < limit {
+            let size = if chunked {
                 line.clear();
                 r.read_line(&mut line)?;
-                let size = u64::from_str_radix(line.trim().split(';').next().unwrap_or("0"), 16)
-                    .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "bad chunk size"))?;
-                if size == 0 || out.len() as u64 >= len {
-                    break;
-                }
-                (&mut r).take(size).read_to_end(&mut out)?;
-                line.clear();
-                r.read_line(&mut line)?;
+                u64::from_str_radix(line.trim().split(';').next().unwrap_or("0"), 16)
+                    .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "bad chunk size"))?
+            } else {
+                limit
+            };
+            if size == 0 {
+                break;
             }
-        } else if let Some(enough) = enough {
-            let mut limit = length.unwrap_or(len).min(len);
-            let mut told = false;
-            let mut piece = vec![0u8; 64 * 1024];
-            while (out.len() as u64) < limit {
-                let room = usize::try_from(limit - out.len() as u64)
-                    .unwrap_or(usize::MAX)
-                    .min(piece.len());
+            let mut remaining = size;
+            while remaining > 0 && (out.len() as u64) < limit {
+                let room = remaining.min(limit - out.len() as u64).min(piece.len() as u64) as usize;
                 let n = r.read(&mut piece[..room])?;
                 if n == 0 {
-                    break;
+                    return Ok(out);
                 }
+                remaining -= n as u64;
                 out.extend_from_slice(&piece[..n]);
-                if !told && let Some(needed) = enough(&out) {
-                    told = true;
+                if let Some(needed) = enough.and_then(|f| f(&out)) {
+                    enough = None;
                     limit = limit.min(needed);
                 }
             }
-        } else {
-            (&mut r).take(length.unwrap_or(len).min(len)).read_to_end(&mut out)?;
+            if !chunked || out.len() as u64 >= limit {
+                break;
+            }
+            let mut end = [0; 2];
+            r.read_exact(&mut end)?;
+            if &end != b"\r\n" {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, "bad chunk ending"));
+            }
         }
-        out.truncate(usize::try_from(len).unwrap_or(usize::MAX));
+        out.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
         Ok(out)
     }
 }
@@ -335,6 +339,23 @@ mod tests {
         server.join().unwrap();
     }
 
+    #[test]
+    fn chunked_read_stops_inside_a_chunk() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut request = [0; 1024];
+            let _ = s.read(&mut request).unwrap();
+            s.write_all(
+                b"HTTP/1.1 206 Partial Content\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nab\r\nFFFFFFFF\r\ncdef",
+            )
+            .unwrap();
+        });
+        let mut h = HttpRange::new(&format!("http://{addr}/a"), Duration::from_secs(2)).unwrap();
+        assert_eq!(h.read_at_until(0, 100, &|_| Some(4)).unwrap(), b"abcd");
+        server.join().unwrap();
+    }
     #[test]
     fn a_cancelled_read_fails_at_once() {
         // A server that accepts and never answers.

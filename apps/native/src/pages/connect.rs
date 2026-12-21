@@ -188,8 +188,6 @@ pub fn load_profiles(w: &AppWindow, server: &str, auto: bool) {
                             initial: initial(&x.name).into(),
                             kids: x.is_child,
                             locked: x.has_pin,
-                            avatar: Default::default(),
-                            has_avatar: false,
                         })
                         .collect();
                     c.set_profiles(ModelRc::new(VecModel::from(rows)));

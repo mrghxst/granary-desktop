@@ -19,9 +19,7 @@ struct Live {
     /// Local previews: the source generation and the keyframe time the newest request wants.
     generation: Option<u64>,
     key: Option<f64>,
-    /// Seekr: looked up once per title (None while unknown or when it has nothing).
-    seekr_asked: bool,
-    seekr: Option<Arc<SeekrTrack>>,
+    seekr: Arc<Previews>,
 }
 
 thread_local! {
@@ -30,15 +28,68 @@ thread_local! {
 
 /// Cap on decoded Seekr sprite sheets kept in RAM for the current title.
 const MAX_SHEETS: usize = 8;
-/// Decoded Seekr sheets of the playing title, shared with the decode tasks.
-static SHEETS: Mutex<Vec<(String, Arc<image::RgbaImage>)>> = Mutex::new(Vec::new());
-/// Bumped whenever the active title changes or resets so late fetches never populate stale sheets.
-static SHEET_GEN: AtomicU64 = AtomicU64::new(0);
+static SEQ: AtomicU64 = AtomicU64::new(0);
 
-fn clear_sheets() {
-    SHEET_GEN.fetch_add(1, Ordering::SeqCst);
-    if let Ok(mut s) = SHEETS.lock() {
-        s.clear();
+type Sheet = tokio::sync::OnceCell<Result<image::RgbaImage, crate::seekr::SeekrError>>;
+#[derive(Default)]
+struct Previews {
+    track: tokio::sync::Mutex<Option<Option<Arc<SeekrTrack>>>>,
+    sheets: Mutex<Vec<(String, Arc<Sheet>)>>,
+}
+
+impl Previews {
+    fn sheet(&self, url: &str) -> Arc<Sheet> {
+        let mut sheets = self.sheets.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, cell)) = sheets.iter().find(|(u, _)| u == url) {
+            return cell.clone();
+        }
+        if sheets.len() >= MAX_SHEETS {
+            sheets.remove(0);
+        }
+        let cell = Arc::new(Sheet::new());
+        sheets.push((url.to_owned(), cell.clone()));
+        cell
+    }
+
+    async fn tile(&self, server: &str, item: &str, duration: f64, seconds: f64, seq: u64) -> Option<image::RgbaImage> {
+        for attempt in 0..2 {
+            let track = {
+                let mut active = self.track.lock().await;
+                if active.is_none() {
+                    let t = crate::seekr::preview_seekr(
+                        ctx().state(),
+                        ctx().state(),
+                        ctx().state(),
+                        server.to_owned(),
+                        item.to_owned(),
+                        (duration * 1000.0) as u64,
+                    )
+                    .await
+                    .ok()
+                    .flatten();
+                    *active = Some(t.map(Arc::new));
+                }
+                active.clone().flatten()?
+            };
+            if SEQ.load(Ordering::Relaxed) != seq {
+                return None;
+            }
+            match self.crop(&track, seconds).await {
+                Ok(tile) => return tile,
+                Err(crate::seekr::SeekrError::Unauthorized) => {
+                    let mut active = self.track.lock().await;
+                    if active
+                        .as_ref()
+                        .and_then(Option::as_ref)
+                        .is_some_and(|t| Arc::ptr_eq(t, &track))
+                    {
+                        *active = if attempt == 0 { None } else { Some(None) };
+                    }
+                }
+                Err(_) => return None,
+            }
+        }
+        None
     }
 }
 
@@ -83,35 +134,42 @@ fn seekr_cue(track: &SeekrTrack, seconds: f64) -> Option<&crate::seekr::SeekrCue
 }
 
 /// The Seekr tile for `seconds`, its sheet fetched once per title.
-async fn seekr_tile(track: &SeekrTrack, seconds: f64) -> Option<image::RgbaImage> {
-    let cue = seekr_cue(track, seconds).cloned()?;
-    let epoch = SHEET_GEN.load(Ordering::SeqCst);
-    let cached = SHEETS
-        .lock()
-        .ok()
-        .and_then(|s| s.iter().find(|(u, _)| u == &cue.url).map(|(_, img)| Arc::clone(img)));
-    let sheet = match cached {
-        Some(s) => s,
-        None => {
-            let data = crate::seekr::serve_sheet(&ctx().app, &cue.url).await.ok()?;
-            let img = Arc::new(image::load_from_memory(&data.bytes).ok()?.to_rgba8());
-            if SHEET_GEN.load(Ordering::SeqCst) == epoch
-                && let Ok(mut s) = SHEETS.lock()
-                && !s.iter().any(|(u, _)| u == &cue.url)
-            {
-                if s.len() >= MAX_SHEETS {
-                    s.remove(0);
+impl Previews {
+    async fn crop(
+        &self,
+        track: &SeekrTrack,
+        seconds: f64,
+    ) -> Result<Option<image::RgbaImage>, crate::seekr::SeekrError> {
+        use crate::seekr::SeekrError;
+        let Some(cue) = seekr_cue(track, seconds) else {
+            return Ok(None);
+        };
+        let cell = self.sheet(&cue.url);
+        let result = cell
+            .get_or_init(|| async {
+                let data = ctx().state::<crate::seekr::SeekrState>().sheet(&cue.url).await?;
+                tokio::task::spawn_blocking(move || image::load_from_memory(&data.bytes).map(|img| img.to_rgba8()))
+                    .await
+                    .ok()
+                    .and_then(Result::ok)
+                    .ok_or_else(|| SeekrError::Other("invalid sheet".into()))
+            })
+            .await;
+        let sheet = match result {
+            Ok(img) => img,
+            Err(e) => {
+                if let Ok(mut cache) = self.sheets.lock() {
+                    cache.retain(|(_, s)| !Arc::ptr_eq(s, &cell));
                 }
-                s.push((cue.url.clone(), Arc::clone(&img)));
+                return Err(e.clone());
             }
-            img
-        }
-    };
-    let fits = cue.w > 0
-        && cue.h > 0
-        && cue.x.checked_add(cue.w).is_some_and(|x| x <= sheet.width())
-        && cue.y.checked_add(cue.h).is_some_and(|y| y <= sheet.height());
-    fits.then(|| image::imageops::crop_imm(&*sheet, cue.x, cue.y, cue.w, cue.h).to_image())
+        };
+        let fits = cue.w > 0
+            && cue.h > 0
+            && cue.x.checked_add(cue.w).is_some_and(|x| x <= sheet.width())
+            && cue.y.checked_add(cue.h).is_some_and(|y| y <= sheet.height());
+        Ok(fits.then(|| image::imageops::crop_imm(sheet, cue.x, cue.y, cue.w, cue.h).to_image()))
+    }
 }
 
 /// Media seconds between two pictures for the ambient bands: the glow follows the scene, not every frame.
@@ -173,11 +231,16 @@ pub fn ambient(position: f64, on: bool) {
     let providers = ordered_providers(&ctx().state::<crate::settings::SettingsStore>().current().player);
     let seekr_first = providers.first() == Some(&"seekr");
     let local_on = providers.contains(&"local");
-    let seekr = seekr_first.then(|| LIVE.with(|l| l.borrow().seekr.clone())).flatten();
+    let previews = LIVE.with(|l| l.borrow().seekr.clone());
     let at = spot as f64 * AMBIENT_STEP;
     crate::shim::async_runtime::spawn(async move {
-        let frame = match seekr {
-            Some(t) => seekr_tile(&t, at).await,
+        let track = if seekr_first {
+            previews.track.lock().await.clone().flatten()
+        } else {
+            None
+        };
+        let frame = match track {
+            Some(t) => previews.crop(&t, at).await.ok().flatten(),
             None if local_on => {
                 let reply = crate::playback::preview::player_preview_want(
                     ctx().app.clone(),
@@ -196,7 +259,9 @@ pub fn ambient(position: f64, on: bool) {
             return;
         };
         let _ = slint::invoke_from_event_loop(move || {
-            if AMBIENT.with(std::cell::Cell::get) == Some(spot) {
+            if AMBIENT.with(std::cell::Cell::get) == Some(spot)
+                && LIVE.with(|l| Arc::ptr_eq(&previews, &l.borrow().seekr))
+            {
                 crate::player::with_global(|p| {
                     p.set_ambient_top(slint::Image::from_rgba8(top));
                     p.set_ambient_bottom(slint::Image::from_rgba8(bottom));
@@ -210,7 +275,7 @@ pub fn ambient(position: f64, on: bool) {
 /// Forget the previous title's previews.
 pub fn reset() {
     LIVE.with(|l| *l.borrow_mut() = Live::default());
-    clear_sheets();
+    SEQ.fetch_add(1, Ordering::Relaxed);
     AMBIENT.with(|a| a.set(None));
     crate::player::with_global(|p| {
         p.set_has_preview(false);
@@ -227,87 +292,76 @@ pub fn want(seconds: f64, duration: f64) {
     if providers.is_empty() {
         return;
     }
-    let seekr_on = providers.contains(&"seekr");
-    let local_on = providers.contains(&"local");
-    let local_first = providers.first() == Some(&"local");
     let server = ctx().server();
-    let (seq, seekr, ask_seekr) = LIVE.with(|l| {
-        let mut l = l.borrow_mut();
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed) + 1;
+    let previews = LIVE.with_borrow_mut(|l| {
         if l.item != item {
-            clear_sheets();
             *l = Live {
                 item: item.clone(),
                 ..Live::default()
             };
         }
-        l.seq += 1;
-        let ask = seekr_on && !local_first && !l.seekr_asked && duration >= 1.0;
-        l.seekr_asked |= ask;
-        (l.seq, l.seekr.clone(), ask)
+        l.seq = seq;
+        l.key = None;
+        l.seekr.clone()
     });
-    if ask_seekr {
-        let (server, item) = (server.clone(), item.clone());
-        crate::shim::async_runtime::spawn(async move {
-            let track = crate::seekr::preview_seekr(
-                ctx().state(),
-                ctx().state(),
-                ctx().state(),
-                server,
-                item.clone(),
-                (duration * 1000.0) as u64,
-            )
-            .await;
-            if let Ok(Some(t)) = track {
-                tracing::debug!(cues = t.cues.len(), "seek previews from Seekr");
-                let _ = slint::invoke_from_event_loop(move || {
-                    LIVE.with(|l| {
-                        let mut l = l.borrow_mut();
-                        if l.item == item {
-                            l.seekr = Some(Arc::new(t));
-                        }
-                    });
-                });
+    crate::shim::async_runtime::spawn(async move {
+        for provider in providers {
+            if SEQ.load(Ordering::Relaxed) != seq {
+                return;
             }
-        });
-    }
-    let use_seekr = seekr_on && !local_first;
-    match (use_seekr, seekr) {
-        (true, Some(track)) => {
-            crate::shim::async_runtime::spawn(async move {
-                if let Some(tile) = seekr_tile(&track, seconds).await {
+            if provider == "seekr" {
+                if duration >= 1.0
+                    && let Some(tile) = previews.tile(&server, &item, duration, seconds, seq).await
+                {
                     show(seq, pixels(&tile));
+                    return;
                 }
+                continue;
+            }
+            let Ok(Some(r)) = crate::playback::preview::player_preview_want(
+                ctx().app.clone(),
+                ctx().state(),
+                ctx().state(),
+                seconds,
+                Some(seq),
+            )
+            .await
+            else {
+                continue;
+            };
+            let (generation, key) = (r.generation, r.key);
+            let _ = slint::invoke_from_event_loop(move || {
+                LIVE.with_borrow_mut(|l| {
+                    if l.seq == seq {
+                        l.generation = Some(generation);
+                        l.key = key;
+                    }
+                })
             });
-        }
-        _ if local_on => {
-            crate::shim::async_runtime::spawn(async move {
-                let reply = crate::playback::preview::player_preview_want(
-                    ctx().app.clone(),
-                    ctx().state(),
-                    ctx().state(),
-                    seconds,
-                    Some(seq),
-                )
-                .await;
-                let Ok(Some(r)) = reply else { return };
-                let (generation, key) = (r.generation, r.key);
-                let url = r.url.or(r.near.map(|n| n.url));
-                let _ = slint::invoke_from_event_loop(move || {
-                    LIVE.with(|l| {
-                        let mut l = l.borrow_mut();
-                        if l.seq == seq {
-                            l.generation = Some(generation);
-                            l.key = key;
-                        }
-                    });
-                });
-                if let Some(px) = url.as_deref().and_then(decode_data_url) {
-                    show(seq, px);
+            if let Some(px) = r.url.or(r.near.map(|n| n.url)).as_deref().and_then(decode_data_url) {
+                show(seq, px);
+                return;
+            }
+            // Opening has no key yet, so a pushed frame cannot be matched to this hover.
+            for _ in 0..100 {
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                if SEQ.load(Ordering::Relaxed) != seq {
+                    return;
                 }
-            });
+                if let Some(frame) = ctx()
+                    .state::<crate::playback::preview::PreviewState>()
+                    .pending_frame(generation, seconds)
+                {
+                    if let Some(px) = frame.and_then(|f| decode_data_url(&f)) {
+                        show(seq, px);
+                        return;
+                    }
+                    break;
+                }
+            }
         }
-        _ => {}
-    }
+    });
 }
 
 /// A local frame finished decoding (`player://preview`): shown when it is the one the pointer waits for.
@@ -369,6 +423,16 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn sheets_are_shared_only_within_one_title() {
+        let title = Previews::default();
+        let first = title.sheet("url");
+        for _ in 0..10 {
+            assert!(Arc::ptr_eq(&first, &title.sheet("url")));
+        }
+        assert!(!Arc::ptr_eq(&first, &Previews::default().sheet("url")));
     }
 
     #[test]

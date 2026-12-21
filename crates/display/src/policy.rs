@@ -218,6 +218,7 @@ pub fn refresh_plan(
         };
     }
     let r = current.hz();
+    let tolerance = if content.passthrough { EXACT } else { FITS };
     match strategy {
         RefreshStrategy::MatchContent => {
             // Lowest refresh that is an exact multiple (k = 1 first: 23.976/24/25/29.97/50/59.94).
@@ -237,11 +238,11 @@ pub fn refresh_plan(
                     max_factor: max_factor(m.hz(), fps),
                     reason: RefreshReason::MatchContent,
                 },
-                None if integral(r / fps, FITS) => keep(RefreshReason::AlreadyFits, fps),
+                None if integral(r / fps, tolerance) => keep(RefreshReason::AlreadyFits, fps),
                 None => keep(RefreshReason::NoExactMode, fps),
             }
         }
-        _ if integral(r / fps, FITS) => keep(RefreshReason::AlreadyFits, fps),
+        _ if integral(r / fps, tolerance) => keep(RefreshReason::AlreadyFits, fps),
         RefreshStrategy::Never => keep(RefreshReason::NeverSwitch, fps),
         RefreshStrategy::Auto => {
             let best = modes
@@ -250,7 +251,7 @@ pub fn refresh_plan(
                 // At 60 Hz a 23.976 fps film alternates two and three refreshes per frame. If the
                 // panel offers 120 but not 119.88 Hz, resample the 0.1% difference for even cadence.
                 // Prefer exact modes and never rely on audio resampling for passthrough.
-                .filter(|m| integral(m.hz() / fps, if content.passthrough { EXACT } else { FITS }) && m.hz() >= 0.9 * r)
+                .filter(|m| integral(m.hz() / fps, tolerance) && m.hz() >= 0.9 * r)
                 .min_by(|a, b| {
                     integral(b.hz() / fps, EXACT)
                         .cmp(&integral(a.hz() / fps, EXACT))
@@ -556,6 +557,17 @@ mod tests {
             (p.switch_to, p.reason, p.max_factor),
             (None, RefreshReason::UnknownFps, 10)
         );
+    }
+
+    #[test]
+    fn passthrough_prefers_exact_ntsc_over_120hz() {
+        let exact = Rational::new(120000, 1001);
+        let current = Rational::new(120, 1);
+        let mut c = content(24000.0 / 1001.0);
+        let plan = |c: &Content| refresh_plan(current, &[current, exact], c, RefreshStrategy::Auto, false);
+        assert_eq!(plan(&c).switch_to, None);
+        c.passthrough = true;
+        assert_eq!(plan(&c).switch_to, Some(exact));
     }
 
     #[test]

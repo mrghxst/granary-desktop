@@ -285,7 +285,13 @@ fn display_output(app: &crate::shim::App) -> super::output::Output {
             .and_then(|w| w.hwnd().ok())
             .map_or(0, |h| h.0 as isize);
         super::output::Output::new(
-            Some(Arc::new(WindowsDisplayController)),
+            if crate::mock_mode()
+                || (cfg!(debug_assertions) && std::env::var_os("GRANARY_DEV_SECOND_INSTANCE").is_some())
+            {
+                None
+            } else {
+                Some(Arc::new(WindowsDisplayController))
+            },
             marker,
             Timing::default(),
             Box::new(move || gdi_name_for_window(main)),
@@ -525,7 +531,7 @@ pub async fn player_stats(
     Ok(stats)
 }
 
-fn window_state(app: &AppHandle) -> CmdResult<WindowState> {
+pub(crate) fn window_state(app: &AppHandle) -> CmdResult<WindowState> {
     let w = app
         .get_webview_window("main")
         .ok_or_else(|| CommandError::internal("main window missing".into()))?;

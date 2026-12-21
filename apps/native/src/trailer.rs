@@ -595,31 +595,30 @@ fn parse_innertube(bytes: &[u8], ua: &str) -> Result<TrailerStream, String> {
     Err("no direct trailer stream found".into())
 }
 
-async fn resolve_ytdlp(key: &str) -> Result<TrailerStream, String> {
-    let url = format!("https://www.youtube.com/watch?v={key}");
-    let output = tokio::task::spawn_blocking(move || {
-        let mut cmd = std::process::Command::new("yt-dlp");
-        cmd.args([
-            "-g",
-            "--no-playlist",
-            "--no-warnings",
-            "-f",
-            "bestvideo+bestaudio/best",
-            &url,
-        ]);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            cmd.creation_flags(CREATE_NO_WINDOW);
-        }
-        cmd.output()
-    });
-    let output = tokio::time::timeout(REQUEST_TIMEOUT, output)
+async fn helper_output(mut cmd: tokio::process::Command, timeout: Duration) -> Result<std::process::Output, String> {
+    tokio::time::timeout(timeout, cmd.kill_on_drop(true).output())
         .await
         .map_err(|_| "yt-dlp timed out".to_owned())?
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())
+}
+
+async fn resolve_ytdlp(key: &str) -> Result<TrailerStream, String> {
+    let url = format!("https://www.youtube.com/watch?v={key}");
+    let mut cmd = tokio::process::Command::new("yt-dlp");
+    cmd.args([
+        "-g",
+        "--no-playlist",
+        "--no-warnings",
+        "-f",
+        "bestvideo+bestaudio/best",
+        &url,
+    ]);
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let output = helper_output(cmd, REQUEST_TIMEOUT).await?;
     if !output.status.success() {
         return Err("yt-dlp failed".into());
     }
@@ -653,6 +652,27 @@ async fn resolve_ytdlp(key: &str) -> Result<TrailerStream, String> {
 #[allow(clippy::unwrap_used)] // test code
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn delayed_helper_times_out() {
+        #[cfg(windows)]
+        let cmd = {
+            let mut cmd = tokio::process::Command::new("powershell.exe");
+            cmd.args(["-NoProfile", "-Command", "Start-Sleep -Seconds 5"])
+                .creation_flags(0x0800_0000);
+            cmd
+        };
+        #[cfg(not(windows))]
+        let cmd = {
+            let mut cmd = tokio::process::Command::new("sleep");
+            cmd.arg("5");
+            cmd
+        };
+        assert_eq!(
+            helper_output(cmd, Duration::from_millis(100)).await.unwrap_err(),
+            "yt-dlp timed out"
+        );
+    }
 
     #[tokio::test]
     async fn trailer_seek_retries_bad_ranges_and_reuses_complete_blocks() {

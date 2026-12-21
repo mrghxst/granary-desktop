@@ -354,18 +354,22 @@ impl ArtCache {
 
     pub fn get(&self, dir: &Path, key: &str) -> Option<Cached> {
         let name = file_name(key);
-        let mut idx = self.index(dir);
+        let idx = self.index(dir);
         let indexed_stored = idx.entries.get(&name)?.stored;
         let path = idx.dir.join(&name);
+        drop(idx);
         let Some((content_type, bytes, header_stored)) = fs::read(&path).ok().and_then(|d| decode(key, &d)) else {
-            idx.remove(&name);
+            let mut idx = self.index(dir);
+            if idx.entries.get(&name).is_some_and(|e| e.stored == indexed_stored) {
+                idx.remove(&name);
+            }
             return None;
         };
         let stored = header_stored.unwrap_or(indexed_stored);
         let now = SystemTime::now();
         // Keep precise in-memory recency but avoid reopening every cached poster
         // for writing on each page visit. Disk timestamps only matter after restart.
-        let touch = idx.entries.get_mut(&name).is_some_and(|e| {
+        let touch = self.index(dir).entries.get_mut(&name).is_some_and(|e| {
             let elapsed = now.duration_since(e.used).unwrap_or_default();
             e.used = now;
             elapsed >= Duration::from_secs(3600)

@@ -19,6 +19,7 @@ fn icon(kind: &str) -> slint::Image {
 pub fn enter(server: &str) {
     ctx().set_server(server);
     crate::cards::forget_items();
+    crate::party::profile_changed();
     super::home::forget_cache();
     super::library::forget_tabs();
     super::browse::forget_kept();

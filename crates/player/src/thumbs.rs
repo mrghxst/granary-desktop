@@ -431,8 +431,17 @@ impl StripPool {
         }
     }
 
+    fn disable(&self) {
+        self.off.store(true, Ordering::Relaxed);
+        if let Ok(mut jobs) = self.jobs.lock() {
+            *jobs = None;
+        }
+    }
     fn sender(&self) -> Option<Sender<StripJob>> {
         let mut jobs = self.jobs.lock().ok()?;
+        if self.off.load(Ordering::Relaxed) {
+            return None;
+        }
         if jobs.is_none() {
             let (tx, rx) = channel::<StripJob>();
             let rx = Arc::new(Mutex::new(rx));
@@ -485,7 +494,7 @@ impl StripPool {
                 error,
                 "seek previews: slices did not decode on their own; decoding keyframes whole"
             );
-            self.off.store(true, Ordering::Relaxed);
+            self.disable();
             return None;
         }
         parts.into_iter().collect()
@@ -687,7 +696,7 @@ impl Thumbnailer {
                 pool.checked.store(true, Ordering::Relaxed);
             } else {
                 tracing::warn!("seek previews: slices decoded on their own do not match; decoding keyframes whole");
-                pool.off.store(true, Ordering::Relaxed);
+                pool.disable();
             }
         }
         encode_jpeg(&whole)
@@ -744,6 +753,18 @@ mod tests {
         assert!(range_source("http://127.0.0.1:9/r/x/a.mkv", t).is_some());
     }
 
+    #[test]
+    fn disabled_pool_drops_sender() {
+        let pool = StripPool::new();
+        let (tx, rx) = channel();
+        *pool.jobs.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
+        pool.disable();
+        assert!(pool.sender().is_none());
+        assert!(matches!(
+            rx.try_recv(),
+            Err(std::sync::mpsc::TryRecvError::Disconnected)
+        ));
+    }
     #[test]
     fn jpeg_from_padded_rows() {
         // 2x2 grey, rows padded to 16 bytes as mpv does for alignment.

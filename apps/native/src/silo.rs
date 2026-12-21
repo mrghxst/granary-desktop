@@ -146,7 +146,14 @@ fn untested(digest: &str) -> bool {
     !granary_silo_api::TESTED_CONTRACT_DIGESTS.contains(&digest)
 }
 
+#[derive(Clone)]
+pub struct SaveTarget {
+    pub session: Arc<Session>,
+    pub profile: String,
+}
+
 pub struct SiloState {
+    selected: std::sync::RwLock<Option<(String, std::sync::Weak<Session>)>>,
     api: Arc<dyn SiloApi>,
     store: Arc<dyn CredentialStore>,
     registry_path: PathBuf,
@@ -162,8 +169,22 @@ impl SiloState {
             store,
             registry_path,
             registry: Mutex::new(registry),
+            selected: Default::default(),
             sessions: Mutex::new(HashMap::new()),
         }
+    }
+
+    pub fn save_target(&self, server: &str) -> Option<SaveTarget> {
+        let selected = self.selected.read().ok()?;
+        let (id, weak) = selected.as_ref()?;
+        if server != id {
+            return None;
+        }
+        let session = weak.upgrade()?;
+        Some(SaveTarget {
+            profile: session.profile()?.id,
+            session,
+        })
     }
 
     /// The credential store (Windows Credential Manager in release builds), for app-level secrets such as the
@@ -342,7 +363,7 @@ impl SiloState {
             self.store
                 .delete(&granary_silo_api::credentials::account_key(server_id, &acc.user_id))?;
         }
-        self.forget_account(server_id).await
+        self.forget_account(server_id, None).await
     }
 
     /// The live session for a server, resuming it from the credential store after a restart.
@@ -353,15 +374,29 @@ impl SiloState {
         }
         let record = Self::record(&*self.registry.lock().await, server_id)?;
         let account = record.account.ok_or(ApiError::NotSignedIn)?;
-        let session = Session::resume(self.api.clone(), self.store.clone(), &record.origin, server_id, account)?
-            .ok_or(ApiError::NotSignedIn)?;
+        let Some(session) = Session::resume(self.api.clone(), self.store.clone(), &record.origin, server_id, account)?
+        else {
+            let mut reg = self.registry.lock().await;
+            if let Some(record) = reg.get_mut(server_id) {
+                record.account = None;
+                record.last_profile_id = None;
+            }
+            reg.save(&self.registry_path)?;
+            return Err(ApiError::NotSignedIn);
+        };
         let session = Arc::new(session);
         sessions.insert(server_id.to_owned(), session.clone());
         Ok(session)
     }
 
-    async fn forget_account(&self, server_id: &str) -> CmdResult<()> {
-        self.sessions.lock().await.remove(server_id);
+    async fn forget_account(&self, server_id: &str, expected: Option<&Arc<Session>>) -> CmdResult<()> {
+        let mut sessions = self.sessions.lock().await;
+        if let Some(old) = expected
+            && !sessions.get(server_id).is_some_and(|s| Arc::ptr_eq(s, old))
+        {
+            return Err(CommandError::plain("session_changed", "Session changed".into()));
+        }
+        sessions.remove(server_id);
         self.update_registry(|reg| {
             if let Some(r) = reg.get_mut(server_id) {
                 r.account = None;
@@ -372,11 +407,11 @@ impl SiloState {
     }
 
     /// Map session-level outcomes: a revoked or missing credential clears the account so the UI shows sign-in.
-    async fn settle<T>(&self, server_id: &str, r: Result<T, ApiError>) -> CmdResult<T> {
+    async fn settle<T>(&self, server_id: &str, source: &Arc<Session>, r: Result<T, ApiError>) -> CmdResult<T> {
         match r {
             Err(e @ (ApiError::SignedOut | ApiError::NotSignedIn)) => {
                 tracing::warn!(server_id, code = e.code(), "session ended");
-                self.forget_account(server_id).await?;
+                self.forget_account(server_id, Some(source)).await?;
                 Err(e.into())
             }
             other => other.map_err(Into::into),
@@ -384,11 +419,9 @@ impl SiloState {
     }
 
     pub async fn profiles(&self, server_id: &str) -> CmdResult<Vec<ProfileView>> {
-        let r = match self.session(server_id).await {
-            Ok(s) => s.profiles().await,
-            Err(e) => Err(e),
-        };
-        let profiles = self.settle(server_id, r).await?;
+        let profiles = self
+            .with_session(server_id, |s| async move { s.profiles().await })
+            .await?;
         Ok(profiles
             .into_iter()
             .map(|p| ProfileView {
@@ -401,11 +434,12 @@ impl SiloState {
     }
 
     pub async fn select_profile(&self, server_id: &str, profile_id: &str, pin: Option<Secret>) -> CmdResult<()> {
-        let r = match self.session(server_id).await {
-            Ok(s) => s.select_profile(profile_id, pin.as_ref()).await,
-            Err(e) => Err(e),
-        };
-        self.settle(server_id, r).await?;
+        let s = self.session(server_id).await?;
+        self.settle(server_id, &s, s.select_profile(profile_id, pin.as_ref()).await)
+            .await?;
+        if let Ok(mut selected) = self.selected.write() {
+            *selected = Some((server_id.to_owned(), Arc::downgrade(&s)));
+        }
         self.update_registry(|reg| {
             if let Some(r) = reg.get_mut(server_id) {
                 r.last_profile_id = Some(profile_id.to_owned());
@@ -425,11 +459,8 @@ impl SiloState {
         F: FnOnce(Arc<Session>) -> Fut,
         Fut: Future<Output = Result<T, ApiError>>,
     {
-        let r = match self.session(server_id).await {
-            Ok(s) => f(s).await,
-            Err(e) => Err(e),
-        };
-        self.settle(server_id, r).await
+        let s = self.session(server_id).await?;
+        self.settle(server_id, &s, f(s.clone()).await).await
     }
 
     /// Fetch an artwork reference for a saved server. No credential is attached (presigned links), and the reference
@@ -441,11 +472,9 @@ impl SiloState {
     }
 
     pub async fn libraries(&self, server_id: &str) -> CmdResult<Vec<LibraryView>> {
-        let r = match self.session(server_id).await {
-            Ok(s) => s.libraries().await,
-            Err(e) => Err(e),
-        };
-        let mut libs = self.settle(server_id, r).await?;
+        let mut libs = self
+            .with_session(server_id, |s| async move { s.libraries().await })
+            .await?;
         libs.sort_by_key(|l| l.sort_order);
         Ok(libs
             .into_iter()
@@ -653,6 +682,50 @@ mod tests {
         let restarted = SiloState::new(api.clone(), store.clone(), path.clone());
         assert_eq!(restarted.profiles(&id).await?.len(), 2);
         let _ = std::fs::remove_dir_all(path.parent().unwrap_or(&path));
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn replaced_session_cannot_clear_login_or_save_as_another_profile() -> Result<(), CommandError> {
+        let (api, store, s, path) = state();
+        let id = s.add("https://mock.example").await?.server_id;
+        s.login(&id, "alice", Secret::new("pw")).await?;
+        let s = SiloState::new(api.clone(), store.clone(), path.clone());
+        let old = s.session(&id).await?;
+        api.revoke_all_sessions();
+        s.login(&id, "alice", Secret::new("pw")).await?;
+        assert_eq!(
+            s.settle::<()>(&id, &old, Err(ApiError::SignedOut))
+                .await
+                .unwrap_err()
+                .code,
+            "session_changed"
+        );
+        let s = SiloState::new(api, store, path.clone());
+        assert_eq!(s.profiles(&id).await?.len(), 2);
+        s.select_profile(&id, "1", None).await?;
+        let save = s.save_target(&id).unwrap();
+        s.select_profile(&id, "2", Some(Secret::new("1234"))).await?;
+        assert!(matches!(
+            save.session.sync_title_progress(&save.profile, "m1", 1, 2).await,
+            Err(ApiError::ProfileRequired)
+        ));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap_or(&path));
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn blank_or_invalid_seekr_replacement_keeps_the_stored_key() -> Result<(), CommandError> {
+        use crate::seekr::{KEY_NAME, SeekrState, seekr_key_set, seekr_key_status};
+        let (_, store, s, _) = state();
+        let seekr = SeekrState::default();
+        store.set(KEY_NAME, &Secret::new("fixture"))?;
+        for key in ["   ", "invalid value"] {
+            assert!(!seekr_key_set(State(&s), State(&seekr), Some(key.into())).await?);
+            assert!(seekr_key_status(State(&s)).await?);
+        }
+        seekr_key_set(State(&s), State(&seekr), None).await?;
+        assert!(!seekr_key_status(State(&s)).await?);
         Ok(())
     }
 

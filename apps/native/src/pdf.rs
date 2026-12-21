@@ -8,11 +8,13 @@ type Reply = tokio::sync::oneshot::Sender<Result<Rendered, String>>;
 pub struct Rendered {
     pub png: Vec<u8>,
     pub pages: u32,
+    pub page: u32,
 }
 
 struct Job {
     bytes: Arc<Vec<u8>>,
-    page: u32,
+    page: Option<u32>,
+    start: f64,
     width: u32,
     reply: Reply,
 }
@@ -45,7 +47,7 @@ fn worker() -> &'static Mutex<Sender<Job>> {
                     open = imp::load(&job.bytes).ok().map(|d| (job.bytes.clone(), d));
                 }
                 let result = match &open {
-                    Some((_, doc)) => imp::render(doc, job.page, job.width),
+                    Some((_, doc)) => imp::render(doc, job.page, job.start, job.width),
                     None => Err("the PDF could not be opened".into()),
                 };
                 let _ = job.reply.send(result);
@@ -59,11 +61,12 @@ fn worker() -> &'static Mutex<Sender<Job>> {
 }
 
 /// Render page `page` (0-based) of a PDF at `width` pixels; also says how many pages it has.
-pub async fn render(bytes: Arc<Vec<u8>>, page: u32, width: u32) -> Result<Rendered, String> {
+pub async fn render(bytes: Arc<Vec<u8>>, page: Option<u32>, start: f64, width: u32) -> Result<Rendered, String> {
     let (reply, rx) = tokio::sync::oneshot::channel();
     let job = Job {
         bytes,
         page,
+        start,
         width: width.clamp(200, 4000),
         reply,
     };
@@ -97,9 +100,12 @@ mod imp {
         PdfDocument::LoadFromStreamAsync(&mem).map_err(err)?.join().map_err(err)
     }
 
-    pub fn render(doc: &Doc, page: u32, width: u32) -> Result<Rendered, String> {
+    pub fn render(doc: &Doc, page: Option<u32>, start: f64, width: u32) -> Result<Rendered, String> {
         let pages = doc.PageCount().map_err(err)?;
-        let p = doc.GetPage(page.min(pages.saturating_sub(1))).map_err(err)?;
+        let page = page
+            .unwrap_or_else(|| crate::reader::page_for(start, pages as usize) as u32)
+            .min(pages.saturating_sub(1));
+        let p = doc.GetPage(page).map_err(err)?;
         let opts = PdfPageRenderOptions::new().map_err(err)?;
         opts.SetDestinationWidth(width).map_err(err)?;
         let out = InMemoryRandomAccessStream::new().map_err(err)?;
@@ -113,7 +119,7 @@ mod imp {
         r.LoadAsync(size).map_err(err)?.join().map_err(err)?;
         let mut png = vec![0u8; size as usize];
         r.ReadBytes(&mut png).map_err(err)?;
-        Ok(Rendered { png, pages })
+        Ok(Rendered { png, pages, page })
     }
 }
 
@@ -124,7 +130,7 @@ mod imp {
     pub fn load(_: &[u8]) -> Result<Doc, String> {
         Err("PDF needs Windows".into())
     }
-    pub fn render(_: &Doc, _: u32, _: u32) -> Result<Rendered, String> {
+    pub fn render(_: &Doc, _: Option<u32>, _: f64, _: u32) -> Result<Rendered, String> {
         Err("PDF needs Windows".into())
     }
 }

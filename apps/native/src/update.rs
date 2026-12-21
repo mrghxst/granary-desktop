@@ -293,8 +293,9 @@ pub async fn update_install(app: AppHandle, state: crate::shim::State<'_, Update
     tracing::info!(%version, "installing update");
     // `install` exits the process once the installer has started; it only returns on failure.
     let quit = app.clone();
+    let app_for_retry = app.clone();
     let result = crate::shim::async_runtime::spawn_blocking(move || {
-        update.install(&bytes, move || {
+        let result = update.install(&bytes, move || {
             let (tx, rx) = std::sync::mpsc::channel();
             crate::app::on_ui(move |_| {
                 crate::app::finish_ui();
@@ -307,7 +308,14 @@ pub async fn update_install(app: AppHandle, state: crate::shim::State<'_, Update
             }
             tracing::info!("Granary closing for the update");
             crate::logging::flush();
-        })
+        });
+        if result.is_err()
+            && let Some(state) = app_for_retry.try_state::<UpdateState>()
+            && let Ok(mut slot) = state.ready.lock()
+        {
+            slot.get_or_insert((channel, update, bytes));
+        }
+        result
     })
     .await
     .map_err(|e| e.to_string())
@@ -317,11 +325,17 @@ pub async fn update_install(app: AppHandle, state: crate::shim::State<'_, Update
         Err(m) => m,
     };
     tracing::error!(error = %message, "update could not be installed");
+    let ready = state.ready.lock().ok().and_then(|slot| {
+        slot.as_ref().map(|(_, u, _)| UpdateStatus::Ready {
+            version: u.version.clone(),
+            notes: u.body.clone(),
+        })
+    });
     set(
         &app,
-        UpdateStatus::Failed {
+        ready.unwrap_or_else(|| UpdateStatus::Failed {
             message: message.clone(),
-        },
+        }),
     );
     Err(CommandError::internal(message))
 }
@@ -496,13 +510,22 @@ mod feed {
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let exe = dir.join(format!("Granary_{}_x64-setup.exe", self.version));
             std::fs::write(&exe, bytes).map_err(|e| e.to_string())?;
-            // NSIS: /P passive (progress only), /R reopen Granary afterwards (installer.nsi).
-            before_exit();
-            std::process::Command::new(&exe)
-                .args(["/P", "/UPDATE", "/R"])
-                .spawn()
-                .map_err(|e| e.to_string())?;
+            if let Err(e) = Self::launch(&exe, before_exit) {
+                let _ = std::fs::remove_file(&exe);
+                let _ = std::fs::remove_dir(&dir);
+                return Err(e.to_string());
+            }
             std::process::exit(0);
+        }
+
+        pub(super) fn launch(exe: &std::path::Path, before_exit: impl FnOnce()) -> std::io::Result<()> {
+            // NSIS: /P passive (progress only), /R reopen Granary afterwards (installer.nsi).
+            std::process::Command::new(exe)
+                .args(["/P", "/UPDATE", "/R"])
+                .arg(format!("/WAITPID={}", std::process::id()))
+                .spawn()?;
+            before_exit();
+            Ok(())
         }
     }
 }
@@ -512,6 +535,15 @@ mod feed {
 mod tests {
     use super::*;
 
+    #[test]
+    fn refused_installer_keeps_the_app_running() {
+        let missing = std::env::temp_dir()
+            .join(uuid::Uuid::new_v4().to_string())
+            .join("missing.exe");
+        let mut shutdown = false;
+        assert!(Update::launch(&missing, || shutdown = true).is_err());
+        assert!(!shutdown);
+    }
     #[test]
     fn status_serialises_for_the_ui() {
         let v = serde_json::to_value(UpdateStatus::Downloading {

@@ -486,8 +486,7 @@ pub async fn home_rows_save(
 
 /// Save the position of a whole title, an audiobook across its parts (`syncProgress`).
 pub async fn title_progress(
-    state: State<'_, SiloState>,
-    server_id: String,
+    target: crate::silo::SaveTarget,
     content_id: String,
     position_seconds: f64,
     duration_seconds: f64,
@@ -502,11 +501,10 @@ pub async fn title_progress(
     }
     let position_ms = (position_seconds.min(duration_seconds) * 1000.0).round() as i64;
     let duration_ms = (duration_seconds * 1000.0).round() as i64;
-    state
-        .with_session(&server_id, |s| async move {
-            s.sync_title_progress(&content_id, position_ms, duration_ms).await
-        })
-        .await
+    Ok(target
+        .session
+        .sync_title_progress(&target.profile, &content_id, position_ms, duration_ms)
+        .await?)
 }
 
 /// The stored intro, recap, credits and preview segments of a movie or episode (`getItemMarkers`).
@@ -961,10 +959,6 @@ pub async fn serve_image<R: Runtime>(app: &AppHandle<R>, uri: &str) -> Response<
     let Some((server_id, reference)) = parse_image_uri(uri) else {
         return image_response(Err(CommandError::invalid("artwork URI".into())));
     };
-    // Seekr tile sheets: fetched by the host (https://*.seekr.tv only), kept in memory, never in the artwork cache.
-    if server_id == crate::seekr::SHEET_SERVER {
-        return image_response(crate::seekr::serve_sheet(app, &reference).await);
-    }
     let key = crate::artcache::cache_key(&server_id, &reference);
     if image_flag(uri) || crate::artcache::is_preview_sheet(&reference) {
         let sheets = app.state::<PreviewSheets>();

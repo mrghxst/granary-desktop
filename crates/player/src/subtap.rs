@@ -522,6 +522,9 @@ impl TapReader {
     }
 
     fn scan(&mut self, b: &[u8]) -> Option<usize> {
+        if let Some(span) = self.span.take() {
+            self.tap.add_span(span);
+        }
         let id = CLUSTER.to_be_bytes();
         let mut from = 0;
         while let Some(k) = b[from..].windows(4).position(|w| w == id) {
@@ -689,6 +692,9 @@ impl TapReader {
     }
 
     fn note(&mut self, ms: i64) {
+        if self.text.is_empty() {
+            return;
+        }
         let span = self.span.get_or_insert((ms, ms));
         span.0 = span.0.min(ms);
         span.1 = span.1.max(ms);
@@ -866,6 +872,22 @@ mod tests {
                 .count(),
             2
         );
+    }
+
+    #[test]
+    fn coverage_excludes_unknown_tracks_and_scan_gaps() {
+        let (file, second) = sample();
+        let tap = SubTap::new();
+        feed(&tap, &file[second..], 512);
+        assert!(tap.lock().spans.is_empty());
+        let mut reader = tap.reader();
+        reader.feed(&file[..second]);
+        reader.feed(&[0; 32]);
+        reader.feed(&file[second..]);
+        drop(reader);
+        assert!(tap.coverage(3, 600).is_some());
+        assert!(tap.coverage(3, 5000).is_none());
+        assert!(tap.coverage(3, 10100).is_some());
     }
 
     #[test]

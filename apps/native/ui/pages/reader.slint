@@ -45,6 +45,9 @@ export global Reader {
     // Scroll the chapter to this share of it when `scroll-token` changes.
     in property <float> scroll-to;
     in property <int> scroll-token;
+    in property <int> anchor-block: -1;
+    in property <int> picture-token;
+    callback picture(int, bool, int);
     // PDF and comics: the page on screen.
     in property <image> page;
     in property <int> page-index;
@@ -192,7 +195,15 @@ component EpubView inherits Rectangle {
             width: root.column;
             padding-top: 48px;
             padding-bottom: 32px;
-            for b in Reader.blocks: TextBlock {
+            for b[i] in Reader.blocks: TextBlock {
+                property <bool> near: b.kind == "img" && self.y + flick.content-y < 2 * flick.height && self.y + self.height + flick.content-y > -flick.height;
+                property <int> request: self.near ? Reader.picture-token : -1;
+                init => { if (self.near) { Reader.picture(i, true, Reader.picture-token); } }
+                changed request => { if (b.kind == "img") { Reader.picture(i, self.near, Reader.picture-token); } }
+                property <float> anchor: Reader.anchor-block == i ? clamp(self.y / max(1px, flick.content-height - flick.height), 0, 1) : -1;
+                property <int> jump: Reader.anchor-block == i ? Reader.scroll-token : -1;
+                changed jump => { if (self.jump >= 0) { root.locate(self.anchor); } }
+                changed anchor => { if (self.anchor >= 0 && root.restore) { root.locate(self.anchor); } }
                 block: b;
                 em: root.em;
             }
@@ -232,7 +243,13 @@ component EpubView inherits Rectangle {
     }
     property <int> token: Reader.scroll-token;
     property <bool> restore: true;
+    function locate(share: float) {
+        root.restore = true;
+        flick.content-y = -max(0px, flick.content-height - flick.height) * share;
+        Reader.scrolled(share);
+    }
     function place() {
+        if (Reader.anchor-block >= 0) { return; }
         flick.content-y = -max(0px, flick.content-height - flick.height) * Reader.scroll-to;
     }
     init => { root.place(); }

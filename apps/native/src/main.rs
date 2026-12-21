@@ -74,6 +74,9 @@ pub(crate) fn mock_mode() -> bool {
 /// the process dies. Only with `panic = "abort"` (release builds), where every panic ends the process.
 #[cfg(windows)]
 fn restore_displays_now() {
+    if mock_mode() || (cfg!(debug_assertions) && std::env::var_os("GRANARY_DEV_SECOND_INSTANCE").is_some()) {
+        return;
+    }
     use granary_display::marker::{self, RestoreMarker};
     use granary_display::win::WindowsDisplayController;
     let path = paths::local_dir().join(marker::FILE_NAME);
@@ -145,7 +148,7 @@ fn main() {
     tracing::info!(%version, "Granary starting");
     // A mock-mode dev build may run beside the installed app, whose marker is not ours to repair.
     #[cfg(windows)]
-    if !mock_mode() {
+    if !mock_mode() && !second {
         repair_displays();
     }
 
