@@ -1,20 +1,16 @@
 # Granary architecture
 
-Granary is a Windows 11 x64 desktop client for the self-hosted Silo media server. It has two halves:
+Granary is a Windows 11 x64 desktop client for the self-hosted Silo media server. The desktop app uses Rust and Slint. [Native desktop](#native-desktop) describes the current application. The Next.js documentation site builds independently.
 
-- a **Tauri 2 Rust host**, which owns everything that touches the network, the display or the player;
-- a **React/TypeScript UI** in WebView2, which only renders and sends typed commands.
+## Decision records
 
-Playback goes through **libmpv**, rendered into a window that the app owns. While playing, the WebView becomes a
-transparent overlay that draws the controls.
-
-The decision records are the source of truth. This page is a map of them:
+[ADR 0017](adr/0017-native-slint-ui.md) replaces the original React and WebView2 interface. Earlier decisions record the design at the time.
 
 | ADR | Decision |
 | --- | --- |
-| [0001](adr/0001-ui-strategy.md) | Own React UI on Silo's design tokens (midnight-cinema, Plus Jakarta Sans, Tailwind 4; Radix was planned but the 0.1 menus are own components) |
+| [0001](adr/0001-ui-strategy.md) | Historical React UI on Silo's design tokens (midnight-cinema, Plus Jakarta Sans, Tailwind 4; Radix was planned but the 0.1 menus are own components) |
 | [0002](adr/0002-player-integration.md) | In-process libmpv via `libmpv2-sys`, own safe layer, option layering |
-| [0003](adr/0003-window-overlay-architecture.md) | Video child window under a transparent WebView2 in one main window |
+| [0003](adr/0003-window-overlay-architecture.md) | Historical video child window under a transparent WebView2 in one main window |
 | [0004](adr/0004-http-auth-token-storage.md) | Rust-side HTTP/WebSocket, tokens in Windows Credential Manager, credential scoping |
 | [0005](adr/0005-packaging-licensing-updates.md) | Pinned libmpv, AGPL, NSIS per-user installer |
 | [0006](adr/0006-display-refresh-hdr-restore-policy.md) | HDR/refresh policy per monitor, restore marker |
@@ -45,7 +41,7 @@ describes the move from WebView2. Historical reviews and earlier ADRs describe t
 | --- | --- |
 | `%APPDATA%\Granary\` | `settings.json`, `servers.json` (no secrets), `device.json`, optional `mpv.conf` |
 | `%LOCALAPPDATA%\Granary\` | install folder (per-user NSIS), `logs\` (daily, 7 kept, redacted), `shader-cache\`, `display-restore.json` while a display change is active |
-| Windows Credential Manager | refresh token per account (`<server>/<user>.Granary`) |
+| Windows Credential Manager | Refresh token per account and optional Seekr API key |
 
 ## Testing
 

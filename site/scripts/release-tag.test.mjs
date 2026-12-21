@@ -18,3 +18,36 @@ test("dev builds and other tags are not releases", () => {
   assert.equal(parseTag("libmpv-source-2026-01-01"), undefined);
   assert.deepEqual(parseTag("v2.0.0").pre, []);
 });
+
+test("stable feed survives 100 newer prereleases", async (t) => {
+  const { mkdtemp, readFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = await mkdtemp(join(tmpdir(), "granary-feed-"));
+  const out = join(dir, "latest.json");
+  const argv = process.argv;
+  t.after(async () => {
+    process.argv = argv;
+    await rm(dir, { recursive: true, force: true });
+  });
+  process.argv = ["node", "update-feed", "owner/repo", out];
+  const release = (version) => ({
+    tag_name: "v" + version,
+    assets: [{ name: "latest.json", browser_download_url: version }],
+  });
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (url.endsWith("per_page=100"))
+      return Response.json(
+        Array.from({ length: 100 }, (_, i) => release("4.0.0-beta." + i)),
+        { headers: { link: '<https://api.github.com/page2>; rel="next"' } },
+      );
+    if (url.endsWith("/page2")) return Response.json([release("3.1.0")]);
+    return Response.json({
+      version: url,
+      platforms: { "windows-x86_64": { signature: "fixture" } },
+    });
+  });
+  await import("./update-feed.mjs");
+  assert.equal(JSON.parse(await readFile(out)).version, "3.1.0");
+  assert.equal(JSON.parse(await readFile(join(dir, "beta.json"))).version, "4.0.0-beta.99");
+});

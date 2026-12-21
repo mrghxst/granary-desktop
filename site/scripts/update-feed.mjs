@@ -20,12 +20,16 @@ const headers = {
 if (process.env.GH_TOKEN)
   headers.Authorization = `Bearer ${process.env.GH_TOKEN}`;
 
-const res = await fetch(
-  `https://api.github.com/repos/${repo}/releases?per_page=100`,
-  { headers },
-);
-if (!res.ok) throw new Error(`releases: HTTP ${String(res.status)}`);
-const releases = await res.json();
+const releases = [];
+let url = `https://api.github.com/repos/${repo}/releases?per_page=100`;
+while (url) {
+  const res = await fetch(url, { headers });
+  if (!res.ok) throw new Error(`releases: HTTP ${res.status}`);
+  releases.push(...(await res.json()));
+  url = res.headers.get("link")?.match(/<([^>]+)>;\s*rel="next"/)?.[1];
+  if (url && new URL(url).origin !== "https://api.github.com")
+    throw new Error("Unexpected releases pagination origin");
+}
 
 const candidates = releases
   .filter(
