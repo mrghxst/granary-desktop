@@ -14,7 +14,7 @@ pub const EVENT_SERVER: &str = "server://event";
 
 #[derive(Default)]
 pub struct EventsState {
-    task: Mutex<Option<(String, crate::shim::async_runtime::JoinHandle<()>)>>,
+    task: Mutex<Option<crate::shim::async_runtime::JoinHandle<()>>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -119,20 +119,16 @@ pub async fn events_connect(
 ) -> CmdResult<()> {
     let session = silo.with_session(&server_id, |s| async move { Ok(s) }).await?;
     let mut task = state.task.lock().await;
-    if let Some((_, t)) = task.take() {
+    if let Some(t) = task.take() {
         t.abort();
     }
     let handle = app.app_handle().clone();
-    let id = server_id.clone();
-    *task = Some((
-        server_id,
-        crate::shim::async_runtime::spawn(async move { run(handle, id, session).await }),
-    ));
+    *task = Some(crate::shim::async_runtime::spawn(run(handle, server_id, session)));
     Ok(())
 }
 
 pub async fn events_disconnect(state: State<'_, EventsState>) -> CmdResult<()> {
-    if let Some((_, t)) = state.task.lock().await.take() {
+    if let Some(t) = state.task.lock().await.take() {
         t.abort();
     }
     Ok(())

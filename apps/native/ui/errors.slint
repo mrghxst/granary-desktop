@@ -20,6 +20,7 @@ export global Errors {
         if (code == "profile_verification_required") { return @tr("This profile needs its PIN."); }
         if (code == "rate_limited") { return @tr("Too many attempts. Wait a moment and try again."); }
         if (code == "client_upgrade_required") { return @tr("The server requires a newer Granary."); }
+        if (code == "session_renewed") { return @tr("Your session was renewed. Please try again."); }
         if (code == "unauthorized") { return @tr("Not authorized."); }
         if (code == "forbidden") { return @tr("You are not allowed to do this."); }
         if (code == "not_found") { return @tr("Not found on the server."); }
@@ -49,6 +50,7 @@ export global Errors {
         if (code == "stream_failed") { return @tr("The stream could not be recovered."); }
         if (code == "reconnecting") { return @tr("Connection lost. Reconnecting…"); }
         if (code == "unsupported_book") { return @tr("This book format can't be opened in Granary yet (EPUB, PDF and CBZ can)."); }
+        if (code == "damaged_book") { return @tr("This book is damaged and can't be shown."); }
         if (code == "book_too_large") { return @tr("This book is too large to open here."); }
         if (code == "book_closed") { return @tr("The book was closed. Open it again."); }
         if (code == "") { return ""; }

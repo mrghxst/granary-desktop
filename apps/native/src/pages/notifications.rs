@@ -75,7 +75,7 @@ fn words(i: &Inbox, n: &NotificationItem) -> (String, String) {
             };
             (title, text)
         }
-        _ => (w("generic"), n.kind.clone()),
+        _ => (w("generic"), String::new()),
     }
 }
 

@@ -285,13 +285,20 @@ pub fn wire(w: &AppWindow) {
             return;
         };
         let server = ctx().server();
-        crate::app::spawn(crate::catalog::home_dismiss(ctx().state(), server, d), |_, r| match r {
-            Ok(()) => {
-                home::forget_cache();
-                crate::app::reload();
-            }
-            Err(e) => crate::app::toast_error(&e),
-        });
+        let route = crate::app::current();
+        crate::app::spawn(
+            crate::catalog::home_dismiss(ctx().state(), server, d),
+            move |_, r| match r {
+                Ok(()) => {
+                    home::forget_cache();
+                    // Another page opened meanwhile (a book, settings) must not start over.
+                    if crate::app::current() == route {
+                        crate::app::reload();
+                    }
+                }
+                Err(e) => crate::app::toast_error(&e),
+            },
+        );
     });
 }
 

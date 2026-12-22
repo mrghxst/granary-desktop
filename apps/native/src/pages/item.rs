@@ -26,6 +26,8 @@ struct Page {
     episodes: Option<Rc<VecModel<EpisodeRow>>>,
     /// The box set's id and library, for its own page.
     box_set: Option<(String, String)>,
+    /// Rows still loading. Their answers are dropped when the page is left, so the next visit starts them again.
+    waiting: u8,
 }
 
 thread_local! {
@@ -71,6 +73,7 @@ const WRITER_JOBS: &[&str] = &[
 pub fn load(w: &AppWindow, id: &str) {
     let p = w.global::<Item>();
     let same = PAGE.with(|pg| pg.borrow().detail.as_ref().is_some_and(|d| d.content_id == id));
+    let first = !same || PAGE.with(|pg| std::mem::take(&mut pg.borrow_mut().waiting)) > 0;
     if !same {
         clear(w);
         if let Some(card) = cards::item(id) {
@@ -100,7 +103,7 @@ pub fn load(w: &AppWindow, id: &str) {
             let p = w.global::<Item>();
             p.set_loading(false);
             match r {
-                Ok(d) => show(w, d, !same),
+                Ok(d) => show(w, d, first),
                 Err(e) if crate::app::reauth(&e) => {}
                 Err(e) => p.set_error(
                     w.global::<crate::Errors>()
@@ -262,7 +265,8 @@ fn show(w: &AppWindow, d: CatalogItemDetail, first: bool) {
     });
 
     // A previous page generation may have discarded the in-flight images.
-    if first || !p.get_has_poster() || p.get_backdrop().size().width == 0 || !p.get_has_logo() {
+    if first || !p.get_has_poster() || p.get_backdrop().size().width == 0 || (d.logo_url.is_some() && !p.get_has_logo())
+    {
         artwork(&d, generation);
     }
     if first {
@@ -347,8 +351,10 @@ fn book(w: &AppWindow, d: &CatalogItemDetail, first: bool) {
         p.set_resume_at(SharedString::default());
     }
     p.set_manga(manga);
-    p.set_read_progress(0.0);
-    p.set_read_finished(false);
+    if first {
+        p.set_read_progress(0.0);
+        p.set_read_finished(false);
+    }
     p.set_read_next(SharedString::default());
     let authors = match (&d.ebook, &d.audiobook) {
         (Some(e), _) => e.authors.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", "),
@@ -403,10 +409,11 @@ fn book(w: &AppWindow, d: &CatalogItemDetail, first: bool) {
         spawn_page(
             async move { crate::books::ebook_progress(ctx().state(), server, id).await },
             |w, r| {
-                if let Ok(Some(saved)) = r {
+                if let Ok(saved) = r {
                     let p = w.global::<Item>();
-                    p.set_read_progress(saved.progress.clamp(0.0, 1.0) as f32);
-                    p.set_read_finished(saved.progress >= 1.0);
+                    let progress = saved.map_or(0.0, |s| s.progress);
+                    p.set_read_progress(progress.clamp(0.0, 1.0) as f32);
+                    p.set_read_finished(progress >= 1.0);
                 }
             },
         );
@@ -457,9 +464,12 @@ fn artwork(d: &CatalogItemDetail, generation: u64) {
         let server = ctx().server();
         let app = ctx().app.clone();
         crate::shim::async_runtime::spawn(async move {
-            let Some(pixels) = crate::art::foreground(&app, &server, &reference, w, h).await else {
-                return;
+            // Pictures of a title already left must not hold up the next one's.
+            let pixels = tokio::select! {
+                pixels = crate::art::foreground(&app, &server, &reference, w, h) => pixels,
+                () = crate::app::page_left(generation) => None,
             };
+            let Some(pixels) = pixels else { return };
             on_ui(move |w| {
                 if ctx().page_gen() != generation {
                     return;
@@ -1112,11 +1122,21 @@ fn trailers(w: &AppWindow, d: &CatalogItemDetail) {
     p.set_has_trailers(true);
 }
 
+/// A row's answer is due (`true`) or here (`false`).
+fn waiting(due: bool) {
+    PAGE.with(|pg| {
+        let w = &mut pg.borrow_mut().waiting;
+        *w = if due { *w + 1 } else { w.saturating_sub(1) };
+    });
+}
+
 fn box_set(id: &str) {
     let server = ctx().server();
+    waiting(true);
     spawn_page(
         crate::catalog::item_box_set(ctx().state(), server, id.to_owned()),
         |w, r| {
+            waiting(false);
             let Ok(Some(b)) = r else { return };
             if b.items.len() < 2 {
                 return;
@@ -1134,9 +1154,11 @@ fn box_set(id: &str) {
 fn similar(w: &AppWindow, id: &str) {
     let title = w.global::<ItemText>().invoke_word("similar".into()).to_string();
     let server = ctx().server();
+    waiting(true);
     spawn_page(
         crate::catalog::catalog_similar(ctx().state(), server, id.to_owned()),
         move |w, r| {
+            waiting(false);
             let Ok(items) = r else { return };
             if items.is_empty() {
                 return;

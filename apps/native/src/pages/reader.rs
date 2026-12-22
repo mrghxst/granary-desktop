@@ -171,7 +171,7 @@ fn fail_page(generation: u64, e: &CommandError) {
     if with(|b| b.generation) != generation || crate::app::reauth(e) {
         return;
     }
-    let network = (e.code != "unsupported_book").then(|| error_text(e));
+    let network = (e.code != "damaged_book").then(|| error_text(e));
     ui(|r| {
         r.set_page(Image::default());
         r.set_blocks(ModelRc::default());
@@ -237,11 +237,10 @@ pub fn load(w: &AppWindow, id: &str) {
     show_look();
     let (server, content) = (ctx().server(), id.to_owned());
     let saved = crate::app::saved(crate::app::Save::Reader);
+    let page = ctx().page_gen();
     spawn(
         async move {
             let c = ctx();
-            // Reopened right after closing: the place just left has to reach the server first.
-            let _ = tokio::time::timeout(Duration::from_secs(3), saved).await;
             let item = crate::catalog::catalog_item(c.state(), server.clone(), content.clone()).await?;
             let series = match &item.series_id {
                 Some(s) => crate::catalog::catalog_item(c.state(), server.clone(), s.clone())
@@ -252,9 +251,15 @@ pub fn load(w: &AppWindow, id: &str) {
             let Some(file) = reader_file(&item.versions).map(|v| v.file_id.clone()) else {
                 return Ok((item, series, None));
             };
+            // Reopened right after closing: the place just left has to reach the server first.
+            let _ = tokio::time::timeout(Duration::from_secs(3), saved).await;
             // The position first: without it nothing opens, or page 1 would be saved over the reader's place.
             let saved = crate::books::ebook_progress(c.state(), server.clone(), content.clone()).await?;
-            let book = crate::books::book_open(c.state(), c.state(), server, content, file.clone()).await?;
+            // A book can be hundreds of megabytes: leaving the page ends its download.
+            let book = tokio::select! {
+                book = crate::books::book_open(c.state(), c.state(), server, content, file.clone()) => book?,
+                () = crate::app::page_left(page) => return Err(CommandError::plain("book_closed", "page left".into())),
+            };
             let (location, progress) = saved.map_or((String::new(), 0.0), |p| (p.location, p.progress));
             Ok((item, series, Some((file, book, location, progress))))
         },
@@ -349,7 +354,7 @@ async fn entry_text(handle: &str, name: &str) -> Result<String, CommandError> {
 }
 
 fn bad_book() -> CommandError {
-    CommandError::plain("unsupported_book", "this book could not be read".into())
+    CommandError::plain("damaged_book", "this book could not be read".into())
 }
 
 fn open_epub(generation: u64, handle: String, location: String, progress: f64) {
@@ -732,7 +737,7 @@ fn pdf_page(generation: u64, page: Option<u32>, start: f64) {
                     position(f64::from(page + 1) / f64::from(pages.max(1)), None);
                 }
                 Err(e) => {
-                    let e = CommandError::plain("unsupported_book", e);
+                    let e = CommandError::plain("damaged_book", e);
                     // Before the first page is shown the file itself cannot be read.
                     match page {
                         Some(p) => {
@@ -1085,8 +1090,12 @@ fn width_changed(logical: f32) {
     let px = (logical * ctx().scale()).round() as u32;
     let rerender = with(|b| {
         b.width = px;
-        match &b.body {
-            Body::Pdf { shown, pages, page, .. } if *pages > 0 && px.abs_diff(*shown) * 100 > shown * 15 => Some(*page),
+        match &mut b.body {
+            Body::Pdf { shown, pages, page, .. } if *pages > 0 && px.abs_diff(*shown) * 100 > *shown * 15 => {
+                // At once: dragging the window edge must not queue a render per step.
+                *shown = px;
+                Some(*page)
+            }
             _ => None,
         }
     });

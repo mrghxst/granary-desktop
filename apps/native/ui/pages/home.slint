@@ -98,7 +98,7 @@ export component Hero inherits Rectangle {
         HorizontalLayout {
             spacing: 10px;
             alignment: start;
-            Button {
+            if root.card.can-play: Button {
                 text: @tr("Play");
                 variant: "primary";
                 pill: true;

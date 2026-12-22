@@ -180,7 +180,7 @@ export component PosterCard inherits Pressable {
     // Keep the tab target alive even when its artwork and menu have not been built.
     in property <bool> materialized: true;
     in property <bool> highlighted;
-    label: card.subtitle != "" ? card.title + ", " + card.subtitle : card.title;
+    label: card.title + (card.author != "" ? ", " + card.author : "") + (card.subtitle != "" ? ", " + card.subtitle : "") + (card.time-left != "" ? ", " + @tr("{} left", card.time-left) : "");
     clicked => {
         if (card.wide && card.can-play && card.play-id != "" && card.kind != "trailer" && card.kind != "extra") {
             CardActions.play(card, false);

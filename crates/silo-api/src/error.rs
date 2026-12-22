@@ -58,6 +58,9 @@ pub enum ApiError {
     SignedOut,
     #[error("not signed in")]
     NotSignedIn,
+    /// The session was renewed for a request that must not be sent again by itself.
+    #[error("session renewed; the request was not repeated")]
+    SessionRenewed,
     #[error("unknown server {0}")]
     UnknownServer(String),
     #[error("profile PIN required")]
@@ -127,6 +130,7 @@ impl ApiError {
             Self::InvalidCredentials => "invalid_credentials",
             Self::SignedOut => "signed_out",
             Self::NotSignedIn => "not_signed_in",
+            Self::SessionRenewed => "session_renewed",
             Self::UnknownServer(_) => "unknown_server",
             Self::ProfileVerificationRequired => "profile_verification_required",
             Self::ProfileRequired => "profile_required",

@@ -13,6 +13,17 @@ follow [Semantic Versioning](https://semver.org/).
 
 - Joining another Watch Party no longer repeats the last pause or seek of the one before, and the title starts even when
   the party's connection is ready very early.
+- Leaving a book while it is still loading ends its download, and resizing a PDF no longer queues page after page.
+- Audiobooks show the loading spinner and the stats panel again.
+- A title that fails before its first picture is tried again instead of counting as watched to the end.
+- Seek previews of slow files appear even when opening the file takes more than ten seconds.
+- Subtitles and audio tracks named in full ("Japanese") match your language settings, and labels no longer repeat the language.
+- HDR set to "Always" gets its own attempt on battery after an automatic switch was refused.
+- A renewed session no longer sends you to sign-in after downloading a subtitle or saving a marker.
+- Removing a card from Home no longer reloads a page you have opened meanwhile.
+- A title opened again right after leaving it shows its collection and similar titles.
+- Damaged books are reported as damaged, not as an unsupported format.
+- The shortcut list scrolls with the arrow keys; cards read out the author and the time left.
 
 ## [3.3.0-beta.1] - 2026-12-22
 

@@ -1786,12 +1786,11 @@ impl Controller {
         // more before the source's length is a failure, not the end: retry, and after the retries report an error,
         // instead of "ended", which would start the next episode or audiobook part and cascade through all of them.
         let at = self.source_position();
-        if let Some(length) = self.source_duration()
-            && (length - at > EARLY_EOF_SECONDS || !self.started_reported)
-        {
+        let length = self.source_duration();
+        if !self.started_reported || length.is_some_and(|l| l - at > EARLY_EOF_SECONDS) {
             tracing::warn!(
                 position = format!("{at:.1}"),
-                length = format!("{length:.1}"),
+                length = ?length,
                 "stream ended early"
             );
             // `keep-open` paused mpv here; the reload goes on playing.
@@ -2146,6 +2145,15 @@ mod tests {
                 .iter()
                 .any(|n| matches!(n, Notice::Error { code, fatal: false, .. } if code == "reconnecting"))
         );
+    }
+
+    #[tokio::test]
+    async fn a_stream_that_ends_before_its_first_frame_is_not_a_finished_title() {
+        let mut r = rig(args()).await;
+        let c = &mut r.controller;
+        c.plan.source.duration_seconds = None;
+        c.on_event(&MpvEvent::EndFile { reason: EndReason::Eof }).await;
+        assert!(!c.is_finished() && !r.notices.all().contains(&Notice::Ended));
     }
 
     #[tokio::test]

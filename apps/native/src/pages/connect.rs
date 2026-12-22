@@ -218,7 +218,14 @@ pub fn load_profiles(w: &AppWindow, server: &str, auto: bool) {
 fn choose(profile: String, pin: Option<String>) {
     let server = ctx().server();
     let app = ctx().app.clone();
-    on_busy(true);
+    // At once, not on the next turn: a double click must not choose twice.
+    if let Some(w) = ctx().win.upgrade() {
+        let c = w.global::<Connect>();
+        if c.get_profile_busy() {
+            return;
+        }
+        c.set_profile_busy(true);
+    }
     spawn_page(
         silo::profiles_select(app, ctx().state(), server.clone(), profile, pin),
         move |w, r| match r {
@@ -235,8 +242,13 @@ fn choose(profile: String, pin: Option<String>) {
     );
 }
 
-fn on_busy(b: bool) {
-    crate::app::on_ui(move |w| w.global::<Connect>().set_profile_busy(b));
+/// Cancelled while the server was still answering: the list it went back to shows the outcome.
+fn after_cancel(page: u64) {
+    crate::app::on_ui(move |_| {
+        if ctx().page_gen() != page && crate::app::current() == Some(Route::Servers) {
+            crate::app::reload();
+        }
+    });
 }
 
 pub fn wire(w: &AppWindow) {
@@ -314,7 +326,13 @@ pub fn wire(w: &AppWindow) {
         let Some(w) = weak.upgrade() else { return };
         let origin = w.global::<Connect>().get_url().to_string();
         w.global::<Connect>().set_adding(true);
-        spawn_page(silo::servers_add(ctx().state(), origin), |w, r| {
+        let page = ctx().page_gen();
+        let added = async move {
+            let r = silo::servers_add(ctx().state(), origin).await;
+            after_cancel(page);
+            r
+        };
+        spawn_page(added, |w, r| {
             w.global::<Connect>().set_adding(false);
             match r {
                 Ok(s) => {
@@ -339,6 +357,7 @@ pub fn wire(w: &AppWindow) {
             set_error(&w, None);
         }
         let (user, pass) = (user.to_string(), pass.to_string());
+        let page = ctx().page_gen();
         spawn_page(
             async move {
                 let r = silo::auth_login(ctx().state(), server.clone(), user, pass).await;
@@ -348,6 +367,7 @@ pub fn wire(w: &AppWindow) {
                 {
                     let _ = silo::auth_logout(ctx().state(), server.clone()).await;
                 }
+                after_cancel(page);
                 (server, r)
             },
             |w, (server, r)| {

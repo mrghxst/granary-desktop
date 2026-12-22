@@ -415,15 +415,15 @@ impl Session {
         let (auth, generation) = self.current(true).await?;
         let sent = auth.profile.clone();
         let result = f(auth).await;
-        if let Err(ApiError::Http { status: 401, .. }) = &result
-            && let Err(e @ ApiError::SignedOut) = self.refresh(generation).await
-        {
-            return Err(e);
-        }
         match result {
             Err(e) if e.problem_id() == Some("profile_verification_required") => {
                 self.drop_profile(sent);
                 Err(ApiError::ProfileVerificationRequired)
+            }
+            // The 401 itself would send a user whose session is fine again to sign-in.
+            Err(ApiError::Http { status: 401, .. }) => {
+                self.refresh(generation).await?;
+                Err(ApiError::SessionRenewed)
             }
             other => other,
         }
@@ -1027,17 +1027,20 @@ mod tests {
     async fn a_revoked_session_is_reported_by_requests_that_are_sent_once() {
         let (api, _, s) = signed_in().await;
         assert!(s.select_profile("1", None).await.is_ok());
-        api.revoke_all_sessions();
-        let r = s
-            .call_profile_once(|_| async {
-                Err::<(), _>(ApiError::Http {
-                    status: 401,
-                    problem: None,
-                    retry_after: None,
-                })
+        let refused = |_| async {
+            Err::<(), _>(ApiError::Http {
+                status: 401,
+                problem: None,
+                retry_after: None,
             })
-            .await;
-        assert!(matches!(r, Err(ApiError::SignedOut)));
+        };
+        // The session could be renewed: the user stays signed in and tries again.
+        assert!(matches!(
+            s.call_profile_once(refused).await,
+            Err(ApiError::SessionRenewed)
+        ));
+        api.revoke_all_sessions();
+        assert!(matches!(s.call_profile_once(refused).await, Err(ApiError::SignedOut)));
     }
 
     #[tokio::test]

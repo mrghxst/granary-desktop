@@ -357,7 +357,8 @@ pub fn want(seconds: f64, duration: f64) {
                 return;
             }
             // Opening has no key yet, so a pushed frame cannot be matched to this hover.
-            for _ in 0..100 {
+            // As long as opening may take (20 s).
+            for _ in 0..200 {
                 tokio::time::sleep(std::time::Duration::from_millis(100)).await;
                 if SEQ.load(Ordering::Relaxed) != seq {
                     return;

@@ -47,19 +47,14 @@ pub fn default_audio(v: &FileVersion) -> Option<u32> {
 /// `Intl.Locale` applies in the web app).
 const ALIASES: &[(&str, &str)] = &[
     ("eng", "en"),
-    ("english", "en"),
     ("ger", "de"),
     ("deu", "de"),
-    ("german", "de"),
     ("fre", "fr"),
     ("fra", "fr"),
-    ("french", "fr"),
     ("spa", "es"),
-    ("spanish", "es"),
     ("ita", "it"),
     ("jpn", "ja"),
     ("por", "pt"),
-    ("portuguese", "pt"),
     ("rus", "ru"),
     ("chi", "zh"),
     ("zho", "zh"),
@@ -74,7 +69,6 @@ const ALIASES: &[(&str, &str)] = &[
     ("pol", "pl"),
     ("tur", "tr"),
     ("ara", "ar"),
-    ("arabic", "ar"),
     ("hin", "hi"),
     ("cze", "cs"),
     ("ces", "cs"),
@@ -114,7 +108,18 @@ const ALIASES: &[(&str, &str)] = &[
 fn canonical(value: Option<&str>) -> Option<String> {
     let raw = value?.trim();
     let lower = raw.to_lowercase();
-    let mapped = ALIASES.iter().find(|(k, _)| *k == lower).map(|(_, v)| v.to_string());
+    let mapped = ALIASES
+        .iter()
+        .find(|(k, _)| *k == lower)
+        .map(|(_, v)| *v)
+        .or_else(|| {
+            let named = |n: &str| n.to_lowercase() == lower;
+            NAMES
+                .iter()
+                .find(|(_, en, de)| named(en) || named(de))
+                .map(|(k, ..)| *k)
+        })
+        .map(str::to_owned);
     let tag = mapped.unwrap_or_else(|| raw.replace('_', "-"));
     let mut parts = tag.split('-');
     let lang = parts.next()?.to_lowercase();
@@ -415,7 +420,9 @@ pub fn track_label(language: Option<&str>, title: Option<&str>, extras: &[&str])
     } else {
         head.clone()
     }];
-    if !title.is_empty() && !title.eq_ignore_ascii_case(&head) {
+    // "German" says nothing new next to "Deutsch".
+    let named = canonical(Some(title)).is_some_and(|t| Some(t) == canonical(language));
+    if !title.is_empty() && !title.eq_ignore_ascii_case(&head) && !named {
         parts.push(title.to_owned());
     }
     parts.extend(extras.iter().filter(|e| !e.is_empty()).map(|e| e.to_string()));
@@ -566,6 +573,7 @@ mod tests {
     fn languages_compare_across_code_styles() {
         assert!(same_language(Some("eng"), Some("en-US")));
         assert!(same_language(Some("German"), Some("de")));
+        assert!(same_language(Some("Japanese"), Some("jpn")));
         assert!(!same_language(Some("und"), Some("en")));
         assert_eq!(canonical(Some("pt_br")).as_deref(), Some("pt-BR"));
         assert_eq!(match_rank(Some("en-GB"), "en"), Some(2));
@@ -580,6 +588,11 @@ mod tests {
     #[test]
     fn track_labels_name_the_language() {
         assert_eq!(track_label(Some("ger"), Some("German"), &["5.1"]), "German · 5.1");
+        assert_eq!(track_label(Some("ger"), Some("Deutsch"), &[]), "German");
+        assert_eq!(
+            track_label(Some("por"), Some("Portuguese (Brazil)"), &[]),
+            "Portuguese · Portuguese (Brazil)"
+        );
         assert_eq!(
             track_label(Some("eng"), Some("Commentary"), &[]),
             "English · Commentary"

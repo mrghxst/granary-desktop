@@ -20,6 +20,14 @@ test("dev builds and other tags are not releases", () => {
   assert.deepEqual(parseTag("v2.0.0").pre, []);
 });
 
+test("the shipped libmpv and its published sources are the same build", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const read = async (name) => JSON.parse(await readFile(new URL(`../../scripts/${name}`, import.meta.url), "utf8"));
+  const pin = await read("libmpv.pin.json");
+  const { libmpv } = await read("libmpv-sources.json");
+  assert.deepEqual(libmpv, { asset: pin.asset, sha256: pin.sha256 });
+});
+
 test("stable feed survives 100 newer prereleases", async (t) => {
   const { mkdtemp, readFile, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");

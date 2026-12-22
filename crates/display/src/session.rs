@@ -62,7 +62,7 @@ pub struct DisplaySession {
     leftover: Vec<MarkerEntry>,
     /// Monitors (monitor path, or GDI name) where Windows did not switch HDR on, with the power source at the time
     /// (`true` = battery). A later title in the same power state does not wait for the refusal again (review M6).
-    refused: Vec<(String, bool)>,
+    refused: Vec<(String, bool, HdrMode)>,
     on_battery: fn() -> bool,
     timing: Timing,
 }
@@ -174,8 +174,9 @@ impl DisplaySession {
         let mut hdr = policy::hdr_decision(&d, policy.hdr, content.range);
         let mut hdr_switched = false;
         let power = (self.on_battery)();
-        let key = Self::display_key(&d);
-        if hdr == HdrDecision::Enable && self.refused.iter().any(|(k, b)| *k == key && *b == power) {
+        // With the mode: choosing Always gets its own, longer attempt.
+        let attempt = (Self::display_key(&d), power, policy.hdr);
+        if hdr == HdrDecision::Enable && self.refused.contains(&attempt) {
             notes.push(format!(
                 "HDR switch skipped: Windows did not switch HDR on for this monitor earlier ({}); playing tone-mapped SDR",
                 if power { "on battery" } else { "on mains power" }
@@ -207,7 +208,7 @@ impl DisplaySession {
                         "HDR switch failed ({why}){}; playing tone-mapped SDR",
                         if power { " on battery" } else { "" }
                     ));
-                    self.refused.push((key.clone(), power));
+                    self.refused.push(attempt);
                     // Undo a half-applied toggle now; the marker still covers a crash.
                     let _ = ctrl.set_hdr(&d.id, false);
                     if ctrl.display(&d.id).is_ok_and(|now| now.hdr_enabled == d.hdr_enabled) {
@@ -427,6 +428,13 @@ mod tests {
             b.notes
         );
         assert!(!m.display(&m.id())?.hdr_enabled);
+        // Always was not refused: it gets its own attempt.
+        let always = Policy {
+            hdr: HdrMode::Always,
+            ..Policy::default()
+        };
+        assert!(s.prepare(&m, GDI, &hdr10(24.0), &always)?.hdr_switched);
+        let _ = s.restore(&m);
         // Plugged in: tried again.
         BATTERY.store(false, std::sync::atomic::Ordering::SeqCst);
         let c = s.prepare(&m, GDI, &hdr10(24.0), &Policy::default())?;

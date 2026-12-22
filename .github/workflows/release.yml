@@ -23,7 +23,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: vendor-bin/libmpv
-          key: libmpv-${{ hashFiles('scripts/libmpv.pin.json') }}
+          key: libmpv-${{ hashFiles('scripts/libmpv.pin.json', 'scripts/fetch-libmpv.ps1') }}
       - name: Fetch libmpv (mirror first, SHA-256 verified)
         if: steps.cache.outputs.cache-hit != 'true'
         shell: pwsh
@@ -67,7 +67,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: vendor-bin/libmpv
-          key: libmpv-${{ hashFiles('scripts/libmpv.pin.json') }}
+          key: libmpv-${{ hashFiles('scripts/libmpv.pin.json', 'scripts/fetch-libmpv.ps1') }}
           fail-on-cache-miss: true
 
       - name: Verify (as CI; nothing untested is published)

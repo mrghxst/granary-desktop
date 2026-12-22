@@ -152,6 +152,13 @@ pub fn spawn_page<T: Send + 'static>(
     });
 }
 
+/// Ends once the user has left the page that `generation` belongs to: large downloads for it are dropped then.
+pub async fn page_left(generation: u64) {
+    while ctx().page_gen() == generation {
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    }
+}
+
 /// Bumped when a server or profile is entered or left.
 static SESSION: AtomicU64 = AtomicU64::new(0);
 pub fn session_changed() {

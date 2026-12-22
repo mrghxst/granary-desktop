@@ -201,6 +201,14 @@ msgid "This account must change its password first. Use the Silo web app."
 msgstr "Dieses Konto muss zuerst sein Passwort ändern. Verwende die Silo-Web-App."
 
 #: apps/native/ui/errors.slint
+msgid "Your session was renewed. Please try again."
+msgstr "Deine Sitzung wurde erneuert. Bitte versuch es noch einmal."
+
+#: apps/native/ui/errors.slint
+msgid "This book is damaged and can't be shown."
+msgstr "Dieses Buch ist beschädigt und kann nicht angezeigt werden."
+
+#: apps/native/ui/errors.slint
 msgid "This book format can't be opened in Granary yet (EPUB, PDF and CBZ can)."
 msgstr "Dieses Buchformat kann Granary noch nicht öffnen (EPUB, PDF und CBZ gehen)."
 
@@ -939,7 +947,7 @@ msgstr "Weiter · {} %"
 
 #: apps/native/ui/pages/item.slint
 msgid "Created by"
-msgstr "Erfunden von"
+msgstr "Idee von"
 
 #: apps/native/ui/pages/item.slint
 msgid "Directed by"
@@ -2145,7 +2153,7 @@ msgstr "Automatisch bleibt auf dieser Verbindung nach dem Puffern bei {}."
 
 #: apps/native/ui/player.slint
 msgid "Auto · now {}"
-msgstr "Auto · jetzt {}"
+msgstr "Automatisch · jetzt {}"
 
 #: apps/native/ui/player.slint
 msgid "Auto: the connection allows the original."
@@ -2221,7 +2229,7 @@ msgstr "Vollbild"
 
 #: apps/native/ui/player.slint
 msgid "HDR tone-mapped to SDR"
-msgstr "HDR auf SDR tonemapped"
+msgstr "HDR auf SDR umgerechnet"
 
 #: apps/native/ui/player.slint
 msgid "In a Watch Party everyone plays the original; quality cannot be changed here."

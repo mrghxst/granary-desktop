@@ -18,7 +18,7 @@ param(
   [string]$Exe = "target/release/granary-native.exe",
   [int]$Runs = 5,
   [int]$IdleSeconds = 30,
-  [string]$Out = "docs/evidence/native-2.8/perf.json"
+  [string]$Out = "target/perf.json"
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot

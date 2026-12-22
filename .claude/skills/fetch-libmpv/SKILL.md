@@ -21,4 +21,5 @@ Result: `vendor-bin/libmpv/{libmpv-2.dll, mpv.lib, mpv.def, include/mpv/*.h, .pi
    public release `libmpv-source-<date>`; shinchiro deletes releases after about 30 days.
 3. Run the script with `-Force`, then update `THIRD_PARTY_NOTICES.md` (mpv/FFmpeg versions: run the app and read
    `mpv-version` / `ffmpeg-version` from the log).
-4. The CI cache key is the sha256, so CI refetches automatically.
+4. Update `scripts/libmpv-sources.json` to the same build (the release tag tests compare both) so its sources are published.
+5. The CI cache key covers the pin and the script, so CI refetches automatically.
