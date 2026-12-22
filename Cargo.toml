@@ -34,3 +34,7 @@ strip = "debuginfo"
 # A panic ends the process (phase-7 review M4): the panic hook restores the display state and is always followed by
 # process exit, so it never switches HDR off under a playback that a caught panic would otherwise let continue.
 panic = "abort"
+
+# Mostly generated UI code: built for size. Decoding, scaling and drawing live in other crates and stay at full speed.
+[profile.release.package.granary-native]
+opt-level = "s"
