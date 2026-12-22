@@ -915,7 +915,7 @@ impl Controller {
     }
 
     fn forgive_drops(&mut self, now: Instant) {
-        let playing = self.state.phase == Phase::Playing && self.retry_at.is_none();
+        let playing = matches!(self.state.phase, Phase::Playing | Phase::Paused) && self.retry_at.is_none();
         if !playing || (self.reloads == 0 && self.renegotiations == 0) {
             self.steady_since = None;
         } else if now.duration_since(*self.steady_since.get_or_insert(now)) >= STEADY {
@@ -1224,7 +1224,7 @@ impl Controller {
         if unchanged {
             // No new lines: mpv already has everything; only the covered span grew.
             if let Some(t) = self.tapped.as_mut() {
-                (t.from_ms, t.until_ms, t.at) = (from, until, now);
+                (t.from_ms, t.until_ms, t.at, t.lost) = (from, until, now, None);
             }
             return;
         }
@@ -1650,7 +1650,9 @@ impl Controller {
                 tracing::warn!(code = e.code(), "the playback session is gone; starting another");
                 self.server_ended = true;
                 self.reloads = RELOADS_PER_SESSION;
+                // The server answers, so there is nothing to wait for; when the attempts are used up, this says so.
                 self.schedule_recovery("the playback session expired");
+                self.retry_at = Some(Instant::now());
             }
             Err(e) if status_of(&e) == Some(410) => {
                 tracing::warn!(code = e.code(), "the server ended the playback session");

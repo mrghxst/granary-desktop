@@ -402,13 +402,14 @@ impl SiloState {
             return Err(CommandError::plain("session_changed", "Session changed".into()));
         }
         sessions.remove(server_id);
-        self.update_registry(|reg| {
-            if let Some(r) = reg.get_mut(server_id) {
-                r.account = None;
-                r.last_profile_id = None;
-            }
-        })
-        .await
+        // Not `update_registry`: the session is gone, so the account is too, even if the file cannot be written.
+        let mut reg = self.registry.lock().await;
+        if let Some(r) = reg.get_mut(server_id) {
+            r.account = None;
+            r.last_profile_id = None;
+        }
+        reg.save(&self.registry_path)?;
+        Ok(())
     }
 
     /// Map session-level outcomes: a revoked or missing credential clears the account so the UI shows sign-in.

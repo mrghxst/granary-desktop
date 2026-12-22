@@ -409,7 +409,7 @@ component ChapterLine inherits Pressable {
 }
 
 component PlayButton inherits Pressable {
-    label: Item.continue ? @tr("Continue") : Item.progress > 0 && Item.resume-left != "" ? @tr("Resume, {}", Item.resume-left) : @tr("Play");
+    label: Item.continue ? @tr("Continue") : Item.progress > 0 ? (Item.resume-left != "" ? @tr("Resume, {}", Item.resume-left) : @tr("Resume")) : @tr("Play");
     height: 44px;
     min-width: row.preferred-width + 44px;
     horizontal-stretch: 0;

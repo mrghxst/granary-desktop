@@ -4,6 +4,7 @@ use crate::nav::Route;
 use crate::silo::{self, CommandError, ServerView};
 use crate::{AppWindow, Connect, ProfileRow, ServerRow};
 use slint::{ComponentHandle, ModelRc, VecModel};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 fn set_error(w: &AppWindow, e: Option<&CommandError>) {
     let c = w.global::<Connect>();
@@ -278,6 +279,8 @@ pub fn wire(w: &AppWindow) {
     c.on_back_to_servers(|| navigate_reset(Route::Servers));
 
     c.on_check(|url| {
+        static CHECKS: AtomicU64 = AtomicU64::new(0);
+        let mine = CHECKS.fetch_add(1, Ordering::SeqCst) + 1;
         crate::app::on_ui(|w| {
             let c = w.global::<Connect>();
             c.set_probing(true);
@@ -287,7 +290,7 @@ pub fn wire(w: &AppWindow) {
         spawn_page(silo::servers_probe(ctx().state(), url.to_string()), move |w, r| {
             let c = w.global::<Connect>();
             // Edited while it was checked: the answer belongs to another address, which may have its own check running.
-            if c.get_url() != url {
+            if c.get_url() != url || mine != CHECKS.load(Ordering::SeqCst) {
                 return;
             }
             c.set_probing(false);

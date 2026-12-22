@@ -1813,7 +1813,7 @@ dependencies = [
 
 [[package]]
 name = "granary-display"
-version = "3.2.0-beta.1"
+version = "3.2.0-beta.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -1824,7 +1824,7 @@ dependencies = [
 
 [[package]]
 name = "granary-native"
-version = "3.2.0-beta.1"
+version = "3.2.0-beta.2"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -1860,7 +1860,7 @@ dependencies = [
 
 [[package]]
 name = "granary-player"
-version = "3.2.0-beta.1"
+version = "3.2.0-beta.2"
 dependencies = [
  "flate2",
  "jpeg-encoder",
@@ -1873,7 +1873,7 @@ dependencies = [
 
 [[package]]
 name = "granary-silo-api"
-version = "3.2.0-beta.1"
+version = "3.2.0-beta.2"
 dependencies = [
  "async-trait",
  "bytes",

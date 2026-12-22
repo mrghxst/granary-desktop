@@ -117,14 +117,14 @@ fn episode_context_menu() {
             grid.set_facts(strings(12));
             grid.set_has_hero(true);
             ui.window().set_size(slint::PhysicalSize::new(960, 1000));
+            let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/screens");
+            std::fs::create_dir_all(&dir).unwrap();
             for page in ["item", "recommendations", "watch-party", "library-grid"] {
                 ui.global::<Nav>().set_page(page.into());
                 slint::platform::update_timers_and_animations();
                 let _ = ui.window().take_snapshot().unwrap();
                 let pixels = ui.window().take_snapshot().unwrap();
-                let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../target/screens")
-                    .join(format!("wrap-{page}.png"));
+                let path = dir.join(format!("wrap-{page}.png"));
                 image::save_buffer(
                     path,
                     pixels.as_bytes(),
