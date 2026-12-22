@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.3.0-beta.1] - 2026-12-22
+
 ### Added
 
 - Settings, General: "Edge-to-edge artwork" lets the Home banner and a title's artwork fill the full width of the page. The framed box stays the default.
