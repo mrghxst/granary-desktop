@@ -4,7 +4,7 @@ import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Section, Choice } from "../data.slint";
 import { Alert, Muted, Loading, Empty, Icon, Overline } from "../widgets.slint";
-import { MediaRow } from "../cards.slint";
+import { MediaRow, PosterCard } from "../cards.slint";
 import { Nav } from "../shell.slint";
 import { Pressable, FocusRing } from "../widgets.slint";
 
@@ -153,8 +153,26 @@ export component RowsPage inherits VerticalLayout {
         text: root.collections ? @tr("No collections yet.") : @tr("No recommendations yet");
         hint: root.collections ? "" : @tr("They appear once the server has titles and has worked out what to suggest.");
     }
-    for s in Rows.sections: MediaRow {
-        section: s;
-        open-all(x) => { Rows.explore(x); }
+    for s in Rows.sections: VerticalLayout {
+        // A library's collections are one untitled section: a wrapping grid instead of a row.
+        if s.title != "": MediaRow {
+            section: s;
+            open-all(x) => { Rows.explore(x); }
+        }
+        if s.title == "": Rectangle {
+            property <int> columns: max(1, floor((root.width + 16px) / 176px));
+            property <length> card-width: (root.width - (self.columns - 1) * 16px) / self.columns;
+            // The poster, its caption and the gap below it.
+            property <length> line: self.card-width * 1.5 + 76px;
+            height: ceil(s.cards.length / self.columns) * self.line;
+            accessible-role: list;
+            accessible-label: @tr("Collections");
+            for c[i] in s.cards: PosterCard {
+                x: mod(i, parent.columns) * (parent.card-width + 16px);
+                y: floor(i / parent.columns) * parent.line;
+                card-width: parent.card-width;
+                card: c;
+            }
+        }
     }
 }

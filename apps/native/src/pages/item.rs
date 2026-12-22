@@ -237,7 +237,7 @@ fn show(w: &AppWindow, d: CatalogItemDetail, first: bool) {
     }
     p.set_can_play(playable || d.play_content_id.is_some());
     p.set_continue(!playable && d.user_data.as_ref().is_some_and(|u| u.in_progress_count > 0));
-    if !playable {
+    if first || !playable {
         p.set_progress(0.0);
     }
 
@@ -828,6 +828,7 @@ fn episode_card(row: EpisodeRow) -> crate::Card {
 
 fn episodes(w: &AppWindow, list: &[Episode]) {
     let generation = ctx().page_gen();
+    let strings = w.global::<crate::Strings>();
     let (rows, refs): (Vec<EpisodeRow>, Vec<Option<String>>) = list
         .iter()
         .map(|e| {
@@ -839,7 +840,10 @@ fn episodes(w: &AppWindow, list: &[Episode]) {
             };
             let meta: Vec<String> = cards::runtime_label(e.runtime)
                 .into_iter()
-                .chain(e.air_date.clone())
+                .chain(e.air_date.as_deref().map(|d| match crate::dates::civil(d) {
+                    Some((y, m, day)) => strings.invoke_date(y, m, day).to_string(),
+                    None => d.to_owned(),
+                }))
                 .collect();
             (
                 EpisodeRow {

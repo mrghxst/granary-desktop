@@ -583,12 +583,13 @@ impl Flow {
         let pre = self.kind == Kind::Pre;
         let text = normalize_plain(&self.line, pre);
         let markup = normalize_md(&self.md, pre);
-        let anchors = std::mem::take(&mut self.anchors);
         self.line.clear();
         self.md.clear();
+        // The ids of a wrapper without text of its own belong to the next block.
         if text.is_empty() {
             return;
         }
+        let anchors = std::mem::take(&mut self.anchors);
         let block = match self.kind {
             Kind::Para => Block::Para(text),
             Kind::Heading(l) => Block::Heading(l, text),
@@ -643,7 +644,8 @@ impl Flow {
                     if let Some(p) = src.and_then(|s| resolve_href(&self.path, s)) {
                         let alt = c.attribute("alt").unwrap_or_default().trim().to_owned();
                         self.flush();
-                        let anchors = node_id(c).map(|id| vec![id.to_owned()]).unwrap_or_default();
+                        self.record_anchor(c);
+                        let anchors = std::mem::take(&mut self.anchors);
                         self.out.push(ChapterBlock {
                             block: Block::Image(p, alt),
                             markup: String::new(),
@@ -653,7 +655,8 @@ impl Flow {
                 }
                 "hr" => {
                     self.flush();
-                    let anchors = node_id(c).map(|id| vec![id.to_owned()]).unwrap_or_default();
+                    self.record_anchor(c);
+                    let anchors = std::mem::take(&mut self.anchors);
                     self.out.push(ChapterBlock {
                         block: Block::Rule,
                         markup: String::new(),
@@ -858,6 +861,13 @@ pub fn page_for(fraction: f64, count: usize) -> usize {
 #[allow(clippy::unwrap_used)] // test code
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_link_to_a_section_lands_on_its_first_block() {
+        let html = r#"<html><body><p>One</p><section id="two"><div id="in"><h1>Two</h1></div></section></body></html>"#;
+        let c = chapter_content(html, "a.xhtml").unwrap();
+        assert_eq!(c.blocks[1].anchors, ["two", "in"]);
+    }
 
     #[test]
     fn a_very_deep_chapter_is_cut_instead_of_overflowing_the_stack() {

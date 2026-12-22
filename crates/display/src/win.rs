@@ -388,7 +388,12 @@ impl DisplayController for WindowsDisplayController {
                     adapter_luid_high: tgt.adapterId.HighPart,
                     target_id: tgt.id,
                 },
-                friendly_name: friendly,
+                // Built-in laptop panels often report no name; Windows numbers them "Display 1".
+                friendly_name: if friendly.is_empty() {
+                    gdi.replace(r"\\.\DISPLAY", "Display ")
+                } else {
+                    friendly
+                },
                 monitor_path: path,
                 refresh: Rational::new(rr.Numerator, rr.Denominator),
                 hdr_supported: bits & 1 != 0 && !wce,

@@ -26,6 +26,22 @@ pub fn load() -> Option<Placement> {
     work_area(&p).map(|area| fit(p, area))
 }
 
+/// Where the window opens the first time: in the middle of its monitor. Windows' own choice can reach below the screen.
+pub fn first() -> Option<Placement> {
+    let p = current()?;
+    work_area(&p).map(|area| centred(p, area))
+}
+
+fn centred(p: Placement, area: (i32, i32, i32, i32)) -> Placement {
+    let p = fit(p, area);
+    let (left, top, right, bottom) = area;
+    Placement {
+        x: left + (right - left - p.width as i32) / 2,
+        y: top + (bottom - top - p.height as i32) / 2,
+        ..p
+    }
+}
+
 /// A window saved on a larger monitor (or at a lower scale) is shrunk into this one, so its edges stay reachable.
 fn fit(p: Placement, (left, top, right, bottom): (i32, i32, i32, i32)) -> Placement {
     let (w, h) = ((right - left).max(400) as u32, (bottom - top).max(300) as u32);
@@ -130,5 +146,17 @@ mod tests {
             ..p
         };
         assert_eq!(fit(small, area), small);
+        // The first time it opens whole and in the middle, whatever Windows chose.
+        let first = centred(
+            Placement {
+                y: 300,
+                height: 820,
+                ..small
+            },
+            area,
+        );
+        assert_eq!((first.x, first.y, first.width, first.height), (360, 110, 1200, 820));
+        let got = centred(p, area);
+        assert_eq!((got.x, got.y, got.width, got.height), (0, 70, 1920, 900));
     }
 }

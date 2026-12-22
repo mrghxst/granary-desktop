@@ -91,9 +91,15 @@ fn range(w: &AppWindow, monday: i64) -> String {
     let s = w.global::<Strings>();
     let ((y1, m1, d1), (y2, m2, d2)) = (dates::civil_from_days(monday), dates::civil_from_days(monday + 6));
     if m1 == m2 {
-        format!("{d1} – {d2} {} {y2}", s.invoke_month(m2))
+        // Without a month the first day keeps its own form ("21." in German).
+        let first = s.invoke_day(d1, SharedString::default());
+        format!("{} – {}", first.trim_end(), s.invoke_date(y2, m2, d2))
     } else if y1 == y2 {
-        format!("{d1} {} – {d2} {} {y2}", s.invoke_month(m1), s.invoke_month(m2))
+        format!(
+            "{} – {}",
+            s.invoke_day(d1, s.invoke_month(m1)),
+            s.invoke_date(y2, m2, d2)
+        )
     } else {
         format!("{} – {}", s.invoke_date(y1, m1, d1), s.invoke_date(y2, m2, d2))
     }

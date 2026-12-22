@@ -166,6 +166,34 @@ fn fail(generation: u64, e: &CommandError) {
     ui(|r| r.set_error(text));
 }
 
+/// One page or chapter failed while the book is open: say so in its place and leave the others reachable.
+fn fail_page(generation: u64, e: &CommandError) {
+    if with(|b| b.generation) != generation || crate::app::reauth(e) {
+        return;
+    }
+    let network = (e.code != "unsupported_book").then(|| error_text(e));
+    ui(|r| {
+        r.set_page(Image::default());
+        r.set_blocks(ModelRc::default());
+        r.set_page_error(network.unwrap_or_else(|| r.invoke_damaged()));
+    });
+}
+
+/// Load the page or chapter on screen again, at the same place in it.
+fn retry_page() {
+    let (generation, epub) = with(|b| {
+        let epub = match &b.body {
+            Body::Epub { chapter, share, .. } => Some((*chapter, *share)),
+            _ => None,
+        };
+        (b.generation, epub)
+    });
+    match epub {
+        Some((index, share)) => chapter(generation, index, share, None, false),
+        None => step(0),
+    }
+}
+
 fn show_look() {
     let l = with(|b| b.look.clone());
     ui(|r| {
@@ -195,6 +223,7 @@ pub fn load(w: &AppWindow, id: &str) {
     r.set_title(SharedString::default());
     r.set_format(SharedString::default());
     r.set_error(SharedString::default());
+    r.set_page_error(SharedString::default());
     r.set_no_file(false);
     r.set_has_next(false);
     r.set_fraction(0.0);
@@ -396,6 +425,10 @@ fn chapter(generation: u64, index: usize, share: f64, anchor: Option<String>, ju
             footnotes.clear();
         }
     });
+    ui(|r| {
+        r.set_chapter(index as i32);
+        r.set_page_error(SharedString::default());
+    });
     toc_marks();
     spawn(
         async move {
@@ -405,7 +438,7 @@ fn chapter(generation: u64, index: usize, share: f64, anchor: Option<String>, ju
         },
         move |_, r: Result<_, CommandError>| match r {
             _ if with(|b| b.render) != render => (),
-            Err(e) => fail(generation, &e),
+            Err(e) => fail_page(generation, &e),
             Ok((blocks, footnotes)) => {
                 if with(|b| b.generation) != generation {
                     return;
@@ -439,7 +472,6 @@ fn chapter(generation: u64, index: usize, share: f64, anchor: Option<String>, ju
                 });
                 let rows: Vec<ReadBlock> = blocks.into_iter().map(read_block).collect();
                 ui(|r| {
-                    r.set_chapter(index as i32);
                     r.set_anchor_block(block);
                     r.set_picture_token(r.get_picture_token() + 1);
                     r.set_blocks(ModelRc::new(VecModel::from(rows)));
@@ -597,6 +629,7 @@ fn comic_page(generation: u64, page: usize) {
     });
     ui(|r| {
         r.set_page_index(page as i32);
+        r.set_page_error(SharedString::default());
         r.set_page_loading(true);
     });
 
@@ -615,7 +648,7 @@ fn comic_page(generation: u64, page: usize) {
                     ui(|r| r.set_page(Image::from_rgba8(px)));
                     position((page + 1) as f64 / count as f64, None);
                 }
-                Err(e) => fail(generation, &e),
+                Err(e) => fail_page(generation, &e),
             }
         },
     );
@@ -640,7 +673,10 @@ fn pdf_page(generation: u64, page: Option<u32>, start: f64) {
     }) else {
         return;
     };
-    ui(|r| r.set_page_loading(true));
+    ui(|r| {
+        r.set_page_error(SharedString::default());
+        r.set_page_loading(true);
+    });
     spawn(
         async move {
             let shown = crate::pdf::render(bytes, page, start, width).await?;
@@ -673,7 +709,17 @@ fn pdf_page(generation: u64, page: Option<u32>, start: f64) {
                     });
                     position(f64::from(page + 1) / f64::from(pages.max(1)), None);
                 }
-                Err(e) => fail(generation, &CommandError::plain("unsupported_book", e)),
+                Err(e) => {
+                    let e = CommandError::plain("unsupported_book", e);
+                    // Before the first page is shown the file itself cannot be read.
+                    match page {
+                        Some(p) => {
+                            ui(|r| r.set_page_index(p as i32));
+                            fail_page(generation, &e);
+                        }
+                        None => fail(generation, &e),
+                    }
+                }
             }
         },
     );
@@ -1059,6 +1105,7 @@ pub fn wire(w: &AppWindow) {
             crate::app::navigate_replace(Route::Reader { id });
         }
     });
+    r.on_retry_page(retry_page);
     r.on_step(step);
     r.on_scrolled(scrolled);
     r.on_picture(picture);

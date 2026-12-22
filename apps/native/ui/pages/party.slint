@@ -97,7 +97,7 @@ export component PartyPage inherits VerticalLayout {
     if Party.loading && !Party.in-room: Loading { }
     if !Party.loading && !Party.offered && !Party.in-room: Empty {
         icon: Icons.users;
-        text: @tr("Watch Together is not available on this server for this profile.");
+        text: @tr("Watch together is not available on this server for this profile.");
     }
     if Party.in-room: Card {
         max-width: 640px;

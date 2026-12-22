@@ -275,7 +275,7 @@ export component AddServerPage inherits Centered {
             init => { self.focus-input(); }
         }
         Muted {
-            text: @tr("The address you use for the Silo web app. Without a scheme, https:// is assumed.");
+            text: @tr("The address you use for the Silo web app. Without https:// or http://, Granary tries https first.");
             font-size: Theme.text-xs;
         }
         if Connect.error-code != "": Alert {

@@ -605,7 +605,7 @@ fn attach(
         }
         EventResult::Propagate
     });
-    if let Some(p) = crate::winstate::load() {
+    if let Some(p) = crate::winstate::load().or_else(crate::winstate::first) {
         crate::window::apply_placement(p.x, p.y, p.width, p.height, p.maximized);
     }
     {

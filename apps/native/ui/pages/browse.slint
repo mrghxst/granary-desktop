@@ -87,7 +87,11 @@ export global Strings {
     }
     // A date as "12 March 1970" (the month spelled out in the UI language).
     public pure function date(y: int, m: int, d: int) -> string {
-        return @tr("{0} {1} {2}", d, month(m), y);
+        return day(d, month(m)) + " " + y;
+    }
+    // "12 March"; German writes "12. März".
+    public pure function day(d: int, month: string) -> string {
+        return @tr("{0} {1}", d, month);
     }
     public pure function month(m: int) -> string {
         if (m == 1) { return @tr("January"); }

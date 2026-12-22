@@ -72,8 +72,32 @@ pub struct ProbeResult {
 
 /// Add-server check: normalise, `GET /api/v2/system/info` (requires `api_major == 2`), then
 /// `GET /api/v2/system/identity` for the de-duplication key (silo-api.md §2; Android `ApiV2Probe.kt@ee178d8`).
+///
+/// An address without a scheme means https. When nothing speaks https there (a server at home often has only http),
+/// http is tried, and [`ProbeResult::insecure`] has the user warned before it is saved. A certificate that is
+/// refused never leads to http.
 pub async fn probe(api: &dyn SiloApi, input: &str) -> Result<ProbeResult> {
     let origin = normalize_origin(input)?;
+    let first = probe_origin(api, origin).await;
+    let no_https = matches!(
+        first,
+        Err(ApiError::Unreachable(_)
+            | ApiError::Timeout
+            | ApiError::Tls {
+                kind: error::TlsProblem::Other,
+                ..
+            })
+    );
+    if no_https && !input.contains("://") {
+        let http = normalize_origin(&format!("http://{}", input.trim()))?;
+        if let Ok(found) = probe_origin(api, http).await {
+            return Ok(found);
+        }
+    }
+    first
+}
+
+async fn probe_origin(api: &dyn SiloApi, origin: String) -> Result<ProbeResult> {
     let info = match api.system_info(&origin).await {
         Ok(info) => info,
         // A 404 (v1-only alpha server or another web app) or a non-JSON 200 means this is not a v2 Silo server.
@@ -130,6 +154,33 @@ mod tests {
         assert!(normalize_origin("https://").is_err());
         assert!(normalize_origin("").is_err());
         assert!(normalize_origin("my server").is_err());
+    }
+
+    #[tokio::test]
+    async fn an_address_without_a_scheme_finds_an_http_server() {
+        use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path};
+        let server = MockServer::start().await;
+        let info = serde_json::json!(MockSiloApi::demo().info);
+        for (at, body) in [
+            ("/api/v2/system/info", info),
+            ("/api/v2/system/identity", serde_json::json!({"server_id": "s1"})),
+        ] {
+            Mock::given(path(at))
+                .respond_with(ResponseTemplate::new(200).set_body_json(body))
+                .mount(&server)
+                .await;
+        }
+        let address = server.address();
+        let device = device::DeviceIdentity::load_or_create(&std::env::temp_dir().join("granary-probe-test.json"), "1");
+        let Ok(api) = HttpSiloApi::new(device) else {
+            panic!("no client")
+        };
+        let p = probe(&api, &address.to_string()).await;
+        let Ok(p) = p else { panic!("not found: {p:?}") };
+        assert_eq!(p.origin, format!("http://{address}"));
+        assert!(p.insecure, "the user is warned");
+        // Asked for https by name: nothing else is tried.
+        assert!(probe(&api, &format!("https://{address}")).await.is_err());
     }
 
     #[tokio::test]

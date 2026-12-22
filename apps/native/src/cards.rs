@@ -275,7 +275,8 @@ pub fn card(item: &CatalogItem, wide: bool, surface: &str) -> (Card, Option<Stri
             .take(3)
             .collect()
     };
-    let can_play = true;
+    // Books open in the reader from their page.
+    let can_play = !matches!(item.kind.as_str(), "ebook" | "manga");
     let (left, sub) = if book {
         book_status(item)
     } else {

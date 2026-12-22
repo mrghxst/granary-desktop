@@ -29,6 +29,9 @@ export global Reader {
     // "" while opening, "epub", "pdf" or "comic".
     in property <string> format;
     in property <string> error;
+    // Only the page or chapter on screen failed: the reader stays, so the next one is a step away.
+    in property <string> page-error;
+    callback retry-page();
     in property <bool> no-file;
     in property <float> fraction;
     in property <string> theme: "dark";
@@ -78,6 +81,9 @@ export global Reader {
     out property <color> ink: theme == "light" ? #1d1b18 : theme == "sepia" ? #3b2f1e : #d9d6d0;
     out property <color> link: theme == "light" ? #1d4ed8 : theme == "sepia" ? #8a4b08 : #7aa2f7;
 
+    public pure function damaged() -> string {
+        return @tr("This part of the book is damaged and can't be shown.");
+    }
     public pure function theme-name(t: string) -> string {
         if (t == "light") { return @tr("Light"); }
         if (t == "sepia") { return @tr("Sepia"); }
@@ -478,6 +484,17 @@ export component ReaderPage inherits Rectangle {
                 }
                 if Reader.error == "" && Reader.format == "epub": EpubView { }
                 if Reader.error == "" && (Reader.format == "pdf" || Reader.format == "comic"): PageView { }
+                if Reader.error == "" && Reader.page-error != "": Rectangle {
+                    // On its own surface: book pages can be light.
+                    width: min(520px, parent.width - 160px);
+                    height: problem.height;
+                    border-radius: Theme.radius;
+                    background: Theme.popover;
+                    problem := Alert {
+                        text: Reader.page-error;
+                        retried => { Reader.retry-page(); }
+                    }
+                }
                 if Reader.footnote-open: Rectangle {
                     x: 0;
                     y: parent.height - self.height;

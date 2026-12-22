@@ -5,6 +5,23 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- A server address without `https://` or `http://` also finds a server that offers only http, with a warning before it is saved.
+- A library's collections fill the page as a grid instead of one long row.
+
+### Fixed
+
+- The first start opens the window in the middle of the screen and never larger than it.
+- The audiobook player's speed and sleep timer menus show all their choices, not only the first.
+- Stopping while the next title is still loading stops it too, and the place in an audiobook is saved when another title starts.
+- Episode air dates are written out instead of shown as `2022-03-01`, and Resume no longer shows the progress of the title opened before.
+- Entries in an EPUB's contents jump to their section even when several chapters share one file.
+- E-books and manga no longer offer "Play" in their menu.
+- A damaged page or chapter no longer closes the whole book: the reader says so and the other pages stay reachable.
+- German dates are written as "21. Dezember 2026".
+- A laptop screen without a name of its own is called "Display 1" in the settings instead of a long device path.
+
 ## [3.2.0-beta.1] - 2026-12-22
 
 ### Added

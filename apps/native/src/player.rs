@@ -373,7 +373,6 @@ fn seek_to(seconds: f64) {
             let clamped = if dur > 0.0 { target.min(dur) } else { target };
             p.set_position(clamped as f32);
             p.set_position_text(format_time(clamped).into());
-            if dur > 0.0 {}
         });
         if LIVE.with(|l| l.borrow().trailer_key.is_some()) {
             // Coalesce repeated key presses before mpv opens new audio and video ranges.
@@ -1299,29 +1298,36 @@ pub fn play_trailer(key: String, title: String) {
         if STARTS.load(Ordering::SeqCst) != mine {
             return;
         }
-        let failed = started.is_err();
-        crate::app::on_ui(move |w| {
-            if generation() == mine {
-                if failed {
-                    LIVE.with(|l| l.borrow_mut().starting = false);
-                }
-                w.global::<PlayerGlobal>().set_launching(false);
-            }
-        });
-        on_player(move |w| {
-            if generation() == mine {
-                w.global::<PlayerGlobal>().set_loading(false);
-                if failed {
-                    w.global::<PlayerGlobal>().set_launching(false);
-                }
-            }
-        });
+        launched(mine, started.is_err());
         if let Err(err) = started {
             tracing::warn!(error = %err, "native trailer playback failed; opening in browser");
             if let Err(e) = crate::about::open_trailer(key) {
                 crate::app::toast_error(&e);
             }
         }
+    });
+}
+
+/// A start is through: the host reports the new title from here on, or it could not start.
+fn launched(mine: u64, failed: bool) {
+    crate::app::on_ui(move |main| {
+        if generation() != mine {
+            return;
+        }
+        let shown = LIVE.with(|l| {
+            let mut l = l.borrow_mut();
+            l.starting = false;
+            matches!(l.phase.as_str(), "playing" | "paused")
+        });
+        main.global::<PlayerGlobal>().set_launching(false);
+        with_window(|w| {
+            let p = w.global::<PlayerGlobal>();
+            p.set_loading(false);
+            if failed || shown {
+                p.set_launching(false);
+            }
+            w.window().request_redraw();
+        });
     });
 }
 
@@ -1409,27 +1415,7 @@ fn start_with_card(id: String, opts: Start, card: Option<&crate::Card>) {
         if STARTS.load(Ordering::SeqCst) != mine {
             return;
         }
-        let failed = !matches!(result, Ok(true));
-        crate::app::on_ui(move |w| {
-            if generation() == mine {
-                if failed {
-                    LIVE.with(|l| l.borrow_mut().starting = false);
-                }
-                w.global::<PlayerGlobal>().set_launching(false);
-            }
-        });
-        on_player(move |w| {
-            if generation() == mine {
-                w.global::<PlayerGlobal>().set_loading(false);
-            }
-        });
-        if failed {
-            on_player(move |w| {
-                if generation() == mine {
-                    w.global::<PlayerGlobal>().set_launching(false);
-                }
-            });
-        }
+        launched(mine, !matches!(result, Ok(true)));
         match result {
             Ok(true) => {}
             Ok(false) => on_player(|w| crate::app::toast(w.global::<PlayerGlobal>().get_no_versions())),
@@ -1632,6 +1618,9 @@ async fn prepare_and_play(
         crate::quality_view::begin(&title_id, !party::active() && book.is_none(), mode);
         crate::seek_preview::reset();
         let same = playing_id().as_deref() == Some(title_id.as_str());
+        if !same {
+            flush_book();
+        }
         NOW.with(|n| *n.borrow_mut() = Some(now));
         with_global(|p| {
             p.set_find_busy(false);
@@ -1646,7 +1635,11 @@ async fn prepare_and_play(
             }
             p.set_book_chapters(ModelRc::new(VecModel::from(book.unwrap_or_default())));
         });
-        LIVE.with(|l| l.borrow_mut().plan = None);
+        LIVE.with(|l| {
+            let mut l = l.borrow_mut();
+            l.plan = None;
+            l.position = 0.0;
+        });
         with_global(|p| {
             p.set_title(title.into());
             p.set_subtitle(sub_line.into());
@@ -1809,6 +1802,7 @@ pub fn on_event(event: &str, payload: serde_json::Value) {
                 "previous" => action("previous-episode"),
                 "fast_forward" => action("seek-forward"),
                 "rewind" => action("seek-back"),
+                "stop" if LIVE.with(|l| l.borrow().starting) => cancel_launch(),
                 "stop" => set_sleep(Sleep::Off),
                 _ => {}
             });
@@ -1917,13 +1911,28 @@ fn active_changed(active: bool) {
     });
 }
 
+/// The host's report is about this file.
+fn reports(p: &serde_json::Value, file: &str) -> bool {
+    p.get("fileId").and_then(|v| v.as_str()) == Some(file)
+}
+
 fn state(p: &serde_json::Value) {
     let num = |k: &str| p.get(k).and_then(serde_json::Value::as_f64);
     let flag = |k: &str| p.get(k).and_then(serde_json::Value::as_bool).unwrap_or(false);
     let props = p.get("props");
     let prop_num = |k: &str| props.and_then(|v| v.get(k)).and_then(serde_json::Value::as_f64);
     let prop_str = |k: &str| props.and_then(|v| v.get(k)).and_then(|v| v.as_str()).map(str::to_owned);
-    let (position, duration) = (num("position").unwrap_or(0.0), num("duration").unwrap_or(0.0));
+    let (mut position, duration) = (num("position").unwrap_or(0.0), num("duration").unwrap_or(0.0));
+    // While a title is starting, the host still reports the one before: its place must not count for the new one.
+    if NOW.with(|n| {
+        let n = n.borrow();
+        n.as_ref().is_some_and(|n| !reports(p, &n.file_id))
+    }) {
+        if flag("active") {
+            return;
+        }
+        position = 0.0;
+    }
     let video_aspect = prop_num("video-params/aspect").unwrap_or(0.0);
     let (volume, paused, buffering, muted, active) = (
         num("volume").unwrap_or(100.0),
@@ -1938,6 +1947,7 @@ fn state(p: &serde_json::Value) {
     let aspect = prop_str("video-aspect-override")
         .filter(|a| a != "no" && !a.parse::<f64>().is_ok_and(|n| n < 0.0))
         .unwrap_or_else(|| "no".into());
+    let starting = LIVE.with(|l| l.borrow().starting);
     let (was_active, shown_position) = LIVE.with(|l| {
         let mut l = l.borrow_mut();
         let was = l.active;
@@ -1966,9 +1976,6 @@ fn state(p: &serde_json::Value) {
         }
         l.aspect = aspect;
         l.zoom = prop_num("video-zoom").unwrap_or(l.zoom);
-        if phase == "playing" || phase == "paused" {
-            l.starting = false;
-        }
         // The sleep timer counts down while the video plays and pauses it when it runs out.
         let playing = active && phase == "playing";
         if let Sleep::Time(left) = l.sleep {
@@ -2009,10 +2016,10 @@ fn state(p: &serde_json::Value) {
         p.set_aspect(aspect.into());
         p.set_zoom(zoom as f32);
         p.set_position_text(format_time(shown_position).into());
-        if position > 0.0 {
+        if position > 0.0 && !starting {
             p.set_loading(false);
         }
-        if !active || matches!(phase_shown.as_str(), "playing" | "paused") {
+        if !starting && (!active || matches!(phase_shown.as_str(), "playing" | "paused")) {
             p.set_launching(false);
         }
         p.set_video_aspect(video_aspect as f32);
@@ -2488,6 +2495,21 @@ mod tests {
         assert_eq!(up_next_start(&[marker("credits", 800.0, 900.0)], 1000.0), 980.0);
         // Never later than end − 12 s.
         assert_eq!(up_next_start(&[marker("credits", 995.0, 1000.0)], 1000.0), 988.0);
+    }
+
+    #[test]
+    fn a_report_belongs_to_the_file_it_names() {
+        let report = |file: Option<&str>| {
+            serde_json::to_value(crate::playback::host::UiState {
+                active: true,
+                file_id: file.map(str::to_owned),
+                ..Default::default()
+            })
+            .unwrap_or_default()
+        };
+        assert!(reports(&report(Some("7")), "7"));
+        assert!(!reports(&report(Some("7")), "8"));
+        assert!(!reports(&report(None), "8"));
     }
 
     #[test]

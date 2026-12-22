@@ -186,7 +186,6 @@ pub fn load_library(w: &AppWindow, id: &str, tab: &str) {
                 Ok(list) => {
                     let p = w.global::<Rows>();
                     p.set_loading(false);
-                    // shortcut: one scrolling row, not the WebView build's wrapping grid; fine for tens of collections.
                     let (cards, refs): (Vec<Card>, Vec<Option<String>>) = list
                         .iter()
                         .map(|c| {

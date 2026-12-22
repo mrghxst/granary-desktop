@@ -2001,7 +2001,7 @@ component BookView inherits Rectangle {
                         }
                         Text {
                             vertical-alignment: center;
-                            text: @tr("· {} left in this chapter", Player.time-text(max(0, root.chapter-end - Player.book-at) / root.speed));
+                            text: @tr("{} left in this chapter", Player.time-text(max(0, root.chapter-end - Player.book-at) / root.speed));
                             color: Theme.player-caption;
                             font-size: Theme.text-sm;
                         }
@@ -2100,9 +2100,9 @@ component BookView inherits Rectangle {
         }
         Rectangle { height: root.compact ? 8px : 22px; }
         // Centred on the column, also when long words make it wider.
-        Rectangle {
-            height: tools.preferred-height;
-            tools := HorizontalLayout {
+        tools := Rectangle {
+            height: tool-row.preferred-height;
+            tool-row := HorizontalLayout {
                 x: (parent.width - self.width) / 2;
                 width: self.preferred-width;
                 spacing: 8px;

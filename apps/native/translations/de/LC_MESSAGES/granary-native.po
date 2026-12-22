@@ -472,9 +472,9 @@ msgstr "Merkliste"
 msgid "Year"
 msgstr "Jahr"
 
-#: apps/native/ui/pages/browse.slint
+#: apps/native/ui/pages/calendar.slint
 msgid "{0} {1} {2}"
-msgstr "{0} {1} {2}"
+msgstr "{0}, {1}. {2}"
 
 #: apps/native/ui/pages/browse.slint
 msgid "{n} item"
@@ -781,8 +781,8 @@ msgid "Signing in…"
 msgstr "Melde an…"
 
 #: apps/native/ui/pages/connect.slint
-msgid "The address you use for the Silo web app. Without a scheme, https:// is assumed."
-msgstr "Die Adresse, die du für die Silo-Web-App verwendest. Ohne Schema wird https:// angenommen."
+msgid "The address you use for the Silo web app. Without https:// or http://, Granary tries https first."
+msgstr "Die Adresse, die du für die Silo-Web-App verwendest. Ohne https:// oder http:// versucht Granary zuerst https."
 
 #: apps/native/ui/pages/connect.slint
 msgid "The server reports that it was reached as {}. If that is unexpected, a proxy or redirect sits in between."
@@ -1204,7 +1204,7 @@ msgid "Watch Party"
 msgstr "Watch Party"
 
 #: apps/native/ui/pages/party.slint
-msgid "Watch Together is not available on this server for this profile."
+msgid "Watch together is not available on this server for this profile."
 msgstr "Gemeinsam schauen ist auf diesem Server für dieses Profil nicht verfügbar."
 
 #: apps/native/ui/pages/party.slint
@@ -1663,7 +1663,7 @@ msgstr "Lokal erzeugen"
 
 #: apps/native/ui/pages/settings.slint
 msgid "Granary checks for new versions and downloads them in the background. Installing waits until you choose Restart to update."
-msgstr "Granary sucht nach neuen Versionen und lädt sie im Hintergrund. Installiert wird erst, wenn du «Neu starten und aktualisieren» wählst."
+msgstr "Granary sucht nach neuen Versionen und lädt sie im Hintergrund. Installiert wird erst, wenn du „Neu starten und aktualisieren“ wählst."
 
 #: apps/native/ui/pages/settings.slint
 msgid "Granary is an independent desktop client compatible with Silo media servers. It is not affiliated with or endorsed by the Silo project."
@@ -1803,7 +1803,7 @@ msgstr "Die Qualität nie wegen Pufferns ändern."
 
 #: apps/native/ui/pages/settings.slint
 msgid "New versions download in the background and are checked against Granary's signing key. Nothing is installed until you choose Restart to update; playback stops first and Granary reopens by itself."
-msgstr "Neue Versionen werden im Hintergrund geladen und mit dem Signaturschlüssel von Granary geprüft. Installiert wird erst, wenn du «Neu starten und aktualisieren» wählst; die Wiedergabe stoppt vorher und Granary öffnet sich von selbst wieder."
+msgstr "Neue Versionen werden im Hintergrund geladen und mit dem Signaturschlüssel von Granary geprüft. Installiert wird erst, wenn du „Neu starten und aktualisieren“ wählst; die Wiedergabe stoppt vorher und Granary öffnet sich von selbst wieder."
 
 #: apps/native/ui/pages/settings.slint
 msgid "No key saved"
@@ -2954,8 +2954,8 @@ msgid "Narrated by {}"
 msgstr "Gelesen von {}"
 
 #: apps/native/ui/player.slint
-msgid "· {} left in this chapter"
-msgstr "· noch {} in diesem Kapitel"
+msgid "{} left in this chapter"
+msgstr "noch {} in diesem Kapitel"
 
 #: apps/native/ui/player.slint
 msgid "Part {} of {}"
@@ -2992,9 +2992,6 @@ msgstr "Sortieren nach"
 
 msgid "{}, Book {}"
 msgstr "{}, Band {}"
-
-msgid "{} left in this chapter"
-msgstr "noch {} in diesem Kapitel"
 
 msgid "Length"
 msgstr "Länge"
@@ -3110,3 +3107,9 @@ msgstr "An"
 #: apps/native/ui/player.slint
 msgid "PREPARING PLAYBACK"
 msgstr "WIEDERGABE WIRD VORBEREITET"
+
+msgid "{0} {1}"
+msgstr "{0}. {1}"
+
+msgid "This part of the book is damaged and can't be shown."
+msgstr "Dieser Teil des Buchs ist beschädigt und kann nicht angezeigt werden."

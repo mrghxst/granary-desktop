@@ -556,7 +556,10 @@ fn streaming(r: &mut Rows, w: &AppWindow, p: &Prefs, page: &Page, q: &QualitySet
     match &c.learned_limit {
         Some(l) => {
             let date = crate::dates::local_civil(&l.observed_at)
-                .map(|(_, m, d)| format!("{d} {}", w.global::<crate::Strings>().invoke_month(m)))
+                .map(|(_, m, d)| {
+                    let s = w.global::<crate::Strings>();
+                    s.invoke_day(d, s.invoke_month(m)).to_string()
+                })
                 .unwrap_or_else(|| l.observed_at.clone());
             let hint = format!(
                 "{} {}",
@@ -727,11 +730,7 @@ fn display(r: &mut Rows, p: &Prefs, page: &Page, s: &Settings) {
     }
     for m in list {
         let prefs = d.monitors.get(&m.key).cloned().unwrap_or_else(default_monitor);
-        let name = if m.name.is_empty() {
-            m.key.clone()
-        } else {
-            m.name.clone()
-        };
+        let name = m.name.clone();
         let title = if m.current {
             format!("{name} ({})", r.word("monitorCurrent"))
         } else {

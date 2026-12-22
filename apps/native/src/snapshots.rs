@@ -175,6 +175,20 @@ fn shortcuts_work_without_a_focused_control() {
             press(video.window(), Key::Return.into());
             assert_eq!(*picked.borrow(), [("speed".to_owned(), "0.5".to_owned())]);
 
+            // The audiobook player's menus have room for more than their first line.
+            player.set_book(true);
+            let line = |menu: &str| {
+                player.set_menu(menu.into());
+                slint::platform::update_timers_and_animations();
+                let p = video.window().take_snapshot().unwrap();
+                let at = (600 * p.width() as usize + 1200) * 4;
+                p.as_bytes()[at..at + 4].to_vec()
+            };
+            let closed = line("");
+            assert_ne!(line("speed"), closed, "the speed menu is cut off");
+            assert_ne!(line("sleep"), closed, "the sleep timer menu is cut off");
+            player.set_book(false);
+
             // The list of shortcuts keeps every key but the ones that close it.
             player.set_menu("".into());
             player.set_help_open(true);
@@ -236,6 +250,7 @@ fn render() {
             "notifications",
             "calendar",
             "collections",
+            "library-rows",
             "recommendations",
             "watch-party",
             "reader",
@@ -250,7 +265,22 @@ fn render() {
             nav.set_update_phase(if page == "settings" { "downloading" } else { "" }.into());
             nav.set_update_progress(0.64);
             nav.set_page(page.into());
-            ui.global::<Rows>().set_kind(page.into());
+            let shelf = page == "library-rows";
+            ui.global::<Rows>()
+                .set_kind(if shelf { "library" } else { page }.into());
+            ui.global::<Rows>().set_title("Movies".into());
+            let collections = Section {
+                cards: slint::ModelRc::new(slint::VecModel::from_iter((1..=16).map(|i| Card {
+                    title: format!("Collection {i}").into(),
+                    subtitle: "12 titles".into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            };
+            ui.global::<Rows>()
+                .set_sections(slint::ModelRc::new(slint::VecModel::from_iter(
+                    shelf.then_some(collections),
+                )));
             let prefs = ui.global::<Prefs>();
             let about = page == "about";
             prefs.set_about(about);
@@ -281,7 +311,14 @@ fn render() {
                 grid.set_has_sort(true);
                 grid.set_has_filters(true);
             }
-            nav.set_library_tab(if page == "library-grid" { "library" } else { "" }.into());
+            nav.set_library_tab(
+                match page {
+                    "library-grid" => "library",
+                    "library-rows" => "collections",
+                    _ => "",
+                }
+                .into(),
+            );
             slint::platform::update_timers_and_animations();
             let _ = ui.window().take_snapshot().unwrap();
             if page == "library-grid" {
@@ -473,6 +510,13 @@ fn render() {
     // Exercise physical DPI independently of Granary's text preference. Cross the
     // pagination boundary and verify keyboard recovery after dismissing a menu.
     slint::select_bundled_translation("de").unwrap();
+    let s = ui.global::<Strings>();
+    assert_eq!(s.invoke_date(2026, 12, 2), "2. Dezember 2026");
+    assert_eq!(s.invoke_day(2, "".into()).trim_end(), "2.");
+    let day = ui
+        .global::<Agenda>()
+        .invoke_day_name("Montag".into(), 21, "Dezember".into());
+    assert_eq!(day, "Montag, 21. Dezember");
     ui.global::<Theme>().set_text_scale(1.15);
     for percent in [125, 150, 175, 200] {
         let scale_factor = percent as f32 / 100.;
@@ -577,6 +621,30 @@ fn render() {
         visible.borrow()
     );
     assert_eq!(anchor.get(), -1.0, "opening a book must not save a jump");
+    // A damaged chapter keeps the reader and its steps on screen.
+    reader.set_theme("sepia".into());
+    let blocks = reader.get_blocks();
+    reader.set_blocks(Default::default());
+    reader.set_page_error(reader.invoke_damaged());
+    slint::platform::update_timers_and_animations();
+    let pixels = ui.window().take_snapshot().unwrap();
+    image::save_buffer(
+        dir.join("reader-damaged.png"),
+        pixels.as_bytes(),
+        pixels.width(),
+        pixels.height(),
+        image::ColorType::Rgba8,
+    )
+    .unwrap();
+    let stepped = Rc::new(std::cell::Cell::new(0));
+    let by = stepped.clone();
+    reader.on_step(move |n| by.set(n));
+    ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {
+        text: slint::platform::Key::RightArrow.into(),
+    });
+    assert_eq!(stepped.get(), 1, "the next chapter is unreachable");
+    reader.set_page_error("".into());
+    reader.set_blocks(blocks);
     reader.set_anchor_block(12);
     reader.set_scroll_token(1);
     for _ in 0..3 {
