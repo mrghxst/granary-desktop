@@ -98,8 +98,13 @@ fn open_find() {
         p.set_find_state("loading".into());
         p.set_menu("find".into());
     });
+    let mine = crate::player::generation();
     crate::shim::async_runtime::spawn(async move {
-        match crate::catalog::subtitle_features(ctx().state(), server).await {
+        let features = crate::catalog::subtitle_features(ctx().state(), server).await;
+        if mine != crate::player::generation() {
+            return;
+        }
+        match features {
             Ok(f) => {
                 let search = f.search.allowed && f.search.state == "available";
                 let translate = f.translate.allowed && f.translate.state == "available";
@@ -142,9 +147,14 @@ fn search() {
     };
     let lang = FIND.with(|f| f.borrow().language.clone());
     with_global(|p| p.set_find_busy(true));
+    let mine = crate::player::generation();
     crate::shim::async_runtime::spawn(async move {
         let found = crate::catalog::subtitle_search(ctx().state(), server, file, vec![lang]).await;
         let _ = slint::invoke_from_event_loop(move || {
+            // Results of the file before: its panel is gone, and they must not be added to this one.
+            if mine != crate::player::generation() {
+                return;
+            }
             with_global(|p| p.set_find_busy(false));
             match found {
                 Ok(r) => {
@@ -191,8 +201,12 @@ fn download(i: usize) {
         score: r.score,
         hearing_impaired: r.hearing_impaired,
     };
+    let mine = crate::player::generation();
     crate::shim::async_runtime::spawn(async move {
         let stored = crate::catalog::subtitle_download(ctx().state(), server, body).await;
+        if mine != crate::player::generation() {
+            return;
+        }
         ui(|p| p.set_find_busy(false));
         match stored {
             Ok(s) => added(s.id),

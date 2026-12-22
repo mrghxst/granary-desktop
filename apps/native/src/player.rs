@@ -231,6 +231,15 @@ pub fn create(main: &AppWindow) -> Result<Player, Box<dyn std::error::Error>> {
     Ok(Player { _window: w })
 }
 
+/// Move the keyboard focus as Tab or Shift+Tab does: the arrow keys in the player's menus.
+pub(crate) fn step_focus(w: &PlayerWindow, forward: bool) {
+    use slint::platform::{Key, WindowEvent};
+    let text = SharedString::from(char::from(if forward { Key::Tab } else { Key::Backtab }));
+    w.window()
+        .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+    w.window().dispatch_event(WindowEvent::KeyReleased { text });
+}
+
 fn wire(w: &PlayerWindow) {
     w.global::<crate::ChoiceSearch>()
         .on_filtered(crate::pages::filter_choices);
@@ -287,6 +296,10 @@ fn wire(w: &PlayerWindow) {
             }
             None => false,
         }
+    });
+    p.on_step_focus(|forward| {
+        // After the key press this answers is dealt with.
+        slint::Timer::single_shot(Duration::ZERO, move || with_window(|w| step_focus(w, forward)));
     });
     p.on_set_prop(|name, value| set(&name, value.to_string()));
     p.on_set_sleep(|m| {
@@ -360,9 +373,7 @@ fn seek_to(seconds: f64) {
             let clamped = if dur > 0.0 { target.min(dur) } else { target };
             p.set_position(clamped as f32);
             p.set_position_text(format_time(clamped).into());
-            if dur > 0.0 {
-                p.set_remaining_text(format!("-{}", format_time(dur - clamped)).into());
-            }
+            if dur > 0.0 {}
         });
         if LIVE.with(|l| l.borrow().trailer_key.is_some()) {
             // Coalesce repeated key presses before mpv opens new audio and video ranges.
@@ -606,7 +617,7 @@ fn action(a: &str) {
         "stop" if LIVE.with(|l| l.borrow().starting) => cancel_launch(),
         "stop" => {
             set_sleep(Sleep::Off);
-            party::left_player();
+            party::leave_active();
             room_stop();
         }
         "speed-down" | "speed-up" => {
@@ -981,7 +992,7 @@ fn cancel_launch() {
         p.set_loading(false);
     });
     set_sleep(Sleep::Off);
-    party::left_player();
+    party::leave_active();
     host().send(crate::playback::host::Cmd::Stop { reply: None });
 }
 
@@ -1618,7 +1629,7 @@ async fn prepare_and_play(
         if STARTS.load(Ordering::SeqCst) != mine {
             return;
         }
-        crate::quality_view::begin(&title_id, !party::active(), mode);
+        crate::quality_view::begin(&title_id, !party::active() && book.is_none(), mode);
         crate::seek_preview::reset();
         let same = playing_id().as_deref() == Some(title_id.as_str());
         NOW.with(|n| *n.borrow_mut() = Some(now));
@@ -1839,6 +1850,11 @@ fn activity(a: &serde_json::Value) {
     }
 }
 
+/// Fullscreen is remembered for videos only.
+fn is_book() -> bool {
+    NOW.with(|n| n.borrow().as_ref().is_some_and(|n| n.watch.kind == "audiobook"))
+}
+
 fn window_changed(full: bool, mini: bool) {
     let active = LIVE.with(|l| {
         let mut l = l.borrow_mut();
@@ -1847,7 +1863,7 @@ fn window_changed(full: bool, mini: bool) {
         l.active
     });
     // The next playback starts the way this one is left (never the mini player).
-    if active && !mini {
+    if active && !mini && !is_book() {
         crate::memory::set_fullscreen(full);
     }
     with_global(|p| {
@@ -1871,6 +1887,7 @@ fn active_changed(active: bool) {
         if let Some(want) = crate::memory::fullscreen()
             && want != full
             && !mini
+            && !is_book()
             && let Err(e) = crate::playback::commands::player_fullscreen(app, Some(want))
         {
             toast_error(&e);
@@ -1975,16 +1992,9 @@ fn state(p: &serde_json::Value) {
         (was, effective_pos)
     });
     show_sleep();
-    let (speed, sub_delay, sub_scale, sub_visible, aspect, zoom) = LIVE.with(|l| {
+    let (speed, sub_delay, sub_scale, aspect, zoom) = LIVE.with(|l| {
         let l = l.borrow();
-        (
-            l.speed,
-            l.sub_delay,
-            l.sub_scale,
-            l.sub_visible,
-            l.aspect.clone(),
-            l.zoom,
-        )
+        (l.speed, l.sub_delay, l.sub_scale, l.aspect.clone(), l.zoom)
     });
     with_global(|p| {
         p.set_position(shown_position as f32);
@@ -1996,15 +2006,9 @@ fn state(p: &serde_json::Value) {
         p.set_speed(speed as f32);
         p.set_sub_delay(sub_delay as f32);
         p.set_sub_scale(sub_scale as f32);
-        p.set_sub_visible(sub_visible);
         p.set_aspect(aspect.into());
         p.set_zoom(zoom as f32);
         p.set_position_text(format_time(shown_position).into());
-        p.set_remaining_text(if duration > 0.0 {
-            format!("-{}", format_time(duration - shown_position)).into()
-        } else {
-            SharedString::default()
-        });
         if position > 0.0 {
             p.set_loading(false);
         }
@@ -2322,12 +2326,21 @@ fn notice(p: serde_json::Value) {
                 .and_then(|v| serde_json::from_value(v).ok())
                 .unwrap_or_default();
             let session = p.get("session_id").and_then(|v| v.as_str()).map(str::to_owned);
+            let text = |k: &str| p.get(k).and_then(|v| v.as_str()).unwrap_or_default().to_owned();
+            // The start request numbers subtitles differently from the plan (and from this list).
+            let chosen = text("selected_subtitle");
+            let chosen = subs.iter().find(|s| s.track_id == chosen).map(subtitle_key);
+            let chosen = chosen.filter(|_| text("cause") == "start");
             let _ = slint::invoke_from_event_loop(move || {
                 NOW.with(|n| {
                     if let Some(n) = n.borrow_mut().as_mut() {
                         n.plan_subtitles = subs;
+                        if let Some(key) = chosen {
+                            n.subtitle = key;
+                        }
                     }
                 });
+                crate::seek_preview::warm();
                 crate::quality_view::on_plan(&p);
                 LIVE.with(|l| l.borrow_mut().plan = Some(p));
                 menus();
@@ -2359,11 +2372,16 @@ fn notice(p: serde_json::Value) {
                 });
                 return;
             }
+            if fatal && crate::app::reauth(&CommandError::plain(&code, message.clone())) {
+                return;
+            }
             let (c, m) = (code.clone(), message.clone());
             crate::app::on_ui(move |main| {
                 let text = main.global::<crate::Errors>().invoke_message(c.into(), m.into());
                 if fatal {
                     set_sleep(Sleep::Off);
+                    // The player window closes with the playback: say it where the viewer ends up.
+                    crate::app::toast(text.clone());
                     on_player(move |w| {
                         let p = w.global::<PlayerGlobal>();
                         p.set_launching(false);

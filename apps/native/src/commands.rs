@@ -48,10 +48,6 @@ pub fn app_ready() {
     });
 }
 
-pub fn app_info(info: crate::shim::State<'_, AppInfo>) -> AppInfo {
-    info.inner().clone()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

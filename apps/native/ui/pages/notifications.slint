@@ -2,7 +2,7 @@
 // marks it read; "Mark all read" marks the whole list. Which notifications are sent is set in the web app.
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { Alert, Muted, Spinner, Icon, Pressable, FocusRing, Button } from "../widgets.slint";
+import { Alert, Muted, Loading, Empty, Pressable, FocusRing, Button } from "../widgets.slint";
 
 export struct Notice {
     id: string,
@@ -52,8 +52,8 @@ export global Inbox {
 
 component NoticeRow inherits Pressable {
     in property <Notice> notice;
-    height: 84px;
-    label: notice.unread ? @tr("Unread: {}", notice.title) : notice.title;
+    height: 84px * Theme.text-scale;
+    label: (notice.unread ? @tr("Unread: {}", notice.title) : notice.title) + ". " + notice.text + " " + notice.when;
     clicked => { Inbox.open(notice.id); }
     Rectangle {
         border-radius: Theme.radius;
@@ -152,27 +152,10 @@ export component NotificationsPage inherits VerticalLayout {
         text: Inbox.error;
         retried => { Inbox.retry(); }
     }
-    if Inbox.loading && Inbox.items.length == 0: HorizontalLayout {
-        alignment: start;
-        Spinner { }
-    }
-    if !Inbox.loading && Inbox.error == "" && Inbox.items.length == 0: VerticalLayout {
-        alignment: center;
-        padding-top: 48px;
-        padding-bottom: 48px;
-        spacing: 8px;
-        HorizontalLayout {
-            alignment: center;
-            Icon {
-                source: Icons.bell-off;
-                size: 28px;
-                tint: Theme.muted-foreground;
-            }
-        }
-        Muted {
-            text: @tr("No notifications.");
-            horizontal-alignment: center;
-        }
+    if Inbox.loading && Inbox.items.length == 0: Loading { }
+    if !Inbox.loading && Inbox.error == "" && Inbox.items.length == 0: Empty {
+        icon: Icons.bell-off;
+        text: @tr("No notifications.");
     }
     VerticalLayout {
         spacing: 8px;

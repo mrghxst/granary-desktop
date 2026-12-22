@@ -116,6 +116,8 @@ pub struct PlanInfo {
     pub dynamic_range: Option<String>,
     pub degradation_warnings: Vec<String>,
     pub subtitles: Vec<SubtitleInventoryItem>,
+    /// `track_id` of the subtitle the plan selected.
+    pub selected_subtitle: Option<String>,
     /// The playback attempt (a recovery that starts again begins a new one).
     pub attempt_id: String,
     /// Counts every plan the player loads in this playback; an in-place update (a subtitle list refresh) keeps it.
@@ -302,6 +304,8 @@ struct TappedSub {
 const TAP_LEAD_MS: i64 = 30_000;
 /// At most one renewal this often (each makes mpv parse the track again).
 const TAP_REFRESH_GAP: Duration = Duration::from_secs(2);
+/// Playing this long without collected lines for the spot, and since the track was handed over: use mpv's own track.
+const TAP_LOST: Duration = Duration::from_secs(10);
 
 /// How long selecting a sidecar subtitle waits for its background download before mpv is given the URL instead.
 const SIDECAR_WAIT: Duration = Duration::from_secs(5);
@@ -733,6 +737,10 @@ impl Controller {
             dynamic_range: p.source.dynamic_range.clone(),
             degradation_warnings: p.degradation_warnings.iter().map(|w| w.code.clone()).collect(),
             subtitles: p.subtitle.inventory.clone(),
+            selected_subtitle: p.selected_tracks.subtitle.as_ref().and_then(|t| {
+                let item = |s: &&SubtitleInventoryItem| s.track_id == t.id || t.index == Some(s.combined_index);
+                p.subtitle.inventory.iter().find(item).map(|s| s.track_id.clone())
+            }),
             attempt_id: self.attempt_id.clone(),
             adoption: self.adoption,
             cause: self.cause.to_owned(),
@@ -771,6 +779,19 @@ impl Controller {
     /// Source-timeline position of the player right now.
     pub fn source_position(&self) -> f64 {
         self.plan.timeline.source_position(self.state.position)
+    }
+
+    /// Length of the title. mpv knows best for the original file; of a transcode it may only know the part that is
+    /// encoded so far, so there the source's length counts when it is longer.
+    pub fn source_duration(&self) -> Option<f64> {
+        let known = |d: &f64| d.is_finite() && *d > 0.0;
+        let source = self.plan.source.duration_seconds.filter(known);
+        let mpv = self.state.duration.filter(known);
+        match mpv.map(|d| self.plan.timeline.source_position(d)) {
+            Some(d) if self.plan.is_direct() => Some(d),
+            Some(d) => Some(source.map_or(d, |s| s.max(d))),
+            None => source,
+        }
     }
 
     pub fn is_finished(&self) -> bool {
@@ -1183,6 +1204,18 @@ impl Controller {
             return;
         }
         let Some((generation, from, until)) = self.sub_tap.coverage(t.number, at) else {
+            // Nothing collected here (the reader lost its place after a seek): mpv's own track takes over for good.
+            if self.state.phase == Phase::Playing && now.duration_since(t.at) >= TAP_LOST {
+                let stream_index = t.stream_index;
+                if let Some(sid) = self.mpv_sub_id(stream_index) {
+                    tracing::info!(
+                        stream_index,
+                        "collected subtitle lines ran out; using the player's own track"
+                    );
+                    self.set("sid", &sid);
+                    self.drop_tapped();
+                }
+            }
             return;
         };
         let (stream_index, number, unchanged) = (t.stream_index, t.number, generation == t.generation);
@@ -1620,6 +1653,22 @@ impl Controller {
                 });
                 self.stop().await;
             }
+            // Signed out elsewhere, or the profile's PIN changed: every further request fails the same way.
+            Err(
+                e @ (ApiError::SignedOut
+                | ApiError::NotSignedIn
+                | ApiError::ProfileRequired
+                | ApiError::ProfileVerificationRequired),
+            ) => {
+                tracing::warn!(code = e.code(), "the session ended during playback");
+                self.server_ended = true;
+                self.sink.notice(Notice::Error {
+                    code: e.code().into(),
+                    message: String::new(),
+                    fatal: true,
+                });
+                self.stop().await;
+            }
             Err(e) => {
                 // 409 progress_conflict must not be retried; transient failures catch up with the next sample.
                 tracing::warn!(code = e.code(), sequence = body.sequence, "progress sample not applied");
@@ -1714,15 +1763,7 @@ impl Controller {
         // more before the source's length is a failure, not the end: retry, and after the retries report an error,
         // instead of "ended", which would start the next episode or audiobook part and cascade through all of them.
         let at = self.source_position();
-        // mpv's own length of the file first (what actually plays, counted from where a resumed transcode starts); the
-        // plan's source length when mpv has none.
-        if let Some(length) = self
-            .state
-            .duration
-            .filter(|d| d.is_finite() && *d > 0.0)
-            .map(|d| self.plan.timeline.source_position(d))
-            .or(self.plan.source.duration_seconds)
-            .filter(|d| d.is_finite() && *d > 0.0)
+        if let Some(length) = self.source_duration()
             && length - at > EARLY_EOF_SECONDS
         {
             tracing::warn!(
@@ -2228,6 +2269,44 @@ mod tests {
         .await;
         assert!(!reset(&same));
         assert!(same.backend.calls().contains(&"set sub-delay=0".to_owned()));
+    }
+
+    #[tokio::test]
+    async fn a_transcode_that_stops_encoding_is_not_the_end_of_the_film() {
+        let mut r = rig(args()).await;
+        let c = &mut r.controller;
+        c.plan.delivery = "server_transcode_hls".into();
+        c.plan.source.duration_seconds = Some(7200.0);
+        c.on_event(&MpvEvent::FileLoaded).await;
+        // mpv only knows the segments that exist so far.
+        c.on_event(&prop("duration", PropValue::Double(600.0))).await;
+        assert_eq!(c.source_duration(), Some(7200.0));
+        c.on_event(&MpvEvent::PlaybackRestart).await;
+        play_to(c, 600.0).await;
+        c.on_event(&MpvEvent::EndFile { reason: EndReason::Eof }).await;
+        assert!(!c.is_finished());
+        assert!(!r.notices.all().contains(&Notice::Ended));
+    }
+
+    #[tokio::test]
+    async fn signing_out_elsewhere_stops_playback_and_says_why() {
+        let mut r = rig(args()).await;
+        let c = &mut r.controller;
+        c.on_event(&MpvEvent::FileLoaded).await;
+        c.on_event(&MpvEvent::PlaybackRestart).await;
+        c.settle().await;
+        r.api.revoke_all_sessions();
+        r.api.expire_access_tokens();
+        c.tick(Instant::now() + PROGRESS_INTERVAL).await;
+        c.settle().await;
+        assert!(c.is_finished());
+        let notices = r.notices.all();
+        assert!(
+            notices
+                .iter()
+                .any(|n| matches!(n, Notice::Error { code, fatal: true, .. } if code == ApiError::SignedOut.code())),
+            "{notices:?}"
+        );
     }
 
     #[tokio::test]

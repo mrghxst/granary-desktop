@@ -588,8 +588,8 @@ pub fn on_session(session: Option<String>) {
     sync();
 }
 
-/// Leaving the player leaves the room.
-pub fn left_player() {
+/// Leaving the player, the profile or the server leaves the room.
+pub fn leave_active() {
     if active() {
         leave();
     }
@@ -606,7 +606,11 @@ pub fn leave() {
     });
 }
 
-fn entered(server: String, result: Result<crate::together::RoomView, CommandError>) {
+fn entered(server: String, session: u64, result: Result<crate::together::RoomView, CommandError>) {
+    // Another server or profile by now (`together.rs` closed the room): what it is doing is not this answer's concern.
+    if session != crate::app::session_id() {
+        return;
+    }
     with(|s| s.busy = false);
     match result {
         Ok(view) => {
@@ -638,31 +642,35 @@ fn entered(server: String, result: Result<crate::together::RoomView, CommandErro
 
 /// Start a party for a title (its More menu); the room's selection then plays.
 pub fn start(content: String) {
-    let server = ctx().server();
+    // A second click must not open a second room.
+    if with(|s| std::mem::replace(&mut s.busy, true)) {
+        return;
+    }
+    let (server, session) = (ctx().server(), crate::app::session_id());
     let s2 = server.clone();
     spawn(
         async move {
             let c = ctx();
             crate::together::together_start(c.app.clone(), c.state(), c.state(), s2, content, None).await
         },
-        move |_, r| entered(server, r),
+        move |_, r| entered(server, session, r),
     );
 }
 
 fn join(code: String) {
-    let server = ctx().server();
+    let (server, session) = (ctx().server(), crate::app::session_id());
     let s2 = server.clone();
-    with(|s| {
-        s.busy = true;
-        s.error.clear();
-    });
+    if with(|s| std::mem::replace(&mut s.busy, true)) {
+        return;
+    }
+    with(|s| s.error.clear());
     show();
     spawn(
         async move {
             let c = ctx();
             crate::together::together_join(c.app.clone(), c.state(), c.state(), s2, code).await
         },
-        move |_, r| entered(server, r),
+        move |_, r| entered(server, session, r),
     );
 }
 
@@ -670,6 +678,7 @@ pub fn profile_changed() {
     with(|s| {
         s.profile_epoch += 1;
         s.offered = None;
+        s.busy = false;
     });
 }
 

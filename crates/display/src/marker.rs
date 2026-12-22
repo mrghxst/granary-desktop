@@ -67,7 +67,7 @@ impl RestoreMarker {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        let tmp = path.with_extension("json.tmp");
+        let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
         {
             use std::io::Write;
             let mut f = std::fs::File::create(&tmp)?;
@@ -75,7 +75,16 @@ impl RestoreMarker {
             // Flush to disk before the rename so a power loss cannot leave an empty marker (review L7).
             f.sync_all()?;
         }
-        std::fs::rename(&tmp, path)?;
+        // A virus scanner may hold the old file for a moment.
+        let mut tries = 0;
+        while let Err(e) = std::fs::rename(&tmp, path) {
+            if tries == 10 {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(e.into());
+            }
+            tries += 1;
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         Ok(())
     }
 

@@ -223,12 +223,14 @@ pub fn wire(w: &AppWindow) {
         if unread {
             let ids = vec![id.to_string()];
             mark(&w, &ids, true);
-            let server = ctx().server();
+            let (server, page) = (ctx().server(), ctx().page_gen());
             spawn(
                 crate::catalog::notification_read(ctx().state(), server, id.to_string()),
                 move |w, r| match r {
                     Ok(()) => crate::pages::shell::refresh_unread(),
-                    Err(_) => mark(w, &ids, false),
+                    // A page loaded since then already shows the server's state.
+                    Err(_) if ctx().page_gen() == page => mark(w, &ids, false),
+                    Err(_) => {}
                 },
             );
         }
@@ -252,13 +254,15 @@ pub fn wire(w: &AppWindow) {
             return;
         }
         mark(&w, &ids, true);
-        let server = ctx().server();
+        let (server, page) = (ctx().server(), ctx().page_gen());
         spawn(
             crate::catalog::notifications_read_all(ctx().state(), server, cutoff),
             move |w, r| match r {
                 Ok(()) => crate::pages::shell::refresh_unread(),
                 Err(e) => {
-                    mark(w, &ids, false);
+                    if ctx().page_gen() == page {
+                        mark(w, &ids, false);
+                    }
                     crate::app::toast_error(&e);
                 }
             },

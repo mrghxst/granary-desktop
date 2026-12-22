@@ -6,7 +6,7 @@
   Launches the given granary.exe -Runs times. For each run it:
   - records the wall-clock time from process start until the app logs `ready` (the first screen is interactive);
   - reads the host's own `cold_start_ms` from the same line;
-  - waits -IdleSeconds, then sums the working set and private bytes of granary.exe and its WebView2 child processes;
+  - waits -IdleSeconds, then sums the working set and private bytes of granary.exe and its child processes;
   - closes the window and waits for a clean exit.
   The first run is a "cold" run (OS file cache may be warm from the build); all runs are reported.
   Results go to docs/evidence/phase-8/perf.json and are printed as a table. Idempotent; runs on PowerShell 5.1 and 7.

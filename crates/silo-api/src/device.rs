@@ -27,8 +27,21 @@ struct DeviceFile {
 }
 
 impl DeviceIdentity {
-    /// Load `device.json` from `path`, creating it with a new UUID when it is missing or invalid.
-    pub fn load_or_create(path: &Path, client_version: &str) -> Result<Self> {
+    /// Load `device.json` from `path`, creating it with a new UUID when it is missing or invalid. When the file cannot
+    /// be read or written, the identity lasts until the app closes.
+    pub fn load_or_create(path: &Path, client_version: &str) -> Self {
+        let id = Self::stored_id(path).unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "device identity not stored");
+            uuid::Uuid::new_v4().to_string()
+        });
+        Self {
+            id,
+            name: device_name(),
+            client_version: client_version.to_owned(),
+        }
+    }
+
+    fn stored_id(path: &Path) -> Result<String> {
         let existing = match crate::registry::read_retrying(path) {
             Ok(Some(s)) => serde_json::from_str::<DeviceFile>(&s)
                 .ok()
@@ -36,21 +49,14 @@ impl DeviceIdentity {
             Ok(None) => None,
             Err(e) => return Err(ApiError::Storage(e.to_string())),
         };
-        let id = match existing {
-            Some(f) => f.device_id,
-            None => {
-                let id = uuid::Uuid::new_v4().to_string();
-                let json = serde_json::to_string_pretty(&DeviceFile { device_id: id.clone() })
-                    .map_err(|e| ApiError::Storage(e.to_string()))?;
-                crate::registry::write_atomic(path, json.as_bytes()).map_err(|e| ApiError::Storage(e.to_string()))?;
-                id
-            }
-        };
-        Ok(Self {
-            id,
-            name: device_name(),
-            client_version: client_version.to_owned(),
-        })
+        if let Some(f) = existing {
+            return Ok(f.device_id);
+        }
+        let device_id = uuid::Uuid::new_v4().to_string();
+        let file = DeviceFile { device_id };
+        let json = serde_json::to_string_pretty(&file).map_err(|e| ApiError::Storage(e.to_string()))?;
+        crate::registry::write_atomic(path, json.as_bytes()).map_err(|e| ApiError::Storage(e.to_string()))?;
+        Ok(file.device_id)
     }
 
     /// Identity for tests and the mock server.
@@ -80,10 +86,17 @@ mod tests {
         let a = DeviceIdentity::load_or_create(&path, "1.0.0");
         let b = DeviceIdentity::load_or_create(&path, "1.0.0");
         let _ = std::fs::remove_dir_all(&dir);
-        let (a, b) = (a.ok(), b.ok());
-        assert!(a.is_some());
-        assert_eq!(a.as_ref().map(|d| &d.id), b.as_ref().map(|d| &d.id));
-        assert!(a.is_some_and(|d| uuid::Uuid::parse_str(&d.id).is_ok() && d.name.len() <= 120));
+        assert_eq!(a.id, b.id);
+        assert!(uuid::Uuid::parse_str(&a.id).is_ok() && a.name.len() <= 120);
+    }
+
+    #[test]
+    fn an_unusable_device_file_does_not_stop_the_start() {
+        let dir = std::env::temp_dir().join(format!("granary-device-{}", uuid::Uuid::new_v4()));
+        let _ = std::fs::create_dir_all(dir.join("device.json"));
+        let d = DeviceIdentity::load_or_create(&dir.join("device.json"), "1.0.0");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(uuid::Uuid::parse_str(&d.id).is_ok());
     }
 
     #[test]
@@ -92,8 +105,8 @@ mod tests {
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("device.json");
         let _ = std::fs::write(&path, "{not json");
-        let d = DeviceIdentity::load_or_create(&path, "1.0.0").ok();
+        let d = DeviceIdentity::load_or_create(&path, "1.0.0");
         let _ = std::fs::remove_dir_all(&dir);
-        assert!(d.is_some_and(|d| uuid::Uuid::parse_str(&d.id).is_ok()));
+        assert!(uuid::Uuid::parse_str(&d.id).is_ok());
     }
 }

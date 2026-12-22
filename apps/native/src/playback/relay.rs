@@ -225,6 +225,9 @@ async fn handle(
         Err(e) => {
             let status = match &e {
                 ApiError::Http { status, .. } => StatusCode::from_u16(*status).unwrap_or(StatusCode::BAD_GATEWAY),
+                // Not a gateway error: mpv would keep asking.
+                ApiError::SignedOut | ApiError::NotSignedIn => StatusCode::UNAUTHORIZED,
+                ApiError::ProfileRequired | ApiError::ProfileVerificationRequired => StatusCode::FORBIDDEN,
                 _ => StatusCode::BAD_GATEWAY,
             };
             tracing::warn!(

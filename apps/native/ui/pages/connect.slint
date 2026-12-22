@@ -60,6 +60,8 @@ export global Connect {
 
     // Profiles
     in property <bool> profiles-loading;
+    // One of the profiles is for children or has a PIN.
+    in property <bool> profile-tags;
     in property <[ProfileRow]> profiles;
     in-out property <string> pin-for;
     in property <string> pin-name;
@@ -146,7 +148,7 @@ export component ServersPage inherits Centered {
                             color: Theme.muted-foreground;
                         }
                     }
-                    Button {
+                    if Connect.confirm-remove != s.id: Button {
                         text: s.signed-in ? @tr("Open") : @tr("Sign in");
                         variant: "primary";
                         clicked => { Connect.open(s); }
@@ -267,6 +269,8 @@ export component AddServerPage inherits Centered {
             label: @tr("Server address");
             type: InputType.text;
             text <=> Connect.url;
+            // What was checked is no longer what would be added.
+            edited => { Connect.probed = false; }
             accepted(t) => { if (t != "" && !Connect.probing) { Connect.check(t); } }
             init => { self.focus-input(); }
         }
@@ -336,7 +340,7 @@ export component AddServerPage inherits Centered {
 
 export component LoginPage inherits Centered {
     Heading {
-        text: @tr("Sign in to {}", Connect.login-server);
+        text: Connect.login-server == "" ? @tr("Sign in") : @tr("Sign in to {}", Connect.login-server);
     }
     Panel {
         if Connect.login-revoked && Connect.error-code == "": Muted {
@@ -403,6 +407,8 @@ export component LoginPage inherits Centered {
 component ProfileTile inherits Pressable {
     in property <ProfileRow> p;
     in property <bool> chosen;
+    // Another tile has a tag: this one keeps its place, so that the pictures line up.
+    in property <bool> tagged;
     label: p.name;
     width: 176px;
     height: 212px;
@@ -444,9 +450,10 @@ component ProfileTile inherits Pressable {
                 font-size: Theme.text-base;
                 color: Theme.foreground;
             }
-            if root.p.kids || root.p.locked: HorizontalLayout {
+            if root.tagged: HorizontalLayout {
                 alignment: center;
                 Rectangle {
+                    visible: root.p.kids || root.p.locked;
                     height: 22px;
                     width: tag-t.preferred-width + 16px;
                     border-radius: 11px;
@@ -488,6 +495,8 @@ export component ProfilesPage inherits Rectangle {
         y: 72px;
         height: parent.height - 72px;
         content-height: max(self.height, col.preferred-height + 64px);
+        // The PIN box opens below the profiles: bring it into view in a large household.
+        changed content-height => { if (Connect.pin-for != "") { self.content-y = self.height - self.content-height; } }
         interactive: col.preferred-height + 64px > self.height;
         col := VerticalLayout {
             x: (parent.width - self.width) / 2;
@@ -521,6 +530,7 @@ export component ProfilesPage inherits Rectangle {
                     y: self.tile-row * 230px;
                     p: p;
                     chosen: Connect.pin-for == p.id;
+                    tagged: Connect.profile-tags;
                     enabled: !Connect.profile-busy;
                     clicked => { Connect.pick(p); }
                 }

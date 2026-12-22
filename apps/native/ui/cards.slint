@@ -194,9 +194,19 @@ export component PosterCard inherits Pressable {
     height: root.art-height + (card.author != "" ? 70px : 52px);
     property <length> art-height: card.wide ? card-width * 9 / 16 : card.square ? card-width : card-width * 3 / 2;
 
+    // Opened from the keyboard: the focus comes back here when the menu closes.
+    property <bool> asked;
+    property <bool> answered: asked && !CardActions.menu-open;
+    changed answered => {
+        if (answered) {
+            asked = false;
+            self.focus();
+        }
+    }
     right-clicked(p) => {
-        CardActions.keyboard = false;
+        CardActions.keyboard = root.has-focus;
         CardActions.present(card, { x: root.absolute-position.x + p.x, y: root.absolute-position.y + p.y });
+        root.asked = root.has-focus || CardActions.keyboard;
     }
     if root.materialized || root.has-focus: Rectangle {
         // Retain the layout footprint while skipping off-screen art, badges and hover effects.
@@ -386,7 +396,6 @@ export component MediaRow inherits VerticalLayout {
     changed count => { root.load-visible(); }
     changed section => { root.load-visible(); }
     callback open-all(Section);
-    callback near-end(Section);
     // Smooth animation applies only to arrow-button paging; dragging stays 1:1 with the pointer.
     property <bool> smooth: false;
     spacing: 10px;
@@ -468,9 +477,6 @@ export component MediaRow inherits VerticalLayout {
             clicked => {
                 root.smooth = true;
                 flick.content-x = max(flick.width - flick.content-width, flick.content-x - flick.width * 0.85);
-                if (flick.content-x - flick.width < flick.width - flick.content-width) {
-                    root.near-end(section);
-                }
             }
         }
     }
@@ -490,12 +496,7 @@ export component MediaRow inherits VerticalLayout {
                 materialized: !root.lazy || (root.nearby && i >= root.first && i < root.first + root.count);
             }
         }
-        flicked => {
-            root.smooth = false;
-            if (self.content-x < self.width - self.content-width + self.width) {
-                root.near-end(section);
-            }
-        }
+        flicked => { root.smooth = false; }
     }
 }
 

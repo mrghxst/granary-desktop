@@ -104,7 +104,7 @@ pub fn load_login(w: &AppWindow, server: &str, revoked: bool) {
     c.set_login_revoked(revoked);
     c.set_login_busy(false);
     c.set_password_change(false);
-    c.set_login_server(server.into());
+    c.set_login_server("".into());
     set_error(w, None);
     let id = server.to_owned();
     spawn_page(silo::servers_list(ctx().state()), move |w, r| {
@@ -190,6 +190,7 @@ pub fn load_profiles(w: &AppWindow, server: &str, auto: bool) {
                             locked: x.has_pin,
                         })
                         .collect();
+                    c.set_profile_tags(rows.iter().any(|r| r.kids || r.locked));
                     c.set_profiles(ModelRc::new(VecModel::from(rows)));
                     // A locked profile used last only needs its PIN.
                     if let Some(a) = again.filter(|a| a.has_pin) {
@@ -253,19 +254,19 @@ pub fn wire(w: &AppWindow) {
         }
     });
     c.on_sign_out(|s| {
-        spawn(silo::auth_logout(ctx().state(), s.id.to_string()), |w, r| {
+        spawn_page(silo::auth_logout(ctx().state(), s.id.to_string()), |w, r| {
+            load_servers(w);
             if let Err(e) = r {
                 set_error(w, Some(&e));
             }
-            load_servers(w);
         });
     });
     c.on_remove(|s| {
-        spawn(silo::servers_remove(ctx().state(), s.id.to_string()), |w, r| {
+        spawn_page(silo::servers_remove(ctx().state(), s.id.to_string()), |w, r| {
+            load_servers(w);
             if let Err(e) = r {
                 set_error(w, Some(&e));
             }
-            load_servers(w);
         });
     });
     c.on_add(|| navigate(Route::AddServer));

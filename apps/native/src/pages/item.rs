@@ -1165,13 +1165,9 @@ pub(super) fn mark_watched(w: &AppWindow, id: String, on: bool) {
         p.set_watched(on);
     }
     let previous = rows.map(|m| mark_rows(&m, &id, detail, on)).unwrap_or_default();
-    let server = ctx().server();
-    crate::app::spawn(
-        crate::catalog::catalog_set_flag(ctx().state(), server.clone(), id.clone(), UserFlag::Watched, on),
+    crate::app::spawn_session(
+        crate::catalog::catalog_set_flag(ctx().state(), ctx().server(), id.clone(), UserFlag::Watched, on),
         move |w, result| {
-            if server != ctx().server() {
-                return;
-            }
             if let Err(e) = result {
                 undo_cards();
                 PAGE.with(|pg| {
@@ -1219,7 +1215,7 @@ fn set_flag(w: &AppWindow, flag: UserFlag, on: bool) {
     apply(w, on);
     let target = id.clone();
     let server = ctx().server();
-    crate::app::spawn(
+    crate::app::spawn_session(
         crate::catalog::catalog_set_flag(ctx().state(), server, id, flag, on),
         move |w, r| {
             if let Err(e) = r {
@@ -1364,11 +1360,14 @@ pub fn wire(w: &AppWindow) {
         let before = w.global::<Item>().get_stars();
         w.global::<Item>().set_stars(stars);
         let rating = (stars > 0).then_some(i64::from(stars));
-        crate::app::spawn(
+        let target = id.clone();
+        crate::app::spawn_session(
             crate::catalog::catalog_set_rating(ctx().state(), ctx().server(), id, rating),
             move |w, r| {
                 if let Err(e) = r {
-                    w.global::<Item>().set_stars(before);
+                    if PAGE.with(|pg| pg.borrow().detail.as_ref().is_some_and(|d| d.content_id == target)) {
+                        w.global::<Item>().set_stars(before);
+                    }
                     toast_error(&e);
                 }
             },

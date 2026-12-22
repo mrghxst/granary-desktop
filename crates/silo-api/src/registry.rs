@@ -151,11 +151,21 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         return Err(e);
     }
     drop(file);
-    if let Err(e) = std::fs::rename(&tmp, path) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
+    // A virus scanner or backup tool may hold the old file for a moment.
+    let mut tries = 0;
+    loop {
+        match std::fs::rename(&tmp, path) {
+            Ok(()) => return Ok(()),
+            Err(e) if tries == 10 => {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(e);
+            }
+            Err(_) => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        }
     }
-    Ok(())
 }
 
 /// A text file; `None` when there is none. A failed read (another program holds a lock) is tried again for a second.

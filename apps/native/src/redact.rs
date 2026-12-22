@@ -199,6 +199,13 @@ pub fn redact(input: &str) -> Cow<'_, str> {
             i = e.max(i + 1);
             continue;
         }
+        // `%26sig%3D…`: the two digits belong to the percent escape, not to the name after it.
+        if i > 0 && b[i - 1] == b'%' && b.get(i..i + 2).is_some_and(|h| h.iter().all(u8::is_ascii_hexdigit)) {
+            i += 2;
+            if !b.get(i).is_some_and(|&c| is_ident(c)) {
+                continue;
+            }
+        }
         let start = i;
         while i < b.len() && is_ident(b[i]) {
             i += 1;
@@ -285,6 +292,10 @@ mod tests {
     #[test]
     fn redacts_key_value_forms() {
         assert_eq!(r("token%3Da%2Bb%2Fc%3D%26x"), "token%3D[REDACTED]%26x");
+        assert_eq!(
+            r("u=%2Fart%3Fst%3Dabc%26sig%3Ddef%26w%3D9"),
+            "u=%2Fart%3Fst%3D[REDACTED]%26sig%3D[REDACTED]%26w%3D9"
+        );
         assert!(!r(r#"{\"password\":\"hello\\\"world\"}"#).contains("world"));
         assert_eq!(r("GET /x?token=abc123&y=1"), "GET /x?token=[REDACTED]&y=1");
         assert_eq!(

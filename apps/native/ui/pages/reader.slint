@@ -3,7 +3,7 @@
 // along the book is and opens a manga's next chapter.
 import { Theme, WindowBounds } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { Alert, Spinner, IconButton, Pressable, Select, Chip } from "../widgets.slint";
+import { Alert, MenuKeys, Spinner, IconButton, Pressable, Select, Chip } from "../widgets.slint";
 import { Choice } from "../data.slint";
 
 export struct ReadBlock {
@@ -126,7 +126,8 @@ component Contents inherits IconButton {
     property <length> menu-w: 320px;
     property <length> menu-h: min(480px, max(1, Reader.toc.length) * 34px + 10px);
     property <length> clamped-x: clamp(root.absolute-position.x + root.width - menu-w, 12px, max(12px, WindowBounds.width - menu-w - 12px)) - root.absolute-position.x;
-    clicked => { list.show(); }
+    property <int> current: -1;
+    clicked => { root.current = -1; list.show(); }
     list := PopupWindow {
         x: root.clamped-x;
         y: root.height + 6px;
@@ -142,13 +143,30 @@ component Contents inherits IconButton {
             drop-shadow-offset-y: 10px;
             drop-shadow-color: black.with-alpha(0.55);
             clip: true;
+            MenuKeys {
+                count: Reader.toc.length;
+                current <=> root.current;
+                picked(i) => {
+                    list.close();
+                    Reader.jump(Reader.toc[i].path);
+                }
+            }
             Flickable {
                 content-height: Reader.toc.length * 34px + 10px;
+                property <int> cursor: root.current;
+                changed cursor => {
+                    if (self.cursor < 0) { return; }
+                    if (self.cursor * 34px < -self.content-y) { self.content-y = -self.cursor * 34px; }
+                    else if ((self.cursor + 1) * 34px + 10px > self.height - self.content-y) {
+                        self.content-y = self.height - (self.cursor + 1) * 34px - 10px;
+                    }
+                }
                 lines := VerticalLayout {
                     padding: 5px;
-                    for t in Reader.toc: Pressable {
+                    for t[i] in Reader.toc: Pressable {
                         height: 34px;
                         label: t.label;
+                        accessible-role: list-item;
                         accessible-checked: t.current;
                         clicked => {
                             Reader.jump(t.path);
@@ -156,7 +174,7 @@ component Contents inherits IconButton {
                         }
                         Rectangle {
                             border-radius: Theme.radius-xs;
-                            background: parent.hovered || parent.has-focus ? Theme.surface-hover : transparent;
+                            background: i == root.current || parent.hovered || parent.has-focus ? Theme.surface-hover : transparent;
                             Text {
                                 x: 10px + t.depth * 14px;
                                 width: parent.width - self.x - 10px;
@@ -326,10 +344,14 @@ export component ReaderPage inherits Rectangle {
             if (Reader.format == "epub") {
                 if (e.text == Key.PageDown || e.text == " ") { Reader.page-turn = 1; return accept; }
                 if (e.text == Key.PageUp) { Reader.page-turn = -1; return accept; }
+                if (e.text == Key.RightArrow) { Reader.step(1); return accept; }
+                if (e.text == Key.LeftArrow) { Reader.step(-1); return accept; }
                 return reject;
             }
             if (e.text == Key.RightArrow || e.text == Key.PageDown || e.text == " ") { Reader.step(Reader.rtl && Reader.format == "comic" && e.text == Key.RightArrow ? -1 : 1); return accept; }
             if (e.text == Key.LeftArrow || e.text == Key.PageUp) { Reader.step(Reader.rtl && Reader.format == "comic" && e.text == Key.LeftArrow ? 1 : -1); return accept; }
+            if (e.text == Key.Home) { Reader.step(-Reader.page-index); return accept; }
+            if (e.text == Key.End) { Reader.step(Reader.pages - 1 - Reader.page-index); return accept; }
             reject
         }
         VerticalLayout {
@@ -499,7 +521,7 @@ export component ReaderPage inherits Rectangle {
                                 width: parent.width;
                                 text: Reader.footnote-styled;
                                 default-color: Theme.foreground;
-                                link-color: Theme.primary;
+                                link-color: Theme.light ? #1d4ed8 : #7aa2f7;
                                 default-font-family: "Georgia";
                                 default-font-size: Theme.text-sm;
                                 accessible-role: text;

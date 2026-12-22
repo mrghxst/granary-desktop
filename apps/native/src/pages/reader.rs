@@ -307,7 +307,7 @@ fn opened_book(
 
 async fn entry_text(handle: &str, name: &str) -> Result<String, CommandError> {
     let bytes = crate::books::book_entry(ctx().state(), handle.to_owned(), name.to_owned()).await?;
-    Ok(String::from_utf8_lossy(&bytes.0).into_owned())
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 fn bad_book() -> CommandError {
@@ -494,10 +494,7 @@ fn picture(index: i32, near: bool, token: i32) {
             let bytes = crate::books::book_entry(ctx().state(), handle, path).await.ok()?;
             tokio::task::spawn_blocking(move || {
                 scope.upgrade()?;
-                let img = image::load_from_memory(&bytes.0)
-                    .ok()?
-                    .thumbnail(width, 1800)
-                    .to_rgba8();
+                let img = image::load_from_memory(&bytes).ok()?.thumbnail(width, 1800).to_rgba8();
                 Some(crate::art::Pixels::clone_from_slice(
                     img.as_raw(),
                     img.width(),
@@ -606,7 +603,7 @@ fn comic_page(generation: u64, page: usize) {
     spawn(
         async move {
             let bytes = crate::books::book_entry(ctx().state(), handle, name).await?;
-            crate::art::decode(&bytes.0, MAX_IMAGE.0, MAX_IMAGE.1).ok_or_else(bad_book)
+            crate::art::decode(&bytes, MAX_IMAGE.0, MAX_IMAGE.1).ok_or_else(bad_book)
         },
         move |_, r| {
             if with(|b| (b.generation, b.render)) != (generation, render) {
@@ -720,6 +717,9 @@ impl Book {
     }
 }
 
+/// While the book stays open, a save the network or the server lost is tried again after this long.
+const SAVE_RETRY: Duration = Duration::from_secs(15);
+
 pub(crate) fn flush() {
     let Some((target, content, file, generation, revision, (f, at, epub))) = with(|b| {
         let target = b.target.clone()?;
@@ -737,19 +737,23 @@ pub(crate) fn flush() {
         let send = || {
             crate::books::ebook_progress_save(&target, content.clone(), file.clone(), location.clone(), f, at.clone())
         };
+        let lost = |r: &Result<_, CommandError>| r.as_ref().is_err_and(|e| e.status.is_none_or(|s| s >= 500));
         let mut saved = send().await;
-        if saved
-            .as_ref()
-            .is_err_and(|e| e.status.is_none() || e.status.is_some_and(|s| s >= 500))
-        {
+        if lost(&saved) {
             tokio::time::sleep(Duration::from_millis(450)).await;
             saved = send().await;
         }
         if let Err(e) = &saved {
             tracing::warn!(code = %e.code, "reading progress not saved");
         }
+        let again = lost(&saved);
         let _ = slint::invoke_from_event_loop(move || {
-            with(|b| b.acknowledge(generation, revision, (f, at, epub), saved.is_ok()))
+            with(|b| {
+                b.acknowledge(generation, revision, (f, at, epub), saved.is_ok());
+                if again && (b.generation, b.revision) == (generation, revision) {
+                    b.timer.start(TimerMode::SingleShot, SAVE_RETRY, flush);
+                }
+            })
         });
     });
 }
@@ -945,6 +949,8 @@ fn open_footnote_target() {
 }
 
 fn link_clicked(url: &str) {
+    // The markup's link targets are percent-encoded (`push_link`); the book's file names are not.
+    let url = &reader::percent_decode(url);
     if let Some(target) = url.strip_prefix("granary-book:") {
         close_footnote();
         jump_internal(target, true);
@@ -1067,6 +1073,26 @@ pub fn wire(w: &AppWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn emphasis_inside_headings_and_quotes_shows_no_asterisks() {
+        for text in [
+            "**Bold** title",
+            "a **bold** word",
+            "**Bold**",
+            "an *italic* word",
+            "*It*",
+            "ends *here*",
+        ] {
+            for kind in ["h1", "quote"] {
+                let shown = format!("{:?}", to_styled(kind, text, "plain"));
+                assert!(
+                    !shown.contains('*') && !shown.contains("plain"),
+                    "{kind} {text}: {shown}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn only_the_current_successful_save_advances_the_book() {

@@ -31,7 +31,7 @@ public static class GranaryPix {
 }
 '@
 [void][GranaryPix]::SetProcessDPIAware()
-$proc = Get-Process granary -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+$proc = Get-Process granary, granary-native -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
 if (-not $proc) { throw 'no Granary window' }
 $h = $proc.MainWindowHandle
 [void][GranaryPix]::SetForegroundWindow($h)

@@ -100,7 +100,7 @@ pub fn refresh_soon(delay: Duration, interval: Duration) {
     };
     crate::shim::async_runtime::spawn(async move {
         tokio::time::sleep(wait).await;
-        on_ui(|_| {
+        on_ui(|w| {
             {
                 let mut state = REFRESH.lock().unwrap_or_else(|e| e.into_inner());
                 state.last = Some(Instant::now());
@@ -112,7 +112,19 @@ pub fn refresh_soon(delay: Duration, interval: Duration) {
                 Some(Route::RecommendationSection { kind, key, .. }) => {
                     crate::pages::browse::refresh_recommendation(&kind, &key)
                 }
-                Some(Route::Reader { .. }) | None => {}
+                Some(Route::Requests) => crate::pages::requests::refresh(w),
+                // Nothing on these comes from the library, and a reload would empty a form being filled in.
+                Some(
+                    Route::Reader { .. }
+                    | Route::Servers
+                    | Route::AddServer
+                    | Route::Login { .. }
+                    | Route::Profiles { .. }
+                    | Route::WatchParty
+                    | Route::Settings
+                    | Route::About,
+                )
+                | None => {}
                 Some(Route::Library { tab, .. }) if tab == "recommended" || tab == "collections" => {
                     crate::app::reload()
                 }

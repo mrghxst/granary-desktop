@@ -44,21 +44,9 @@ pub struct Plan {
     pub cap_kbps: Option<i64>,
 }
 
-/// A rate rounded down so a limit never overstates the link: kbps below 1 Mbps, one decimal below 10 Mbps.
+/// A rate rounded down so a limit never overstates the link; empty when unknown.
 pub fn format_kbps(kbps: Option<i64>) -> String {
-    match kbps {
-        Some(k) if k > 0 && k < 1000 => format!("{k} kbps"),
-        Some(k) if k > 0 && k < 10_000 => {
-            let tenths = k / 100;
-            if tenths % 10 == 0 {
-                format!("{} Mbps", tenths / 10)
-            } else {
-                format!("{}.{} Mbps", tenths / 10, tenths % 10)
-            }
-        }
-        Some(k) if k > 0 => format!("{} Mbps", k / 1000),
-        _ => String::new(),
-    }
+    crate::pages::settings::kbps_label(kbps.unwrap_or(0))
 }
 
 /// "4K", "1080p", "720p", ... from a picture size: the server's resolution classes.
@@ -462,6 +450,9 @@ pub fn end() {
     VIEW.with(|v| {
         let mut v = v.borrow_mut();
         v.controller = None;
+        v.awaiting = None;
+        v.announced.clear();
+        v.last_method.clear();
         v.title.clear();
         v.plan = None;
         v.poll = None;
@@ -513,11 +504,16 @@ fn outputs(out: Vec<Output>) {
 
 /// A replan to the host; a failure tells the controller (or refuses the pick).
 fn send(request: QualityRequest, pick: bool) {
+    let attempt = VIEW.with(|v| v.borrow().attempt.clone());
     crate::shim::async_runtime::spawn(async move {
         let host = ctx().state::<crate::playback::host::PlayerHost>();
         if let Err(e) = crate::playback::commands::player_quality(host, request).await {
-            toast_error(&e);
             let _ = slint::invoke_from_event_loop(move || {
+                // Another playback by now: the failure is not its own.
+                if VIEW.with(|v| v.borrow().controller.is_none() || v.borrow().attempt != attempt) {
+                    return;
+                }
+                toast_error(&e);
                 VIEW.with(|v| v.borrow_mut().awaiting = None);
                 handle(if pick { Event::PickRefused } else { Event::ReplanFailed });
             });

@@ -20,21 +20,41 @@ fn path() -> PathBuf {
 /// The saved placement, if it is still on a connected monitor and has a sane size.
 pub fn load() -> Option<Placement> {
     let p: Placement = serde_json::from_slice(&std::fs::read(path()).ok()?).ok()?;
-    (p.width >= 400 && p.height >= 300 && on_screen(&p)).then_some(p)
+    if p.width < 400 || p.height < 300 {
+        return None;
+    }
+    work_area(&p).map(|area| fit(p, area))
+}
+
+/// A window saved on a larger monitor (or at a lower scale) is shrunk into this one, so its edges stay reachable.
+fn fit(p: Placement, (left, top, right, bottom): (i32, i32, i32, i32)) -> Placement {
+    let (w, h) = ((right - left).max(400) as u32, (bottom - top).max(300) as u32);
+    if p.width <= w && p.height <= h {
+        return p;
+    }
+    let (width, height) = (p.width.min(w), p.height.min(h));
+    Placement {
+        x: p.x.min(right - width as i32).max(left),
+        y: p.y.min(bottom - height as i32).max(top),
+        width,
+        height,
+        ..p
+    }
 }
 
 pub fn save(p: &Placement) {
-    if let Ok(json) = serde_json::to_vec_pretty(p) {
-        let _ = std::fs::create_dir_all(crate::paths::config_dir());
-        if let Err(e) = std::fs::write(path(), json) {
-            tracing::warn!(error = %e, "window state not saved");
-        }
+    if let Ok(json) = serde_json::to_vec_pretty(p)
+        && let Err(e) = granary_silo_api::registry::write_atomic(&path(), &json)
+    {
+        tracing::warn!(error = %e, "window state not saved");
     }
 }
 
 /// The normal (restored) placement of the main window, even while it is maximised.
 pub fn current() -> Option<Placement> {
-    use windows::Win32::UI::WindowsAndMessaging::{GetWindowPlacement, IsZoomed, WINDOWPLACEMENT};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowPlacement, GetWindowRect, IsIconic, IsZoomed, WINDOWPLACEMENT,
+    };
     let h = crate::window::main_hwnd();
     if h.is_invalid() || crate::window::is_fullscreen() {
         return None;
@@ -45,7 +65,14 @@ pub fn current() -> Option<Placement> {
     };
     // SAFETY: read-only queries on our own window.
     unsafe { GetWindowPlacement(h, &mut wp) }.ok()?;
-    let r = wp.rcNormalPosition;
+    let mut r = wp.rcNormalPosition;
+    // The placement counts from the work area; the real rectangle, when it shows, from the screen (as `apply` does).
+    // SAFETY: read-only queries on our own window.
+    unsafe {
+        if !IsZoomed(h).as_bool() && !IsIconic(h).as_bool() {
+            GetWindowRect(h, &mut r).ok()?;
+        }
+    }
     Some(Placement {
         x: r.left,
         y: r.top,
@@ -56,9 +83,10 @@ pub fn current() -> Option<Placement> {
     })
 }
 
-fn on_screen(p: &Placement) -> bool {
+/// Work area of the monitor the window is on; `None` when it is on none.
+fn work_area(p: &Placement) -> Option<(i32, i32, i32, i32)> {
     use windows::Win32::Foundation::RECT;
-    use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromRect};
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect};
     // The title bar strip must be on some monitor, so the window can be grabbed.
     let r = RECT {
         left: p.x + 40,
@@ -66,6 +94,41 @@ fn on_screen(p: &Placement) -> bool {
         right: p.x + p.width as i32 - 40,
         bottom: p.y + 40,
     };
-    // SAFETY: read-only query.
-    !unsafe { MonitorFromRect(&r, MONITOR_DEFAULTTONULL) }.is_invalid()
+    let mut info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: read-only queries; the struct has its size set.
+    let ok = unsafe {
+        let m = MonitorFromRect(&r, MONITOR_DEFAULTTONULL);
+        !m.is_invalid() && GetMonitorInfoW(m, &mut info).as_bool()
+    };
+    let w = info.rcWork;
+    ok.then_some((w.left, w.top, w.right, w.bottom))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_larger_than_its_monitor_is_shrunk_into_it() {
+        let p = Placement {
+            x: 200,
+            y: 100,
+            width: 2400,
+            height: 900,
+            maximized: false,
+        };
+        let area = (0, 0, 1920, 1040);
+        let got = fit(p, area);
+        assert_eq!((got.x, got.y, got.width, got.height), (0, 100, 1920, 900));
+        // One that fits stays exactly where it was, even partly off the edge.
+        let small = Placement {
+            x: -100,
+            width: 1200,
+            ..p
+        };
+        assert_eq!(fit(small, area), small);
+    }
 }

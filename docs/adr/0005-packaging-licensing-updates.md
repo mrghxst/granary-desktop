@@ -106,3 +106,17 @@
   checks that no key is left.
 - The About build commit is `<sha>-dirty` for a build from a modified tree. "Source code" then opens the repository
   root, not a tree that differs from the binary (phase-9 review L3).
+
+## Amendment 3 (2026-12-22): every Windows 11 PC, and a mirror anyone can use
+
+- **libmpv is the baseline build now** (`mpv-dev-x86_64-20261106-git-9028187538.7z`, the same recipe run and commits).
+  Windows 11 supports CPUs without AVX2, such as the Celeron and Pentium chips of small living-room PCs. The `-v3` DLL
+  ended the app there with an illegal instruction before any window appeared. Video is decoded by the GPU either way.
+- **Public mirror.** The repository is public, so the archive now sits next to its sources on the public release
+  `libmpv-source-20261106`. `fetch-libmpv.ps1` needs no GitHub login, and the workflows need no write token for it.
+  The draft `deps-libmpv-20261106` stays for builds of older tags.
+- **Visual C++ runtime.** `granary.exe` imports `msvcp140.dll` and `vcruntime140.dll` through Skia, and a clean
+  Windows 11 has neither. A static runtime is not an option: `skia-bindings` publishes no such prebuilt library and
+  would build Skia from source. `release-build.ps1` copies Microsoft's redistributable DLLs into the installer and stops
+  when `granary.exe` needs a runtime file that is not shipped.
+- The installer no longer looks for WebView2.

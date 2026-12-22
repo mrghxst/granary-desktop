@@ -115,6 +115,8 @@ pub fn forget_allowed() {
 pub fn offer(w: &AppWindow, item: &str, kind: &str) {
     let p = w.global::<Item>();
     p.set_markers_open(false);
+    // A save still running for the title before it.
+    p.set_markers_busy(false);
     let playable = matches!(kind, "movie" | "episode");
     let server = ctx().server();
     let known = ALLOWED.with(|a| a.borrow().get(&server).copied());
@@ -157,7 +159,11 @@ fn show_fields(w: &AppWindow) {
 }
 
 fn open() {
-    let item = EDITOR.with(|e| e.borrow().item.clone());
+    let item = EDITOR.with(|e| {
+        let mut e = e.borrow_mut();
+        e.stored = None;
+        e.item.clone()
+    });
     on_ui(|w| {
         let p = w.global::<Item>();
         p.set_markers_open(true);
@@ -168,6 +174,10 @@ fn open() {
         crate::catalog::item_markers(ctx().state(), ctx().server(), item),
         |w, r| match r {
             Ok(m) => {
+                // Opened twice: the first answer is being edited already.
+                if EDITOR.with(|e| e.borrow().stored.is_some()) {
+                    return;
+                }
                 EDITOR.with(|e| {
                     let mut e = e.borrow_mut();
                     e.fields = KINDS
@@ -210,14 +220,20 @@ fn save(w: &AppWindow) {
     }
     p.set_marker_error(SharedString::default());
     p.set_markers_busy(true);
-    spawn_page(
-        crate::catalog::item_markers_save(ctx().state(), ctx().server(), item, set, clear),
-        |w, r| {
+    // Not `spawn_page`: a failed save must be told even when the page was left.
+    crate::app::spawn_session(
+        crate::catalog::item_markers_save(ctx().state(), ctx().server(), item.clone(), set, clear),
+        move |w, r| {
             let p = w.global::<Item>();
-            p.set_markers_busy(false);
+            let here = EDITOR.with(|e| e.borrow().item == item);
+            if here {
+                p.set_markers_busy(false);
+            }
             match r {
                 Ok(_) => {
-                    p.set_markers_open(false);
+                    if here {
+                        p.set_markers_open(false);
+                    }
                     crate::app::toast(p.get_word_markers_saved());
                 }
                 Err(e) => toast_error(&e),

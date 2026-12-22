@@ -3,7 +3,7 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Segmented } from "rows.slint";
-import { Alert, Muted, Spinner, Icon, Pressable, FocusRing, Chip, Field, IconButton } from "../widgets.slint";
+import { Alert, Muted, Loading, Empty, Icon, Pressable, FocusRing, Chip, Field, IconButton } from "../widgets.slint";
 
 // A title of the request provider.
 export struct Offer {
@@ -237,7 +237,7 @@ component OfferStrip inherits VerticalLayout {
             vertical-alignment: center;
             horizontal-stretch: 1;
         }
-        IconButton {
+        if flick.content-width > flick.width + 1px: IconButton {
             icon: Icons.chevron-left;
             size: 32px;
             label: @tr("Scroll left");
@@ -247,7 +247,7 @@ component OfferStrip inherits VerticalLayout {
                 flick.content-x = min(0px, flick.content-x + flick.width * 0.85);
             }
         }
-        IconButton {
+        if flick.content-width > flick.width + 1px: IconButton {
             icon: Icons.chevron-right;
             size: 32px;
             label: @tr("Scroll right");
@@ -276,7 +276,7 @@ component OfferStrip inherits VerticalLayout {
 
 component AskLine inherits Rectangle {
     in property <Ask> ask;
-    height: 84px;
+    height: 84px * Theme.text-scale;
     border-radius: Theme.radius;
     background: Theme.card;
     border-width: 1px;
@@ -316,6 +316,11 @@ component AskLine inherits Rectangle {
                     font-weight: 600;
                     color: Theme.foreground;
                 }
+                FocusRing {
+                    target-width: parent.width;
+                    target-height: parent.height;
+                    shown: title.has-focus;
+                }
             }
             Text {
                 text: ask.details;
@@ -344,34 +349,11 @@ component AskLine inherits Rectangle {
             y: (parent.height - self.height) / 2;
             property <bool> armed;
             text: self.armed ? @tr("Confirm withdrawal") : @tr("Withdraw");
-            label: @tr("Withdraw the request for {}", ask.title);
+            label: (self.armed ? @tr("Confirm withdrawal") + ": " : "") + @tr("Withdraw the request for {}", ask.title);
             enabled: !ask.busy;
             clicked => { if self.armed {self.armed = false; Requests.cancel(ask.id);} else {self.armed = true;} }
             Timer { interval: 4s; running: parent.armed; triggered => { parent.armed = false; } }
         }
-    }
-}
-
-component Empty inherits VerticalLayout {
-    in property <string> text;
-    alignment: center;
-    padding-top: 48px;
-    padding-bottom: 48px;
-    spacing: 8px;
-    padding-left: 24px;
-    padding-right: 24px;
-    HorizontalLayout {
-        alignment: center;
-        Icon {
-            source: Icons.inbox;
-            size: 28px;
-            tint: Theme.muted-foreground;
-        }
-    }
-    Muted {
-        text: root.text;
-        wrap: word-wrap;
-        horizontal-alignment: center;
     }
 }
 
@@ -411,18 +393,14 @@ export component RequestsPage inherits VerticalLayout {
         text: Requests.error;
         retried => { Requests.retry(); }
     }
-    if (Requests.status == "" && Requests.error == "") || Requests.loading: HorizontalLayout {
-        alignment: start;
-        Spinner { }
-    }
+    if (Requests.status == "" && Requests.error == "") || (Requests.loading && Requests.tab != "search"): Loading { }
     if Requests.status != "" && Requests.status != "ready": Empty {
         text: Requests.word(Requests.status);
     }
     if Requests.status == "ready" && Requests.tab == "discover": VerticalLayout {
         spacing: 36px;
-        if !Requests.loading && Requests.error == "" && Requests.rows.length == 0: Muted {
+        if !Requests.loading && Requests.error == "" && Requests.rows.length == 0: Empty {
             text: @tr("The server has no titles to suggest right now. Use the search to find one.");
-            wrap: word-wrap;
         }
         for r in Requests.rows: OfferStrip {
             title: r.title;
@@ -443,10 +421,13 @@ export component RequestsPage inherits VerticalLayout {
                 edited(t) => { Requests.search(t); }
             }
         }
-        if Requests.searched == "": Muted {
+        // Below the field, so typing does not move it.
+        if Requests.loading: Loading { }
+        if Requests.searched == "" && !Requests.loading: Muted {
             text: @tr("Type a title to search the catalogue the server requests from.");
         }
-        if Requests.searched != "" && !Requests.loading && Requests.results.length == 0 && Requests.error == "": Muted {
+        if Requests.searched != "" && !Requests.loading && Requests.results.length == 0 && Requests.error == "": Empty {
+            icon: Icons.search;
             text: @tr("Nothing found for “{}”.", Requests.searched);
         }
         if Requests.results.length > 0: OfferStrip {

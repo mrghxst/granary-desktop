@@ -353,8 +353,11 @@ unsafe extern "system" fn main_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _
                 // SAFETY: lParam is NCCALCSIZE_PARAMS for wParam = TRUE.
                 unsafe {
                     let p = &mut *(lp.0 as *mut NCCALCSIZE_PARAMS);
-                    let f = GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
-                    let fy = GetSystemMetrics(SM_CYSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
+                    // The frame of this window's monitor, not of the one the app started on.
+                    let dpi = windows::Win32::UI::HiDpi::GetDpiForWindow(h);
+                    let metric = |m| windows::Win32::UI::HiDpi::GetSystemMetricsForDpi(m, dpi);
+                    let f = metric(SM_CXSIZEFRAME) + metric(SM_CXPADDEDBORDER);
+                    let fy = metric(SM_CYSIZEFRAME) + metric(SM_CXPADDEDBORDER);
                     p.rgrc[0].left += f;
                     p.rgrc[0].right -= f;
                     p.rgrc[0].top += fy;

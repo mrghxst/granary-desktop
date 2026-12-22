@@ -1,7 +1,7 @@
 {
   "libmpv": {
-    "asset": "mpv-dev-x86_64-v3-20261106-git-9028187538.7z",
-    "sha256": "a778b3444b0b8b6d93cb00ca49f2acf62a02d0b61249229fc9944672f80683bb"
+    "asset": "mpv-dev-x86_64-20261106-git-9028187538.7z",
+    "sha256": "b5a3cc91b5dabf88ad5bb21d000834da4fd0bbda30f4584d39c082127bd62414"
   },
   "recipe": {
     "repo": "https://github.com/shinchiro/mpv-winbuild-cmake",
@@ -10,7 +10,7 @@
   },
   "build": {
     "run": "https://github.com/shinchiro/mpv-winbuild-cmake/actions/runs/42133553972",
-    "job": "Building mpv (x86_64_v3)",
+    "job": "Building mpv (x86_64)",
     "updated": "2026-11-06T00:02:01Z",
     "method": "Packages and dependencies from the recipe (closure of the mpv target). Commits from the nightly build logs: each run prints the new head of every repository that changed; the newest such line at or before this build is the commit, since the cached checkout is unchanged until the next one. Logs of 77 consecutive runs (2026-08-21 to 2026-11-06) were read; repositories without a change in that time use their branch head before 2026-08-21."
   },

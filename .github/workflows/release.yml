@@ -10,13 +10,10 @@ permissions:
 
 jobs:
   libmpv:
-    # Only job besides `draft` with a write token: `contents: write` lets GITHUB_TOKEN read the private draft-release
-    # libmpv mirror (ADR-0005). No third-party code (pnpm/cargo deps) runs here; the SHA-256-verified archive goes to
-    # the build job through the actions cache (final review M1).
+    # Fetches the pinned libmpv from this repository's public mirror (ADR-0005) and hands the verified files over
+    # through the actions cache.
     runs-on: windows-latest
     timeout-minutes: 15
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -30,8 +27,6 @@ jobs:
       - name: Fetch libmpv (mirror first, SHA-256 verified)
         if: steps.cache.outputs.cache-hit != 'true'
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: ./scripts/fetch-libmpv.ps1
 
   installer:
@@ -96,8 +91,8 @@ jobs:
             # NSIS requires /D to be last and unquoted, including paths with spaces.
             $p = Start-Process $installer.FullName -ArgumentList "$mode /NS /D=$dir" -PassThru -Wait
             if ($p.ExitCode -ne 0) { throw "Setup failed ($mode): $($p.ExitCode)" }
-            foreach ($file in @($app, $remove, (Join-Path $dir 'libmpv-2.dll'))) {
-              if (!(Test-Path -LiteralPath $file)) { throw "Missing $file after $mode" }
+            foreach ($file in @('granary.exe', 'uninstall.exe', 'libmpv-2.dll', 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
+              if (!(Test-Path -LiteralPath (Join-Path $dir $file))) { throw "Missing $file after $mode" }
             }
           }
           $p = Start-Process $remove -ArgumentList '/S' -PassThru -Wait
@@ -120,7 +115,7 @@ jobs:
 
   draft:
     # Plain version tags publish as Latest. Suffixes like -beta.1 opt into prereleases.
-    # Manual branch runs make a draft `v<version>-dev`. No checkout, no build.
+    # Manual branch runs make a draft `v<version>-dev`. Nothing is built here.
     needs: installer
     runs-on: windows-latest
     timeout-minutes: 10
@@ -132,11 +127,33 @@ jobs:
           name: installer
           path: dist
 
+      # The Tauri CLI that signs, exactly as pnpm-lock.yaml pins it (integrity hashes), installed without the key.
+      - uses: actions/checkout@v7
+        if: github.ref_type == 'tag'
+        with:
+          persist-credentials: false
+          path: repo
+          sparse-checkout: |
+            package.json
+            pnpm-lock.yaml
+            pnpm-workspace.yaml
+            apps/native/package.json
+          sparse-checkout-cone-mode: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: github.ref_type == 'tag'
+        with:
+          package_json_file: repo/package.json
+      - name: Install the signing tool
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        working-directory: repo
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter granary-installer
+
       - name: Updater signature and feed entry
         # The in-app updater (ADR-0015) installs only installers signed with the updater key; the pages workflow
-        # publishes the newest release's latest.json as the update feed. Only the pinned Tauri CLI runs with the key,
-        # in this job without a checkout. Before anything is published, so a failed signature can be run again. Without
-        # the key secret the release stays installable by hand.
+        # publishes the newest release's latest.json as the update feed. Only the pinned Tauri CLI runs with the key.
+        # Before anything is published, so a failed signature can be run again. Without the key secret the release
+        # stays installable by hand.
         if: github.ref_type == 'tag'
         shell: pwsh
         env:
@@ -150,7 +167,7 @@ jobs:
           }
           $tag = $env:GITHUB_REF_NAME
           $exe = Get-Item dist/*-setup.exe
-          npx --yes @tauri-apps/cli@2.12.4 signer sign $exe.FullName
+          & repo/apps/native/node_modules/.bin/tauri.CMD signer sign $exe.FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $sig = (Get-Content -Raw "$($exe.FullName).sig").Trim()
           $entry = @{ signature = $sig; url = "https://github.com/$env:GH_REPO/releases/download/$tag/$($exe.Name)" }
@@ -175,7 +192,7 @@ jobs:
           # Tag builds use the tag; manual runs use v<version>-dev (version from the installer name).
           $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else {
             $name = (Get-Item ($files | Where-Object { $_ -like '*.exe' })).Name
-            if ($name -notmatch '_(\d+\.\d+\.\d+)_') { Write-Error "cannot read version from $name"; exit 1 }
+            if ($name -notmatch '_(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)_') { Write-Error "cannot read version from $name"; exit 1 }
             "v$($Matches[1])-dev"
           }
           $tagged = $env:GITHUB_REF_TYPE -eq 'tag'

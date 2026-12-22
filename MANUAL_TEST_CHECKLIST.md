@@ -29,9 +29,8 @@ laptop panel, 60/120 Hz, no VRR, no second monitor, no AV receiver, no PresentMo
       `video-sync=audio`. (Phase 2 review)
 
 ## Browse UI (Phase 5, ADR-0001)
-Automated evidence: `docs/evidence/phase-5/` (screenshots of the real app against the mock server, captured over the
-WebView2 DevTools protocol by `scripts/ui-evidence.mjs`: widths 960 and 1920 and 3840 css px, 150 %/200 % device scale,
-reduced motion, true-black). The items below still need human eyes or a live server.
+Every screen is rendered in both languages by the ignored test `native_page_snapshots` (`target/screens`). The items below
+still need human eyes or a live server.
 - [ ] Side-by-side with the Silo web UI on the same server (needs a test server): home rows and hero, library grid
       and sort, item details (movie, series with season tabs, episode), search. Spacing, type scale, colours and
       card proportions must read as the same product. Note differences here.
@@ -47,9 +46,8 @@ reduced motion, true-black). The items below still need human eyes or a live ser
 - [ ] True-black theme on the OLED panel: background and sidebar are #000 (no grey glow in a dark room).
 
 ## Native playback (Phase 6, ADR-0008)
-Automated evidence: `docs/evidence/phase-6/` (`scripts/playback-evidence.mjs` drives the real app against the mock
-server over WebView2 DevTools: 2160p HDR10 HEVC and 1080p H.264 fixtures, direct play through the loopback relay,
-`hwdec-current=d3d11va`, `gpu-next`, pause/seek/stop, next episode, progress acknowledged, one stop per session).
+Automated: the controller, relay and real-libmpv tests in `apps/native/src/playback` and `crates/player`. Older runs of the
+retired WebView client are in `docs/evidence/phase-6/`.
 - [ ] Live server (needs `.env.local`): play a real library movie and an episode; the log line "playback plan
       accepted" shows `direct_play=true` and a stream path without transcode parameters; "mpv hardware decoding"
       shows `d3d11va`; stop half-way and check the resume point on the Silo web UI matches within 10 s.
@@ -80,8 +78,8 @@ server over WebView2 DevTools: 2160p HDR10 HEVC and 1080p H.264 fixtures, direct
       never white or a stale frame (Design A re-check, phase-3 review L2).
 
 ## Display & audio output (Phase 7, ADR-0006 amendment 1)
-Automated evidence: `docs/evidence/phase-7/` (unit tests for mode selection and restore in `crates/display` and
-`playback/output.rs`; `display_roundtrip` on this laptop; `scripts/output-evidence.mjs` 17/17 in the real app).
+Automated evidence: `docs/evidence/phase-7/` and the unit tests for mode selection and restore in `crates/display` and
+`playback/output.rs`; `display_roundtrip` on this laptop.
 Before each block: note every monitor's HDR state and refresh rate (Settings → System → Display → Advanced display),
 so you can confirm they are back afterwards. Run on AC power: Windows will not enable HDR on battery.
 
@@ -145,12 +143,11 @@ so you can confirm they are back afterwards. Run on AC power: Windows will not e
 
 ## Polish (Phase 8)
 - [ ] German keyboard during playback with the controls hidden: `#` cycles the audio track, Shift+ß (`?`) opens the
-      shortcuts help (automated on the dev PC: `scripts/native-keys-evidence.mjs`).
+      shortcuts help.
 - [ ] First run on a clean user profile (no `%APPDATA%\Granary`): the start screen shows the three onboarding steps
       and "Connect to a server"; nothing else asks for input.
 - [ ] About (sidebar → About, or the link on the start screen): version matches the installer, "Check for updates"
-      opens https://github.com/mrghxst/granary-desktop/releases in the default browser, "Source code" opens the
-      repository, the third-party notices list mpv/FFmpeg/libplacebo with source links.
+      reports the newest version or offers "Restart to update", "Source code" opens the repository in the browser, the third-party notices list mpv/FFmpeg/libplacebo with source links.
 - [ ] Logs: "Show recent log" lists the latest lines; "Export logs" writes `Downloads\granary-logs-<UTC stamp>.txt`;
       open it and search for your password, `access_token`, `Bearer` and `sig=` — none may show a value.
 - [ ] Offline: disable the network adapter; an amber "You are offline" banner appears at the top; re-enable it and
@@ -187,7 +184,8 @@ so you can confirm they are back afterwards. Run on AC power: Windows will not e
 - [ ] Download the installer from the draft release; `Get-FileHash -Algorithm SHA256` matches the `.sha256` asset.
 - [ ] Run it normally (not /S): SmartScreen shows "Windows protected your PC" (unsigned, docs/signing.md); More info →
       Run anyway; no administrator prompt; Granary starts from the Start menu entry.
-- [ ] On a PC without the WebView2 runtime (rare on Windows 11): the installer downloads it, then Granary starts.
+- [ ] On a PC (or VM) that never had developer tools or the Visual C++ runtime: Granary starts after installing.
+- [ ] On a VM without a graphics driver: Granary starts with the software renderer (log: "software").
 - [ ] Power-user mpv.conf: create `%APPDATA%\Granary\mpv.conf` with `deband=no`, start Granary, play a title; the log
       shows `mpv config files bundled=true user=true` and the statistics overlay still works. Delete the file again.
 - [ ] Uninstall from Settings → Apps with "Delete the application data" ticked: `%APPDATA%\Granary`,

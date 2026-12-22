@@ -19,6 +19,9 @@
     ],
     "resources": {
       "../../vendor-bin/libmpv/libmpv-2.dll": "libmpv-2.dll",
+      "../../vendor-bin/vcruntime/msvcp140.dll": "msvcp140.dll",
+      "../../vendor-bin/vcruntime/vcruntime140.dll": "vcruntime140.dll",
+      "../../vendor-bin/vcruntime/vcruntime140_1.dll": "vcruntime140_1.dll",
       "../../crates/player/mpv.conf": "mpv.conf",
       "../../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
       "../../THIRD_PARTY_LICENSES.txt": "THIRD_PARTY_LICENSES.txt",

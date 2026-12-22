@@ -1,7 +1,7 @@
 //! Requests: the provider's Discover rows, a search, and the account's own requests (`createRequest`,
 //! `cancelRequest`). A series request covers every aired season the library does not have in full, as in the
 //! WebView build; the web app's title detail, season choice, follow and browse-by-genre pages are left out.
-use crate::app::{ctx, error_detail, spawn, spawn_page};
+use crate::app::{ctx, error_detail, spawn_page, spawn_session};
 use crate::nav::Route;
 use crate::{AppWindow, Ask, Offer, OfferRow, Requests, Strings};
 use granary_silo_api::catalog::{RequestMediaResult, TitleRequest, TitleRequestCreate};
@@ -161,9 +161,19 @@ pub fn load(w: &AppWindow) {
     });
 }
 
+/// Live updates: only the account's own requests can have changed.
+pub fn refresh(w: &AppWindow) {
+    let r = w.global::<Requests>();
+    if r.get_status() == "ready" && r.get_tab() == "mine" {
+        mine(w);
+    }
+}
+
 fn show_tab(w: &AppWindow, tab: &str) {
     let r = w.global::<Requests>();
     r.set_error("".into());
+    // A search still waiting for typing to pause belongs to the tab just left.
+    PAGE.with(|p| p.borrow_mut().search += 1);
     match tab {
         "discover" => discover(w),
         "mine" => mine(w),
@@ -189,7 +199,7 @@ fn discover(w: &AppWindow) {
             .filter(|(_, s)| !s.results.is_empty())
             .map(|(i, s)| OfferRow {
                 title: s.title.as_str().into(),
-                offers: ModelRc::from(offers(w, &format!("d{i}"), &s.results)),
+                offers: ModelRc::from(offers(w, &format!("d{}.{i}", ctx().page_gen()), &s.results)),
             })
             .collect();
         r.set_rows(ModelRc::new(VecModel::from(rows)));
@@ -224,7 +234,11 @@ fn search(w: &AppWindow, q: String) {
             r.set_loading(false);
             r.set_searched(asked.as_str().into());
             match res {
-                Ok(page) => r.set_results(ModelRc::from(offers(w, &format!("s{n}"), &page.results))),
+                Ok(page) => r.set_results(ModelRc::from(offers(
+                    w,
+                    &format!("s{}-{n}", ctx().page_gen()),
+                    &page.results,
+                ))),
                 Err(e) => failed(w, &e),
             }
         },
@@ -233,7 +247,7 @@ fn search(w: &AppWindow, q: String) {
 
 fn ask(w: &AppWindow, t: &TitleRequest) -> Ask {
     let r = w.global::<Requests>();
-    let date = crate::dates::civil(&t.created_at)
+    let date = crate::dates::local_civil(&t.created_at)
         .map(|(y, m, d)| {
             r.invoke_requested_on(w.global::<Strings>().invoke_date(y, m, d))
                 .to_string()
@@ -336,7 +350,7 @@ fn request(key: String) {
         backdrop_path: r.backdrop_path.clone().filter(|x| !x.is_empty()),
     };
     let server = ctx().server();
-    spawn(
+    spawn_session(
         crate::catalog::request_create(ctx().state(), server, body),
         move |w, res| match res {
             Ok(made) => set_offer(&key, |o| {
@@ -393,6 +407,7 @@ pub fn wire(w: &AppWindow) {
         let weak = weak.clone();
         slint::Timer::single_shot(std::time::Duration::from_millis(350), move || {
             if PAGE.with(|p| p.borrow().search) == n
+                && crate::app::current() == Some(Route::Requests)
                 && let Some(w) = weak.upgrade()
             {
                 search(&w, q.to_string());
@@ -409,7 +424,7 @@ pub fn wire(w: &AppWindow) {
         let id = id.to_string();
         set_ask(&id, |a| a.busy = true);
         let server = ctx().server();
-        spawn(
+        spawn_session(
             crate::catalog::request_cancel(ctx().state(), server, id.clone()),
             move |w, res| match res {
                 Ok(t) => {

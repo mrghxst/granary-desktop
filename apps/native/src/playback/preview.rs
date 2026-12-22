@@ -107,7 +107,12 @@ struct Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        lock(&self.shared.state).closed = true;
+        let mut s = lock(&self.shared.state);
+        s.closed = true;
+        for f in &s.flights {
+            f.cancel.cancel();
+        }
+        drop(s);
         self.shared.wake.notify_all();
     }
 }
@@ -303,7 +308,8 @@ impl Sched {
     /// older one that arrives late changes nothing).
     fn want(&mut self, seconds: f64, seq: Option<u64>, now: Instant) -> (Option<u64>, bool) {
         let key = self.key_for(seconds);
-        if seq.is_some_and(|q| q < self.seq) {
+        // Without a number it is the picture for the letterbox bands: never in the pointer's way.
+        if seq.map_or_else(|| self.hovering(now), |q| q < self.seq) {
             return (key, false);
         }
         self.seq = seq.unwrap_or(self.seq);
@@ -948,6 +954,21 @@ pub async fn player_preview_want(
     }))
 }
 
+/// Start the paced background fill for the playing file.
+pub async fn player_preview_warm(app: AppHandle, host: State<'_, PlayerHost>, settings: State<'_, SettingsStore>) {
+    let Some(source) = self::source(&app, &host, &settings).await else {
+        return;
+    };
+    let session = app.state::<PreviewState>().session_for(&app, &source);
+    let mut s = lock(&session.shared.state);
+    if !s.warm_wanted {
+        s.warm_wanted = true;
+        s.fill_warm();
+    }
+    drop(s);
+    session.shared.wake.notify_all();
+}
+
 /// How much of the connection the main player can spare: [`Room::Tight`] unless a file is playing or paused (not
 /// loading, seeking or stalled) with [`LOW_CACHE`] buffered ahead; [`Room::Plenty`] from [`WARM_CACHE`] on, when the
 /// buffer is full, or when the player reports no buffer (a local file).
@@ -1455,8 +1476,9 @@ mod tests {
         assert_eq!(s.want(20.0, Some(2), now), (Some(20_000), false));
         assert_eq!(s.wanted.as_ref().and_then(|w| w.key), Some(30_000));
         assert_eq!(s.take_job(now).map(|j| j.key), Some(30_000));
-        // Without a number (older pages) every request counts.
-        assert!(s.want(40.0, None, now).1);
+        // The letterbox picture (no number) waits while the pointer is on the bar and counts once it has left.
+        assert!(!s.want(40.0, None, now).1);
+        assert!(s.want(40.0, None, now + HOVER_WAIT).1);
     }
 
     #[test]

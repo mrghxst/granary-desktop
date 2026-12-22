@@ -3,7 +3,7 @@
 import { Theme, WindowBounds } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Choice, Person, Fact, Section, EpisodeRow, Card } from "../data.slint";
-import { Icon, Pressable, FocusRing, Button, IconButton, Select, Chip, Alert, Muted, Spinner, Bar, Badge, Field } from "../widgets.slint";
+import { Icon, Pressable, MenuKeys, FocusRing, Button, IconButton, Select, Chip, Alert, Muted, Spinner, Bar, Badge, Field } from "../widgets.slint";
 import { MediaRow, CardActions } from "../cards.slint";
 
 // A manga chapter on its series' page.
@@ -231,7 +231,17 @@ component More inherits RoundAction {
     property <length> menu-h: root.count * 36px + 12px;
     property <length> clamped-x: clamp(root.absolute-position.x, 12px, max(12px, WindowBounds.width - menu-w - 12px)) - root.absolute-position.x;
     property <bool> flip-up: root.absolute-position.y + root.height + 6px + menu-h > WindowBounds.height - 12px && root.absolute-position.y - menu-h - 6px >= 48px;
-    clicked => { menu.show(); }
+    property <int> current: -1;
+    // The entries by index; the last two are only there when the title has them.
+    function run(entry: int) {
+        menu.close();
+        if (entry == 0) { Item.toggle-watchlist(); }
+        else if (entry == 1) { Item.toggle-not-interested(); }
+        else if (entry == 2) { Item.watch-together(); }
+        else { Item.edit-markers(); }
+    }
+    pure function entry-at(line: int) -> int { return line == 2 && !Item.party ? 3 : line; }
+    clicked => { root.current = -1; menu.show(); }
     menu := PopupWindow {
         x: root.clamped-x;
         y: root.flip-up ? -root.menu-h - 6px : root.height + 6px;
@@ -247,6 +257,11 @@ component More inherits RoundAction {
             drop-shadow-offset-y: 10px;
             drop-shadow-color: black.with-alpha(0.6);
             clip: true;
+            MenuKeys {
+                count: root.count;
+                current <=> root.current;
+                picked(line) => { root.run(root.entry-at(line)); }
+            }
             VerticalLayout {
                 padding: 6px;
                 for entry[i] in [
@@ -260,21 +275,10 @@ component More inherits RoundAction {
                     label: entry;
                     // An action, not a choice: a button to screen readers.
                     accessible-role: button;
-                    clicked => {
-                        if (i == 0) {
-                            Item.toggle-watchlist();
-                        } else if (i == 1) {
-                            Item.toggle-not-interested();
-                        } else if (i == 2) {
-                            Item.watch-together();
-                        } else {
-                            Item.edit-markers();
-                        }
-                        menu.close();
-                    }
+                    clicked => { root.run(i); }
                     Rectangle {
                         border-radius: Theme.radius-sm;
-                        background: row-btn.pressed ? Theme.surface-raised : row-btn.hovered || row-btn.has-focus ? Theme.surface-hover : transparent;
+                        background: row-btn.pressed ? Theme.surface-raised : (root.current >= 0 && root.entry-at(root.current) == i) || row-btn.hovered || row-btn.has-focus ? Theme.surface-hover : transparent;
                         animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
                         HorizontalLayout {
                             padding-left: 10px;
@@ -298,7 +302,7 @@ component ReadButton inherits Pressable {
     property <bool> started: Item.manga ? Item.read-next != "" : Item.read-progress > 0 && Item.read-progress < 1;
     property <string> words: !started ? @tr("Read") : Item.manga ? @tr("Continue · {}", Item.read-next) : @tr("Continue · {}%", Math.round(Item.read-progress * 100));
     label: words;
-    height: 48px;
+    height: 44px;
     min-width: row.preferred-width + 44px;
     horizontal-stretch: 0;
     clicked => { Item.read(); }
@@ -406,7 +410,7 @@ component ChapterLine inherits Pressable {
 
 component PlayButton inherits Pressable {
     label: Item.continue ? @tr("Continue") : Item.progress > 0 ? @tr("Resume, {}", Item.resume-left) : @tr("Play");
-    height: 48px;
+    height: 44px;
     min-width: row.preferred-width + 44px;
     horizontal-stretch: 0;
     clicked => { Item.play(false); }
@@ -527,6 +531,11 @@ component Hero inherits Rectangle {
                         color: parent.hovered ? Theme.foreground : Theme.muted-foreground;
                         vertical-alignment: center;
                     }
+                    FocusRing {
+                        target-width: parent.width;
+                        target-height: parent.height;
+                        shown: parent.has-focus;
+                    }
                 }
                 if Item.has-logo: HorizontalLayout {
                     alignment: start;
@@ -549,54 +558,66 @@ component Hero inherits Rectangle {
                     wrap: word-wrap;
                     accessible-role: AccessibleRole.text;
                 }
-                HorizontalLayout {
-                    spacing: 10px;
-                    alignment: start;
+                if Item.book && Item.book-authors != "": Text {
+                    text: @tr("by {}", Item.book-authors);
+                    font-size: Theme.text-base;
+                    color: Theme.foreground;
+                    wrap: word-wrap;
+                }
+                // Many tags on a narrow window: the row scrolls instead of leaving the card.
+                Flickable {
                     height: 24px;
-                    if Item.facts != "": Text {
-                        text: Item.facts;
-                        font-size: Theme.text-sm;
-                        font-weight: 500;
-                        color: Theme.foreground.with-alpha(0.88);
-                        vertical-alignment: center;
-                    }
-                    if Item.content-rating != "": Badge {
-                        text: Item.content-rating;
-                        strong: true;
-                    }
-                    if Item.rating != "": Rectangle {
+                    content-width: facts.preferred-width;
+                    interactive: self.content-width > self.width;
+                    facts := HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
                         height: 24px;
-                        width: rating-row.preferred-width + 16px;
-                        border-radius: 6px;
-                        background: Theme.rating.with-alpha(0.13);
-                        border-width: 1px;
-                        border-color: Theme.rating.with-alpha(0.32);
-                        rating-row := HorizontalLayout {
-                            x: 8px;
-                            spacing: 5px;
-                            Icon {
-                                y: (parent.height - self.height) / 2;
-                                source: Icons.star-filled;
-                                size: 13px;
-                                tint: Theme.rating;
-                            }
-                            Text {
-                                text: Item.rating;
-                                font-size: Theme.text-xs;
-                                font-weight: 700;
-                                color: Theme.foreground;
-                                vertical-alignment: center;
+                        if Item.facts != "": Text {
+                            text: Item.facts;
+                            font-size: Theme.text-sm;
+                            font-weight: 500;
+                            color: Theme.foreground.with-alpha(0.88);
+                            vertical-alignment: center;
+                        }
+                        if Item.content-rating != "": Badge {
+                            text: Item.content-rating;
+                            strong: true;
+                        }
+                        if Item.rating != "": Rectangle {
+                            height: 24px;
+                            width: rating-row.preferred-width + 16px;
+                            border-radius: 6px;
+                            background: Theme.rating.with-alpha(0.13);
+                            border-width: 1px;
+                            border-color: Theme.rating.with-alpha(0.32);
+                            rating-row := HorizontalLayout {
+                                x: 8px;
+                                spacing: 5px;
+                                Icon {
+                                    y: (parent.height - self.height) / 2;
+                                    source: Icons.star-filled;
+                                    size: 13px;
+                                    tint: Theme.rating;
+                                }
+                                Text {
+                                    text: Item.rating;
+                                    font-size: Theme.text-xs;
+                                    font-weight: 700;
+                                    color: Theme.foreground;
+                                    vertical-alignment: center;
+                                }
                             }
                         }
-                    }
-                    for t in Item.tags: Badge {
-                        text: t;
+                        for t in Item.tags: Badge {
+                            text: t;
+                        }
                     }
                 }
                 if Item.overview != "": Text {
                     text: Item.overview;
                     max-width: 640px;
-                    height: min(self.preferred-height, 66px);
+                    height: min(self.preferred-height, 66px * Theme.text-scale);
                     wrap: word-wrap;
                     overflow: elide;
                     font-size: Theme.text-base;
@@ -647,11 +668,6 @@ component Hero inherits Rectangle {
                     label: @tr("Play from the beginning");
                     clicked => { Item.play(true); }
                 }
-            }
-            if Item.book && Item.book-authors != "": Text {
-                text: Item.book-authors;
-                font-size: Theme.text-sm;
-                color: Theme.foreground;
             }
             if Item.book: Muted {
                 text: Item.manga ? @tr("{n} chapter" | "{n} chapters" % Item.chapters.length)
@@ -1031,15 +1047,30 @@ component EpisodeLine inherits Rectangle {
     in property <EpisodeRow> e;
     height: row.preferred-height;
     border-radius: Theme.radius;
+    // Opened from the keyboard: the focus comes back here when the menu closes.
+    property <bool> asked;
+    property <bool> answered: asked && !CardActions.menu-open;
+    changed answered => {
+        if (answered) {
+            asked = false;
+            open.focus();
+        }
+    }
     function show-menu(position: Point) {
-        CardActions.keyboard = false;
+        CardActions.keyboard = open.has-focus || play.has-focus;
         CardActions.present(Item.episode-card(root.e), position);
+        root.asked = CardActions.keyboard;
     }
     background: open.hovered ? Theme.surface-hover : Theme.card;
     border-width: 1px;
     border-color: open.hovered ? Theme.border-strong : Theme.border;
     animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
-    FocusRing { shown: open.has-focus; }
+    FocusRing {
+        target-width: parent.width;
+        target-height: parent.height;
+        shown: open.has-focus;
+        radius: Theme.radius;
+    }
     open := Pressable {
         label: e.title;
         clicked => { Item.open-episode(e.id); }
@@ -1151,7 +1182,7 @@ component EpisodeLine inherits Rectangle {
                 text: e.overview;
                 wrap: word-wrap;
                 overflow: elide;
-                height: min(self.preferred-height, 40px);
+                height: min(self.preferred-height, 40px * Theme.text-scale);
                 font-size: Theme.text-sm;
                 color: Theme.muted-foreground;
             }
@@ -1426,7 +1457,7 @@ export component ItemView inherits VerticalLayout {
             Rectangle {
                 horizontal-stretch: 1;
             }
-            IconButton {
+            if people-flick.content-width > people-flick.width + 1px: IconButton {
                 icon: Icons.chevron-left;
                 size: 32px;
                 label: @tr("Scroll left");
@@ -1436,7 +1467,7 @@ export component ItemView inherits VerticalLayout {
                     people-flick.content-x = min(0px, people-flick.content-x + people-flick.width * 0.85);
                 }
             }
-            IconButton {
+            if people-flick.content-width > people-flick.width + 1px: IconButton {
                 icon: Icons.chevron-right;
                 size: 32px;
                 label: @tr("Scroll right");

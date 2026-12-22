@@ -7,7 +7,7 @@ import { Card, GridLine, Choice } from "../data.slint";
 import { GridRow, CardActions } from "../cards.slint";
 import { Nav } from "../shell.slint";
 import { LibraryTabs, Segmented } from "rows.slint";
-import { Chip, Select, Spinner, Alert, Heading, Muted, Pressable, FocusRing, Icon, Button, Badge } from "../widgets.slint";
+import { Chip, Select, Spinner, Empty, Alert, Heading, Muted, Pressable, FocusRing, Icon, Button, Badge } from "../widgets.slint";
 
 // One filter control: a choice list ("genre") or an on/off chip ("4k").
 export struct FilterControl {
@@ -157,9 +157,10 @@ export global Browse {
     callback tab(string);
     // Cards per line, set by the page from its width; Rust lays out the lines.
     in-out property <int> columns: 0;
-    in-out property <length> card-width: 160px;
     callback relayout(int);
     callback more();
+    // The first and last line on screen, for their artwork.
+    callback visible(int, int);
     callback retry();
     callback sort(string);
     callback filter(string /* id */, string /* value; "" clears */);
@@ -347,10 +348,11 @@ component Hero inherits HorizontalLayout {
 export component BrowsePage inherits Rectangle {
     // The page's side padding, as the scrolling pages use.
     property <length> pad: self.width >= 1280px ? 48px : self.width >= 1024px ? 40px : 24px;
+    property <bool> toolbar: Browse.has-shuffle || Browse.has-sort || Browse.has-filters;
     property <bool> compact-index: results.height < 676px;
     property <length> index-space: compact-index ? 84px : 60px;
     property <length> grid-width: self.width - pad - (Browse.has-letters ? index-space : pad);
-    property <int> fit: max(2, floor((grid-width + 16px) / (Browse.card-width + 16px)));
+    property <int> fit: max(2, floor((grid-width + 16px) / (160px + 16px)));
     property <length> fitted-card: (grid-width - (fit - 1) * 16px) / fit;
     changed fit => { Browse.columns = self.fit; Browse.relayout(self.fit); }
     init => { Browse.columns = self.fit; Browse.relayout(self.fit); }
@@ -387,13 +389,18 @@ export component BrowsePage inherits Rectangle {
         }
         if !Browse.has-hero: HorizontalLayout {
             spacing: 16px;
-            Heading {
+            VerticalLayout {
                 horizontal-stretch: 1;
-                vertical-alignment: center;
-                font-size: Theme.text-3xl;
-                letter-spacing: -0.7px;
-                text: Browse.title;
-                overflow: elide;
+                spacing: 4px;
+                Heading {
+                    vertical-alignment: center;
+                    font-size: Theme.text-3xl;
+                    letter-spacing: -0.7px;
+                    text: Browse.title;
+                    overflow: elide;
+                }
+                // What the page is for; a count goes below the filters instead.
+                if !root.toolbar && Browse.subtitle != "": Muted { text: Browse.subtitle; }
             }
             if Nav.library-tab != "": LibraryTabs {
                 y: (parent.height - self.height) / 2;
@@ -421,7 +428,7 @@ export component BrowsePage inherits Rectangle {
             }
         }
         // The WebView build's order: Shuffle first, then sort and filters, then active letter / clear.
-        if Browse.has-shuffle || Browse.has-sort || Browse.has-filters: HorizontalLayout {
+        if root.toolbar: HorizontalLayout {
             spacing: 8px;
             alignment: start;
             if Browse.has-shuffle: Button {
@@ -460,7 +467,7 @@ export component BrowsePage inherits Rectangle {
                 clicked => { Browse.clear-filters(); }
             }
         }
-        if !Browse.has-hero && Browse.subtitle != "": Muted {
+        if !Browse.has-hero && root.toolbar && Browse.subtitle != "": Muted {
             text: Browse.subtitle;
         }
         if Browse.has-filters && Browse.filters-open: Rectangle {
@@ -526,6 +533,10 @@ export component BrowsePage inherits Rectangle {
                 }
             }
         }
+        if Browse.error != "": Alert {
+            text: Browse.error;
+            retried => { Browse.retry(); }
+        }
         results := Rectangle {
             vertical-stretch: 1;
             grid := FocusScope {
@@ -568,10 +579,7 @@ export component BrowsePage inherits Rectangle {
                 changed has-focus => { if (self.has-focus) { reveal(); } }
                 property <bool> menu-open: CardActions.menu-open;
                 changed menu-open => {
-                    if (!menu-open && CardActions.keyboard) {
-                        CardActions.keyboard = false;
-                        self.focus();
-                    }
+                    if (!menu-open && CardActions.keyboard) { self.focus(); }
                 }
                 changed count => { cursor = clamp(cursor, 0, max(0, count - 1)); }
                 key-pressed(e) => {
@@ -600,8 +608,9 @@ export component BrowsePage inherits Rectangle {
                     y: 48px;
                     size: 26px;
                 }
-                if !Browse.loading && Browse.error == "" && Browse.lines.length == 0: Muted {
-                    y: 24px;
+                if !Browse.loading && Browse.error == "" && Browse.lines.length == 0: Empty {
+                    y: 0;
+                    width: parent.width;
                     text: Browse.empty-text != "" ? Browse.empty-text : @tr("Nothing here yet.");
                 }
                 list := ListView {
@@ -612,6 +621,10 @@ export component BrowsePage inherits Rectangle {
                     changed visible-height => { self.check-page(); }
                     changed content-y => { self.check-page(); }
                     function check-page() {
+                        if (Browse.lines.length > 0 && self.content-height > 0) {
+                            let line-height = max(1px, self.content-height / Browse.lines.length);
+                            Browse.visible(floor(-self.content-y / line-height), floor((self.visible-height - self.content-y) / line-height));
+                        }
                         if (Browse.lines.length > 0 && !Browse.loading && !Browse.loading-more && Browse.error == "" && -self.content-y + self.visible-height * 2.5 > self.content-height) {
                             Browse.more();
                         }
@@ -622,11 +635,6 @@ export component BrowsePage inherits Rectangle {
                         line: line;
                         card-width: root.fitted-card;
                     }
-                }
-                if Browse.error != "": Alert {
-                    y: 0;
-                    text: Browse.error;
-                    retried => { Browse.retry(); }
                 }
                 // Use the window gutter for a large hit target around a quiet thumb.
                 if list.content-height > list.visible-height + 1px: rail := Rectangle {

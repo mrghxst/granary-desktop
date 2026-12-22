@@ -90,7 +90,7 @@ pub fn is_preview_sheet(reference: &str) -> bool {
     reference.split('?').next().unwrap_or_default().contains("trickplay/")
 }
 
-type MemEntry = Arc<(String, Vec<u8>)>;
+type MemEntry = Arc<Vec<u8>>;
 
 /// Byte-bounded in-memory LRU for images that must never reach the disk (seek-preview sheets).
 pub struct MemCache {
@@ -120,7 +120,7 @@ impl MemCache {
         Some(v)
     }
 
-    pub fn put(&self, key: String, content_type: String, bytes: Vec<u8>) {
+    pub fn put(&self, key: String, bytes: Vec<u8>) {
         if bytes.len() > self.limit / 4 {
             return;
         }
@@ -128,13 +128,13 @@ impl MemCache {
         if let Some(i) = g.0.iter().position(|(k, _)| *k == key)
             && let Some((_, old)) = g.0.remove(i)
         {
-            g.1 = g.1.saturating_sub(old.1.len());
+            g.1 = g.1.saturating_sub(old.len());
         }
         g.1 += bytes.len();
-        g.0.push_back((key, Arc::new((content_type, bytes))));
+        g.0.push_back((key, Arc::new(bytes)));
         while g.1 > self.limit {
             let Some((_, old)) = g.0.pop_front() else { break };
-            g.1 = g.1.saturating_sub(old.1.len());
+            g.1 = g.1.saturating_sub(old.len());
         }
     }
 
@@ -570,15 +570,15 @@ mod tests {
         assert!(is_preview_sheet("/api/v2/artwork/trickplay/9/1/2.1.jpg?exp=1"));
         assert!(!is_preview_sheet("/api/v2/artwork/posters/9.jpg?k=trickplay/"));
         let m = MemCache::new(100);
-        m.put("a".into(), "image/jpeg".into(), vec![0; 20]);
-        m.put("b".into(), "image/jpeg".into(), vec![0; 20]);
+        m.put("a".into(), vec![0; 20]);
+        m.put("b".into(), vec![0; 20]);
         assert!(m.get("a").is_some()); // a is now the most recent
         for k in ["c", "d", "e", "f"] {
-            m.put(k.into(), "image/jpeg".into(), vec![0; 20]);
+            m.put(k.into(), vec![0; 20]);
         }
         assert!(m.bytes() <= 100);
         assert!(m.get("a").is_some() && m.get("b").is_none());
-        m.put("huge".into(), "image/jpeg".into(), vec![0; 60]);
+        m.put("huge".into(), vec![0; 60]);
         assert!(
             m.get("huge").is_none(),
             "an entry over a quarter of the limit is not kept"

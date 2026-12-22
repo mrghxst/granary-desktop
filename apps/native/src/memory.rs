@@ -108,7 +108,8 @@ pub fn set_fullscreen(on: bool) {
 }
 
 fn key(server: &str, series: &str) -> String {
-    format!("{server}.{series}")
+    let profile = crate::app::ctx().state::<crate::silo::SiloState>().save_target(server);
+    format!("{server}.{}.{series}", profile.map(|t| t.profile).unwrap_or_default())
 }
 
 fn title(t: Option<&String>, embedded: Option<&String>) -> Option<String> {
@@ -201,7 +202,11 @@ pub fn apply(server: &str, w: &WatchDetail, choice: Choice) -> Choice {
     let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let picks = load_from(&path())
         .ok()
-        .and_then(|m| m.tracks.get(&key(server, series)).cloned())
+        .and_then(|mut m| {
+            // Picks saved before 3.2 have no profile in their key.
+            let old = m.tracks.remove(&format!("{server}.{series}"));
+            m.tracks.remove(&key(server, series)).or(old)
+        })
         .unwrap_or_default();
     apply_picks(&picks, w, choice)
 }

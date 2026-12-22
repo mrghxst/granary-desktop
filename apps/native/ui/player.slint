@@ -5,7 +5,7 @@ import { ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Choice } from "data.slint";
-import { ChoiceSearch, Field, Icon, Pressable, FocusRing, Spinner, Button } from "widgets.slint";
+import { ChoiceSearch, MenuKeys, Field, Icon, Pressable, FocusRing, Spinner, Button } from "widgets.slint";
 
 // A subtitle search result.
 export struct FindResult {
@@ -177,7 +177,6 @@ export global Player {
     in property <bool> fullscreen;
     in property <bool> mini;
     in property <string> position-text;
-    in property <string> remaining-text;
     in property <[Choice]> audio;
     in property <[Choice]> subtitles;
     in property <string> error;
@@ -185,7 +184,6 @@ export global Player {
     in property <float> speed: 1;
     in property <float> sub-delay;
     in property <float> sub-scale: 1;
-    in property <bool> sub-visible: true;
     in property <string> aspect: "no";
     in property <float> zoom;
     // Chapter starts (fractions) and marker ranges on the seek bar; the chapter playing now.
@@ -216,6 +214,17 @@ export global Player {
     // The open menu: "", "audio", "subtitles", "speed", "sleep", "picture".
     in-out property <string> menu;
     in-out property <bool> help-open;
+    // The menu line that took the keyboard focus, for its panel to scroll to.
+    out property <length> focus-y;
+    out property <length> focus-height;
+    out property <int> focus-moves;
+    public function reveal(y: length, height: length) {
+        focus-y = y;
+        focus-height = height;
+        focus-moves += 1;
+    }
+    // Move the keyboard focus to the next or previous control, as Tab does.
+    callback step-focus(bool /* forward */);
     // Right-click menu.
     in-out property <bool> context-open;
     in-out property <Point> context-at;
@@ -451,6 +460,13 @@ component Panel inherits Rectangle {
     width: 400px;
     height: min(root.room, root.searchable ? 340px : body.preferred-height + 52px);
     changed query => { results.content-y = 0px; }
+    // Keep the line with the keyboard focus in view.
+    property <int> focus-moves: Player.focus-moves;
+    changed focus-moves => {
+        let top = Player.focus-y - results.absolute-position.y;
+        if (top < 0px) { results.content-y -= top; }
+        else if (top + Player.focus-height > results.height) { results.content-y -= top + Player.focus-height - results.height; }
+    }
     border-radius: Theme.radius-lg;
     background: Theme.player-panel;
     border-width: 1px;
@@ -513,6 +529,11 @@ component Panel inherits Rectangle {
                 escape => { root.closed(); }
             }
         }
+        // Up and Down (`Player.step-focus`) go on from here to the first line.
+        if !root.searchable: FocusScope {
+            height: 0;
+            init => { self.focus(); }
+        }
         results := Flickable {
             content-height: body.preferred-height;
             body := VerticalLayout {
@@ -558,6 +579,7 @@ component ChoiceRow inherits Pressable {
     height: detail != "" ? 50px : 40px;
     accessible-checked: selected;
     accessible-checkable: true;
+    changed has-focus => { if (self.has-focus) { Player.reveal(self.absolute-position.y, self.height); } }
     Rectangle {
         border-radius: 10px;
         background: root.selected ? white.with-alpha(0.12) : root.hovered ? white.with-alpha(0.07) : transparent;
@@ -614,6 +636,7 @@ export component LinkRow inherits Pressable {
     in property <string> text;
     in property <string> value;
     height: 40px;
+    changed has-focus => { if (self.has-focus) { Player.reveal(self.absolute-position.y, self.height); } }
     Rectangle {
         border-radius: 10px;
         background: root.hovered ? white.with-alpha(0.07) : transparent;
@@ -732,7 +755,7 @@ component Prompt inherits Pressable {
     min-width: self.preferred-width;
     Rectangle {
         border-radius: 10px;
-        background: root.primary ? (root.hovered ? #ffffff : #e8e8ec) : root.hovered ? Theme.surface-raised : black.with-alpha(0.7);
+        background: root.primary ? (root.hovered ? #ffffff : #e8e8ec) : root.hovered ? #2e2e36 : black.with-alpha(0.7);
         border-width: root.primary ? 0 : 1px;
         border-color: white.with-alpha(0.3);
         animate background { duration: Theme.pace; }
@@ -797,7 +820,11 @@ component SliderKeys inherits FocusScope {
         if (e.text == Key.RightArrow || e.text == Key.UpArrow) { root.adjust(1); return accept; }
         reject
     }
-    FocusRing { shown: root.has-focus; }
+    FocusRing {
+        target-width: parent.width;
+        target-height: parent.height;
+        shown: root.has-focus;
+    }
 }
 
 // Leave both edges of the track intact. Increase contrast only while aiming.
@@ -1206,7 +1233,7 @@ component Menus inherits Rectangle {
                     height: self.visible ? self.preferred-height : 0;
                     spacing: 12px;
                     Text {
-                        width: 70px;
+                        width: 78px * Theme.text-scale;
                         text: line.label;
                         color: Theme.player-caption;
                         font-size: Theme.text-sm;
@@ -1467,7 +1494,7 @@ component Help inherits Rectangle {
     }
     Rectangle {
         width: min(560px, parent.width - 48px);
-        height: min(list.preferred-height + 64px, parent.height - 48px);
+        height: min(list.preferred-height + 84px, parent.height - 48px);
         border-radius: Theme.radius;
         background: #0c0c0ef2;
         border-width: 1px;
@@ -1479,11 +1506,22 @@ component Help inherits Rectangle {
         VerticalLayout {
             padding: 20px;
             spacing: 12px;
-            Text {
-                text: @tr("Keyboard shortcuts");
-                color: white;
-                font-size: Theme.text-lg;
-                font-weight: 700;
+            HorizontalLayout {
+                Text {
+                    text: @tr("Keyboard shortcuts");
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    color: white;
+                    font-size: Theme.text-lg;
+                    font-weight: 700;
+                }
+                Round {
+                    icon: Icons.x;
+                    size: 32px;
+                    icon-size: 16px;
+                    label: @tr("Close");
+                    clicked => { Player.help-open = false; }
+                }
             }
             Flickable {
                 content-height: list.preferred-height;
@@ -1514,6 +1552,7 @@ component Help inherits Rectangle {
 
 component ContextItem inherits Pressable {
     in property <string> text;
+    in property <bool> current;
     callback chosen();
     height: 34px;
     clicked => {
@@ -1522,7 +1561,7 @@ component ContextItem inherits Pressable {
     }
     Rectangle {
         border-radius: 6px;
-        background: root.hovered || root.has-focus ? white.with-alpha(0.1) : transparent;
+        background: root.current || root.hovered || root.has-focus ? white.with-alpha(0.1) : transparent;
         Text {
             x: 12px;
             text: root.text;
@@ -1587,11 +1626,16 @@ component BookChapters inherits Rectangle {
     border-radius: 16px;
     background: Theme.player-panel;
     border-width: 1px;
-    border-color: Theme.border;
+    border-color: white.with-alpha(Theme.high-contrast ? 0.6 : 0.12);
     clip: true;
     accessible-role: list;
     accessible-label: @tr("Chapters");
     TouchArea { }
+    lines := MenuKeys {
+        count: Player.book-chapters.length;
+        start: max(0, Player.book-current);
+        picked(i) => { Player.book-seek(Player.book-chapters[i].start); Player.book-list-open = false; }
+    }
     VerticalLayout {
         HorizontalLayout {
             padding-left: 20px;
@@ -1629,6 +1673,14 @@ component BookChapters inherits Rectangle {
                 let range = Player.book-chapters.length * root.row-h - self.height;
                 self.content-y = -clamp((Player.book-current - middle) * root.row-h, 0, max(0px, range));
             }
+            property <int> cursor: lines.current;
+            changed cursor => {
+                if (self.cursor < 0) { return; }
+                if (self.cursor * root.row-h < -self.content-y) { self.content-y = -self.cursor * root.row-h; }
+                else if ((self.cursor + 1) * root.row-h > self.height - self.content-y) {
+                    self.content-y = self.height - (self.cursor + 1) * root.row-h;
+                }
+            }
             for c[i] in Player.book-chapters: Rectangle {
                 height: root.row-h;
                 Pressable {
@@ -1641,7 +1693,7 @@ component BookChapters inherits Rectangle {
                     Rectangle {
                         border-radius: 10px;
                         border-width: 1px;
-                        border-color: Theme.high-contrast ? Theme.border : white.with-alpha(i == Player.book-current ? 0.38 : parent.hovered ? 0.23 : 0.10);
+                        border-color: white.with-alpha(i == lines.current ? 0.9 : Theme.high-contrast ? 0.6 : i == Player.book-current ? 0.38 : parent.hovered ? 0.23 : 0.10);
                         background: i == Player.book-current ? #303036 : parent.hovered ? #25252a : #19191e;
                         animate background, border-color { duration: Theme.pace; }
                         if i == Player.book-current: Rectangle {
@@ -1814,6 +1866,8 @@ component BookView inherits Rectangle {
             label: @tr("Back");
             clicked => { Player.stop(); }
         }
+        // As wide as the second button on the right, so the heading is centred in the window.
+        Rectangle { width: 44px; }
         Text {
             horizontal-stretch: 1;
             vertical-alignment: center;
@@ -1919,7 +1973,7 @@ component BookView inherits Rectangle {
             chip := Pressable {
                 height: 34px;
                 width: min(chip-row.preferred-width + 28px, column.width);
-                label: @tr("Chapters");
+                label: @tr("Chapters") + ": " + (Player.book-chapters[Player.book-current].title != "" ? Player.book-chapters[Player.book-current].title : @tr("Chapter {}", Player.book-current + 1));
                 clicked => { Player.menu = ""; Player.book-list-open = !Player.book-list-open; }
                 Rectangle {
                     border-radius: 17px;
@@ -2045,69 +2099,74 @@ component BookView inherits Rectangle {
             }
         }
         Rectangle { height: root.compact ? 8px : 22px; }
-        tools := HorizontalLayout {
-            alignment: center;
-            spacing: 8px;
-            Rectangle {
-                width: 170px;
-                height: 38px;
-                border-radius: 19px;
-                background: white.with-alpha(0.07);
-                border-width: 1px;
-                border-color: white.with-alpha(0.1);
-                HorizontalLayout {
-                    padding-left: 4px;
-                    padding-right: 16px;
-                    spacing: 6px;
-                    Round {
-                        y: (parent.height - self.height) / 2;
-                        icon: Player.muted || Player.volume <= 0 ? Icons.volume-x : Icons.volume-2;
-                        size: 32px;
-                        icon-size: 16px;
-                        label: Player.muted ? @tr("Unmute") : @tr("Mute");
-                        clicked => { Player.toggle-mute(); }
-                    }
-                    SliderKeys {
-                        adjust(by) => { Player.set-volume(clamp(Player.volume + by * 5, 0, 100)); }
-                        horizontal-stretch: 1;
-                        accessible-role: slider;
-                        accessible-label: @tr("Volume");
-                        accessible-value: round(Player.volume);
-                        accessible-value-minimum: 0;
-                        accessible-value-maximum: 100;
-                        accessible-action-increment => { Player.action("volume-up"); }
-                        accessible-action-decrement => { Player.action("volume-down"); }
-                        VolumeTrack { y: (parent.height - self.height) / 2; engaged: parent.has-focus || book-volume.has-hover || book-volume.pressed; }
-                        book-volume := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { Player.set-volume(clamp(self.mouse-x / parent.width, 0, 1) * 100); }
-                            moved => {
-                                if (self.pressed) {
-                                    Player.set-volume(clamp(self.mouse-x / parent.width, 0, 1) * 100);
+        // Centred on the column, also when long words make it wider.
+        Rectangle {
+            height: tools.preferred-height;
+            tools := HorizontalLayout {
+                x: (parent.width - self.width) / 2;
+                width: self.preferred-width;
+                spacing: 8px;
+                Rectangle {
+                    width: 170px;
+                    height: 38px;
+                    border-radius: 19px;
+                    background: white.with-alpha(0.07);
+                    border-width: 1px;
+                    border-color: white.with-alpha(0.1);
+                    HorizontalLayout {
+                        padding-left: 4px;
+                        padding-right: 16px;
+                        spacing: 6px;
+                        Round {
+                            y: (parent.height - self.height) / 2;
+                            icon: Player.muted || Player.volume <= 0 ? Icons.volume-x : Icons.volume-2;
+                            size: 32px;
+                            icon-size: 16px;
+                            label: Player.muted ? @tr("Unmute") : @tr("Mute");
+                            clicked => { Player.toggle-mute(); }
+                        }
+                        SliderKeys {
+                            adjust(by) => { Player.set-volume(clamp(Player.volume + by * 5, 0, 100)); }
+                            horizontal-stretch: 1;
+                            accessible-role: slider;
+                            accessible-label: @tr("Volume");
+                            accessible-value: round(Player.volume);
+                            accessible-value-minimum: 0;
+                            accessible-value-maximum: 100;
+                            accessible-action-increment => { Player.action("volume-up"); }
+                            accessible-action-decrement => { Player.action("volume-down"); }
+                            VolumeTrack { y: (parent.height - self.height) / 2; engaged: parent.has-focus || book-volume.has-hover || book-volume.pressed; }
+                            book-volume := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { Player.set-volume(clamp(self.mouse-x / parent.width, 0, 1) * 100); }
+                                moved => {
+                                    if (self.pressed) {
+                                        Player.set-volume(clamp(self.mouse-x / parent.width, 0, 1) * 100);
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-            BookPill {
-                icon: Icons.gauge;
-                text: @tr("Speed");
-                value: abs(Player.speed - 1) < 0.001 ? @tr("Normal") : @tr("{}×", round(Player.speed * 100) / 100);
-                active: abs(Player.speed - 1) >= 0.001 || Player.menu == "speed";
-                clicked => {
-                    Player.book-list-open = false;
-                    Player.menu = Player.menu == "speed" ? "" : "speed";
+                BookPill {
+                    icon: Icons.gauge;
+                    text: @tr("Speed");
+                    value: abs(Player.speed - 1) < 0.001 ? @tr("Normal") : @tr("{}×", round(Player.speed * 100) / 100);
+                    active: abs(Player.speed - 1) >= 0.001 || Player.menu == "speed";
+                    clicked => {
+                        Player.book-list-open = false;
+                        Player.menu = Player.menu == "speed" ? "" : "speed";
+                    }
                 }
-            }
-            BookPill {
-                icon: Icons.moon;
-                text: @tr("Sleep timer");
-                value: Player.sleep-kind == "time" ? Player.sleep-left : Player.sleep-kind == "episode" ? @tr("End of this part") : @tr("Off");
-                active: Player.sleep-kind != "off" || Player.menu == "sleep";
-                clicked => {
-                    Player.book-list-open = false;
-                    Player.menu = Player.menu == "sleep" ? "" : "sleep";
+                BookPill {
+                    icon: Icons.moon;
+                    text: @tr("Sleep timer");
+                    value: Player.sleep-kind == "time" ? Player.sleep-left : Player.sleep-kind == "episode" ? @tr("End of this part") : @tr("Off");
+                    active: Player.sleep-kind != "off" || Player.menu == "sleep";
+                    clicked => {
+                        Player.book-list-open = false;
+                        Player.menu = Player.menu == "sleep" ? "" : "sleep";
+                    }
                 }
             }
         }
@@ -2131,7 +2190,7 @@ component BookView inherits Rectangle {
 }
 
 export component PlayerWindow inherits Window {
-    title: "Granary controls";
+    title: @tr("Granary controls");
     no-frame: true;
     background: transparent;
     default-font-family: Theme.font;
@@ -2179,9 +2238,24 @@ export component PlayerWindow inherits Window {
         }
     }
 
+    // Keys need a focused element: back to the window's own when a menu or a hidden bar takes the focused one away.
+    forward-focus: keys;
+    property <bool> overlay: Player.menu != "" || Player.context-open || Player.help-open || Player.book-list-open;
+    changed overlay => { if (!root.overlay) { keys.focus(); } }
+    property <bool> bare: !Player.bars || Player.mini;
+    changed bare => { if (root.bare && !root.overlay) { keys.focus(); } }
+    property <bool> help: Player.help-open;
+    changed help => { if (root.help) { keys.focus(); } }
+
     keys := FocusScope {
         key-pressed(e) => {
             root.activity();
+            // The help covers everything behind it.
+            if (Player.help-open && e.text != Key.Escape && e.text != Key.F1 && e.text != "?") { return accept; }
+            if (Player.menu != "" && (e.text == Key.UpArrow || e.text == Key.DownArrow)) {
+                Player.step-focus(e.text == Key.DownArrow);
+                return accept;
+            }
             if (e.text == Key.Escape && Player.book-list-open && Player.menu == "") {
                 Player.book-list-open = false;
                 return accept;
@@ -2480,7 +2554,7 @@ export component PlayerWindow inherits Window {
                         width: max(44px, res-text.preferred-width + 28px);
                         enabled: Player.bars;
                         label: @tr("Quality: {}", Player.method-text(Player.method, Player.res));
-                        changed hovered => { Player.hovered += self.hovered ? 1 : -1; }
+                        changed hovered => { Player.hovered = max(0, Player.hovered + (self.hovered ? 1 : -1)); }
                         clicked => { Player.menu = Player.menu == "quality" ? "" : "quality"; }
                         Rectangle {
                             border-radius: 6px;
@@ -2567,12 +2641,12 @@ export component PlayerWindow inherits Window {
             if Player.skip-kind != "": Prompt {
                 text: Player.skip-kind == "intro" ? @tr("Skip intro") : Player.skip-kind == "recap" ? @tr("Skip recap") : @tr("Skip credits");
                 label: self.text;
-                clicked => { Player.skip-marker(); }
+                clicked => { Player.skip-marker(); keys.focus(); }
             }
             if Player.show-next: Prompt {
                 text: @tr("Next episode");
                 label: self.text;
-                clicked => { Player.next(); }
+                clicked => { Player.next(); keys.focus(); }
             }
         }
         if !Player.mini && (Player.up-next >= 0 || Player.asking): Rectangle {
@@ -2586,6 +2660,7 @@ export component PlayerWindow inherits Window {
             border-color: white.with-alpha(0.15);
             accessible-role: groupbox;
             accessible-label: Player.asking ? @tr("Are you still watching?") : @tr("Up next");
+            accessible-live-region: polite;
             TouchArea { }
             card := VerticalLayout {
                 padding: 16px;
@@ -2610,13 +2685,13 @@ export component PlayerWindow inherits Window {
                         primary: true;
                         text: Player.asking ? @tr("Keep watching") : @tr("Play now");
                         label: self.text;
-                        clicked => { Player.next(); }
+                        clicked => { Player.next(); keys.focus(); }
                     }
                     Prompt {
                         horizontal-stretch: 1;
                         text: Player.asking ? @tr("Not now") : @tr("Cancel");
                         label: self.text;
-                        clicked => { Player.cancel-up-next(); }
+                        clicked => { Player.cancel-up-next(); keys.focus(); }
                     }
                 }
             }
@@ -2631,9 +2706,10 @@ export component PlayerWindow inherits Window {
             height: parent.height - 120px;
         }
 
-        // Buffering: the prompt to lower the quality, or the undo after an automatic lowering.
-        if Player.pill != "": Rectangle {
-            x: parent.width - self.width - 32px;
+        // Buffering: the prompt to lower the quality, or the undo after an automatic lowering. The skip and up-next
+        // buttons keep their place at the right.
+        if !Player.mini && Player.pill != "": Rectangle {
+            x: Player.skip-kind != "" || Player.show-next || Player.up-next >= 0 || Player.asking ? 32px : parent.width - self.width - 32px;
             y: parent.height - self.height - 128px;
             width: min(384px, parent.width - 64px);
             height: pill.preferred-height;
@@ -2644,6 +2720,7 @@ export component PlayerWindow inherits Window {
             clip: true;
             accessible-role: groupbox;
             accessible-label: Player.pill == "prompt" ? @tr("Playback keeps buffering") : @tr("Quality lowered after buffering");
+            accessible-live-region: polite;
             TouchArea { }
             pill := VerticalLayout {
                 padding: 16px;
@@ -2679,13 +2756,13 @@ export component PlayerWindow inherits Window {
                         primary: Player.pill == "prompt";
                         text: Player.pill == "prompt" ? @tr("Lower quality") : @tr("Restore quality");
                         label: self.text;
-                        clicked => { Player.pill-act(Player.pill == "prompt" ? "lower" : "restore"); }
+                        clicked => { Player.pill-act(Player.pill == "prompt" ? "lower" : "restore"); keys.focus(); }
                     }
                     Prompt {
                         horizontal-stretch: 1;
                         text: Player.pill == "prompt" ? @tr("Keep quality") : @tr("OK");
                         label: self.text;
-                        clicked => { Player.pill-act(Player.pill == "prompt" ? "keep" : "back"); }
+                        clicked => { Player.pill-act(Player.pill == "prompt" ? "keep" : "back"); keys.focus(); }
                     }
                 }
             }
@@ -2738,34 +2815,52 @@ export component PlayerWindow inherits Window {
             accessible-role: list;
             accessible-label: @tr("Player menu");
             TouchArea { }
+            context-keys := MenuKeys {
+                count: 6;
+                picked(i) => {
+                    Player.context-open = false;
+                    if (i == 0) { Player.toggle-pause(); }
+                    else if (i == 1) { Player.toggle-fullscreen(); }
+                    else if (i == 2) { Player.action("mini"); }
+                    else if (i == 3) { Player.action("stats"); }
+                    else if (i == 4) { Player.help-open = true; }
+                    else { Player.stop(); }
+                }
+            }
             items := VerticalLayout {
                 padding: 6px;
                 ContextItem {
+                    current: context-keys.current == 0;
                     text: Player.paused ? @tr("Play") : @tr("Pause");
                     label: self.text;
                     chosen => { Player.toggle-pause(); }
                 }
                 ContextItem {
+                    current: context-keys.current == 1;
                     text: Player.fullscreen ? @tr("Exit full screen") : @tr("Full screen");
                     label: self.text;
                     chosen => { Player.toggle-fullscreen(); }
                 }
                 ContextItem {
+                    current: context-keys.current == 2;
                     text: Player.mini ? @tr("Leave the mini player") : @tr("Mini player");
                     label: self.text;
                     chosen => { Player.action("mini"); }
                 }
                 ContextItem {
+                    current: context-keys.current == 3;
                     text: @tr("Stats");
                     label: self.text;
                     chosen => { Player.action("stats"); }
                 }
                 ContextItem {
+                    current: context-keys.current == 4;
                     text: @tr("Keyboard shortcuts");
                     label: self.text;
                     chosen => { Player.help-open = true; }
                 }
                 ContextItem {
+                    current: context-keys.current == 5;
                     text: @tr("Stop");
                     label: self.text;
                     chosen => { Player.stop(); }

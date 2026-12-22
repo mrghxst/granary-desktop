@@ -18,7 +18,14 @@ fn main() {
     println!("cargo:rerun-if-changed=granary.rc");
     println!("cargo:rerun-if-changed=granary.manifest");
     println!("cargo:rerun-if-changed=granary.ico");
-    if let Err(e) = embed_resource::compile("granary.rc", embed_resource::NONE).manifest_required() {
+    let var = |name: &str| std::env::var(name).unwrap_or_default();
+    let version = [
+        format!("VERSION={}", var("CARGO_PKG_VERSION")),
+        format!("VER_MAJOR={}", var("CARGO_PKG_VERSION_MAJOR")),
+        format!("VER_MINOR={}", var("CARGO_PKG_VERSION_MINOR")),
+        format!("VER_PATCH={}", var("CARGO_PKG_VERSION_PATCH")),
+    ];
+    if let Err(e) = embed_resource::compile("granary.rc", &version).manifest_required() {
         println!("cargo:warning=embed_resource failed: {e}");
         std::process::exit(1);
     }
@@ -41,6 +48,7 @@ fn main() {
     if let Some(profile_dir) = profile_dir() {
         copy_if_newer(&dll, &profile_dir.join("libmpv-2.dll"));
         let conf = manifest.join("../../crates/player/mpv.conf");
+        println!("cargo:rerun-if-changed={}", conf.display());
         if conf.is_file() {
             copy_if_newer(&conf, &profile_dir.join("mpv.conf"));
         }

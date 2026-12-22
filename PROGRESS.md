@@ -1,10 +1,12 @@
 # Granary project status
 
-Granary 2.x is the stable Windows client. Run `cargo run --locked -p granary-native` from the repository root after [setup](README.md). The former WebView client and experiments remain in Git history through v2.4.0.
+Granary 3 is the stable Windows client. Run `cargo run --locked -p granary-native` from the repository root after [setup](README.md). The former WebView client and experiments remain in Git history through v2.4.0.
 
 ## Current work
 
-2.8.0 upgrades the EPUB reader (full HTML5 entities, exact end-of-chapter restore, inline styles, selectable text, intra-book links, footnote drawer + Back pill), groups secondary video player utilities into a More (`…`) menu, compacts empty states, separates permanent vs retryable artwork errors, completes German translations and update-pill live region, binds updater versions to minisign trusted comments with failure fixtures, and updates native performance baselines in `docs/perf.md`. See [the changelog](CHANGELOG.md) for releases and [the architecture guide](docs/ARCHITECTURE.md) for the code map. Real Narrator speech, fresh cold-start `measure-perf.ps1` run (skipped while PID 14692 was open), long live-server UHD HDR playback, and cross-monitor transitions remain in [MANUAL_TEST_CHECKLIST.md](MANUAL_TEST_CHECKLIST.md).
+Granary 3 is the stable client: 3.1.1 is the latest release. The work towards 3.2 (2026-12-22) is a full audit-and-fix cycle before the app is advertised to new users: it has to start on every Windows 11 PC, survive sign-outs and bad networks, and read well with keyboard, Narrator and in German. See [the changelog](CHANGELOG.md) for releases and [the architecture guide](docs/ARCHITECTURE.md) for the code map.
+
+Needs a person: Narrator speech, HDR and refresh-rate changes on external displays, an AV receiver, long UHD HDR playback on a live server, and a clean PC without developer tools. The list is in [MANUAL_TEST_CHECKLIST.md](MANUAL_TEST_CHECKLIST.md).
 
 ## Historical log through the native transition
 - 2026-12-14: native screens restyled to match the WebView build (audiobook page, cast groups, episode cards, library tabs, segmented tabs, list pages, settings rows); verify.ps1 OK.

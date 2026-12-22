@@ -9,7 +9,7 @@
 
 ## Color Tokens (`apps/native/ui/theme.slint`)
 
-Two dark palettes: **Midnight Cinema** (default) and **True Black (OLED)**.
+**Midnight Cinema** is the default and **True Black (OLED)** its OLED variant; both are listed below. The other themes, dark and light, fill the same tokens and live in `apps/native/src/themes.rs`.
 
 | Token | Midnight Cinema | True Black (OLED) | Role |
 |---|---|---|---|
@@ -37,8 +37,8 @@ Single typeface: **Plus Jakarta Sans** (self-hosted Latin + Latin-Ext in `apps/n
 
 - **Scale**:
   - `text-xs`: `12px` — metadata, hints, badges, timestamps
-  - `text-sm`: `13px` — UI controls, sidebar items, settings labels, card titles
-  - `text-base`: `14px` — body copy, overviews, primary buttons
+  - `text-sm`: `13.5px` — UI controls, sidebar items, settings labels, card titles
+  - `text-base`: `14.5px` — body copy, overviews, primary buttons
   - `text-lg`: `18px` — section headings, row titles, card headers (`font-weight: 600–700`, tracking `-0.2px`)
   - `text-xl`: `20px` — sub-headings (`tracking: -0.3px`)
   - `text-2xl`: `24px` — dialog/panel titles (`tracking: -0.5px`)

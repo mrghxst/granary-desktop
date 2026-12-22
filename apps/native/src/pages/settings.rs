@@ -1,12 +1,13 @@
 //! Settings and About. Both pages are cards of rows ([`Setting`]) built here from what is known; every change saves
 //! at once and the page is drawn again from the saved value.
-use crate::app::{ctx, error_detail, spawn, spawn_page};
+use crate::app::{ctx, error_detail, spawn, spawn_page, spawn_session};
 use crate::nav::Route;
 use crate::playback::commands::MonitorView;
 use crate::playback::host::AudioDevice;
 use crate::playback::rendering::{Gpu, Vendor};
 use crate::quality::QualitySettings;
 use crate::settings::{MonitorSettings, Settings};
+use crate::shim::Manager;
 use crate::update::UpdateStatus;
 use crate::{AppWindow, CardActions, Choice, Prefs, Setting, SettingGroup, Theme};
 use granary_silo_api::playback::PlaybackConnection;
@@ -554,7 +555,7 @@ fn streaming(r: &mut Rows, w: &AppWindow, p: &Prefs, page: &Page, q: &QualitySet
     let label = r.word("q.connection");
     match &c.learned_limit {
         Some(l) => {
-            let date = crate::dates::civil(&l.observed_at)
+            let date = crate::dates::local_civil(&l.observed_at)
                 .map(|(_, m, d)| format!("{d} {}", w.global::<crate::Strings>().invoke_month(m)))
                 .unwrap_or_else(|| l.observed_at.clone());
             let hint = format!(
@@ -898,10 +899,11 @@ fn about_groups(p: &Prefs, page: &Page) -> Vec<SettingGroup> {
         "about.showLogs"
     });
     let x = r.word("about.openLogFolder");
-    r.button("logsShow", SharedString::default(), SharedString::default(), shown)
-        .extra = x;
+    let l = r.word("about.recentLog");
+    r.button("logsShow", l, SharedString::default(), shown).extra = x;
     let b = r.word("about.exportLogs");
-    r.button("logsExport", SharedString::default(), SharedString::default(), b);
+    let l = r.word("about.logFile");
+    r.button("logsExport", l, SharedString::default(), b);
     if let Some(lines) = &page.logs {
         if lines.is_empty() {
             r.note(r.word("about.noLogs"));
@@ -951,13 +953,13 @@ pub fn load(w: &AppWindow, about: bool) {
         PAGE.with(|x| x.borrow_mut().monitors = Some(r.unwrap_or_default()));
         render(w);
     });
-    spawn_page(
-        crate::playback::commands::player_audio_devices(ctx().state()),
-        |w, r| {
+    // No player when it could not be set up; the rest of Settings still works.
+    if let Some(host) = ctx().app.try_state() {
+        spawn_page(crate::playback::commands::player_audio_devices(host), |w, r| {
             PAGE.with(|x| x.borrow_mut().devices = r.unwrap_or_default());
             render(w);
-        },
-    );
+        });
+    }
     spawn_page(crate::catalog::artwork_cache_info(ctx().app.clone()), |w, r| {
         PAGE.with(|x| x.borrow_mut().cache = r.ok());
         render(w);
@@ -972,7 +974,7 @@ pub fn load(w: &AppWindow, about: bool) {
     }
     spawn_page(
         crate::quality::quality_settings(ctx().state(), server.clone()),
-        |w, r| {
+        move |w, r| {
             match r {
                 Ok(q) => PAGE.with(|x| x.borrow_mut().quality = Some(q)),
                 Err(e) => show_error(w, &e),
@@ -1025,7 +1027,7 @@ fn change(f: impl FnOnce(&mut Settings)) {
     crate::app::save(crate::app::Save::Settings, async move {
         let previous = ctx().state::<crate::settings::SettingsStore>().current();
         let previous = (previous.update_beta, previous.auto_update);
-        let r = crate::settings::settings_set(ctx().state(), ctx().state(), s.clone()).await;
+        let r = crate::settings::settings_set(ctx().state(), ctx().app.try_state(), s.clone()).await;
         crate::app::on_ui(move |w| match r {
             Ok(saved) => {
                 if previous.0 != saved.update_beta || (!previous.1 && saved.auto_update) {
@@ -1175,6 +1177,8 @@ fn entered(key: &str, text: String) {
         _ => return,
     };
     if !valid_number(key, &text) {
+        let word = if peak { "invalidPeak" } else { "invalidBlack" };
+        crate::app::on_ui(move |w| crate::app::toast(w.global::<Prefs>().invoke_word(word.into())));
         return redraw();
     }
     let value = parse_number(&text).and_then(Result::ok);
@@ -1212,9 +1216,9 @@ fn busy(on: bool) {
 fn quality(key: &'static str, value: Option<serde_json::Value>) {
     busy(true);
     let clear = value.is_none();
-    spawn(
+    spawn_session(
         crate::quality::quality_setting_set(ctx().state(), ctx().server(), key.into(), value, Some(clear)),
-        |w, r| {
+        move |w, r| {
             match r {
                 Ok(q) => PAGE.with(|x| x.borrow_mut().quality = Some(q)),
                 Err(e) => show_error(w, &e),
@@ -1273,7 +1277,7 @@ fn pressed(key: &str) {
         "q:resetLearned" => {
             busy(true);
             let server = ctx().server();
-            spawn(
+            spawn_session(
                 async move {
                     crate::quality::playback_learned_limit_reset(ctx().state(), server.clone()).await?;
                     crate::quality::playback_connection(ctx().state(), server).await

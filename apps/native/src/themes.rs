@@ -119,17 +119,17 @@ const TRUE_BLACK: Palette = Palette {
 const CATPPUCCIN_LATTE: Palette = Palette {
     light: true,
     background: 0xeff1f5_ff,
-    foreground: 0x4c4f69_ff,
+    foreground: 0x404258_ff,
     card: 0xe6e9ef_ff,
     popover: 0xe6e9ef_ff,
-    player_caption: 0x5c5f77_ff,
+    player_caption: 0xb9b9c2_ff,
     player_track: 0x1e1e2e_c9,
     primary: 0x8839ef_ff,
     primary_foreground: 0xeff1f5_ff,
     secondary: 0xccd0da_ff,
     muted: 0xccd0da_ff,
-    muted_foreground: 0x5c5f77_ff,
-    subtle_foreground: 0x6c6f85_ff,
+    muted_foreground: 0x4b4e62_ff,
+    subtle_foreground: 0x555869_ff,
     border: 0xbcc0cc_ff,
     border_subtle: 0xccd0da_ff,
     border_strong: 0x9ca0b0_ff,
@@ -139,19 +139,19 @@ const CATPPUCCIN_LATTE: Palette = Palette {
     surface: 0xe6e9ef_ff,
     surface_hover: 0xbcc0cc_ff,
     surface_raised: 0xacb0be_ff,
-    wordmark: 0x6c6f85_ff,
+    wordmark: 0x5f6275_ff,
     favorite: 0xe64553_ff,
     rating: 0xdf8e1d_ff,
-    success: 0x40a02b_ff,
-    waiting: 0xfe640b_ff,
-    refused: 0xd20f39_ff,
-    error_text: 0xd20f39_ff,
+    success: 0x307820_ff,
+    waiting: 0xb24608_ff,
+    refused: 0xd00f38_ff,
+    error_text: 0xd00f38_ff,
 };
 
 const CATPPUCCIN_FRAPPE: Palette = Palette {
     light: false,
     background: 0x303446_ff,
-    foreground: 0xc6d0f5_ff,
+    foreground: 0xe2e8fa_ff,
     card: 0x292c3c_ff,
     popover: 0x292c3c_ff,
     player_caption: 0xb5bfe2_ff,
@@ -160,8 +160,8 @@ const CATPPUCCIN_FRAPPE: Palette = Palette {
     primary_foreground: 0x232634_ff,
     secondary: 0x414559_ff,
     muted: 0x414559_ff,
-    muted_foreground: 0xb5bfe2_ff,
-    subtle_foreground: 0xa5adce_ff,
+    muted_foreground: 0xc5cde8_ff,
+    subtle_foreground: 0xaab2d1_ff,
     border: 0x51576d_ff,
     border_subtle: 0x414559_ff,
     border_strong: 0x737994_ff,
@@ -183,7 +183,7 @@ const CATPPUCCIN_FRAPPE: Palette = Palette {
 const CATPPUCCIN_MACCHIATO: Palette = Palette {
     light: false,
     background: 0x24273a_ff,
-    foreground: 0xcad3f5_ff,
+    foreground: 0xd4dbf7_ff,
     card: 0x1e2030_ff,
     popover: 0x1e2030_ff,
     player_caption: 0xb8c0e0_ff,
@@ -256,7 +256,7 @@ const ROSE_PINE: Palette = Palette {
     primary_foreground: 0x191724_ff,
     secondary: 0x26233a_ff,
     muted: 0x26233a_ff,
-    muted_foreground: 0x908caa_ff,
+    muted_foreground: 0x9692ae_ff,
     subtle_foreground: 0x908caa_ff,
     border: 0x403d52_ff,
     border_subtle: 0x26233a_ff,
@@ -289,7 +289,7 @@ const TOKYO_NIGHT: Palette = Palette {
     secondary: 0x292e42_ff,
     muted: 0x292e42_ff,
     muted_foreground: 0xa9b1d6_ff,
-    subtle_foreground: 0x7882b0_ff,
+    subtle_foreground: 0x8b94bb_ff,
     border: 0x3b4261_ff,
     border_subtle: 0x292e42_ff,
     border_strong: 0x545c7e_ff,
@@ -321,7 +321,7 @@ const NORD: Palette = Palette {
     secondary: 0x434c5e_ff,
     muted: 0x434c5e_ff,
     muted_foreground: 0xd8dee9_ff,
-    subtle_foreground: 0xaeb7c8_ff,
+    subtle_foreground: 0xb4bccc_ff,
     border: 0x4c566a_ff,
     border_subtle: 0x3b4252_ff,
     border_strong: 0x616e88_ff,
@@ -336,8 +336,8 @@ const NORD: Palette = Palette {
     rating: 0xebcb8b_ff,
     success: 0xa3be8c_ff,
     waiting: 0xebcb8b_ff,
-    refused: 0xbf616a_ff,
-    error_text: 0xd68890_ff,
+    refused: 0xd89fa4_ff,
+    error_text: 0xdd9da4_ff,
 };
 
 const DRACULA: Palette = Palette {
@@ -353,7 +353,7 @@ const DRACULA: Palette = Palette {
     secondary: 0x3b3e4f_ff,
     muted: 0x3b3e4f_ff,
     muted_foreground: 0xc5c8d9_ff,
-    subtle_foreground: 0x9ca3c4_ff,
+    subtle_foreground: 0xa2a9c8_ff,
     border: 0x44475a_ff,
     border_subtle: 0x363847_ff,
     border_strong: 0x6272a4_ff,
@@ -368,7 +368,7 @@ const DRACULA: Palette = Palette {
     rating: 0xf1fa8c_ff,
     success: 0x50fa7b_ff,
     waiting: 0xffb86c_ff,
-    refused: 0xff5555_ff,
+    refused: 0xff6b6b_ff,
     error_text: 0xff8080_ff,
 };
 
@@ -385,7 +385,7 @@ const GRUVBOX: Palette = Palette {
     secondary: 0x3c3836_ff,
     muted: 0x3c3836_ff,
     muted_foreground: 0xd5c4a1_ff,
-    subtle_foreground: 0xa89984_ff,
+    subtle_foreground: 0xaea08d_ff,
     border: 0x504945_ff,
     border_subtle: 0x3c3836_ff,
     border_strong: 0x665c54_ff,
@@ -400,7 +400,7 @@ const GRUVBOX: Palette = Palette {
     rating: 0xfabd2f_ff,
     success: 0xb8bb26_ff,
     waiting: 0xfe8019_ff,
-    refused: 0xfb4934_ff,
+    refused: 0xfc6857_ff,
     error_text: 0xfb8a7a_ff,
 };
 
@@ -411,6 +411,33 @@ fn rgba(v: u32) -> Color {
         ((v >> 16) & 0xff) as u8,
         ((v >> 8) & 0xff) as u8,
     )
+}
+
+/// WCAG contrast ratio of two opaque colours.
+fn contrast(a: u32, b: u32) -> f32 {
+    let luminance = |v: u32| {
+        let part = |shift: u32| {
+            let c = ((v >> shift) & 0xff) as f32 / 255.;
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * part(24) + 0.7152 * part(16) + 0.0722 * part(8)
+    };
+    let (a, b) = (luminance(a) + 0.05, luminance(b) + 0.05);
+    a.max(b) / a.min(b)
+}
+
+/// Text on `background`: white or near-black, whichever reads better.
+fn text_on(background: u32) -> u32 {
+    let (white, ink) = (0xffffff_ff, 0x0e0e11_ff);
+    if contrast(white, background) >= contrast(ink, background) {
+        white
+    } else {
+        ink
+    }
 }
 
 fn palette(id: &str) -> Palette {
@@ -451,6 +478,7 @@ pub fn apply(t: &crate::Theme<'_>, id: &str) {
     t.set_base_border_strong(rgba(p.border_strong));
     t.set_base_ring(rgba(p.ring));
     t.set_base_destructive(rgba(p.destructive));
+    t.set_base_destructive_foreground(rgba(text_on(p.destructive)));
     t.set_base_sidebar(rgba(p.sidebar));
     t.set_base_surface(rgba(p.surface));
     t.set_base_surface_hover(rgba(p.surface_hover));
@@ -467,6 +495,36 @@ pub fn apply(t: &crate::Theme<'_>, id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_is_readable_in_every_theme() {
+        for id in IDS {
+            let p = palette(id);
+            for (what, text, on) in [
+                ("destructive", text_on(p.destructive), p.destructive),
+                ("primary", p.primary_foreground, p.primary),
+                ("text", p.foreground, p.background),
+                ("muted text", p.muted_foreground, p.background),
+                ("muted text on a card", p.muted_foreground, p.card),
+                ("player caption", p.player_caption, 0x1a1a1f_ff),
+                ("text on a raised surface", p.foreground, p.surface_raised),
+                ("muted text on a control", p.muted_foreground, p.secondary),
+                ("muted text on a hovered row", p.muted_foreground, p.surface_hover),
+                ("subtle text", p.subtle_foreground, p.background),
+                ("subtle text on a card", p.subtle_foreground, p.card),
+                ("subtle text on a control", p.subtle_foreground, p.secondary),
+                ("subtle text in the sidebar", p.subtle_foreground, p.sidebar),
+                ("wordmark", p.wordmark, p.sidebar),
+                ("success", p.success, p.card),
+                ("waiting", p.waiting, p.card),
+                ("refused", p.refused, p.card),
+                ("error", p.error_text, p.card),
+            ] {
+                let ratio = contrast(text, on);
+                assert!(ratio >= 4.5, "{id}: {what} has a contrast of {ratio:.2}");
+            }
+        }
+    }
 
     #[test]
     fn ids_and_choices_stay_in_sync() {

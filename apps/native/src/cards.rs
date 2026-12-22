@@ -11,33 +11,42 @@ use std::rc::{Rc, Weak};
 pub const POSTER_W: f32 = 160.0;
 pub const WIDE_W: f32 = 288.0;
 
-/// Card models by id, and the next id.
-type Models = (u64, HashMap<u64, Weak<VecModel<Card>>>);
+/// Items kept per generation; the older generation is dropped when the newer one is full.
+const ITEMS_KEPT: usize = 10_000;
+
+/// Card models by id and by address (stable while the weak reference is kept), and the last id.
+#[derive(Default)]
+struct Models {
+    last: u64,
+    by_id: HashMap<u64, Weak<VecModel<Card>>>,
+    ids: HashMap<*const VecModel<Card>, u64>,
+}
 
 thread_local! {
     /// The items behind the cards on screen (card actions need more than the card shows).
-    static ITEMS: RefCell<HashMap<String, CatalogItem>> = RefCell::new(HashMap::new());
-    static MODELS: RefCell<Models> = RefCell::new((0, HashMap::new()));
+    /// The newer and the older generation.
+    static ITEMS: RefCell<[HashMap<String, CatalogItem>; 2]> = RefCell::default();
+    static MODELS: RefCell<Models> = RefCell::default();
 }
 
 /// The item behind a card (UI thread).
 pub fn item(id: &str) -> Option<CatalogItem> {
-    ITEMS.with(|m| m.borrow().get(id).cloned())
+    ITEMS.with(|m| m.borrow().iter().find_map(|g| g.get(id)).cloned())
 }
 
 /// A different server or profile: the remembered items are not theirs.
 pub fn forget_items() {
-    crate::app::on_ui(|_| ITEMS.with(|m| m.borrow_mut().clear()));
+    crate::app::on_ui(|_| drop(ITEMS.take()));
 }
 
 fn remember(item: &CatalogItem) {
     ITEMS.with(|m| {
         let mut m = m.borrow_mut();
         // Bounded: a long session browsing many pages must not keep every item.
-        if m.len() > 20_000 {
-            m.clear();
+        if m[0].len() >= ITEMS_KEPT {
+            m[1] = std::mem::take(&mut m[0]);
         }
-        m.insert(item.content_id.clone(), item.clone());
+        m[0].insert(item.content_id.clone(), item.clone());
     });
 }
 
@@ -45,21 +54,24 @@ fn remember(item: &CatalogItem) {
 pub fn register(model: &Rc<VecModel<Card>>) -> u64 {
     MODELS.with(|m| {
         let mut m = m.borrow_mut();
-        if let Some((&id, _)) = m.1.iter().find(|(_, w)| w.as_ptr() == Rc::as_ptr(model)) {
+        if let Some(&id) = m.ids.get(&Rc::as_ptr(model)) {
             return id;
         }
-        m.0 += 1;
-        let id = m.0;
+        m.last += 1;
+        let id = m.last;
         if id.is_multiple_of(64) {
-            m.1.retain(|_, w| w.strong_count() > 0);
+            let Models { by_id, ids, .. } = &mut *m;
+            ids.retain(|_, id| by_id.get(id).is_some_and(|w| w.strong_count() > 0));
+            by_id.retain(|_, w| w.strong_count() > 0);
         }
-        m.1.insert(id, Rc::downgrade(model));
+        m.by_id.insert(id, Rc::downgrade(model));
+        m.ids.insert(Rc::as_ptr(model), id);
         id
     })
 }
 
 fn registered(id: u64) -> Option<Rc<VecModel<Card>>> {
-    MODELS.with(|m| m.borrow().1.get(&id).and_then(Weak::upgrade))
+    MODELS.with(|m| m.borrow().by_id.get(&id).and_then(Weak::upgrade))
 }
 
 /// Update every visible copy, including duplicates across home shelves. Only retain
@@ -67,7 +79,7 @@ fn registered(id: u64) -> Option<Rc<VecModel<Card>>> {
 pub fn mark_watched(id: &str, on: bool) -> impl FnOnce() + Send + use<> {
     let mut undo = Vec::new();
     MODELS.with(|models| {
-        for (&key, weak) in &models.borrow().1 {
+        for (&key, weak) in &models.borrow().by_id {
             let Some(model) = weak.upgrade() else { continue };
             for (index, mut card) in model.iter().enumerate() {
                 if card.id != id {

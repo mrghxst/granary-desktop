@@ -1,7 +1,8 @@
-//! Artwork for the UI: fetched through the same path the WebView used (`catalog::serve_image`: the bounded disk
-//! cache, stale-while-revalidate, credential-free fetch, raster types only), decoded and scaled down to the size it
+//! Artwork for the UI: fetched by `catalog::artwork` (the bounded disk cache, stale-while-revalidate, credential-free
+//! fetch, raster types only), decoded and scaled down to the size it
 //! is drawn at on a worker thread, and kept in a small in-memory cache of decoded pictures.
 use crate::shim::{AppHandle, async_runtime};
+use crate::silo::CommandError;
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::collections::{HashMap, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -53,21 +54,6 @@ fn mem_put(key: String, px: Pixels) {
 /// Drop every decoded picture (artwork cache cleared in Settings).
 pub fn clear_memory() {
     *MEM.lock().unwrap_or_else(|e| e.into_inner()) = None;
-}
-
-/// The URI `catalog::serve_image` understands (`http://granary-img.localhost/<serverId>?u=<reference>`).
-pub fn uri(server_id: &str, reference: &str) -> String {
-    let mut u = url::Url::parse("http://granary-img.localhost/").unwrap_or_else(|_| unreachable_url());
-    if let Ok(mut seg) = u.path_segments_mut() {
-        seg.clear().push(server_id);
-    }
-    u.query_pairs_mut().append_pair("u", reference);
-    u.into()
-}
-
-fn unreachable_url() -> url::Url {
-    // The literal above always parses; this keeps the code free of unwrap.
-    url::Url::parse("http://localhost/").unwrap_or_else(|_| std::process::abort())
 }
 
 // Leave CPU and disk capacity for scrolling, playback and input during cold starts.
@@ -125,8 +111,11 @@ pub enum LoadResult {
     Retryable,
 }
 
-pub fn is_permanent_status(status: crate::shim::http::StatusCode) -> bool {
-    matches!(status.0, 400 | 401 | 403 | 404 | 410 | 415)
+fn is_permanent(e: &CommandError) -> bool {
+    match e.status {
+        Some(s) => matches!(s, 400 | 401 | 403 | 404 | 410 | 415),
+        None => !matches!(e.code.as_str(), "timeout" | "unreachable"),
+    }
 }
 
 /// Fetch, decode and scale one picture so it covers `w`×`h` physical pixels (aspect kept), distinguishing permanent
@@ -161,30 +150,25 @@ async fn fetch(app: &AppHandle, server_id: &str, reference: &str, w: u32, h: u32
         return LoadResult::Ready(hit);
     }
     // A stalled poster should not occupy a slot for the API client's full timeout.
-    let request = uri(server_id, reference);
-    let Ok(resp) = tokio::time::timeout(
+    let fetched = tokio::time::timeout(
         std::time::Duration::from_secs(7),
-        crate::catalog::serve_image(app, &request),
+        crate::catalog::artwork(app, server_id, reference),
     )
-    .await
-    else {
-        return LoadResult::Retryable;
+    .await;
+    let bytes = match fetched {
+        Ok(Ok(bytes)) => bytes,
+        Ok(Err(e)) if is_permanent(&e) => {
+            tracing::debug!(code = %e.code, status = ?e.status, "artwork unavailable");
+            return LoadResult::Missing;
+        }
+        _ => return LoadResult::Retryable,
     };
-    if resp.status() != crate::shim::http::StatusCode::OK {
-        tracing::debug!(status = ?resp.status(), "artwork unavailable");
-        return if is_permanent_status(resp.status()) {
-            LoadResult::Missing
-        } else {
-            LoadResult::Retryable
-        };
-    }
     let Ok(_decode) = DECODES.acquire().await else {
         return LoadResult::Retryable;
     };
     if let Some(hit) = mem_get(&key) {
         return LoadResult::Ready(hit);
     }
-    let bytes = resp.body;
     let Some(px) = async_runtime::spawn_blocking(move || decode(&bytes, w, h))
         .await
         .ok()
@@ -253,18 +237,6 @@ mod tests {
     }
 
     #[test]
-    fn the_uri_round_trips_through_the_artwork_handler_format() {
-        let u = uri("srv 1", "/api/v2/images/a?x=1&y=2");
-        let parsed = url::Url::parse(&u).unwrap();
-        assert_eq!(parsed.host_str(), Some("granary-img.localhost"));
-        assert_eq!(parsed.path_segments().unwrap().next(), Some("srv%201"));
-        assert_eq!(
-            parsed.query_pairs().find(|(k, _)| k == "u").unwrap().1,
-            "/api/v2/images/a?x=1&y=2"
-        );
-    }
-
-    #[test]
     fn pictures_are_scaled_down_to_cover_never_up() {
         let mut png = Vec::new();
         image::RgbaImage::from_pixel(400, 600, image::Rgba([1, 2, 3, 255]))
@@ -278,17 +250,18 @@ mod tests {
     }
 
     #[test]
-    fn classifies_permanent_vs_retryable_artwork_statuses() {
-        use crate::shim::http::StatusCode;
-        assert!(is_permanent_status(StatusCode(404)));
-        assert!(is_permanent_status(StatusCode(410)));
-        assert!(is_permanent_status(StatusCode(400)));
-        assert!(is_permanent_status(StatusCode(401)));
-        assert!(is_permanent_status(StatusCode(403)));
-        assert!(is_permanent_status(StatusCode(415)));
-        assert!(!is_permanent_status(StatusCode(408)));
-        assert!(!is_permanent_status(StatusCode(429)));
-        assert!(!is_permanent_status(StatusCode(502)));
-        assert!(!is_permanent_status(StatusCode(503)));
+    fn classifies_permanent_vs_retryable_artwork_errors() {
+        let status = |s| CommandError {
+            status: Some(s),
+            ..CommandError::plain("http", String::new())
+        };
+        for s in [400, 401, 403, 404, 410, 415] {
+            assert!(is_permanent(&status(s)), "{s}");
+        }
+        for s in [408, 429, 502, 503] {
+            assert!(!is_permanent(&status(s)), "{s}");
+        }
+        assert!(!is_permanent(&granary_silo_api::ApiError::Timeout.into()));
+        assert!(is_permanent(&CommandError::invalid("artwork type".into())));
     }
 }

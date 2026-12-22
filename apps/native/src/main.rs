@@ -110,6 +110,19 @@ fn repair_displays() {
     }
 }
 
+/// The last word when no window can be shown any more; the log has the details.
+fn fatal_message(error: &str) {
+    use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
+    let text = windows::core::HSTRING::from(format!(
+        "Granary has to close.\n\n{error}\n\nUpdating the graphics driver often helps. The log is in {}.",
+        paths::log_dir().display()
+    ));
+    // SAFETY: plain modal message box with two valid, NUL-terminated strings.
+    unsafe {
+        MessageBoxW(None, &text, windows::core::w!("Granary"), MB_OK | MB_ICONERROR);
+    }
+}
+
 fn main() {
     let _ = STARTED.set(std::time::Instant::now());
     let _ = UI_THREAD.set(std::thread::current().id());
@@ -125,7 +138,7 @@ fn main() {
 
     // A mock-mode dev build may run beside the installed app; so may a debug build that opts out explicitly.
     let second = cfg!(debug_assertions) && std::env::var_os("GRANARY_DEV_SECOND_INSTANCE").is_some();
-    let _instance = if mock_mode() || second {
+    let instance = if mock_mode() || second {
         None
     } else {
         match single::acquire() {
@@ -155,7 +168,22 @@ fn main() {
     let code = match app::run(version, libmpv) {
         Ok(()) => 0,
         Err(e) => {
-            tracing::error!(error = %e, "Granary could not start");
+            tracing::error!(error = %e, "Granary stopped with an error");
+            // Without a working OpenGL driver (a new PC, a virtual machine) draw with the processor instead.
+            let software = std::env::var_os("GRANARY_RENDERER").is_some();
+            drop(instance);
+            let again = !app::started()
+                && !software
+                && std::env::current_exe()
+                    .and_then(|exe| {
+                        std::process::Command::new(exe)
+                            .env("GRANARY_RENDERER", "software")
+                            .spawn()
+                    })
+                    .is_ok();
+            if !again {
+                fatal_message(&e.to_string());
+            }
             1
         }
     };

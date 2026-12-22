@@ -1,7 +1,8 @@
 // Watch together: join a party by its code, or see the one this profile is in. Parties start from a title's
 // More menu; the room then plays here in sync with the others, whichever app they use.
 import { Theme } from "../theme.slint";
-import { Alert, Muted, Spinner, Button, Field } from "../widgets.slint";
+import { Icons } from "../icons.slint";
+import { Alert, Muted, Loading, Empty, Button, Field } from "../widgets.slint";
 
 export struct PartyMember {
     name: string,
@@ -83,7 +84,7 @@ export component PartyPage inherits VerticalLayout {
     spacing: 24px;
     alignment: start;
     Text {
-        text: @tr("Watch Party");
+        text: @tr("Watch together");
         font-size: Theme.text-3xl;
         font-weight: 700;
         letter-spacing: -0.7px;
@@ -93,13 +94,10 @@ export component PartyPage inherits VerticalLayout {
         text: Party.error;
         retry: false;
     }
-    if Party.loading && !Party.in-room: HorizontalLayout {
-        alignment: start;
-        Spinner { }
-    }
-    if !Party.loading && !Party.offered && !Party.in-room: Muted {
+    if Party.loading && !Party.in-room: Loading { }
+    if !Party.loading && !Party.offered && !Party.in-room: Empty {
+        icon: Icons.users;
         text: @tr("Watch Together is not available on this server for this profile.");
-        wrap: word-wrap;
     }
     if Party.in-room: Card {
         max-width: 640px;

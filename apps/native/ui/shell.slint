@@ -17,7 +17,6 @@ export global Nav {
     in property <bool> signed-in: false;
     in property <[NavEntry]> libraries;
     in property <int> unread: 0;
-    in property <string> server-name;
     in property <string> profile-name;
     // Update button state: "" (nothing), "ready", "downloading", "installing".
     in property <string> update-phase;
@@ -29,7 +28,6 @@ export global Nav {
     callback open-library-tab(string);
     in property <bool> maximized: false;
     in property <bool> max-hover: false;
-    in property <bool> fullscreen: false;
     in property <bool> offline: false;
     callback sidebar-changed();
     callback back();
@@ -50,7 +48,13 @@ component Caption inherits Pressable {
     in property <bool> forced-hover: false;
     width: 46px;
     cursor: MouseCursor.default;
-    FocusRing { shown: root.has-focus; }
+    FocusRing {
+        x: 0;
+        y: 0;
+        target-width: parent.width - 6px;
+        target-height: parent.height - 6px;
+        shown: root.has-focus;
+    }
     Rectangle {
         background: (root.hovered || root.forced-hover) ? (root.danger ? Theme.caption-close : Theme.surface-hover) : transparent;
         animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
@@ -154,7 +158,8 @@ export component TitleBar inherits Rectangle {
         height: parent.height;
         accessible-role: none;
     }
-    if Nav.can-back: IconButton {
+    // The reader has its own.
+    if Nav.can-back && Nav.page != "reader": IconButton {
         x: max(root.sidebar-width, 100px) + 12px;
         y: (parent.height - self.height) / 2;
         width: 54px;

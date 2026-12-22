@@ -1,8 +1,7 @@
-//! Browse, details and play hand-off commands (Phase 5) plus the `granary-img` artwork scheme. Every Silo operation
+//! Browse, details and play hand-off commands (Phase 5) plus artwork. Every Silo operation
 //! used here is listed in docs/research/silo-api.md §13 with its OAS line @6791aac.
 use crate::artcache::ArtCache;
-use crate::shim::http::{Response, StatusCode, header};
-use crate::shim::{AppHandle, Manager, Runtime, State};
+use crate::shim::{AppHandle, Manager, State};
 use crate::silo::{CommandError, SiloState};
 use granary_silo_api::api::{ImageData, raster_image_type};
 use granary_silo_api::api::{PageQuery, UserFlag};
@@ -22,9 +21,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 type CmdResult<T> = Result<T, CommandError>;
-
-/// Custom scheme serving artwork to the WebView (`http://granary-img.localhost/<serverId>?u=<reference>` on Windows).
-pub const IMAGE_SCHEME: &str = "granary-img";
 
 /// Browse query from the UI (camelCase); mapped onto the OAS query parameters.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -398,11 +394,10 @@ pub async fn theme_audio(
     server_id: String,
     owner_id: String,
     theme_id: String,
-) -> CmdResult<crate::shim::ipc::Response> {
-    let bytes = state
+) -> CmdResult<Vec<u8>> {
+    state
         .with_session(&server_id, |s| async move { s.theme_audio(&owner_id, &theme_id).await })
-        .await?;
-    Ok(crate::shim::ipc::Response::new(bytes))
+        .await
 }
 
 /// The profile's notification inbox, newest first (`listNotifications`).
@@ -896,85 +891,30 @@ pub async fn catalog_filters(
         .await
 }
 
-/// Parse `http://granary-img.localhost/<serverId>?u=<reference>` (or `granary-img://localhost/...`).
-fn parse_image_uri(uri: &str) -> Option<(String, String)> {
-    let url = url::Url::parse(uri).ok()?;
-    let server_id = url.path_segments()?.next()?;
-    let server_id = percent_decode(server_id)?;
-    let reference = url.query_pairs().find(|(k, _)| k == "u")?.1.into_owned();
-    (!server_id.is_empty() && !reference.is_empty()).then_some((server_id, reference))
-}
-
-fn percent_decode(s: &str) -> Option<String> {
-    url::form_urlencoded::parse(format!("x={s}").as_bytes())
-        .next()
-        .map(|(_, v)| v.into_owned())
-}
-
-/// Headers on every scheme response. Tauri treats `http://granary-img.localhost` as a local origin, so a response
-/// must never be able to act as a document: no script, no plugins, sandboxed, not embeddable elsewhere (phase-5
-/// review M3).
-const SCHEME_HEADERS: &[(&str, &str)] = &[
-    ("Content-Security-Policy", "default-src 'none'; sandbox"),
-    ("X-Content-Type-Options", "nosniff"),
-];
-
-fn image_response(r: Result<ImageData, CommandError>) -> Response<Vec<u8>> {
-    // Defence in depth: only raster types are ever served, whatever the API layer returned.
-    let r = r.and_then(|img| match raster_image_type(&img.content_type) {
-        Some(t) => Ok((t, img.bytes)),
+/// Only raster types are ever decoded, whatever the API layer returned.
+fn raster(img: ImageData) -> CmdResult<ImageData> {
+    match raster_image_type(&img.content_type) {
+        Some(_) => Ok(img),
         None => Err(CommandError::invalid("artwork type".into())),
-    });
-    let mut builder = Response::<Vec<u8>>::builder();
-    for (k, v) in SCHEME_HEADERS {
-        builder = builder.header(k, *v);
     }
-    let built = match r {
-        Ok((content_type, bytes)) => builder
-            .status(StatusCode::OK)
-            .header(header::CONTENT_TYPE, content_type)
-            .header(header::CACHE_CONTROL, "private, max-age=3600")
-            .body(bytes),
-        Err(e) => {
-            tracing::debug!(code = %e.code, "artwork not served");
-            // Preserve retryable failures through the native image adapter.
-            let status = match (e.status, e.code.as_str()) {
-                (Some(code @ 400..=599), _) => StatusCode(code),
-                (_, "timeout" | "unreachable") => StatusCode(503),
-                _ => StatusCode::NOT_FOUND,
-            };
-            builder.status(status).body(Vec::new())
-        }
-    };
-    built.unwrap_or_else(|_| Response::new(Vec::new()))
 }
 
-/// Serve one artwork request: the reference is resolved against the saved server origin and fetched without
-/// credentials (ADR-0004 amendment 3).
+/// One picture: the reference is resolved against the saved server origin and fetched without credentials (ADR-0004
+/// amendment 3).
 ///
-/// - Seek-preview sheets (server trickplay, `&p=1`) live only in memory ([`PreviewSheets`]); they never touch the disk.
+/// - Seek-preview sheets (server trickplay) live only in memory ([`PreviewSheets`]); they never touch the disk.
 /// - Other artwork comes from the bounded disk cache (ADR-0010). A stale copy is served at once and refreshed in the
 ///   background (stale-while-revalidate), so cached posters never wait for the network.
-pub async fn serve_image<R: Runtime>(app: &AppHandle<R>, uri: &str) -> Response<Vec<u8>> {
-    let Some((server_id, reference)) = parse_image_uri(uri) else {
-        return image_response(Err(CommandError::invalid("artwork URI".into())));
-    };
-    let key = crate::artcache::cache_key(&server_id, &reference);
-    if image_flag(uri) || crate::artcache::is_preview_sheet(&reference) {
+pub async fn artwork(app: &AppHandle, server_id: &str, reference: &str) -> CmdResult<Vec<u8>> {
+    let key = crate::artcache::cache_key(server_id, reference);
+    if crate::artcache::is_preview_sheet(reference) {
         let sheets = app.state::<PreviewSheets>();
         if let Some(hit) = sheets.inner().0.get(&key) {
-            return image_response(Ok(ImageData {
-                content_type: hit.0.clone(),
-                bytes: hit.1.clone(),
-            }));
+            return Ok(hit.to_vec());
         }
-        let r = app.state::<SiloState>().artwork(&server_id, &reference).await;
-        if let Ok(img) = &r
-            && raster_image_type(&img.content_type).is_some()
-        {
-            sheets.inner().0.put(key, img.content_type.clone(), img.bytes.clone());
-        }
-        return image_response(r);
+        let img = raster(app.state::<SiloState>().artwork(server_id, reference).await?)?;
+        sheets.inner().0.put(key, img.bytes.clone());
+        return Ok(img.bytes);
     }
     let dir = artwork_dir();
     let cached = {
@@ -986,37 +926,41 @@ pub async fn serve_image<R: Runtime>(app: &AppHandle<R>, uri: &str) -> Response<
     };
     if let Some(c) = cached {
         if c.stale {
-            let a = app.clone();
-            crate::shim::async_runtime::spawn(async move {
-                if let Ok(img) = a.state::<SiloState>().artwork(&server_id, &reference).await {
-                    store(&a, dir, key, img);
-                }
-            });
+            revalidate(app.clone(), server_id.to_owned(), reference.to_owned(), dir, key);
         }
-        return image_response(Ok(ImageData {
-            content_type: c.content_type,
-            bytes: c.bytes,
-        }));
+        return Ok(c.bytes);
     }
-    match app.state::<SiloState>().artwork(&server_id, &reference).await {
-        Ok(img) => {
-            store(app, dir, key, img.clone());
-            image_response(Ok(img))
-        }
-        Err(e) => image_response(Err(e)),
-    }
+    let img = raster(app.state::<SiloState>().artwork(server_id, reference).await?)?;
+    store(app, dir, key, img.clone());
+    Ok(img.bytes)
 }
 
-/// `&p=1` on an image URI: a seek-preview sheet (memory only).
-fn image_flag(uri: &str) -> bool {
-    url::Url::parse(uri).is_ok_and(|u| u.query_pairs().any(|(k, v)| k == "p" && v == "1"))
-}
-
-/// Write fetched artwork to the disk cache in the background (only what would be served).
-fn store<R: Runtime>(app: &AppHandle<R>, dir: std::path::PathBuf, key: String, img: ImageData) {
-    if raster_image_type(&img.content_type).is_none() {
+/// Fetch a newer copy of a stale picture: a few at a time and each one once, so a page full of old posters does not
+/// hold up the ones that are missing.
+fn revalidate(app: AppHandle, server_id: String, reference: String, dir: std::path::PathBuf, key: String) {
+    static RUNNING: std::sync::Mutex<std::collections::BTreeSet<String>> =
+        std::sync::Mutex::new(std::collections::BTreeSet::new());
+    static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    let running = || RUNNING.lock().unwrap_or_else(|e| e.into_inner());
+    if !running().insert(key.clone()) {
         return;
     }
+    crate::shim::async_runtime::spawn(async move {
+        let _slot = SLOTS.acquire().await;
+        if let Ok(img) = app
+            .state::<SiloState>()
+            .artwork(&server_id, &reference)
+            .await
+            .and_then(raster)
+        {
+            store(&app, dir, key.clone(), img);
+        }
+        running().remove(&key);
+    });
+}
+
+/// Write fetched artwork to the disk cache in the background .
+fn store(app: &AppHandle, dir: std::path::PathBuf, key: String, img: ImageData) {
     let a = app.clone();
     crate::shim::async_runtime::spawn_blocking(move || {
         a.state::<ArtCache>().put(&dir, &key, &img.content_type, &img.bytes)
@@ -1184,41 +1128,19 @@ mod tests {
         };
         request.validate()?;
         let poster = detail.poster_url.unwrap_or_default();
-        let response = image_response(s.artwork(&id, &poster).await);
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(response.content_type.as_deref(), Some("image/png"));
+        assert_eq!(raster(s.artwork(&id, &poster).await?)?.content_type, "image/png");
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }
 
     #[test]
     fn artwork_is_never_svg() {
-        let svg = image_response(Ok(ImageData {
-            content_type: "image/svg+xml".into(),
-            bytes: b"<svg/>".to_vec(),
-        }));
-        assert_eq!(svg.status(), StatusCode::NOT_FOUND);
-        let timeout = image_response(Err(CommandError::from(granary_silo_api::ApiError::Timeout)));
-        assert_eq!(timeout.status(), StatusCode(503));
-        let mut limited = CommandError::plain("http", String::new());
-        limited.status = Some(429);
-        assert_eq!(image_response(Err(limited)).status(), StatusCode(429));
-        assert!(svg.body().is_empty());
-        let jpeg = image_response(Ok(ImageData {
-            content_type: "Image/JPEG; charset=binary".into(),
-            bytes: vec![0xFF, 0xD8],
-        }));
-        assert_eq!(jpeg.content_type.as_deref(), Some("image/jpeg"));
-    }
-
-    #[test]
-    fn image_uris_parse() {
-        let (id, u) =
-            parse_image_uri("http://granary-img.localhost/3f2a%2D9d?u=%2Fapi%2Fv2%2Fartwork%2Fk%3Fexp%3D1%26sig%3Da")
-                .unwrap();
-        assert_eq!((id.as_str(), u.as_str()), ("3f2a-9d", "/api/v2/artwork/k?exp=1&sig=a"));
-        assert!(parse_image_uri("http://granary-img.localhost/abc").is_none());
-        assert!(parse_image_uri("not a uri").is_none());
+        let image = |content_type: &str| ImageData {
+            content_type: content_type.into(),
+            bytes: Vec::new(),
+        };
+        assert!(raster(image("image/svg+xml")).is_err());
+        assert!(raster(image("Image/JPEG; charset=binary")).is_ok());
     }
 
     #[test]

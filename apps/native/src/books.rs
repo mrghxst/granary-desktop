@@ -3,7 +3,6 @@
 //! page) or, for a PDF, the whole file. Nothing is written to disk and the WebView never sees credentials.
 use crate::catalog::is_opaque_id;
 use crate::shim::State;
-use crate::shim::ipc::Response;
 use crate::silo::{CommandError, SiloState};
 use granary_silo_api::catalog::{EbookProgress, EbookProgressSave};
 use serde::Serialize;
@@ -17,6 +16,8 @@ type CmdResult<T> = Result<T, CommandError>;
 const MAX_OPEN: usize = 2;
 /// Largest single entry inflated from an archive (a defence against zip bombs; real pages are a few MiB).
 const MAX_ENTRY_BYTES: u64 = 128 * 1024 * 1024;
+/// Most entries an archive may list (long comics have a few thousand).
+const MAX_ENTRIES: usize = 50_000;
 const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp", "gif", "avif", "bmp"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -60,9 +61,10 @@ fn unsupported() -> CommandError {
     )
 }
 
-fn is_image(name: &str) -> bool {
+pub(crate) fn is_image(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     !lower.starts_with("__macosx/")
+        && !lower.rsplit('/').next().is_some_and(|file| file.starts_with('.'))
         && lower
             .rsplit_once('.')
             .is_some_and(|(_, ext)| IMAGE_EXTENSIONS.contains(&ext))
@@ -78,6 +80,12 @@ fn detect(bytes: Vec<u8>) -> CmdResult<(BookFormat, Body, Vec<String>)> {
         return Err(unsupported());
     }
     let archive = ZipArchive::new(Cursor::new(bytes)).map_err(|_| unsupported())?;
+    if archive.len() > MAX_ENTRIES {
+        return Err(CommandError::plain(
+            "book_too_large",
+            "too many files in the book".into(),
+        ));
+    }
     let entries: Vec<String> = archive
         .file_names()
         .filter_map(|n| n.ok().map(std::borrow::Cow::into_owned))
@@ -126,7 +134,7 @@ fn read_entry(book: &OpenBook, name: &str) -> CmdResult<Vec<u8>> {
             if file.size() > MAX_ENTRY_BYTES {
                 return Err(CommandError::plain("book_too_large", "book entry too large".into()));
             }
-            let mut out = Vec::with_capacity(usize::try_from(file.size()).unwrap_or(0));
+            let mut out = Vec::new();
             // `take` caps what a lying header can inflate to.
             (&mut file)
                 .take(MAX_ENTRY_BYTES + 1)
@@ -173,15 +181,14 @@ pub async fn book_open(
 }
 
 /// One entry of an open book as raw bytes (`name` empty: the whole PDF).
-pub async fn book_entry(books: State<'_, BookState>, handle: String, name: String) -> CmdResult<Response> {
+pub async fn book_entry(books: State<'_, BookState>, handle: String, name: String) -> CmdResult<Vec<u8>> {
     if name.len() > 1024 || name.chars().any(char::is_control) {
         return Err(CommandError::invalid("book entry".into()));
     }
     let book = books.get(&handle)?;
-    let bytes = crate::shim::async_runtime::spawn_blocking(move || read_entry(&book, &name))
+    crate::shim::async_runtime::spawn_blocking(move || read_entry(&book, &name))
         .await
-        .map_err(|_| lock_err())??;
-    Ok(Response::new(bytes))
+        .map_err(|_| lock_err())?
 }
 
 /// An open PDF's bytes, shared with the renderer (no copy).

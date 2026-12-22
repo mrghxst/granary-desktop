@@ -64,9 +64,8 @@ function DownloadLink() {
 
 export default function Home() {
   return (
-    <main className="landing">
+    <div className="landing">
       <div className="hero" id="top">
-        <Scene />
         <header className="wrap">
           <a className="brand" href="#top">
             <img src={asset("/icon.svg")} width={38} height={38} alt="" />
@@ -97,7 +96,9 @@ export default function Home() {
           </div>
           <small>Windows 11 x64 · Open source · Requires a Silo server</small>
         </div>
+        <Scene />
       </div>
+      <main>
       <Tour />
       <section className="wrap capabilities" id="features">
         <h2>Inside Granary 3</h2>
@@ -123,8 +124,8 @@ export default function Home() {
         <h2>Get started</h2>
         <div>
           <p>
-            Use Windows 11 x64 with an AVX2 processor and a GPU that supports
-            Direct3D 11 video decoding. Download the setup EXE and compare its
+            Use Windows 11 x64 with a GPU that supports Direct3D 11 video
+            decoding. Download the setup EXE and compare its
             SHA-256 with the release checksum. The Windows installer is
             unsigned.
           </p>
@@ -141,6 +142,7 @@ export default function Home() {
           </div>
         </div>
       </section>
+      </main>
       <footer className="wrap">
         <div>
           <strong>Granary</strong>
@@ -158,6 +160,6 @@ export default function Home() {
           L.L.C., which does not sponsor or endorse Granary.
         </p>
       </footer>
-    </main>
+    </div>
   );
 }

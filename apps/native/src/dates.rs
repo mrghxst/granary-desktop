@@ -8,6 +8,12 @@ pub fn civil(date: &str) -> Option<(i32, i32, i32)> {
     ((1..=12).contains(&m) && (1..=31).contains(&d)).then_some((y, m, d))
 }
 
+/// The date of an instant ("2026-12-01T23:30:00Z") on the viewer's clock.
+pub fn local_civil(t: &str) -> Option<(i32, i32, i32)> {
+    let s = unix_seconds(t)?;
+    Some(civil_from_days((s + local_offset(s)).div_euclid(86_400)))
+}
+
 /// Today's date on the viewer's clock.
 pub fn today() -> (i32, i32, i32) {
     let now = now_seconds();
@@ -183,7 +189,7 @@ pub fn ago(t: &str, now: i64) -> Option<Ago> {
     } else if days < 7 {
         Ago::Days(days as i32)
     } else {
-        let (y, m, d) = civil(t)?;
+        let (y, m, d) = local_civil(t)?;
         Ago::Date(y, m, d)
     })
 }

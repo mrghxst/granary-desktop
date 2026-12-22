@@ -128,6 +128,7 @@ async fn run(
                     wait_ms = wait.as_millis(),
                     "room socket closed; reconnecting with a new ticket"
                 );
+                status(&app, "connecting", None);
                 tokio::time::sleep(wait).await;
             }
             Err(e) => {
@@ -195,11 +196,19 @@ pub async fn together_start(
     if !opaque_id(&content_id) || file_id.as_deref().is_some_and(|f| !opaque_id(f)) {
         return Err(CommandError::invalid("watch together: ids".into()));
     }
+    let asked = crate::app::session_id();
     let session = silo.with_session(&server_id, |s| async move { Ok(s) }).await?;
     let selection = RoomSelection { content_id, file_id };
     let grant = silo
         .with_session(&server_id, |s| async move { s.together_start(&selection).await })
         .await?;
+    if asked != crate::app::session_id() {
+        // Another profile by now: close the room nobody sees, and leave the link that profile may have alone.
+        if let Err(e) = session.together_close(grant.room_id()).await {
+            tracing::warn!(code = e.code(), "closing an unused room failed");
+        }
+        return Err(CommandError::invalid("watch together: another profile".into()));
+    }
     Ok(link(&app, &state, server_id, session, grant).await)
 }
 
@@ -215,10 +224,14 @@ pub async fn together_join(
     if code.is_empty() || code.len() > 64 || !code.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return Err(CommandError::invalid("watch together: room code".into()));
     }
+    let asked = crate::app::session_id();
     let session = silo.with_session(&server_id, |s| async move { Ok(s) }).await?;
     let grant = silo
         .with_session(&server_id, |s| async move { s.together_join(&code).await })
         .await?;
+    if asked != crate::app::session_id() {
+        return Err(CommandError::invalid("watch together: another profile".into()));
+    }
     Ok(link(&app, &state, server_id, session, grant).await)
 }
 

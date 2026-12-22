@@ -119,7 +119,9 @@ impl Session {
                 old.forget().await;
             }
             if let Some(access) = access {
-                old.revoke(access).await;
+                // In the background: until this returns, the caller still hands out the ended session.
+                let (api, origin) = (old.api.clone(), old.origin.clone());
+                tokio::spawn(async move { revoke(api.as_ref(), &origin, access).await });
             }
         } else {
             store.set(&key, &pair.refresh_token)?;
@@ -309,13 +311,7 @@ impl Session {
         }
         self.forget().await;
         if let Ok((auth, _)) = auth {
-            self.revoke(auth.access).await;
-        }
-    }
-
-    async fn revoke(&self, access: Secret) {
-        if let Err(e) = self.api.logout(&self.origin, &Auth { access, profile: None }).await {
-            tracing::warn!(code = e.code(), "logout request failed");
+            revoke(self.api.as_ref(), &self.origin, auth.access).await;
         }
     }
 
@@ -383,8 +379,10 @@ impl Session {
         }
         let (auth, generation) = self.current(true).await?;
         let result = f(auth).await;
-        if let Err(ApiError::Http { status: 401, .. }) = &result {
-            let _ = self.refresh(generation).await;
+        if let Err(ApiError::Http { status: 401, .. }) = &result
+            && let Err(e @ ApiError::SignedOut) = self.refresh(generation).await
+        {
+            return Err(e);
         }
         match result {
             Err(e) if e.problem_id() == Some("profile_verification_required") => {
@@ -934,6 +932,12 @@ impl Session {
     }
 }
 
+async fn revoke(api: &dyn SiloApi, origin: &str, access: Secret) {
+    if let Err(e) = api.logout(origin, &Auth { access, profile: None }).await {
+        tracing::warn!(code = e.code(), "logout request failed");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1004,6 +1008,23 @@ mod tests {
         let saved = store.get(&account_key("srv", "1"))?.ok_or(ApiError::NotSignedIn)?;
         assert!(saved.expose() == new.tokens.read().await.refresh.expose());
         Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_revoked_session_is_reported_by_requests_that_are_sent_once() {
+        let (api, _, s) = signed_in().await;
+        assert!(s.select_profile("1", None).await.is_ok());
+        api.revoke_all_sessions();
+        let r = s
+            .call_profile_once(|_| async {
+                Err::<(), _>(ApiError::Http {
+                    status: 401,
+                    problem: None,
+                    retry_after: None,
+                })
+            })
+            .await;
+        assert!(matches!(r, Err(ApiError::SignedOut)));
     }
 
     #[tokio::test]

@@ -2,7 +2,7 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Card, Section } from "../data.slint";
-import { Button, Alert, Muted, Spinner, Icon, IconButton, Heading } from "../widgets.slint";
+import { Button, Alert, Muted, Spinner, Loading, Empty, Icon, IconButton, Heading } from "../widgets.slint";
 import { MediaRow, CardActions } from "../cards.slint";
 
 // One row in the home rows editor.
@@ -24,7 +24,6 @@ export global HomePage {
     callback art-range(int, int, int);
     callback retry();
     callback explore(Section);
-    callback near-end(Section);
     callback edit-rows();
     // The home rows editor: hide, show and reorder this profile's rows.
     in property <bool> editing;
@@ -87,7 +86,7 @@ export component Hero inherits Rectangle {
             font-size: Theme.text-base;
             wrap: word-wrap;
             overflow: elide;
-            max-height: 3 * 22px;
+            max-height: 3 * 22px * Theme.text-scale;
         }
         HorizontalLayout {
             spacing: 10px;
@@ -227,28 +226,21 @@ export component Home inherits VerticalLayout {
         text: HomePage.error;
         retried => { HomePage.retry(); }
     }
-    if HomePage.loading && HomePage.sections.length == 0: HorizontalLayout {
-        alignment: start;
-        spacing: 10px;
-        Spinner { }
-        Muted {
-            text: @tr("Loading…");
-        }
-    }
+    if HomePage.loading && HomePage.sections.length == 0: Loading { }
     if HomePage.has-hero: Hero {
         card: HomePage.hero;
         overview: HomePage.hero-overview;
         backdrop: HomePage.hero-backdrop;
     }
-    if !HomePage.loading && HomePage.error == "" && HomePage.sections.length == 0: Muted {
-        text: @tr("Nothing here yet. Once your server has titles, they show up here.");
+    if !HomePage.loading && HomePage.error == "" && HomePage.sections.length == 0: Empty {
+        text: @tr("Nothing here yet.");
+        hint: @tr("Once your server has titles, they show up here.");
     }
     for s[i] in HomePage.sections: MediaRow {
         lazy: true;
         request-art(start, count) => { HomePage.art-range(i, start, count); }
         section: s;
         open-all(x) => { HomePage.explore(x); }
-        near-end(x) => { HomePage.near-end(x); }
     }
     if HomePage.editing: RowsEditor { }
     if !HomePage.loading && !HomePage.editing: HorizontalLayout {

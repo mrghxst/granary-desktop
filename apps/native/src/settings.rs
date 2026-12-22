@@ -361,7 +361,7 @@ impl SettingsStore {
 
 pub async fn settings_set(
     store: crate::shim::State<'_, SettingsStore>,
-    host: crate::shim::State<'_, crate::playback::host::PlayerHost>,
+    host: Option<crate::shim::State<'_, crate::playback::host::PlayerHost>>,
     settings: Settings,
 ) -> Result<Settings, crate::silo::CommandError> {
     let saved = store.set(settings).await.map_err(|e| {
@@ -369,7 +369,9 @@ pub async fn settings_set(
         crate::silo::CommandError::storage(e.to_string())
     })?;
     // Audio options apply live where mpv allows; the display policy applies from the next playback.
-    host.send(crate::playback::host::Cmd::SettingsChanged);
+    if let Some(host) = host {
+        host.send(crate::playback::host::Cmd::SettingsChanged);
+    }
     Ok(saved)
 }
 

@@ -574,7 +574,7 @@ impl Runner {
                     } else {
                         seconds
                     };
-                    let target = match c.state().duration.map(|d| c.timeline().source_position(d)) {
+                    let target = match c.source_duration() {
                         Some(end) if end > 1.0 => target.clamp(0.0, end - 0.5),
                         _ => target.max(0.0),
                     };
@@ -1064,7 +1064,7 @@ impl Runner {
         if let Some(c) = self.controller.as_mut() {
             c.on_event(&ev).await;
             let s = c.state();
-            let duration = s.duration.map(|d| c.timeline().source_position(d));
+            let duration = c.source_duration();
             self.state.phase = Some(s.phase);
             self.state.position = c.source_position();
             self.state.duration = duration;

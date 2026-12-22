@@ -160,6 +160,8 @@ export global Prefs {
         if (key == "seekrKeyHint") { return @tr("Stored in Windows Credential Manager. Get one at seekr.tv."); }
         if (key == "seekrKeySaved") { return @tr("Key saved"); }
         if (key == "seekrKeyNone") { return @tr("No key saved"); }
+        if (key == "invalidPeak") { return @tr("Enter a number from 80 to 10000."); }
+        if (key == "invalidBlack") { return @tr("Enter a number from 0 to 5."); }
         if (key == "seekrKeyInvalid") { return @tr("Seekr did not accept this key."); }
         if (key == "seekrKeyPlaceholder") { return @tr("sk_live_…"); }
         if (key == "save") { return @tr("Save"); }
@@ -195,7 +197,6 @@ export global Prefs {
     pure function word-3(key: string) -> string {
         if (key == "q.bufferingMode.never") { return @tr("Never"); }
         if (key == "q.useProfile") { return @tr("Use profile setting"); }
-        if (key == "q.useProfileHint") { return @tr("Remove this computer's value so the profile's setting applies"); }
         if (key == "q.connection") { return @tr("This connection"); }
         if (key == "q.noBudget") { return @tr("Auto streams the original when nothing limits it."); }
         if (key == "q.noLearned") { return @tr("No limit learned"); }
@@ -214,6 +215,8 @@ export global Prefs {
         if (key == "about.logsHint") { return @tr("Logs stay on this PC. Tokens, passwords and signed URLs are removed before they are written and again when shown or exported."); }
         if (key == "about.showLogs") { return @tr("Show recent log"); }
         if (key == "about.refreshLogs") { return @tr("Refresh"); }
+        if (key == "about.recentLog") { return @tr("Recent entries"); }
+        if (key == "about.logFile") { return @tr("One file for a bug report"); }
         if (key == "about.exportLogs") { return @tr("Export logs"); }
         if (key == "about.openLogFolder") { return @tr("Open log folder"); }
         if (key == "about.noLogs") { return @tr("No log entries yet."); }
@@ -225,11 +228,8 @@ export global Prefs {
         if (key == "update.upToDate") { return @tr("Granary is up to date."); }
         if (key == "update.restart") { return @tr("Restart to update"); }
         if (key == "update.restarting") { return @tr("Restarting to update…"); }
-        if (key == "update.failedShort") { return @tr("Did not work, try again"); }
         if (key == "update.releaseNotes") { return @tr("Release notes"); }
         if (key == "update.hint") { return @tr("New versions download in the background and are checked against Granary's signing key. Nothing is installed until you choose Restart to update; playback stops first and Granary reopens by itself."); }
-        if (key == "update.whatsNew") { return @tr("See what's new"); }
-        if (key == "update.dismiss") { return @tr("Dismiss"); }
         if (key == "status.loading") { return @tr("Loading…"); }
         if (key == "settings.title") { return @tr("Settings"); }
         return "";
@@ -403,6 +403,7 @@ component Row inherits VerticalLayout {
             function commit() {
                 if (setting.kind == "secret" && self.text == "") { return; }
                 if (setting.kind == "number" && !Prefs.valid-number(setting.key, self.text)) {
+                    Prefs.entered(setting.key, self.text);
                     self.text = setting.value;
                 } else {
                     Prefs.entered(setting.key, self.text);

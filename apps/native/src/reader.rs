@@ -35,7 +35,7 @@ pub fn resolve_href(base: &str, href: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
-fn percent_decode(s: &str) -> String {
+pub(crate) fn percent_decode(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
@@ -245,6 +245,27 @@ struct InlineState {
     underline: bool,
     code: bool,
     sup: bool,
+    /// How many elements deep; see `MAX_DEPTH`.
+    depth: u16,
+}
+
+/// Elements nested deeper than this are left out: a broken book must not overflow the stack.
+const MAX_DEPTH: u16 = 256;
+
+/// `[text](granary-…:target)` for a link inside the book, else the text alone.
+fn push_link(md: &mut String, c: Node, base: &str, state: InlineState, plain: &str, inner: &str) {
+    let target = c.attribute("href").and_then(|h| resolve_link_target(base, h));
+    let Some(target) = target.filter(|_| !inner.trim().is_empty()) else {
+        md.push_str(inner);
+        return;
+    };
+    let plain = plain.trim();
+    let is_noteref = has_attr_token(c, "type", &["noteref"])
+        || has_attr_token(c, "role", &["doc-noteref"])
+        || state.sup
+        || (plain.starts_with('[') && plain.ends_with(']') && plain.len() <= 8);
+    let scheme = if is_noteref { "granary-note" } else { "granary-book" };
+    md.push_str(&format!("[{}]({scheme}:{})", inner.trim(), escape_link_dest(&target)));
 }
 
 fn push_md_escaped(out: &mut String, text: &str) {
@@ -263,6 +284,7 @@ fn escape_link_dest(url: &str) -> String {
     let mut out = String::with_capacity(url.len());
     for ch in url.chars() {
         match ch {
+            '%' => out.push_str("%25"),
             ' ' => out.push_str("%20"),
             '(' => out.push_str("%28"),
             ')' => out.push_str("%29"),
@@ -336,7 +358,11 @@ fn resolve_link_target(base: &str, href: &str) -> Option<String> {
     Some(with_fragment(path, trimmed))
 }
 
-fn extract_node_plain_and_md(n: Node, base: &str, state: InlineState, plain: &mut String, md: &mut String) {
+fn extract_node_plain_and_md(n: Node, base: &str, mut state: InlineState, plain: &mut String, md: &mut String) {
+    if state.depth >= MAX_DEPTH {
+        return;
+    }
+    state.depth += 1;
     for c in n.children() {
         if c.is_text() {
             let text = c.text().unwrap_or_default();
@@ -364,27 +390,8 @@ fn extract_node_plain_and_md(n: Node, base: &str, state: InlineState, plain: &mu
                 let mut inner_plain = String::new();
                 let mut inner_md = String::new();
                 extract_node_plain_and_md(c, base, state, &mut inner_plain, &mut inner_md);
-                let inner_trim = inner_plain.trim();
                 plain.push_str(&inner_plain);
-                let target = c.attribute("href").and_then(|h| resolve_link_target(base, h));
-                let is_noteref = has_attr_token(c, "type", &["noteref"])
-                    || has_attr_token(c, "role", &["doc-noteref"])
-                    || state.sup
-                    || (inner_trim.starts_with('[') && inner_trim.ends_with(']') && inner_trim.len() <= 8);
-                if let Some(t) = target
-                    && !inner_md.trim().is_empty()
-                {
-                    let scheme = if is_noteref { "granary-note" } else { "granary-book" };
-                    md.push('[');
-                    md.push_str(inner_md.trim());
-                    md.push_str("](");
-                    md.push_str(scheme);
-                    md.push(':');
-                    md.push_str(&escape_link_dest(&t));
-                    md.push(')');
-                } else {
-                    md.push_str(&inner_md);
-                }
+                push_link(md, c, base, state, &inner_plain, &inner_md);
             }
             "b" | "strong" => {
                 let mut next = state;
@@ -478,10 +485,10 @@ fn normalize_md(raw: &str, pre: bool) -> String {
     }
     let joined = raw
         .split('\n')
-        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .map(|l| escape_leading_block_marker(&l.split_whitespace().collect::<Vec<_>>().join(" ")))
         .collect::<Vec<_>>()
         .join("\n");
-    escape_leading_block_marker(joined.trim())
+    joined.trim().to_owned()
 }
 
 const SKIP: &[&str] = &[
@@ -593,6 +600,10 @@ impl Flow {
     }
 
     fn walk(&mut self, n: Node) {
+        if self.inline.depth >= MAX_DEPTH {
+            return;
+        }
+        self.inline.depth += 1;
         for c in n.children() {
             if c.is_text() {
                 let text = c.text().unwrap_or_default();
@@ -654,27 +665,8 @@ impl Flow {
                     let mut inner_plain = String::new();
                     let mut inner_md = String::new();
                     extract_node_plain_and_md(c, &self.path, self.inline, &mut inner_plain, &mut inner_md);
-                    let inner_trim = inner_plain.trim();
                     self.line.push_str(&inner_plain);
-                    let target = c.attribute("href").and_then(|h| resolve_link_target(&self.path, h));
-                    let is_noteref = has_attr_token(c, "type", &["noteref"])
-                        || has_attr_token(c, "role", &["doc-noteref"])
-                        || self.inline.sup
-                        || (inner_trim.starts_with('[') && inner_trim.ends_with(']') && inner_trim.len() <= 8);
-                    if let Some(t) = target
-                        && !inner_md.trim().is_empty()
-                    {
-                        let scheme = if is_noteref { "granary-note" } else { "granary-book" };
-                        self.md.push('[');
-                        self.md.push_str(inner_md.trim());
-                        self.md.push_str("](");
-                        self.md.push_str(scheme);
-                        self.md.push(':');
-                        self.md.push_str(&escape_link_dest(&t));
-                        self.md.push(')');
-                    } else {
-                        self.md.push_str(&inner_md);
-                    }
+                    push_link(&mut self.md, c, &self.path, self.inline, &inner_plain, &inner_md);
                 }
                 "b" | "strong" if self.kind != Kind::Pre => {
                     self.record_anchor(c);
@@ -734,6 +726,7 @@ impl Flow {
                 }
             }
         }
+        self.inline.depth -= 1;
     }
 }
 
@@ -803,18 +796,7 @@ fn natural(a: &str, b: &str) -> std::cmp::Ordering {
 
 /// A comic's pages: its images in natural order, skipping macOS metadata and hidden files.
 pub fn comic_pages(entries: &[String]) -> Vec<String> {
-    const IMAGE: &[&str] = &["jpg", "jpeg", "png", "webp", "gif", "avif", "bmp"];
-    let mut pages: Vec<String> = entries
-        .iter()
-        .filter(|e| {
-            let lower = e.to_ascii_lowercase();
-            let file = lower.rsplit('/').next().unwrap_or_default();
-            !lower.starts_with("__macosx/")
-                && !file.starts_with('.')
-                && file.rsplit_once('.').is_some_and(|(_, x)| IMAGE.contains(&x))
-        })
-        .cloned()
-        .collect();
+    let mut pages: Vec<String> = entries.iter().filter(|e| crate::books::is_image(e)).cloned().collect();
     pages.sort_by(|a, b| natural(a, b));
     pages
 }
@@ -876,6 +858,38 @@ pub fn page_for(fraction: f64, count: usize) -> usize {
 #[allow(clippy::unwrap_used)] // test code
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_very_deep_chapter_is_cut_instead_of_overflowing_the_stack() {
+        let deep = |tag: &str| {
+            let (open, close) = (format!("<{tag}>").repeat(20_000), format!("</{tag}>").repeat(20_000));
+            format!("<html><body><p>Before</p>{open}deep{close}<p>After</p></body></html>")
+        };
+        for tag in ["div", "span", "a"] {
+            let text = deep(tag);
+            // The size of a runtime worker's stack.
+            let blocks = std::thread::Builder::new()
+                .stack_size(2 * 1024 * 1024)
+                .spawn(move || chapter_blocks(&text, "c.xhtml"))
+                .unwrap()
+                .join()
+                .unwrap();
+            if let Some(blocks) = blocks {
+                assert_eq!(blocks.first(), Some(&Block::Para("Before".into())), "{tag}");
+                assert_eq!(blocks.last(), Some(&Block::Para("After".into())), "{tag}");
+            }
+        }
+    }
+
+    #[test]
+    fn links_to_file_names_with_spaces_come_back_unchanged() {
+        let page = r##"<html><body><p>See <a href="part%201%20(a).xhtml#n%25">there</a><br/># not a heading</p></body></html>"##;
+        let c = chapter_content(page, "c.xhtml").unwrap();
+        let markup = &c.blocks[0].markup;
+        let target = markup.split("granary-book:").nth(1).unwrap().split(')').next().unwrap();
+        assert_eq!(percent_decode(target), "part 1 (a).xhtml#n%25");
+        assert!(markup.contains("\n\\# not a heading"), "{markup}");
+    }
 
     #[test]
     fn hrefs_resolve_inside_the_book() {

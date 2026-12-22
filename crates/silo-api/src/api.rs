@@ -483,14 +483,12 @@ async fn send_raw(rb: RequestBuilder) -> Result<reqwest::Response> {
 
 async fn send_json<T: DeserializeOwned>(rb: RequestBuilder) -> Result<T> {
     let resp = send_raw(rb).await?;
-    let bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| ApiError::from_transport(&e.without_url()))?;
+    let bytes = read_capped(resp, MAX_JSON_BYTES, || ApiError::Decode("response too large".into())).await?;
     serde_json::from_slice(&bytes).map_err(|e| ApiError::Decode(e.to_string()))
 }
 
 const MAX_ERROR_BYTES: usize = 64 * 1024;
+const MAX_JSON_BYTES: usize = 64 * 1024 * 1024;
 
 /// Read a response body chunk by chunk, aborting as soon as it exceeds `max` bytes.
 async fn read_capped(mut resp: reqwest::Response, max: usize, too_large: impl FnOnce() -> ApiError) -> Result<Vec<u8>> {

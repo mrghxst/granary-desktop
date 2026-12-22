@@ -84,9 +84,7 @@ pub fn save(key: Save, task: impl Future<Output = ()> + Send + 'static) {
 pub fn finish_ui() {
     crate::pages::reader::flush();
     crate::player::flush_book();
-    if crate::party::active() {
-        crate::party::leave();
-    }
+    crate::party::leave_active();
     if crate::playback::commands::window_state(&ctx().app).is_ok_and(|mode| !mode.mini)
         && let Some(p) = crate::winstate::current()
     {
@@ -141,6 +139,28 @@ pub fn spawn_page<T: Send + 'static>(
             then(w, v);
         } else {
             tracing::debug!(generation, now = ctx().page_gen(), "result for a page already left");
+        }
+    });
+}
+
+/// Bumped when a server or profile is entered or left.
+static SESSION: AtomicU64 = AtomicU64::new(0);
+pub fn session_changed() {
+    SESSION.fetch_add(1, Ordering::SeqCst);
+}
+pub fn session_id() -> u64 {
+    SESSION.load(Ordering::SeqCst)
+}
+
+/// Like [`spawn`], but the result is dropped when another server or profile was entered in the meantime.
+pub fn spawn_session<T: Send + 'static>(
+    fut: impl std::future::Future<Output = T> + Send + 'static,
+    then: impl FnOnce(&AppWindow, T) + Send + 'static,
+) {
+    let session = session_id();
+    spawn(fut, move |w, v| {
+        if session_id() == session {
+            then(w, v);
         }
     });
 }
@@ -239,6 +259,8 @@ fn show(w: &AppWindow, route: &Route, scroll: f32) {
     let nav = w.global::<Nav>();
     w.global::<crate::CardActions>().set_menu_open(false);
     nav.set_page(route.page().into());
+    // Before the new page exists: a field on it may take the focus for itself.
+    w.invoke_focus_page();
     nav.set_section(route.section().into());
     let signed_in = !matches!(
         route,
@@ -247,8 +269,11 @@ fn show(w: &AppWindow, route: &Route, scroll: f32) {
     let can_back = ctx().history.lock().map(|h| h.can_back()).unwrap_or(false) && (!signed_in || !route.top_level());
     nav.set_can_back(can_back);
     nav.set_signed_in(signed_in);
-    if !matches!(route, Route::Search { .. }) && !nav.get_search_text().is_empty() {
-        nav.set_search_text("".into());
+    if !matches!(route, Route::Search { .. }) {
+        crate::pages::cancel_search();
+        if !nav.get_search_text().is_empty() {
+            nav.set_search_text("".into());
+        }
     }
     w.global::<PageScroll>().set_y(0.0);
     crate::pages::load(w, route);
@@ -380,7 +405,7 @@ fn silo_state(version: &str) -> Result<crate::silo::SiloState, Box<dyn std::erro
             crate::paths::local_dir().join("mock-servers.json"),
         ));
     }
-    let device = DeviceIdentity::load_or_create(&crate::paths::config_dir().join("device.json"), version)?;
+    let device = DeviceIdentity::load_or_create(&crate::paths::config_dir().join("device.json"), version);
     let api: Arc<dyn SiloApi> = Arc::new(HttpSiloApi::new(device)?);
     let store: Arc<dyn CredentialStore> = match granary_silo_api::credentials::WindowsCredentialStore::new() {
         Ok(s) => Arc::new(s),
@@ -485,10 +510,12 @@ pub fn run(version: String, libmpv: crate::commands::LibmpvStatus) -> Result<(),
 
     // winit creates the native window once the event loop runs: attach to it from there.
     let player = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let failed = std::rc::Rc::new(std::cell::RefCell::new(None));
     let keep_timer;
     {
         let weak = win.as_weak();
         let player = player.clone();
+        let failed = failed.clone();
         let app = app.clone();
         let hwdec = settings.player.hwdec.clone();
         // Poll each frame until winit has made the window (it does so once the loop runs; give up after 5 s).
@@ -512,7 +539,7 @@ pub fn run(version: String, libmpv: crate::commands::LibmpvStatus) -> Result<(),
                     t.stop();
                 }
                 if let Err(e) = attach(&win, &app, version, hwdec, libmpv_ok, &player) {
-                    tracing::error!(error = %e, "Granary could not start");
+                    *failed.borrow_mut() = Some(e);
                     let _ = slint::quit_event_loop();
                 }
             },
@@ -521,7 +548,7 @@ pub fn run(version: String, libmpv: crate::commands::LibmpvStatus) -> Result<(),
         keep_timer = Some(timer);
     }
 
-    slint::run_event_loop_until_quit()?;
+    let ended = slint::run_event_loop_until_quit();
     drop(keep_timer);
 
     finish_ui();
@@ -531,7 +558,17 @@ pub fn run(version: String, libmpv: crate::commands::LibmpvStatus) -> Result<(),
         // ends (an unfinished restore is repaired from the marker at the next start).
         host.shutdown_blocking(std::time::Duration::from_secs(5));
     }
-    Ok(())
+    ended?;
+    match failed.take() {
+        Some(e) => Err(e),
+        None => Ok(()),
+    }
+}
+
+/// Did the interface get as far as working? An error before that is most likely the graphics driver.
+pub fn started() -> bool {
+    CTX.get()
+        .is_some_and(|c| c.app.try_state::<crate::playback::host::PlayerHost>().is_some())
 }
 
 fn attach(
@@ -602,7 +639,6 @@ fn attach(
                 if let Some(w) = weak.upgrade() {
                     let nav = w.global::<Nav>();
                     nav.set_maximized(crate::window::is_maximized());
-                    nav.set_fullscreen(crate::window::is_fullscreen());
                     if crate::window::preferences_changed() {
                         apply_accessibility(&w);
                         crate::player::sync_theme(&w);

@@ -32,6 +32,23 @@ if ($Install) { Run 'pnpm' @('install', '--frozen-lockfile') }
 Run 'cargo' @('build', '--release', '--locked', '-p', 'granary-native')
 $release = Join-Path $root 'target\release'
 Copy-Item (Join-Path $release 'granary-native.exe') (Join-Path $release 'granary.exe') -Force
+
+# Skia is C++ and has no prebuilt static-runtime build, so granary.exe needs the Visual C++ runtime. A clean Windows 11
+# has none: ship Microsoft's redistributable DLLs next to the exe, and stop when the exe needs one that is not shipped.
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+$crt = Get-ChildItem (Join-Path $vs 'VC\Redist\MSVC\14.*\x64\Microsoft.VC*.CRT') -Directory |
+  Sort-Object { [version]$_.Parent.Parent.Name } | Select-Object -Last 1
+$dumpbin = Get-ChildItem (Join-Path $vs 'VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe') | Select-Object -Last 1
+if (-not $crt -or -not $dumpbin) { throw 'Visual C++ redistributable files or dumpbin.exe not found' }
+$runtime = @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
+$runtimeDir = Join-Path $root 'vendor-bin\vcruntime'
+New-Item -ItemType Directory -Force $runtimeDir | Out-Null
+foreach ($dll in $runtime) { Copy-Item (Join-Path $crt.FullName $dll) $runtimeDir -Force }
+$missing = & $dumpbin.FullName /nologo /dependents (Join-Path $release 'granary.exe') |
+  Where-Object { $_ -match '^\s+((?:msvcp|vcruntime|concrt|vcomp)\S*\.dll)\s*$' } |
+  ForEach-Object { $Matches[1].ToLowerInvariant() } | Where-Object { $runtime -notcontains $_ }
+if ($missing) { throw "granary.exe needs runtime files the installer does not ship: $($missing -join ', ')" }
 Get-ChildItem (Join-Path $root 'target\release\bundle\nsis') -Filter '*-setup.exe*' -ErrorAction SilentlyContinue | Remove-Item -Force
 Run 'pnpm' @('--filter', 'granary-installer', 'tauri', 'bundle', '--bundles', 'nsis')
 

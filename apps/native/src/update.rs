@@ -381,9 +381,27 @@ mod feed {
     fn client() -> Result<reqwest::Client, String> {
         reqwest::Client::builder()
             .user_agent(concat!("Granary/", env!("CARGO_PKG_VERSION")))
-            .timeout(std::time::Duration::from_secs(600))
+            .connect_timeout(std::time::Duration::from_secs(20))
+            // No limit on the whole download: a slow line may need more than any fixed time for the installer.
+            .read_timeout(std::time::Duration::from_secs(60))
+            .redirect(reqwest::redirect::Policy::custom(|a| {
+                if a.previous().len() < 5 && allowed(a.url()) {
+                    a.follow()
+                } else {
+                    a.error("redirect to a host that is not part of GitHub")
+                }
+            }))
             .build()
             .map_err(|e| e.to_string())
+    }
+
+    /// Where feeds and installers may come from: GitHub over https (its release files redirect to
+    /// `*.githubusercontent.com`). Debug builds test against a local feed (`GRANARY_UPDATE_FEED`).
+    pub fn allowed(url: &url::Url) -> bool {
+        let host = url.host_str().unwrap_or_default();
+        cfg!(debug_assertions) && host == "127.0.0.1"
+            || url.scheme() == "https"
+                && (host == "github.com" || host.ends_with(".githubusercontent.com") || host == "mrghxst.github.io")
     }
 
     /// Ensure a minisign trusted comment binds this signature to the exact expected installer version.
@@ -414,8 +432,8 @@ mod feed {
             .platforms
             .get(PLATFORM)
             .ok_or_else(|| format!("no {PLATFORM} build in the feed"))?;
-        if !p.url.starts_with("https://") {
-            return Err("installer URL is not https".into());
+        if !url::Url::parse(&p.url).is_ok_and(|u| allowed(&u)) {
+            return Err("the installer is not on GitHub".into());
         }
         Ok(Some(Update {
             version: latest.version.trim_start_matches('v').to_owned(),
@@ -578,6 +596,19 @@ mod tests {
     }
 
     #[test]
+    fn updates_come_from_github_only() {
+        let ok = |u: &str| feed::allowed(&url::Url::parse(u).unwrap());
+        assert!(ok(
+            "https://github.com/mrghxst/granary-desktop/releases/download/v1.0.0/x.exe"
+        ));
+        assert!(ok("https://release-assets.githubusercontent.com/x"));
+        assert!(!ok("http://github.com/x"));
+        assert!(!ok("https://github.com.example.org/x"));
+        assert!(!ok("https://evilgithubusercontent.com/x"));
+        assert!(!ok("https://192.168.1.1/x"));
+    }
+
+    #[test]
     fn versions_compare_as_semver() {
         assert!(feed::newer("0.9.0", "0.8.3").unwrap());
         assert!(feed::newer("v0.10.0", "0.9.9").unwrap());
@@ -635,14 +666,14 @@ mod tests {
         );
         assert!(
             feed::parse_feed(
-                br#"{"version":"2.6.0","platforms":{"windows-x86_64":{"url":"https://example.com/setup.exe","signature":"x"}}}"#,
+                br#"{"version":"2.6.0","platforms":{"windows-x86_64":{"url":"https://github.com/setup.exe","signature":"x"}}}"#,
                 "2.7.0"
             )
             .unwrap()
             .is_none()
         );
         let ok = feed::parse_feed(
-            br#"{"version":"v2.8.0","notes":"Notes","platforms":{"windows-x86_64":{"url":"https://example.com/setup.exe","signature":"sig"}}}"#,
+            br#"{"version":"v2.8.0","notes":"Notes","platforms":{"windows-x86_64":{"url":"https://github.com/setup.exe","signature":"sig"}}}"#,
             "2.7.0",
         )
         .unwrap()

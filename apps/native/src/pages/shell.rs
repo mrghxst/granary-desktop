@@ -1,5 +1,5 @@
 //! The signed-in frame: sidebar libraries, the unread badge and the server's live-update socket.
-use crate::app::{ctx, on_ui, spawn};
+use crate::app::{ctx, on_ui, spawn_session};
 use crate::{Nav, NavEntry};
 use slint::ComponentHandle;
 use slint::{ModelRc, VecModel};
@@ -18,6 +18,7 @@ fn icon(kind: &str) -> slint::Image {
 /// Entering a server after a profile was chosen: libraries, unread count, live updates.
 pub fn enter(server: &str) {
     ctx().set_server(server);
+    crate::app::session_changed();
     crate::cards::forget_items();
     crate::party::profile_changed();
     super::home::forget_cache();
@@ -44,7 +45,7 @@ pub fn enter(server: &str) {
 
 fn profile_name() {
     let server = ctx().server();
-    spawn(
+    spawn_session(
         async move {
             let state = ctx().state::<crate::silo::SiloState>();
             let p = state.selected_profile(&server).await;
@@ -64,7 +65,7 @@ fn profile_name() {
 pub fn refresh_libraries() {
     let server = ctx().server();
     let app = ctx().app.clone();
-    spawn(
+    spawn_session(
         crate::silo::libraries_list(app, ctx().state(), server),
         |w, r| match r {
             Ok(libs) => {
@@ -82,7 +83,7 @@ pub fn refresh_unread() {
     if server.is_empty() {
         return;
     }
-    spawn(crate::catalog::notifications_unread(ctx().state(), server), |w, r| {
+    spawn_session(crate::catalog::notifications_unread(ctx().state(), server), |w, r| {
         if let Ok(n) = r {
             w.global::<Nav>().set_unread(n.clamp(0, i64::from(i32::MAX)) as i32);
         }
@@ -91,6 +92,8 @@ pub fn refresh_unread() {
 
 /// Leaving the server (server list, sign-out): no more live updates for it.
 pub fn leave() {
+    crate::party::leave_active();
+    crate::app::session_changed();
     super::home::forget_cache();
     super::library::forget_tabs();
     super::browse::forget_kept();

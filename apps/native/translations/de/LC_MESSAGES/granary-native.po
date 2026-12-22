@@ -438,7 +438,7 @@ msgstr "Weniger"
 
 #: apps/native/ui/pages/browse.slint
 msgid "Shuffle"
-msgstr "Zufällig"
+msgstr "Zufallswiedergabe"
 
 #: apps/native/ui/pages/browse.slint
 msgid "Studio"
@@ -504,7 +504,7 @@ msgstr "ab {}"
 
 #: apps/native/ui/pages/browse.slint
 msgid "{}s"
-msgstr "{} s"
+msgstr "{}er"
 
 #: apps/native/ui/pages/calendar.slint
 msgid "Calendar"
@@ -686,7 +686,7 @@ msgstr "Füge deinen Silo-Server mit seiner Adresse hinzu (zum Beispiel https://
 
 #: apps/native/ui/pages/connect.slint
 msgid "Browse your libraries and play: video runs in the native player with HDR and refresh-rate matching for your monitor."
-msgstr "Durchsuche deine Bibliotheken und spiele ab: Videos laufen im nativen Player mit HDR und Bildwiederholrate passend zu deinem Monitor."
+msgstr "Durchsuche deine Mediatheken und spiele ab: Videos laufen im nativen Player mit HDR und Bildwiederholrate passend zu deinem Monitor."
 
 #: apps/native/ui/pages/connect.slint
 msgid "Cancel"
@@ -837,7 +837,7 @@ msgstr "Dein Passwort wird nie gespeichert; Granary behält nur das Sitzungstoke
 
 #: apps/native/ui/pages/home.slint
 msgid "Reload from Silo arranges library rows in sidebar order and discards unsaved edits. Save applies this layout to your profile."
-msgstr "„Von Silo neu laden“ ordnet Bibliothekszeilen wie in der Seitenleiste und verwirft ungespeicherte Änderungen. Speichern übernimmt das Layout ins Profil."
+msgstr "„Von Silo neu laden“ ordnet Mediathek-Zeilen wie in der Seitenleiste und verwirft ungespeicherte Änderungen. Speichern übernimmt das Layout ins Profil."
 
 msgid "Search settings"
 msgstr "Einstellungen durchsuchen"
@@ -870,8 +870,8 @@ msgid "Move {} up"
 msgstr "{} nach oben"
 
 #: apps/native/ui/pages/home.slint
-msgid "Nothing here yet. Once your server has titles, they show up here."
-msgstr "Hier ist noch nichts. Sobald dein Server Titel hat, erscheinen sie hier."
+msgid "Once your server has titles, they show up here."
+msgstr "Sobald dein Server Titel hat, erscheinen sie hier."
 
 #: apps/native/ui/pages/home.slint
 msgid "Reload from Silo"
@@ -1618,6 +1618,14 @@ msgid "Exclusive audio mode"
 msgstr "Exklusiver Audiomodus"
 
 #: apps/native/ui/pages/settings.slint
+msgid "Recent entries"
+msgstr "Neueste Einträge"
+
+#: apps/native/ui/pages/settings.slint
+msgid "One file for a bug report"
+msgstr "Eine Datei für einen Fehlerbericht"
+
+#: apps/native/ui/pages/settings.slint
 msgid "Export logs"
 msgstr "Protokolle exportieren"
 
@@ -1940,6 +1948,18 @@ msgstr "Seekr"
 #: apps/native/ui/pages/settings.slint
 msgid "Seekr API key"
 msgstr "Seekr-API-Schlüssel"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Enter a number from 0 to 5."
+msgstr "Gib eine Zahl von 0 bis 5 ein."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Enter a number from 80 to 10000."
+msgstr "Gib eine Zahl von 80 bis 10000 ein."
+
+#: apps/native/ui/player.slint
+msgid "Granary controls"
+msgstr "Granary-Steuerung"
 
 #: apps/native/ui/pages/settings.slint
 msgid "Seekr did not accept this key."
@@ -3010,7 +3030,7 @@ msgid "Recommended"
 msgstr "Empfohlen"
 
 msgid "Library"
-msgstr "Bibliothek"
+msgstr "Mediathek"
 
 #: apps/native/ui/pages/browse.slint
 msgid "Audiobooks"
@@ -3086,3 +3106,7 @@ msgstr "Zur Fußnote"
 
 msgid "On"
 msgstr "An"
+
+#: apps/native/ui/player.slint
+msgid "PREPARING PLAYBACK"
+msgstr "WIEDERGABE WIRD VORBEREITET"

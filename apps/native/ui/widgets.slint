@@ -38,6 +38,11 @@ export component Pressable inherits FocusScope {
             clicked();
             return accept;
         }
+        // The keyboard's right click.
+        if (root.enabled && (e.text == Key.Menu || (e.text == Key.F10 && e.modifiers.shift))) {
+            right-clicked({ x: 12px, y: 16px });
+            return accept;
+        }
         reject
     }
     touch := TouchArea {
@@ -66,6 +71,34 @@ export component FocusRing inherits Rectangle {
     border-width: shown ? 2px : 0;
     border-color: Theme.ring;
     background: transparent;
+}
+
+// Keyboard use of a menu's `count` lines: it takes the focus when the menu opens. Escape closes a `PopupWindow` itself.
+export component MenuKeys inherits FocusScope {
+    in property <int> count;
+    in-out property <int> current: -1;
+    // The line the first press goes to.
+    in property <int> start: 0;
+    callback picked(int);
+    width: 0;
+    height: 0;
+    focus-on-click: false;
+    init => { self.focus(); }
+    key-pressed(e) => {
+        if (e.text == Key.DownArrow || e.text == Key.UpArrow) {
+            root.current = root.current < 0 ? root.start : clamp(root.current + (e.text == Key.DownArrow ? 1 : -1), 0, max(0, root.count - 1));
+            return accept;
+        }
+        if (e.text == Key.Home || e.text == Key.End) {
+            root.current = e.text == Key.Home ? 0 : max(0, root.count - 1);
+            return accept;
+        }
+        if ((e.text == Key.Return || e.text == " ") && root.current >= 0 && root.current < root.count) {
+            root.picked(root.current);
+            return accept;
+        }
+        reject
+    }
 }
 
 export component Spinner inherits Rectangle {
@@ -123,7 +156,7 @@ export component Button inherits Pressable {
                 source: root.icon;
                 size: 16px;
                 tint: root.variant == "primary" ? Theme.primary-foreground
-                    : root.variant == "destructive" ? white
+                    : root.variant == "destructive" ? Theme.destructive-foreground
                     : root.variant == "ghost" ? (root.hovered ? Theme.foreground : Theme.muted-foreground)
                     : Theme.foreground;
             }
@@ -133,7 +166,7 @@ export component Button inherits Pressable {
                 font-size: Theme.text-sm;
                 font-weight: 600;
                 color: root.variant == "primary" ? Theme.primary-foreground
-                    : root.variant == "destructive" ? white
+                    : root.variant == "destructive" ? Theme.destructive-foreground
                     : root.variant == "ghost" ? (root.hovered ? Theme.foreground : Theme.foreground.with-alpha(0.88))
                     : Theme.foreground;
                 animate color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
@@ -295,7 +328,7 @@ export component Chip inherits Pressable {
     in property <image> icon;
     in property <bool> has-icon: false;
     in property <bool> caret: false;
-    label: text;
+    label: prefix != "" ? prefix + ": " + text : text;
     height: 36px;
     min-width: row.preferred-width + 28px;
     horizontal-stretch: 0;
@@ -401,6 +434,47 @@ export component Muted inherits Text {
     color: Theme.muted-foreground;
     font-size: Theme.text-sm;
     wrap: word-wrap;
+}
+
+// A page that is still loading its first content.
+export component Loading inherits VerticalLayout {
+    padding-top: 48px;
+    padding-bottom: 48px;
+    HorizontalLayout {
+        alignment: center;
+        Spinner { size: 26px; }
+    }
+}
+
+// A page or tab with nothing in it: what is missing, and what would fill it.
+export component Empty inherits VerticalLayout {
+    in property <image> icon: Icons.inbox;
+    in property <string> text;
+    in property <string> hint;
+    alignment: start;
+    padding: 48px;
+    padding-left: 24px;
+    padding-right: 24px;
+    spacing: 8px;
+    HorizontalLayout {
+        alignment: center;
+        Icon {
+            source: root.icon;
+            size: 28px;
+            tint: Theme.muted-foreground;
+        }
+    }
+    Muted {
+        text: root.text;
+        horizontal-alignment: center;
+        font-weight: 600;
+        color: Theme.foreground;
+    }
+    if root.hint != "": Muted {
+        text: root.hint;
+        horizontal-alignment: center;
+    }
+    @children
 }
 
 export component Heading inherits Text {
@@ -529,20 +603,12 @@ export component Select inherits Chip {
             drop-shadow-offset-y: 10px;
             drop-shadow-color: black.with-alpha(0.6);
             clip: true;
-            if !root.searchable: FocusScope {
-                init => { self.focus(); }
-                key-pressed(e) => {
-                    if (e.text == Key.Escape) { menu.close(); return accept; }
-                    if (e.text == Key.DownArrow || e.text == Key.UpArrow) {
-                        root.move-by(e.text == Key.DownArrow ? 1 : -1);
-                        return accept;
-                    }
-                    if (e.text == Key.Return && root.current >= 0 && root.current < root.results.length) {
-                        root.chosen(root.results[root.current].value);
-                        menu.close();
-                        return accept;
-                    }
-                    reject
+            if !root.searchable: MenuKeys {
+                count: root.results.length;
+                current <=> root.current;
+                picked(i) => {
+                    root.chosen(root.results[i].value);
+                    menu.close();
                 }
             }
             if root.searchable: Field {

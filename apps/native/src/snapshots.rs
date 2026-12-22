@@ -90,6 +90,105 @@ fn episode_context_menu() {
         .unwrap();
 }
 
+#[test]
+fn shortcuts_work_without_a_focused_control() {
+    std::thread::Builder::new()
+        .stack_size(32 * 1024 * 1024)
+        .spawn(|| {
+            use slint::platform::{Key, WindowEvent};
+            slint::platform::set_platform(Box::new(Preview)).unwrap();
+            let heard = Rc::new(std::cell::Cell::new(0));
+            let press = |w: &slint::Window, text: slint::SharedString| {
+                w.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+                w.dispatch_event(WindowEvent::KeyReleased { text });
+                slint::platform::update_timers_and_animations();
+                let _ = w.take_snapshot().unwrap();
+            };
+            let ui = AppWindow::new().unwrap();
+            let n = heard.clone();
+            ui.on_key(move |e| {
+                n.set(n.get() + i32::from(e.text == "/"));
+                false
+            });
+            ui.global::<Nav>().set_signed_in(true);
+            ui.global::<Nav>().set_page("item".into());
+            ui.global::<Item>().set_can_play(true);
+            ui.show().unwrap();
+            ui.window().set_size(slint::PhysicalSize::new(1440, 900));
+            ui.window().dispatch_event(WindowEvent::WindowActiveChanged(true));
+            let _ = ui.window().take_snapshot().unwrap();
+            press(ui.window(), "/".into());
+            assert_eq!(heard.get(), 1, "right after the start");
+            for _ in 0..25 {
+                press(ui.window(), Key::Tab.into());
+            }
+            ui.global::<Nav>().set_page("about".into());
+            slint::platform::update_timers_and_animations();
+            let _ = ui.window().take_snapshot().unwrap();
+            press(ui.window(), "/".into());
+            assert_eq!(heard.get(), 2, "after the focused control's page closed");
+            ui.hide().unwrap();
+
+            heard.set(0);
+            let video = PlayerWindow::new().unwrap();
+            let player = video.global::<Player>();
+            let n = heard.clone();
+            player.on_key(move |text, _, _| {
+                n.set(n.get() + i32::from(text == "m"));
+                false
+            });
+            video.show().unwrap();
+            video.window().set_size(slint::PhysicalSize::new(1440, 900));
+            video.window().dispatch_event(WindowEvent::WindowActiveChanged(true));
+            press(video.window(), "m".into());
+            assert_eq!(heard.get(), 1, "player: right after the start");
+            player.set_menu("speed".into());
+            let _ = video.window().take_snapshot().unwrap();
+            for _ in 0..25 {
+                press(video.window(), Key::Tab.into());
+            }
+            player.set_menu("".into());
+            player.set_bars(false);
+            slint::platform::update_timers_and_animations();
+            let _ = video.window().take_snapshot().unwrap();
+            press(video.window(), "m".into());
+            assert_eq!(heard.get(), 2, "player: after the focused menu closed");
+
+            // Down, down, up, Enter picks the menu's first line.
+            player.set_bars(true);
+            let steps = Rc::new(std::cell::RefCell::new(Vec::new()));
+            let s = steps.clone();
+            player.on_step_focus(move |forward| s.borrow_mut().push(forward));
+            let picked = Rc::new(std::cell::RefCell::new(Vec::new()));
+            let s = picked.clone();
+            player.on_set_prop(move |name, value| s.borrow_mut().push((name.to_string(), value.to_string())));
+            player.set_menu("speed".into());
+            slint::platform::update_timers_and_animations();
+            let _ = video.window().take_snapshot().unwrap();
+            for key in [Key::DownArrow, Key::DownArrow, Key::UpArrow] {
+                press(video.window(), key.into());
+                let forward = steps.borrow_mut().pop().unwrap();
+                crate::player::step_focus(&video, forward);
+                slint::platform::update_timers_and_animations();
+                let _ = video.window().take_snapshot().unwrap();
+            }
+            press(video.window(), Key::Return.into());
+            assert_eq!(*picked.borrow(), [("speed".to_owned(), "0.5".to_owned())]);
+
+            // The list of shortcuts keeps every key but the ones that close it.
+            player.set_menu("".into());
+            player.set_help_open(true);
+            slint::platform::update_timers_and_animations();
+            let _ = video.window().take_snapshot().unwrap();
+            press(video.window(), "m".into());
+            assert_eq!(heard.get(), 2, "player: behind the list of shortcuts");
+            video.hide().unwrap();
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
 fn render() {
     slint::platform::set_platform(Box::new(Preview)).unwrap();
     let ui = AppWindow::new().unwrap();
@@ -97,7 +196,6 @@ fn render() {
     let nav = ui.global::<Nav>();
     nav.set_signed_in(true);
     nav.set_profile_name("Alex".into());
-    nav.set_server_name("Silo".into());
     nav.set_can_back(true);
     let requested = Rc::new(std::cell::Cell::new(0));
     let observed = requested.clone();
@@ -516,7 +614,6 @@ fn render() {
     player.set_position(1665.);
     player.set_duration(7320.);
     player.set_position_text("27:45".into());
-    player.set_remaining_text("−1:34:15".into());
     player.set_volume(64.);
     player.set_title("A day in the mountains".into());
     player.set_chapter("The ascent".into());
@@ -923,7 +1020,6 @@ fn render_site() {
     p.set_position(2114.);
     p.set_position_text("35:14".into());
     p.set_duration(5880.);
-    p.set_remaining_text("−1:02:46".into());
     p.set_volume(72.);
     p.set_method("direct_play".into());
     p.set_method_summary("2160p · 24 Mbps".into());

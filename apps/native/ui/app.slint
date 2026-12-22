@@ -26,7 +26,6 @@ export { ChoiceSearch, Theme, WindowBounds, Errors, Card, Section, GridLine, Nav
 // The scroll position of the page on screen; the Rust side keeps one per history entry (Back returns to it).
 export global PageScroll {
     in-out property <length> y;
-    in property <length> content-max: 2400px;
 }
 
 export global Toast {
@@ -43,7 +42,7 @@ component Scroller inherits ScrollView {
     inner := VerticalLayout {
         alignment: start;
         x: (parent.visible-width - self.width) / 2;
-        width: min(!Nav.signed-in && (Nav.page == "settings" || Nav.page == "about") ? 808px : PageScroll.content-max, parent.visible-width);
+        width: min(!Nav.signed-in && (Nav.page == "settings" || Nav.page == "about") ? 808px : 2400px, parent.visible-width);
         padding-left: !Nav.signed-in ? 24px : parent.visible-width >= 1280px ? 48px : parent.visible-width >= 1024px ? 40px : 24px;
         padding-right: self.padding-left;
         padding-top: 20px;
@@ -79,6 +78,12 @@ export component AppWindow inherits Window {
     }
     changed width => { WindowBounds.width = self.width; }
     changed height => { WindowBounds.height = self.height; }
+
+    // Keys need a focused element, also at the start and after the focused one is gone.
+    forward-focus: fs;
+    public function focus-page() { fs.focus(); }
+    property <bool> card-menu: CardActions.menu-open;
+    changed card-menu => { if (!root.card-menu && !CardActions.keyboard) { fs.focus(); } }
 
     fs := FocusScope {
         key-pressed(e) => {

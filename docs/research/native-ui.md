@@ -3,7 +3,7 @@
 Question from the owner: would a rewrite of the interface without WebView2 make Granary start faster, use less memory
 and feel like a real app, and does Slint do this without too many workarounds?
 
-Method: two small test apps in [`spikes/native-ui/`](../../spikes/native-ui/), one in Slint 1.19.1 and one in egui
+Method: two small test apps in `spikes/native-ui/` (deleted since; in the Git history up to v2.4.0), one in Slint 1.19.1 and one in egui
 (eframe 0.38.0). Both show the same screen: a custom title bar with search, a sidebar, a hero banner and six rows of
 30 posters with a hover zoom. Both play the 4K HDR10 test film with Granary's real player code (`granary-player`,
 `options::layered`) and see-through player controls on top. They share the same Windows code (`common/`), so any

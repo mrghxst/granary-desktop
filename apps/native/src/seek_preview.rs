@@ -215,6 +215,19 @@ fn ordered_providers(player: &crate::settings::PlayerSettings) -> Vec<&'static s
         .collect()
 }
 
+/// Fill the bar with this computer's previews in the background, once playback has settled. Only where they come
+/// first: with another provider in front they are a fallback, not worth the extra traffic.
+pub fn warm() {
+    let mine = crate::player::generation();
+    crate::shim::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+        let store = ctx().state::<crate::settings::SettingsStore>();
+        if crate::player::generation() == mine && ordered_providers(&store.current().player).first() == Some(&"local") {
+            crate::playback::preview::player_preview_warm(ctx().app.clone(), ctx().state(), store).await;
+        }
+    });
+}
+
 /// Ambient letterbox (UI thread, on every player state): while `on`, the bands show the picture of the current
 /// spot, asked for every [`AMBIENT_STEP`] seconds of video.
 pub fn ambient(position: f64, on: bool) {

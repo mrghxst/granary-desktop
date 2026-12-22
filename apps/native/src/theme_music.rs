@@ -97,7 +97,7 @@ pub fn title(themes: Option<&granary_silo_api::catalog::ThemeSongSet>) {
     let server = ctx().server();
     crate::shim::async_runtime::spawn(async move {
         let bytes = match crate::catalog::theme_audio(ctx().state(), server, owner, theme).await {
-            Ok(r) => r.0,
+            Ok(bytes) => bytes,
             // Themes are optional: a refused grant never disturbs the page.
             Err(e) => {
                 tracing::debug!(error = %e.message, "theme music not available");

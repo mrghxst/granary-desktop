@@ -7,8 +7,8 @@ pin bump (ADR-0005) and every change of bundled components.
 
 ## libmpv (bundled as `libmpv-2.dll`)
 
-- Build: shinchiro/mpv-winbuild-cmake release `20261106`, asset `mpv-dev-x86_64-v3-20261106-git-9028187538.7z`,
-  SHA-256 `a778b3444b0b8b6d93cb00ca49f2acf62a02d0b61249229fc9944672f80683bb`
+- Build: shinchiro/mpv-winbuild-cmake release `20261106`, asset `mpv-dev-x86_64-20261106-git-9028187538.7z`,
+  SHA-256 `b5a3cc91b5dabf88ad5bb21d000834da4fd0bbda30f4584d39c082127bd62414`
   (https://github.com/shinchiro/mpv-winbuild-cmake/releases/tag/20261106). Built with `--enable-gpl --enable-version3`:
   the DLL as a whole is **GPL-3.0-or-later**, which combines with Granary's AGPL-3.0-or-later (GPLv3/AGPLv3 §13).
 - mpv `v0.42.0-3-g902818753` — source: https://github.com/mpv-player/mpv/commit/9028187538 (GPL-2.0-or-later /
@@ -43,8 +43,9 @@ pin bump (ADR-0005) and every change of bundled components.
 ## Application frameworks and libraries
 
 Rust crates (see `Cargo.lock` for exact versions; licences MIT and/or Apache-2.0 unless noted):
-Slint (GPL-3.0), Skia (BSD), `winit`, `image`, `roxmltree`, `windows`
-(Microsoft), `libmpv2-sys` (LGPL-2.1), `serde`, `serde_json`, `thiserror`, `tracing`, `tracing-subscriber`,
+Slint 1.19 (GPL-3.0-only, Copyright (c) SixtyFPS GmbH, https://github.com/slint-ui/slint), Skia (BSD-3-Clause, Copyright (c)
+2011 Google Inc., https://github.com/rust-skia/skia, through `skia-safe` and `skia-bindings`, MIT), `winit`, `image`,
+`roxmltree`, `raw-window-handle`, `sys-locale`, `minisign-verify`, `base64`, `semver`, `windows` (Microsoft), `libmpv2-sys` (LGPL-2.1), `serde`, `serde_json`, `thiserror`, `tracing`, `tracing-subscriber`,
 `tracing-appender`, `tokio`, `reqwest` (with `rustls`, `rustls-platform-verifier`, `aws-lc-rs`: Apache-2.0 / ISC / MIT;
 `aws-lc-sys` also OpenSSL-style licences), `keyring-core` and `windows-native-keyring-store`, `url`, `uuid`,
 `async-trait`, `bytes`, `futures-core`, `futures-util`, `hyper`, `hyper-util`, `http-body-util` (loopback media relay),
@@ -54,7 +55,14 @@ Slint (GPL-3.0), Skia (BSD), `winit`, `image`, `roxmltree`, `windows`
 the work of the Independent JPEG Group.
 Test-only (not shipped): `wiremock`, `rcgen`, `tokio-rustls`.
 
-The Windows PDF renderer is supplied by Windows. Tauri is used for packaging only.
+The Windows PDF renderer is supplied by Windows. Tauri is used for packaging only; the installer script
+`apps/native/windows/installer.nsi` is adapted from its NSIS template (MIT OR Apache-2.0, Copyright (c) 2019-2024 Tauri
+Programme within The Commons Conservancy, https://github.com/tauri-apps/tauri).
+
+`msvcp140.dll`, `vcruntime140.dll` and `vcruntime140_1.dll` are the unmodified Microsoft Visual C++ runtime, installed next
+to `granary.exe` under the Visual Studio redistribution terms
+(https://learn.microsoft.com/visualstudio/releases/2022/redistribution). They are a system library in the sense of the GPL
+and not part of Granary's source.
 
 Full licence texts: `THIRD_PARTY_LICENSES.txt`, installed next to `granary.exe`. It contains the GPL-3.0 text for
 libmpv/FFmpeg, the LGPL-2.1 text, and the published licence files of every Rust crate linked into the Windows binary
@@ -65,7 +73,7 @@ covered by the build's GPL-3.0 licence; their individual notices are in the corr
 
 ## Silo API contract excerpt (tests only, not shipped)
 
-`crates/silo-api/tests/fixtures/openapi-subset.json` is an excerpt (30 operations, 125 schemas) of
+`crates/silo-api/tests/fixtures/openapi-subset.json` is an excerpt (46 operations, 135 schemas) of
 `silo-server/contracts/api/v2/openapi.json` at commit 6791aac, Copyright (c) Silo contributors, AGPL-3.0-or-later,
 https://github.com/Silo-Server/silo-server. The `upstream_*.json` fixtures are copied verbatim from
 `silo-server/contracts/api/v2/fixtures/` at the same commit (same copyright and licence). The other fixtures next to it

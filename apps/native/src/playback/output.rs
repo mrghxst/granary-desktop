@@ -280,7 +280,14 @@ impl Output {
         }
         let active = inner.active.clone()?;
         let settings = (self.settings)();
-        let mut options = self.apply(&mut inner, &settings, active.content, Some(active.gdi));
+        // Passthrough is part of the content facts, and it is an audio setting.
+        let content = inner
+            .video
+            .as_ref()
+            .map_or(active.content, |v| content_of(v, &settings.audio));
+        // The name is empty right after waking up: ask for the monitor again.
+        let gdi = Some(active.gdi).filter(|g| !g.is_empty());
+        let mut options = self.apply(&mut inner, &settings, content, gdi);
         options.extend(self.rendering(&mut inner, &settings, false));
         Some(options)
     }
@@ -535,6 +542,20 @@ mod tests {
 
     fn get<'a>(o: &'a [(String, String)], k: &str) -> Option<&'a str> {
         o.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str())
+    }
+
+    #[test]
+    fn turning_passthrough_on_while_playing_changes_the_sync_mode() {
+        let (_m, out, _marker, settings) = rig_shared("live-spdif", true, Rational::new(60, 1), Settings::default());
+        let before = out.prepare(&source("hdr10", 23.976));
+        assert_ne!(get(&before, "video-sync"), Some("audio"));
+        {
+            let mut s = settings.lock().unwrap();
+            s.audio.passthrough = true;
+            s.audio.passthrough_codecs = vec!["eac3".into()];
+        }
+        let after = out.settings_changed().unwrap();
+        assert_eq!(get(&after, "video-sync"), Some("audio"));
     }
 
     #[test]

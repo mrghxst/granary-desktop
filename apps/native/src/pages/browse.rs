@@ -3,7 +3,7 @@
 use crate::app::{ctx, error_detail, spawn_page};
 use crate::catalog::{CatalogQueryArgs, FilterRule};
 use crate::nav::Route;
-use crate::{AppWindow, Browse, Choice, FilterControl, GridLine, Strings};
+use crate::{AppWindow, Browse, Card, Choice, FilterControl, GridLine, Strings};
 use granary_silo_api::catalog::{CatalogFilters, CatalogItem};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
@@ -155,6 +155,10 @@ struct Grid {
     items: Vec<CatalogItem>,
     columns: usize,
     lines: Option<Rc<VecModel<GridLine>>>,
+    /// Per line: its cards, and whether their artwork was asked for (`art`).
+    rows: Vec<(Rc<VecModel<Card>>, bool)>,
+    /// The first and last line on screen.
+    view: (usize, usize),
     /// Library grid only.
     library: Option<String>,
     sort: String,
@@ -308,18 +312,64 @@ fn show_controls(w: &AppWindow, g: &Grid) {
     b.set_active_filters(f.active() as i32);
 }
 
+/// Lines this close to the screen have their artwork loaded; lines further away than `ART_KEPT` give it back, so a
+/// long scroll through a large library does not keep every poster in memory.
+const ART_AHEAD: usize = 6;
+const ART_KEPT: usize = 16;
+
+fn near(view: (usize, usize), line: usize, margin: usize) -> bool {
+    line + margin >= view.0 && line <= view.1 + margin
+}
+
+/// Load the artwork of the lines near the screen, drop it from those far away (UI thread).
+fn art(g: &mut Grid) {
+    let Some(lines) = g.lines.clone() else { return };
+    let cols = g.columns.max(1);
+    for (i, (cards, asked)) in g.rows.iter_mut().enumerate() {
+        if *asked && !near(g.view, i, ART_KEPT) {
+            let bare = cards.iter().map(|c| Card {
+                image: slint::Image::default(),
+                has_image: false,
+                ..c
+            });
+            // A new model: pictures still on their way to the old one have nowhere to go.
+            *cards = Rc::new(VecModel::from_iter(bare));
+            crate::cards::register(cards);
+            lines.set_row_data(
+                i,
+                GridLine {
+                    cards: ModelRc::from(cards.clone()),
+                },
+            );
+            *asked = false;
+        } else if !*asked && near(g.view, i, ART_AHEAD) {
+            let refs = g.items[i * cols..].iter().zip(cards.iter());
+            let refs = refs.map(|(item, card)| {
+                if card.has_image {
+                    None
+                } else {
+                    crate::cards::card(item, false, "").1
+                }
+            });
+            crate::cards::fill(cards, refs.collect());
+            *asked = true;
+        }
+    }
+}
+
 /// Lay the loaded items out in lines of `columns` (UI thread).
 fn layout(w: &AppWindow, g: &mut Grid, from: usize, refresh_metadata: bool) {
     let cols = g.columns.max(1);
     let lines = g.lines.get_or_insert_with(|| Rc::new(VecModel::default())).clone();
     let first_line = from / cols;
     // A column change only re-groups existing cards. Keep their decoded GPU images.
-    let mut previous = lines
+    let previous: Vec<Card> = g
+        .rows
         .iter()
         .skip(first_line)
-        .flat_map(|line| line.cards.iter().collect::<Vec<_>>())
-        .collect::<Vec<_>>()
-        .into_iter();
+        .flat_map(|(cards, _)| cards.iter())
+        .collect();
+    let mut previous = previous.into_iter();
     // Replace a full reflow atomically instead of notifying the list on each removal.
     let lines = if first_line == 0 {
         let fresh = Rc::new(VecModel::default());
@@ -332,36 +382,34 @@ fn layout(w: &AppWindow, g: &mut Grid, from: usize, refresh_metadata: bool) {
     while lines.row_count() > first_line {
         lines.remove(lines.row_count() - 1);
     }
+    g.rows.truncate(first_line);
     for chunk in g.items[first_line * cols..].chunks(cols) {
-        let (cards, refs): (Vec<_>, Vec<_>) = chunk
-            .iter()
-            .map(|item| {
-                if let Some(card) = previous.next()
-                    && card.has_image
-                    && card.id.as_str() == item.content_id
-                {
-                    if !refresh_metadata {
-                        return (card, None);
-                    }
-                    let (mut updated, _) = crate::cards::card(item, false, "");
-                    updated.has_image = true;
-                    updated.image = card.image;
-                    return (updated, None);
-                }
-                crate::cards::card(item, false, "")
-            })
-            .unzip();
-        let m = Rc::new(VecModel::from(cards));
-        if refs.iter().any(Option::is_some) {
-            crate::cards::fill(&m, refs);
-        } else {
-            crate::cards::register(&m);
-        }
-        lines.push(GridLine {
-            cards: ModelRc::from(m),
+        let keep = near(g.view, g.rows.len(), ART_KEPT);
+        let cards = chunk.iter().map(|item| {
+            let old = previous.next().filter(|c| c.id.as_str() == item.content_id);
+            let (image, has_image) = match &old {
+                Some(c) if keep => (c.image.clone(), c.has_image),
+                _ => Default::default(),
+            };
+            let card = match old {
+                Some(c) if !refresh_metadata => c,
+                _ => crate::cards::card(item, false, "").0,
+            };
+            Card {
+                image,
+                has_image,
+                ..card
+            }
         });
+        let cards = Rc::new(VecModel::from_iter(cards));
+        crate::cards::register(&cards);
+        lines.push(GridLine {
+            cards: ModelRc::from(cards.clone()),
+        });
+        g.rows.push((cards, false));
     }
     w.global::<Browse>().set_lines(ModelRc::from(lines));
+    art(g);
 }
 
 /// Never page past the previously loaded range to find a moved or removed title.
@@ -479,6 +527,7 @@ pub fn refresh() {
     let server = ctx().server();
     query.cursor = None;
     query.limit = Some(PAGE);
+    let page_gen = ctx().page_gen();
     spawn_page(
         async move {
             let mut items = Vec::with_capacity(count);
@@ -487,7 +536,8 @@ pub fn refresh() {
                 let cursor = page.page.and_then(|p| p.next_cursor);
                 let end = page.items.is_empty() || cursor.is_none() || cursor == query.cursor;
                 items.extend(page.items);
-                if end || items.len() >= count {
+                // The page was left: its result is dropped, so ask the server for no more.
+                if end || items.len() >= count || ctx().page_gen() != page_gen {
                     return Ok::<_, crate::silo::CommandError>((items, cursor, end, page.total));
                 }
                 query.cursor = cursor;
@@ -547,6 +597,8 @@ fn restart(w: &AppWindow, query: CatalogQueryArgs) {
         g.anchor = None;
         g.items.clear();
         g.lines = None;
+        g.rows.clear();
+        g.view = (0, 0);
     });
     let b = w.global::<Browse>();
     b.set_restore_index(-1);
@@ -897,6 +949,8 @@ fn whole(w: &AppWindow) {
         g.anchor = None;
         g.items.clear();
         g.lines = None;
+        g.rows.clear();
+        g.view = (0, 0);
         g.cursor = None;
         g.done = true;
         g.busy = false;
@@ -1013,6 +1067,16 @@ pub fn wire(w: &AppWindow) {
             }
         });
     });
+    b.on_visible(|first, last| {
+        GRID.with(|g| {
+            let mut g = g.borrow_mut();
+            let view = (first.max(0) as usize, last.max(first).max(0) as usize);
+            if g.view != view {
+                g.view = view;
+                art(&mut g);
+            }
+        });
+    });
     let weak = w.as_weak();
     b.on_more(move || {
         if let Some(w) = weak.upgrade() {
@@ -1097,8 +1161,40 @@ pub fn wire(w: &AppWindow) {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)] // test code
 mod tests {
     use super::*;
+
+    #[test]
+    fn artwork_far_off_screen_is_given_back() {
+        let picture = Card {
+            id: "1".into(),
+            has_image: true,
+            ..Card::default()
+        };
+        let row = || Rc::new(VecModel::from(vec![picture.clone()]));
+        let mut g = Grid {
+            rows: (0..100).map(|_| (row(), true)).collect(),
+            view: (40, 44),
+            columns: 1,
+            ..Grid::default()
+        };
+        g.lines = Some(Rc::new(VecModel::from_iter(g.rows.iter().map(|(c, _)| GridLine {
+            cards: ModelRc::from(c.clone()),
+        }))));
+        art(&mut g);
+        let lines = g.lines.unwrap();
+        let shown: Vec<usize> = (0..100)
+            .filter(|i| lines.row_data(*i).unwrap().cards.row_data(0).unwrap().has_image)
+            .collect();
+        assert_eq!(shown, (40 - ART_KEPT..=44 + ART_KEPT).collect::<Vec<_>>());
+        assert!(
+            g.rows
+                .iter()
+                .enumerate()
+                .all(|(i, (_, asked))| *asked == shown.contains(&i))
+        );
+    }
 
     #[test]
     fn initials_take_two_words() {

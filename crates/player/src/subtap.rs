@@ -432,10 +432,28 @@ fn clamp(n: u64, len: usize) -> usize {
     usize::try_from(n).map_or(len, |n| n.min(len))
 }
 
-/// Whether `b` starts with a cluster whose first child is its timestamp; `None` = not enough bytes to tell.
+/// Whether `b` starts with a cluster whose first child is its timestamp, after an optional checksum, padding or
+/// position; `None` = not enough bytes to tell.
 fn cluster_at(b: &[u8]) -> Option<bool> {
     let h = header(b)?;
-    Some(h.id == CLUSTER && *b.get(h.len)? == 0xE7)
+    if h.id != CLUSTER {
+        return Some(false);
+    }
+    let mut at = h.len;
+    loop {
+        match *b.get(at)? {
+            0xE7 => return Some(true),
+            // CRC-32, Void, Position, PrevSize. A larger one is no cluster start worth waiting for.
+            0xBF | 0xEC | 0xA7 | 0xAB => {
+                let child = header(&b[at..])?;
+                match child.size.filter(|&s| s <= 64) {
+                    Some(size) => at += child.len + size as usize,
+                    None => return Some(false),
+                }
+            }
+            _ => return Some(false),
+        }
+    }
 }
 
 impl TapReader {
@@ -713,6 +731,21 @@ mod tests {
     use super::*;
     use crate::mkv::{element, uint_element};
     use std::io::Write;
+
+    #[test]
+    fn a_cluster_may_start_with_a_checksum() {
+        let time = uint_element(CLUSTER_TIMESTAMP, 5);
+        let with = |first: &[u8]| cluster_at(&element(CLUSTER, &[first, &time[..]].concat()));
+        assert_eq!(with(&[]), Some(true));
+        assert_eq!(with(&[0xBF, 0x84, 1, 2, 3, 4]), Some(true), "CRC-32");
+        assert_eq!(with(&[0xEC, 0x82, 0, 0, 0xA7, 0x81, 9]), Some(true), "Void, Position");
+        assert_eq!(with(&[0xA3, 0x81, 0]), Some(false), "a block first");
+        assert_eq!(
+            cluster_at(&[0x1F, 0x43, 0xB6, 0x75, 0x90, 0xBF]),
+            None,
+            "more bytes needed"
+        );
+    }
 
     fn zlib(b: &[u8]) -> Vec<u8> {
         let mut e = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());

@@ -5,6 +5,38 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.2.0-beta.1] - 2026-12-22
+
+### Added
+
+- Menus, tabs and lists work fully from the keyboard. In the reader, Left and Right change the chapter of an EPUB, and Home and End go to the first and last page of PDFs and comics.
+- Empty pages say what is missing and what would fill them, the same way everywhere.
+
+### Changed
+
+- Granary runs on every 64-bit Windows 11 PC: the player no longer needs a processor with AVX2, and the Visual C++ runtime comes with the app.
+- If the graphics driver cannot draw the window, Granary starts again with software drawing. If it still cannot start, it says why.
+- Updates are accepted only from GitHub, and a slow connection no longer cuts a download off.
+- Better contrast in several themes, and corrected German texts.
+
+### Fixed
+
+- Playback: a server that stops converting early no longer counts as the end of the film. Signing out elsewhere stops playback and says why. Subtitles that arrive late no longer land in the next title.
+- Turning audio passthrough on or off takes effect during playback.
+- Switching the server or profile while a page loads no longer shows the previous account's content.
+- The window opens on a visible screen after a monitor is removed, and settings survive a file that another program holds for a moment.
+- Signing out no longer waits for the server.
+- Scrolling through a very large library no longer keeps every poster in memory.
+- Links and footnotes in EPUB books work when file names contain spaces, and a badly built book can no longer crash the app.
+- Dates in notifications, requests and settings follow your time zone.
+- Book pages name the author under the title, and the reader shows one Back button.
+- The player's menus work with the arrow keys, and the shortcut list no longer lets keys through to the film.
+
+### Security
+
+- Logs hide secrets that are written in percent-encoded form. Server answers have a size limit.
+- Updated libraries with known weaknesses (RUSTSEC-2026-0649, -0650, -0659).
+
 ## [3.1.1] - 2026-12-22
 
 ### Fixed

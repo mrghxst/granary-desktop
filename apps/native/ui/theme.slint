@@ -35,6 +35,7 @@ export global Theme {
     in-out property <color> base-border-strong: #5b5b68;
     in-out property <color> base-ring: #ededf0;
     in-out property <color> base-destructive: #cd323a;
+    in-out property <color> base-destructive-foreground: white;
     in-out property <color> base-sidebar: #0f0f12;
     in-out property <color> base-surface: #1c1c20;
     in-out property <color> base-surface-hover: #26262d;
@@ -55,8 +56,9 @@ export global Theme {
     out property <color> foreground: base-foreground;
     out property <color> card: base-card;
     out property <color> popover: base-popover;
-    out property <color> player-panel: popover.with-alpha(0.99);
-    out property <color> player-caption: high-contrast ? hc-text : base-player-caption;
+    // The player is dark in every theme.
+    out property <color> player-panel: light ? #1a1a1ffc : popover.with-alpha(0.99);
+    out property <color> player-caption: high-contrast ? #dedee6 : base-player-caption;
     out property <color> player-track: base-player-track;
     out property <color> primary: base-primary;
     out property <color> primary-foreground: base-primary-foreground;
@@ -69,6 +71,7 @@ export global Theme {
     out property <color> border-strong: high-contrast ? hc-border : base-border-strong;
     out property <color> ring: high-contrast ? hc-ring : base-ring;
     out property <color> destructive: base-destructive;
+    out property <color> destructive-foreground: base-destructive-foreground;
     out property <color> sidebar: base-sidebar;
     out property <color> surface: base-surface;
     out property <color> surface-hover: base-surface-hover;
@@ -100,7 +103,7 @@ export global Theme {
     out property <length> text-base: 14.5px * text-scale;
     out property <length> text-lg: 18px * text-scale;
     out property <length> text-xl: 20px * text-scale;
-    out property <length> text-2xl: 24px;
-    out property <length> text-3xl: 30px;
-    out property <length> text-5xl: 44px;
+    out property <length> text-2xl: 24px * text-scale;
+    out property <length> text-3xl: 30px * text-scale;
+    out property <length> text-5xl: 44px * text-scale;
 }

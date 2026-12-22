@@ -41,7 +41,10 @@ pub fn load(w: &AppWindow, route: &Route) {
             shell::leave();
             connect::load_login(w, server, *revoked);
         }
-        Route::Profiles { server, auto } => connect::load_profiles(w, server, *auto),
+        Route::Profiles { server, auto } => {
+            crate::party::leave_active();
+            connect::load_profiles(w, server, *auto);
+        }
         Route::Home => home::load(w),
         Route::Item { id } => item::load(w, id),
         Route::Library { id, tab } if tab == "recommended" || tab == "collections" => rows::load_library(w, id, tab),
@@ -91,6 +94,11 @@ pub fn start(w: &AppWindow) {
 
 thread_local! {
     static SEARCH: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Another page was opened: a search still waiting for typing to pause must not pull the user back.
+pub fn cancel_search() {
+    SEARCH.with(|c| c.set(c.get() + 1));
 }
 
 fn search(q: String) {

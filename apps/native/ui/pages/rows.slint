@@ -3,7 +3,7 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Section, Choice } from "../data.slint";
-import { Alert, Muted, Spinner, Icon, Overline } from "../widgets.slint";
+import { Alert, Muted, Loading, Empty, Icon, Overline } from "../widgets.slint";
 import { MediaRow } from "../cards.slint";
 import { Nav } from "../shell.slint";
 import { Pressable, FocusRing } from "../widgets.slint";
@@ -147,41 +147,11 @@ export component RowsPage inherits VerticalLayout {
         text: Rows.error;
         retried => { Rows.retry(); }
     }
-    if Rows.loading && Rows.sections.length == 0: HorizontalLayout {
-        alignment: start;
-        spacing: 10px;
-        Spinner { }
-        Muted {
-            text: @tr("Loading…");
-        }
-    }
-    if !Rows.loading && Rows.error == "" && Rows.sections.length == 0: VerticalLayout {
-        alignment: center;
-        padding-top: 48px;
-        padding-bottom: 48px;
-        padding-left: 24px;
-        padding-right: 24px;
-        spacing: 8px;
-        HorizontalLayout {
-            alignment: center;
-            Icon {
-                source: root.collections ? Icons.folder : Icons.sparkles;
-                size: 28px;
-                tint: Theme.muted-foreground;
-            }
-        }
-        Text {
-            text: root.collections ? @tr("No collections yet.") : @tr("No recommendations yet");
-            horizontal-alignment: center;
-            font-size: Theme.text-sm;
-            font-weight: 600;
-            color: Theme.foreground;
-        }
-        if !root.collections: Muted {
-            text: @tr("They appear once the server has titles and has worked out what to suggest.");
-            horizontal-alignment: center;
-            wrap: word-wrap;
-        }
+    if Rows.loading && Rows.sections.length == 0: Loading { }
+    if !Rows.loading && Rows.error == "" && Rows.sections.length == 0: Empty {
+        icon: root.collections ? Icons.folder : Icons.sparkles;
+        text: root.collections ? @tr("No collections yet.") : @tr("No recommendations yet");
+        hint: root.collections ? "" : @tr("They appear once the server has titles and has worked out what to suggest.");
     }
     for s in Rows.sections: MediaRow {
         section: s;

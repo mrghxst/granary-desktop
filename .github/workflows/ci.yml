@@ -14,13 +14,10 @@ concurrency:
 
 jobs:
   libmpv:
-    # Small job whose only work is fetching the pinned libmpv: `contents: write` lets GITHUB_TOKEN list the
-    # draft-release mirror (ADR-0005), so CI never depends on shinchiro still hosting the pin. No third-party code
-    # (pnpm/cargo deps) runs with this token. The verified archive is handed over through the actions cache.
+    # Fetches the pinned libmpv from this repository's public mirror (ADR-0005) and hands the verified files over
+    # through the actions cache.
     runs-on: windows-latest
     timeout-minutes: 15
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,8 +31,6 @@ jobs:
       - name: Fetch libmpv (mirror first, SHA-256 verified)
         if: steps.cache.outputs.cache-hit != 'true'
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: ./scripts/fetch-libmpv.ps1
 
   verify:

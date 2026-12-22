@@ -242,7 +242,6 @@ pub fn wire(w: &AppWindow) {
             title: s.title.to_string(),
         });
     });
-    p.on_near_end(|_| {});
     p.on_edit_rows(super::home_rows::open);
 }
 
