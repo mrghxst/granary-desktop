@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run Granary's full local check suite (cargo fmt --check, clippy -D warnings, cargo test, release tag tests, licenses, secret scan). Use once before pushing a finished batch of changes, not after each small fix, and to reproduce CI locally.
+description: Run Granary's full local check suite (cargo fmt --check, clippy -D warnings, cargo test, release tag tests, licenses, secret scan). Use to reproduce a CI failure locally or when the owner asks; CI runs it after every push, so don't run it after each fix.
 ---
 
 # verify

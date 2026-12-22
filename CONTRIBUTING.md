@@ -61,8 +61,8 @@ Logs are in `%LOCALAPPDATA%\Granary\logs`. Raise the log detail with `$env:GRANA
 
 ## Checks
 
-`./scripts/verify.ps1` must be green before you push a finished piece of work. It runs these steps, which are
-the same as CI:
+CI runs `./scripts/verify.ps1` after every push and must be green before a merge or a release. You can run the same
+steps locally:
 
 - libmpv pin;
 - license check and release tag tests

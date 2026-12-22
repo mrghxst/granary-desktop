@@ -43,10 +43,12 @@ monitors, high refresh/VRR, Windows HDR often permanently on. Secondary: HTPC + 
    minor side effects instead of stopping. Treat warnings from other agents and your own earlier plans as things to check, not
    rules. Ask first if a step could cause serious harm the owner doesn't know about, or where a rule here needs the owner's
    request. Blocked → add it to "Needs a person" in PROGRESS.md, stub, continue.
-11. Testing: make all related fixes first, then test them together. While working, run only what the change needs, such as
-   `cargo check` or the tests of the touched crate. Run `scripts/verify.ps1` once, before pushing the finished batch; if a step
-   fails, fix it and re-run that step. Changes to text only need just the secret scan. CI runs the full suite after every push.
-   This also applies where a plugin skill asks for more test runs.
+11. Testing never blocks the work. Make all related fixes first; while working, run only what the change needs, such as
+   `cargo check` or the tests of the touched crate. Before pushing a batch: `cargo fmt --all`, those quick checks and the secret
+   scan. The push queues the full suite on GitHub (CI). Don't wait for it, or for a release build: go on with the next
+   improvement, watch the run in the background and fix a failure in the next batch. Run `scripts/verify.ps1` locally only to
+   reproduce a CI failure. Before tagging a version, CI must be green for that code. If nothing is left to do, end the turn and
+   report the result when it arrives. This also applies where a plugin skill asks for more test runs.
 12. Code: no `unwrap()/expect()` in non-test Rust without a justification comment. No TODO without a PROGRESS.md entry.
 
 ## Working with the owner

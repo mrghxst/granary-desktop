@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Full local check suite (the quality bar before pushing a finished batch of changes): cargo fmt --check, clippy -D warnings, cargo test,
+  Full local check suite (CI runs it after every push; run it locally to reproduce a failure): cargo fmt --check, clippy -D warnings, cargo test,
   release tag tests, license verification and secret scan.
   Prints every command with its exit code and exits non-zero if any step failed. Idempotent; runs on Windows
   PowerShell 5.1 and PowerShell 7. CI runs the same script.
