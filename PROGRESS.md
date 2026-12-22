@@ -4,7 +4,7 @@ Granary 3 is the stable Windows client. Run `cargo run --locked -p granary-nativ
 
 ## Current work
 
-Granary 3 is the stable client: 3.1.1 is the latest release. The work towards 3.2 (2026-12-22) is a full audit-and-fix cycle before the app is advertised to new users: it has to start on every Windows 11 PC, survive sign-outs and bad networks, and read well with keyboard, Narrator and in German. See [the changelog](CHANGELOG.md) for releases and [the architecture guide](docs/ARCHITECTURE.md) for the code map.
+Granary 3 is the stable client: 3.2.0 is the latest release. It closes a full audit-and-fix cycle (2026-12-22) before the app is advertised to new users: it has to start on every Windows 11 PC, survive sign-outs and bad networks, and read well with keyboard, Narrator and in German. See [the changelog](CHANGELOG.md) for releases and [the architecture guide](docs/ARCHITECTURE.md) for the code map.
 
 Needs a person: Narrator speech, HDR and refresh-rate changes on external displays, an AV receiver, long UHD HDR playback on a live server, and a clean PC without developer tools. The list is in [MANUAL_TEST_CHECKLIST.md](MANUAL_TEST_CHECKLIST.md).
 

@@ -5,6 +5,11 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-22
+
+The stable release of 3.2.0-beta.1 and 3.2.0-beta.2, with no further changes. The two sections below list everything
+that is new since 3.1.1.
+
 ## [3.2.0-beta.2] - 2026-12-22
 
 ### Changed
