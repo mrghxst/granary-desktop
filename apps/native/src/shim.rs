@@ -4,14 +4,7 @@
 use serde::Serialize;
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
-use std::marker::PhantomData;
 use std::sync::{Arc, OnceLock, RwLock};
-
-/// Marker kept so `fn f<R: Runtime>(app: &AppHandle<R>)` signatures still compile.
-pub trait Runtime: Send + Sync + 'static {}
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Wry;
-impl Runtime for Wry {}
 
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
@@ -26,13 +19,8 @@ struct Inner {
 }
 
 /// Handle to the app's shared state. Cheap to clone; every clone sees the same state.
-pub struct AppHandle<R: Runtime = Wry>(Arc<Inner>, PhantomData<R>);
-
-impl<R: Runtime> Clone for AppHandle<R> {
-    fn clone(&self) -> Self {
-        Self(self.0.clone(), PhantomData)
-    }
-}
+#[derive(Clone)]
+pub struct AppHandle(Arc<Inner>);
 
 impl AppHandle {
     /// `tauri::App::handle`: the setup code took the app and asked it for its handle.
@@ -41,14 +29,11 @@ impl AppHandle {
     }
 
     pub fn new(version: String) -> Self {
-        Self(
-            Arc::new(Inner {
-                states: RwLock::new(HashMap::new()),
-                listener: OnceLock::new(),
-                version,
-            }),
-            PhantomData,
-        )
+        Self(Arc::new(Inner {
+            states: RwLock::new(HashMap::new()),
+            listener: OnceLock::new(),
+            version,
+        }))
     }
 
     /// Where host events go (the UI dispatcher); set once at startup.
@@ -84,8 +69,8 @@ impl<T> Clone for State<'_, T> {
 }
 impl<T> Copy for State<'_, T> {}
 
-pub trait Manager<R: Runtime> {
-    fn handle_ref(&self) -> &AppHandle<R>;
+pub trait Manager {
+    fn handle_ref(&self) -> &AppHandle;
 
     /// Managed state lives for the whole process (leaked once at startup, as Tauri keeps it until exit).
     fn manage<T: Send + Sync + 'static>(&self, value: T) -> bool {
@@ -113,7 +98,7 @@ pub trait Manager<R: Runtime> {
         }
     }
 
-    fn app_handle(&self) -> &AppHandle<R> {
+    fn app_handle(&self) -> &AppHandle {
         self.handle_ref()
     }
 
@@ -122,8 +107,8 @@ pub trait Manager<R: Runtime> {
     }
 }
 
-impl<R: Runtime> Manager<R> for AppHandle<R> {
-    fn handle_ref(&self) -> &AppHandle<R> {
+impl Manager for AppHandle {
+    fn handle_ref(&self) -> &AppHandle {
         self
     }
 }
@@ -132,7 +117,7 @@ pub trait Emitter {
     fn emit<S: Serialize + Clone>(&self, event: &str, payload: S) -> Result<(), Error>;
 }
 
-impl<R: Runtime> Emitter for AppHandle<R> {
+impl Emitter for AppHandle {
     fn emit<S: Serialize + Clone>(&self, event: &str, payload: S) -> Result<(), Error> {
         let value = serde_json::to_value(payload).map_err(|e| Error(e.to_string()))?;
         if let Some(f) = self.0.listener.get() {
@@ -142,7 +127,7 @@ impl<R: Runtime> Emitter for AppHandle<R> {
     }
 }
 
-impl<R: Runtime> AppHandle<R> {
+impl AppHandle {
     /// Run on the UI (Slint event loop) thread.
     pub fn run_on_main_thread(&self, f: impl FnOnce() + Send + 'static) -> Result<(), Error> {
         slint::invoke_from_event_loop(f).map_err(|e| Error(e.to_string()))

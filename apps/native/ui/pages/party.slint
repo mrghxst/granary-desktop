@@ -123,8 +123,7 @@ export component PartyPage inherits VerticalLayout {
             font-size: Theme.text-sm;
             color: Theme.foreground;
         }
-        if Party.members.length > 0: HorizontalLayout {
-            alignment: start;
+        if Party.members.length > 0: FlexboxLayout {
             spacing: 8px;
             for m in Party.members: MemberPill {
                 member: m;

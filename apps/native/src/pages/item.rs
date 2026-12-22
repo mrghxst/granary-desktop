@@ -119,6 +119,8 @@ fn clear(w: &AppWindow) {
     p.set_backdrop(slint::Image::default());
     p.set_seasons(ModelRc::default());
     p.set_episodes(ModelRc::default());
+    p.set_chapters(ModelRc::default());
+    p.set_markers_open(false);
     p.set_cast(ModelRc::default());
     p.set_has_box_set(false);
     p.set_has_similar(false);

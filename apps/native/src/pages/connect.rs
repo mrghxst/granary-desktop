@@ -102,6 +102,7 @@ pub fn load_add(w: &AppWindow) {
 pub fn load_login(w: &AppWindow, server: &str, revoked: bool) {
     let c = w.global::<Connect>();
     c.set_login_revoked(revoked);
+    c.set_username("".into());
     c.set_login_busy(false);
     c.set_password_change(false);
     c.set_login_server("".into());
@@ -285,11 +286,11 @@ pub fn wire(w: &AppWindow) {
         });
         spawn_page(silo::servers_probe(ctx().state(), url.to_string()), move |w, r| {
             let c = w.global::<Connect>();
-            c.set_probing(false);
-            // Edited while it was checked: the answer belongs to another address.
+            // Edited while it was checked: the answer belongs to another address, which may have its own check running.
             if c.get_url() != url {
                 return;
             }
+            c.set_probing(false);
             match r {
                 Ok(p) => {
                     c.set_probed(true);

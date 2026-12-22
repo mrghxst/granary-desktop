@@ -757,8 +757,8 @@ pub fn chapter_content(xhtml: &str, path: &str) -> Option<Chapter> {
     })
 }
 
-/// A chapter as text blocks and images, in reading order; `None` when it is not XHTML this reader can read.
-pub fn chapter_blocks(xhtml: &str, path: &str) -> Option<Vec<Block>> {
+#[cfg(test)]
+fn chapter_blocks(xhtml: &str, path: &str) -> Option<Vec<Block>> {
     chapter_content(xhtml, path).map(|c| c.blocks.into_iter().map(|b| b.block).collect())
 }
 

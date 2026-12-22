@@ -64,84 +64,83 @@ function DownloadLink() {
 
 export default function Home() {
   return (
-    <div className="landing">
-      <div className="hero" id="top">
-        <header className="wrap">
-          <a className="brand" href="#top">
-            <img src={asset("/icon.svg")} width={38} height={38} alt="" />
-            Granary
+    <div className="landing" id="top">
+      <header className="wrap">
+        <a className="brand" href="#top">
+          <img src={asset("/icon.svg")} width={38} height={38} alt="" />
+          Granary
+        </a>
+        <nav aria-label="Main">
+          <a href="#tour">Tour</a>
+          <a href="#features">Features</a>
+          <Link href="/docs">Docs</Link>
+          <a href={repo} aria-label="Granary on GitHub">
+            <GithubIcon className="size-5" />
           </a>
-          <nav aria-label="Main">
-            <a href="#tour">Tour</a>
-            <a href="#features">Features</a>
-            <Link href="/docs">Docs</Link>
-            <a href={repo} aria-label="Granary on GitHub">
-              <GithubIcon className="size-5" />
-            </a>
-          </nav>
-        </header>
-        <div className="wrap intro">
-          <h1>Granary</h1>
-          <p>
-            A native Windows player for your Silo library.
-            <br />
-            Watch films in 4K HDR, listen to audiobooks and pick up where you
-            left off.
-          </p>
-          <div className="actions">
-            <DownloadLink />
-            <Link href="/docs/installation">
-              Setup guide <ArrowRight size={17} />
-            </Link>
-          </div>
-          <small>Windows 11 x64 · Open source · Requires a Silo server</small>
-        </div>
-        <Scene />
-      </div>
+        </nav>
+      </header>
       <main>
-      <Tour />
-      <section className="wrap capabilities" id="features">
-        <h2>Inside Granary 3</h2>
-        <p>
-          Granary connects to your own{" "}
-          <a href="https://github.com/Silo-Server/silo-server">Silo server</a>.
-          Rust and Slint power the desktop interface. Video plays through libmpv
-          with Direct3D 11 hardware decoding on supported systems.
-        </p>
-        <div className="guides">
-          {guides.map(([label, copy, path]) => (
-            <Link key={path} href={"/docs/" + path}>
-              <h3>
-                {label}
-                <ArrowUpRight size={20} />
-              </h3>
-              <p>{copy}</p>
-            </Link>
-          ))}
-        </div>
-      </section>
-      <section className="wrap start" id="download">
-        <h2>Get started</h2>
-        <div>
-          <p>
-            Use Windows 11 x64 with a GPU that supports Direct3D 11 video
-            decoding. Download the setup EXE and compare its
-            SHA-256 with the release checksum. The Windows installer is
-            unsigned.
-          </p>
-          <p>
-            Enter your server address, sign in and choose a profile. Granary
-            stores your session in Windows Credential Manager. Switch between
-            Stable and Beta updates in Settings.
-          </p>
-          <div className="actions">
-            <DownloadLink />
-            <Link href="/docs/connecting">
-              Connect to Silo <ArrowRight size={17} />
-            </Link>
+        <div className="hero">
+          <div className="wrap intro">
+            <h1>Granary</h1>
+            <p>
+              A native Windows player for your Silo library.
+              <br />
+              Watch films in 4K HDR, listen to audiobooks and pick up where you
+              left off.
+            </p>
+            <div className="actions">
+              <DownloadLink />
+              <Link href="/docs/installation">
+                Setup guide <ArrowRight size={17} />
+              </Link>
+            </div>
+            <small>Windows 11 x64 · Open source · Requires a Silo server</small>
           </div>
+          <Scene />
         </div>
-      </section>
+        <Tour />
+        <section className="wrap capabilities" id="features">
+          <h2>Inside Granary 3</h2>
+          <p>
+            Granary connects to your own{" "}
+            <a href="https://github.com/Silo-Server/silo-server">Silo server</a>
+            . Rust and Slint power the desktop interface. Video plays through
+            libmpv with Direct3D 11 hardware decoding on supported systems.
+          </p>
+          <div className="guides">
+            {guides.map(([label, copy, path]) => (
+              <Link key={path} href={"/docs/" + path}>
+                <h3>
+                  {label}
+                  <ArrowUpRight size={20} />
+                </h3>
+                <p>{copy}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
+        <section className="wrap start" id="download">
+          <h2>Get started</h2>
+          <div>
+            <p>
+              Use Windows 11 x64 with a GPU that supports Direct3D 11 video
+              decoding. Download the setup EXE and compare its SHA-256 with the
+              release checksum. The Windows installer is unsigned.
+            </p>
+            <p>
+              Enter your server address, sign in and choose a profile. Granary
+              stores your session in Windows Credential Manager. Switch between
+              Stable and Beta updates in Settings.
+            </p>
+            <div className="actions">
+              <DownloadLink />
+              <Link href="/docs/connecting">
+                Connect to Silo <ArrowRight size={17} />
+              </Link>
+            </div>
+          </div>
+        </section>
       </main>
       <footer className="wrap">
         <div>

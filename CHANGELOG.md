@@ -22,6 +22,16 @@ follow [Semantic Versioning](https://semver.org/).
 - A damaged page or chapter no longer closes the whole book: the reader says so and the other pages stay reachable.
 - German dates are written as "21. Dezember 2026".
 - A laptop screen without a name of its own is called "Display 1" in the settings instead of a long device path.
+- Signing in works on a PC whose name has letters such as "ü" or Japanese characters.
+- The place in an audiobook with several files is no longer overwritten with the place in the current file.
+- After a long pause, a sleeping PC or a server restart, playback goes on at the same place instead of stopping with an error.
+- Pausing while the quality changes shows as paused, and a trailer starts with the right volume and normal speed.
+- The mini player can be made small again, and the window's smallest size fits small screens.
+- A server whose certificate is refused is never contacted over plain http instead.
+- Signing out no longer waits for a server that is away.
+- Long lists of seasons, genres, tags and facts wrap onto a new line instead of being cut off, and the sleep timer menu marks the running timer.
+- Searching for an audio or subtitle language says when nothing matches.
+- The audiobook screen no longer shows the video controls behind it, and Back works while a title is loading.
 
 ## [3.2.0-beta.1] - 2026-12-22
 

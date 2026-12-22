@@ -83,6 +83,57 @@ fn episode_context_menu() {
                 assert_eq!(card.can_unwatched, played);
                 menu.set_menu_open(false);
             }
+
+            // Long rows wrap onto the next line and push what follows down.
+            let strings = |n: usize| {
+                slint::ModelRc::new(slint::VecModel::from_iter(
+                    (1..=n).map(|i| slint::SharedString::from(format!("Science fiction {i}"))),
+                ))
+            };
+            item.set_seasons(slint::ModelRc::new(slint::VecModel::from_iter((1..=18).map(|i| {
+                Choice {
+                    label: format!("Season {i}").into(),
+                    selected: i == 2,
+                    ..Default::default()
+                }
+            }))));
+            ui.global::<Rows>()
+                .set_tags(slint::ModelRc::new(slint::VecModel::from(vec![TagLine {
+                    label: "Genres".into(),
+                    values: strings(14),
+                }])));
+            ui.global::<Rows>().set_kind("recommendations".into());
+            let party = ui.global::<Party>();
+            party.set_in_room(true);
+            party.set_members(slint::ModelRc::new(slint::VecModel::from_iter((1..=12).map(|i| {
+                PartyMember {
+                    name: format!("Member {i}").into(),
+                    host: i == 1,
+                    connected: true,
+                }
+            }))));
+            let grid = ui.global::<Browse>();
+            grid.set_title("A collection".into());
+            grid.set_facts(strings(12));
+            grid.set_has_hero(true);
+            ui.window().set_size(slint::PhysicalSize::new(960, 1000));
+            for page in ["item", "recommendations", "watch-party", "library-grid"] {
+                ui.global::<Nav>().set_page(page.into());
+                slint::platform::update_timers_and_animations();
+                let _ = ui.window().take_snapshot().unwrap();
+                let pixels = ui.window().take_snapshot().unwrap();
+                let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../target/screens")
+                    .join(format!("wrap-{page}.png"));
+                image::save_buffer(
+                    path,
+                    pixels.as_bytes(),
+                    pixels.width(),
+                    pixels.height(),
+                    image::ColorType::Rgba8,
+                )
+                .unwrap();
+            }
             ui.hide().unwrap();
         })
         .unwrap()

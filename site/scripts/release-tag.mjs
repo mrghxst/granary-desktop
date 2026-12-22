@@ -4,7 +4,7 @@
 /** Parsed tag, or undefined when it is not a release tag. */
 export function parseTag(tag) {
   const m = /^v(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(tag);
-  if (!m || /(^|\.)dev(\.|$)/.test(m[4] ?? "")) return undefined;
+  if (!m || /(^|[.-])dev([.-]|$)/.test(m[4] ?? "")) return undefined;
   return { core: m.slice(1, 4).map(Number), pre: m[4]?.split(".") ?? [] };
 }
 

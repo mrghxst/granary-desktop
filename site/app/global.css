@@ -61,6 +61,7 @@ button[data-toc-popover-trigger]:focus-visible {
   }
 }
 .landing {
+  position: relative;
   color-scheme: dark;
   --canvas: #0d0d10;
   --ink: #fff;
@@ -109,6 +110,9 @@ button[data-toc-popover-trigger]:focus-visible {
   justify-content: space-between;
 }
 .landing header {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
   height: 94px;
 }
 .landing .brand {
@@ -137,6 +141,7 @@ button[data-toc-popover-trigger]:focus-visible {
 .landing .hero {
   position: relative;
   isolation: isolate;
+  padding-top: 94px;
   background: #160f10;
 }
 .artwork,
@@ -480,6 +485,9 @@ body:has(.landing dialog[open]) {
 @media (max-width: 760px) {
   .landing header {
     height: 74px;
+  }
+  .landing .hero {
+    padding-top: 74px;
   }
   .landing nav {
     gap: 6px;

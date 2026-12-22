@@ -131,6 +131,17 @@ fn failed(w: &AppWindow, e: &crate::silo::CommandError) {
     }
 }
 
+/// Another profile: what the last one searched and asked for is not theirs.
+pub fn forget(w: &AppWindow) {
+    let r = w.global::<Requests>();
+    r.set_rows(ModelRc::default());
+    r.set_results(ModelRc::default());
+    r.set_mine(ModelRc::default());
+    r.set_query("".into());
+    r.set_searched("".into());
+    PAGE.with(|p| *p.borrow_mut() = Page::default());
+}
+
 pub fn load(w: &AppWindow) {
     let r = w.global::<Requests>();
     r.set_status("".into());
@@ -187,6 +198,10 @@ fn discover(w: &AppWindow) {
     let server = ctx().server();
     spawn_page(crate::catalog::request_discover(ctx().state(), server), |w, res| {
         let r = w.global::<Requests>();
+        // Another tab by now, with its own offers and spinner.
+        if r.get_tab() != "discover" {
+            return;
+        }
         r.set_loading(false);
         let sections = match res {
             Ok(s) => s,
@@ -292,6 +307,9 @@ fn mine(w: &AppWindow) {
     let server = ctx().server();
     spawn_page(crate::catalog::request_list(ctx().state(), server), |w, res| {
         let r = w.global::<Requests>();
+        if r.get_tab() != "mine" {
+            return;
+        }
         r.set_loading(false);
         let list = match res {
             Ok(l) => l,

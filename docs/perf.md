@@ -93,12 +93,3 @@ and the first decoded frame. The figure is read from the log timestamps of singl
 Keeping the VO alive between files (`force-window`) could remove part of it. It would
 also leave a black mpv surface behind the UI while idle, and it changes the overlay design (ADR-0003). So it is not
 done for 0.1. Release-build numbers against a real server go in `MANUAL_TEST_CHECKLIST.md` (Polish).
-
-## Reproduce
-```powershell
-pnpm --filter desktop tauri build --no-bundle          # target/release/granary.exe
-./scripts/measure-perf.ps1 -Exe target/release/granary.exe -Runs 5
-$env:GRANARY_MOCK_SERVER = "1"; $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9333"
-pnpm --filter desktop tauri dev                        # in another terminal
-node scripts/measure-ttff.mjs docs/evidence/phase-8 9333 5
-```

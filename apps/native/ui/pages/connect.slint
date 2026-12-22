@@ -270,7 +270,7 @@ export component AddServerPage inherits Centered {
             type: InputType.text;
             text <=> Connect.url;
             // What was checked is no longer what would be added.
-            edited => { Connect.probed = false; Connect.error-code = ""; }
+            edited => { Connect.probing = false; Connect.probed = false; Connect.error-code = ""; }
             accepted(t) => { if (t != "" && !Connect.probing) { Connect.check(t); } }
             init => { self.focus-input(); }
         }

@@ -3,7 +3,7 @@
 use crate::nav::{History, Route};
 use crate::shim::{AppHandle, Manager, async_runtime};
 use crate::{AppWindow, Nav, PageScroll, Toast};
-use slint::{ComponentHandle, Model};
+use slint::ComponentHandle;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
@@ -63,6 +63,7 @@ pub enum Save {
     Reader,
     Audio,
     Party,
+    SubtitleStyle,
 }
 thread_local! {
     static SAVES: std::cell::RefCell<std::collections::HashMap<Save, async_runtime::JoinHandle<()>>> = Default::default();
@@ -670,9 +671,4 @@ fn attach(
     crate::pages::start(win);
 
     Ok(())
-}
-
-/// Count of rows in a model, for "is it empty" checks on the UI side.
-pub fn len<M: Model>(m: &M) -> usize {
-    m.row_count()
 }

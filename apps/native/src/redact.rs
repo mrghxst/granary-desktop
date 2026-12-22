@@ -71,6 +71,19 @@ enum Quote {
     Escaped,
 }
 
+/// The first position from `j` that is not a space (as `%20` or `+` in percent-encoded text).
+fn skip_space(b: &[u8], mut j: usize, encoded: bool) -> usize {
+    loop {
+        if matches!(b.get(j), Some(b' ' | b'\t')) || (encoded && b.get(j) == Some(&b'+')) {
+            j += 1;
+        } else if encoded && (starts_with_ci(b, j, "%20") || starts_with_ci(b, j, "%09")) {
+            j += 3;
+        } else {
+            return j;
+        }
+    }
+}
+
 /// Parse `<sep> <wrappers> <quote> <scheme>` after a sensitive key ending at `j`; returns the value start and quoting.
 fn value_start(b: &[u8], mut j: usize) -> Option<(usize, Quote, bool)> {
     // Closing quote of the key itself: `"key"`, `'key'`, `\"key\"`.
@@ -91,9 +104,7 @@ fn value_start(b: &[u8], mut j: usize) -> Option<(usize, Quote, bool)> {
     } else {
         return None;
     };
-    while matches!(b.get(j), Some(b' ' | b'\t')) {
-        j += 1;
-    }
+    j = skip_space(b, j, encoded);
     // Debug wrappers and opening quotes: `Some(`, `Ok(`, `Token(`, `"`, `\"`.
     let mut quote = Quote::None;
     for _ in 0..4 {
@@ -122,10 +133,10 @@ fn value_start(b: &[u8], mut j: usize) -> Option<(usize, Quote, bool)> {
     }
     // Auth scheme ("Bearer   x", "Basic x").
     for scheme in ["bearer", "basic"] {
-        if starts_with_ci(b, j, scheme) && matches!(b.get(j + scheme.len()), Some(b' ' | b'\t')) {
-            j += scheme.len();
-            while matches!(b.get(j), Some(b' ' | b'\t')) {
-                j += 1;
+        if starts_with_ci(b, j, scheme) {
+            let after = skip_space(b, j + scheme.len(), encoded);
+            if after > j + scheme.len() {
+                j = after;
             }
         }
     }
@@ -189,6 +200,13 @@ pub fn redact(input: &str) -> Cow<'_, str> {
             i += 1;
             continue;
         }
+        // `%26sig%3D…`: the two digits belong to the percent escape, not to the name after it.
+        if i > 0 && b[i - 1] == b'%' && b.get(i..i + 2).is_some_and(|h| h.iter().all(u8::is_ascii_hexdigit)) {
+            i += 2;
+            if !b.get(i).is_some_and(|&c| is_ident(c)) {
+                continue;
+            }
+        }
         // WebSocket ticket subprotocol.
         if starts_with_ci(b, i, "silo.ticket.") {
             let v = i + "silo.ticket.".len();
@@ -198,13 +216,6 @@ pub fn redact(input: &str) -> Cow<'_, str> {
             }
             i = e.max(i + 1);
             continue;
-        }
-        // `%26sig%3D…`: the two digits belong to the percent escape, not to the name after it.
-        if i > 0 && b[i - 1] == b'%' && b.get(i..i + 2).is_some_and(|h| h.iter().all(u8::is_ascii_hexdigit)) {
-            i += 2;
-            if !b.get(i).is_some_and(|&c| is_ident(c)) {
-                continue;
-            }
         }
         let start = i;
         while i < b.len() && is_ident(b[i]) {
@@ -349,6 +360,11 @@ mod tests {
         assert_eq!(
             r("Sec-WebSocket-Protocol: silo.events.v2, silo.ticket.T1ck3t"),
             "Sec-WebSocket-Protocol: silo.events.v2, silo.ticket.[REDACTED]"
+        );
+        assert_eq!(r("p=%20silo.ticket.T1ck3t"), "p=%20silo.ticket.[REDACTED]");
+        assert_eq!(
+            r("Authorization%3A%20Bearer%20sa_live_123%0AHost"),
+            "Authorization%3A%20Bearer%20[REDACTED]%0AHost"
         );
         assert_eq!(
             r("https://s3.example/f.mkv?X-Amz-Date=1&X-Amz-Signature=0a1b2c"),

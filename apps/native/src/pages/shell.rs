@@ -31,6 +31,8 @@ pub fn enter(server: &str) {
         let nav = w.global::<Nav>();
         nav.set_libraries(ModelRc::default());
         nav.set_unread(0);
+        super::notifications::forget(w);
+        super::requests::forget(w);
     });
     refresh_libraries();
     refresh_unread();

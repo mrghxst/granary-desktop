@@ -4,4 +4,3 @@ export const asset = (path: string) => `${basePath}${path}`;
 
 export const repo = "https://github.com/mrghxst/granary-desktop";
 export const releases = `${repo}/releases`;
-export const blob = (path: string) => `${repo}/blob/main/${path}`;

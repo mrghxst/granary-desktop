@@ -68,18 +68,6 @@ pub fn demuxer_cache_mib(total_ram: u64) -> (u64, u64) {
     (ahead, ahead / 6)
 }
 
-/// Merge layers: later layers override earlier ones; `forced` always wins.
-pub fn merge(forced: Vec<(String, String)>, layers: &[Vec<(String, String)>]) -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = Vec::new();
-    for layer in layers.iter().chain(std::iter::once(&forced)) {
-        for (k, v) in layer {
-            out.retain(|(n, _)| n != k);
-            out.push((k.clone(), v.clone()));
-        }
-    }
-    out
-}
-
 /// The bundled defaults file (ADR-0002 L2 (a)), installed next to the executable as `mpv.conf`.
 /// [`desktop_baseline`] holds the same options (a test keeps them equal), so a missing file changes nothing.
 pub const BUNDLED_CONF: &str = include_str!("../mpv.conf");
@@ -141,12 +129,8 @@ mod tests {
     }
 
     #[test]
-    fn forced_wins_and_overrides_apply() {
-        let user = vec![
-            ("config".to_string(), "yes".to_string()),
-            ("video-sync".to_string(), "audio".to_string()),
-        ];
-        let o = merge(forced(42), &[desktop_baseline(), user]);
+    fn forced_options_embed_mpv_and_keep_it_open() {
+        let o = forced(42);
         assert_eq!(get(&o, "config"), Some("no"));
         assert_eq!(get(&o, "wid"), Some("42"));
         assert_eq!(get(&o, "ytdl"), Some("no"));
@@ -154,9 +138,6 @@ mod tests {
         assert_eq!(get(&o, "idle"), Some("yes"));
         assert_eq!(get(&o, "keep-open"), Some("yes"));
         assert_eq!(get(&o, "force-window"), Some("yes"));
-        assert_eq!(get(&o, "video-sync"), Some("audio"));
-        assert_eq!(get(&o, "vo"), Some("gpu-next"));
-        assert_eq!(o.iter().filter(|(k, _)| k == "config").count(), 1);
     }
 
     #[test]

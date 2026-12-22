@@ -15,6 +15,7 @@ test("tags order as semver", () => {
 
 test("dev builds and other tags are not releases", () => {
   assert.equal(parseTag("v2.0.0-dev"), undefined);
+  assert.equal(parseTag("v3.2.0-beta.1-dev"), undefined);
   assert.equal(parseTag("libmpv-source-2026-01-01"), undefined);
   assert.deepEqual(parseTag("v2.0.0").pre, []);
 });

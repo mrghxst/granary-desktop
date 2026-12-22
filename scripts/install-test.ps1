@@ -66,7 +66,7 @@ $uninstaller = ($entry.UninstallString -replace '"', '').Trim()
 $installDir = Split-Path -Parent $uninstaller
 Say "install dir: $installDir"
 Check 'per-user install location (no admin)' ($installDir.StartsWith($env:LOCALAPPDATA, [StringComparison]::OrdinalIgnoreCase)) $installDir
-$expected = @('granary.exe', 'libmpv-2.dll', 'mpv.conf', 'LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_LICENSES.txt')
+$expected = @('granary.exe', 'libmpv-2.dll', 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll', 'mpv.conf', 'LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_LICENSES.txt')
 foreach ($f in $expected) { Check "installed $f" (Test-Path (Join-Path $installDir $f)) }
 # Only what the installer added: the per-user install dir is also the app's local data folder (logs, caches).
 $preexisting = @($before.Values | ForEach-Object { $_ })

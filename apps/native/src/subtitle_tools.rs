@@ -7,6 +7,7 @@ use crate::{Choice, FindResult, Player as PlayerGlobal};
 use granary_silo_api::catalog::{SubtitleDownload, SubtitleSearchResult, SubtitleTranslate};
 use slint::{ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 /// Languages offered for search and translation (the WebView player's list); the interface language comes first.
@@ -349,7 +350,10 @@ fn save(value: Option<String>) {
     let Some((server, ..)) = crate::player::subtitle_context() else {
         return;
     };
-    crate::shim::async_runtime::spawn(async move {
+    // One after the other, and an answer counts only while no newer edit was made.
+    static EDITS: AtomicU64 = AtomicU64::new(0);
+    let mine = EDITS.fetch_add(1, Ordering::SeqCst) + 1;
+    crate::app::save(crate::app::Save::SubtitleStyle, async move {
         let saved = match value {
             Some(v) => crate::catalog::subtitle_appearance_set(ctx().state(), server, v).await,
             None => match crate::catalog::subtitle_appearance_reset(ctx().state(), server.clone()).await {
@@ -358,6 +362,7 @@ fn save(value: Option<String>) {
             },
         };
         match saved {
+            Ok(_) if mine != EDITS.load(Ordering::SeqCst) => {}
             Ok(a) => {
                 crate::playback::commands::player_subtitle_style(ctx().state(), a.effective_value.clone());
                 ui(move |_| show_style(&a.effective_value, a.has_device_override));

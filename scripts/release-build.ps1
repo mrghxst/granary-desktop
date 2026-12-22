@@ -45,7 +45,9 @@ $runtime = @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
 $runtimeDir = Join-Path $root 'vendor-bin\vcruntime'
 New-Item -ItemType Directory -Force $runtimeDir | Out-Null
 foreach ($dll in $runtime) { Copy-Item (Join-Path $crt.FullName $dll) $runtimeDir -Force }
-$missing = & $dumpbin.FullName /nologo /dependents (Join-Path $release 'granary.exe') |
+$deps = & $dumpbin.FullName /nologo /dependents (Join-Path $release 'granary.exe')
+if ($LASTEXITCODE -ne 0) { throw "dumpbin failed (exit $LASTEXITCODE)" }
+$missing = $deps |
   Where-Object { $_ -match '^\s+((?:msvcp|vcruntime|concrt|vcomp)\S*\.dll)\s*$' } |
   ForEach-Object { $Matches[1].ToLowerInvariant() } | Where-Object { $runtime -notcontains $_ }
 if ($missing) { throw "granary.exe needs runtime files the installer does not ship: $($missing -join ', ')" }

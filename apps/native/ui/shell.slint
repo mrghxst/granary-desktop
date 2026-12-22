@@ -224,7 +224,7 @@ component SideItem inherits Pressable {
     in property <bool> active;
     in property <bool> compact;
     in property <int> badge: 0;
-    label: text;
+    label: badge > 0 ? @tr("{}, {} unread", text, badge) : text;
     property <bool> show-hint: compact && (self.hovered || self.has-focus);
     changed show-hint => {
         if (show-hint) {

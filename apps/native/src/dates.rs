@@ -227,6 +227,10 @@ mod tests {
         assert_eq!(ago(iso, t + 300), Some(Ago::Minutes(5)));
         assert_eq!(ago(iso, t + 3 * 3600), Some(Ago::Hours(3)));
         assert_eq!(ago(iso, t + 2 * 86_400), Some(Ago::Days(2)));
-        assert_eq!(ago(iso, t + 30 * 86_400), Some(Ago::Date(2001, 9, 9)));
+        // The day is the one here, whichever time zone the test runs in.
+        assert_eq!(
+            ago(iso, t + 30 * 86_400),
+            local_civil(iso).map(|(y, m, d)| Ago::Date(y, m, d))
+        );
     }
 }

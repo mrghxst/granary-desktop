@@ -30,6 +30,16 @@ struct Tokens {
     generation: u64,
 }
 
+impl Tokens {
+    /// There is no access token, or it is about to run out.
+    fn stale(&self) -> bool {
+        self.access.is_none()
+            || self
+                .expires_at
+                .is_some_and(|e| e.saturating_duration_since(Instant::now()) < REFRESH_MARGIN)
+    }
+}
+
 pub struct Session {
     api: Arc<dyn SiloApi>,
     store: Arc<dyn CredentialStore>,
@@ -178,6 +188,15 @@ impl Session {
         }
     }
 
+    /// The server wants the PIN of `sent` again: drop that profile, unless another was chosen meanwhile.
+    fn drop_profile(&self, sent: Option<ProfileAuth>) {
+        if let Ok(mut p) = self.profile.write()
+            && *p == sent
+        {
+            *p = None;
+        }
+    }
+
     /// Tokens for the next request. Account-level calls (`with_profile == false`) never carry the profile headers:
     /// upstream validates a supplied profile token on every route, so a stale one would lock the user out of the
     /// profile list and PIN unlock (review phase-4 M1).
@@ -187,10 +206,7 @@ impl Session {
         }
         let (stale, generation) = {
             let t = self.tokens.read().await;
-            let stale = t.access.is_none()
-                || t.expires_at
-                    .is_some_and(|e| e.saturating_duration_since(Instant::now()) < REFRESH_MARGIN);
-            (stale, t.generation)
+            (t.stale(), t.generation)
         };
         if stale {
             self.refresh(generation).await?;
@@ -283,11 +299,13 @@ impl Session {
         Fut: Future<Output = Result<T>>,
     {
         let (auth, generation) = self.current(with_profile).await?;
+        let mut sent = auth.profile.clone();
         let first = f(auth).await;
         let result = match first {
             Err(ApiError::Http { status: 401, .. }) => {
                 self.refresh(generation).await?;
                 let (auth, _) = self.current(with_profile).await?;
+                sent = auth.profile.clone();
                 f(auth).await
             }
             other => other,
@@ -295,24 +313,36 @@ impl Session {
         match result {
             Err(e) if e.problem_id() == Some("profile_verification_required") => {
                 // The profile token expired or the PIN changed: drop it so the UI asks for the profile again.
-                self.set_profile(None);
+                self.drop_profile(sent);
                 Err(ApiError::ProfileVerificationRequired)
             }
             other => other,
         }
     }
 
-    /// Revoke the server session (best effort) and forget the credential.
+    /// Forget the credential at once and revoke the server session in the background (best effort): signing out does not
+    /// wait for a server that is away.
     pub async fn logout(&self) {
-        let auth = self.current(false).await;
         let _guard = self.refresh_lock.lock().await;
         if self.is_signed_out() {
             return;
         }
+        let (access, refresh) = {
+            let t = self.tokens.read().await;
+            (t.access.clone().filter(|_| !t.stale()), t.refresh.clone())
+        };
         self.forget().await;
-        if let Ok((auth, _)) = auth {
-            revoke(self.api.as_ref(), &self.origin, auth.access).await;
-        }
+        let (api, origin) = (self.api.clone(), self.origin.clone());
+        tokio::spawn(async move {
+            let access = match access {
+                Some(access) => access,
+                None => match api.refresh(&origin, &refresh).await {
+                    Ok(new) => new.access_token,
+                    Err(e) => return tracing::warn!(code = e.code(), "logout request failed"),
+                },
+            };
+            revoke(api.as_ref(), &origin, access).await;
+        });
     }
 
     pub async fn current_user(&self) -> Result<Account> {
@@ -378,6 +408,7 @@ impl Session {
             return Err(ApiError::ProfileRequired);
         }
         let (auth, generation) = self.current(true).await?;
+        let sent = auth.profile.clone();
         let result = f(auth).await;
         if let Err(ApiError::Http { status: 401, .. }) = &result
             && let Err(e @ ApiError::SignedOut) = self.refresh(generation).await
@@ -386,7 +417,7 @@ impl Session {
         }
         match result {
             Err(e) if e.problem_id() == Some("profile_verification_required") => {
-                self.set_profile(None);
+                self.drop_profile(sent);
                 Err(ApiError::ProfileVerificationRequired)
             }
             other => other,
@@ -1187,7 +1218,30 @@ mod tests {
         s.logout().await;
         assert!(s.is_signed_out());
         assert!(store.is_empty());
-        assert_eq!(api.live_sessions(), 0);
+        // The server is told in the background.
+        for _ in 0..100 {
+            if api.live_sessions() == 0 {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the server session was not revoked");
+    }
+
+    #[tokio::test]
+    async fn a_late_pin_answer_leaves_the_profile_chosen_since() {
+        let (_, _, s) = signed_in().await;
+        let profile = |id: &str| {
+            Some(ProfileAuth {
+                id: id.into(),
+                token: None,
+            })
+        };
+        s.set_profile(profile("2"));
+        s.drop_profile(profile("1"));
+        assert_eq!(s.profile(), profile("2"));
+        s.drop_profile(profile("2"));
+        assert_eq!(s.profile(), None);
     }
 
     fn start_body(file_id: &str, attempt: &str) -> PlaybackStartBody {

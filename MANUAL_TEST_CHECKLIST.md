@@ -188,8 +188,8 @@ so you can confirm they are back afterwards. Run on AC power: Windows will not e
 - [ ] On a VM without a graphics driver: Granary starts with the software renderer (log: "software").
 - [ ] Power-user mpv.conf: create `%APPDATA%\Granary\mpv.conf` with `deband=no`, start Granary, play a title; the log
       shows `mpv config files bundled=true user=true` and the statistics overlay still works. Delete the file again.
-- [ ] Uninstall from Settings → Apps with "Delete the application data" ticked: `%APPDATA%\Granary`,
-      `%LOCALAPPDATA%\Granary\logs` and `shader-cache` are gone; unticked (or `uninstall.exe /S`): they stay.
+- [ ] Uninstall from Settings → Apps with "Also delete settings and local app data" ticked: `%APPDATA%\Granary`,
+      `%LOCALAPPDATA%\Granary\logs`, `artwork` and `shader-cache` are gone; unticked (or `uninstall.exe /S`): they stay.
       Saved sign-ins (Credential Manager, "Granary") are removed by "Remove" on the start screen, not by the uninstaller.
 
 ## Granary 2.8 checks

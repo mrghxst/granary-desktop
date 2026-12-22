@@ -133,6 +133,11 @@ pub(crate) fn children(mut b: &[u8]) -> impl Iterator<Item = (u32, &[u8], &[u8])
     })
 }
 
+/// Offsets come from the file: a damaged one may add up past the end of the number range.
+fn end_of(off: u64, len: u64) -> io::Result<u64> {
+    off.checked_add(len).ok_or_else(|| bad("offset overflow"))
+}
+
 /// Reads through a window over the source: the first read is `chunk` bytes, and a request past the window's end
 /// fetches only the missing tail, so a keyframe whose size was guessed a little short costs one more small read
 /// rather than a second full one.
@@ -218,7 +223,7 @@ impl<'a, S: RangeSource + ?Sized> Window<'a, S> {
         if size > MAX_ELEMENT {
             return Err(bad("element too large"));
         }
-        let data = self.get(off + h.len as u64, size)?.to_vec();
+        let data = self.get(end_of(off, h.len as u64)?, size)?.to_vec();
         if data.len() as u64 != size {
             return Err(bad("truncated element"));
         }
@@ -260,12 +265,12 @@ impl MkvIndex {
         if ebml.id != EBML {
             return Err(bad("not EBML"));
         }
-        let seg_off = ebml.len as u64 + ebml.size.ok_or_else(|| bad("EBML size"))?;
+        let seg_off = end_of(ebml.len as u64, ebml.size.ok_or_else(|| bad("EBML size"))?)?;
         let seg = w.header_at(seg_off)?;
         if seg.id != SEGMENT {
             return Err(bad("no segment"));
         }
-        let segment_start = seg_off + seg.len as u64;
+        let segment_start = end_of(seg_off, seg.len as u64)?;
 
         // Top-level children before the first cluster; SeekHead entries point at the rest (Cues are usually at the end).
         let mut found: Vec<(u32, u64)> = Vec::new();
@@ -295,12 +300,12 @@ impl MkvIndex {
                         }
                     }
                     if let (Some(t), Some(p)) = (target, pos) {
-                        found.push((t, segment_start + p));
+                        found.push((t, end_of(segment_start, p)?));
                     }
                 }
             }
             let Some(size) = h.size else { break };
-            off += h.len as u64 + size;
+            off = end_of(end_of(off, h.len as u64)?, size)?;
         }
         let at = |id: u32| found.iter().find(|(i, _)| *i == id).map(|(_, o)| *o);
 
@@ -471,7 +476,16 @@ impl MkvIndex {
         w.chunk = guess.max(4096);
         if let Some(rel) = cue.relative
             && let Some(at) = data_start.checked_add(rel)
-            && let Ok(Some(block)) = self.block_at(w, at)
+            && let Ok(Some(block)) = {
+                if rel >= NEAR_BLOCK {
+                    // A read of its own, which can stop at the block's end as well.
+                    w.enough = Some(Box::new(|buf: &[u8]| {
+                        let block = header(buf)?;
+                        (block.len as u64).checked_add(block.size?)
+                    }));
+                }
+                self.block_at(w, at)
+            }
         {
             return Ok((block, at));
         }

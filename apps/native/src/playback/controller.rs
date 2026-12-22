@@ -38,7 +38,7 @@ const STEADY: Duration = Duration::from_secs(60);
 /// same stop id (phase-6 review M2).
 const STOP_WAIT: Duration = Duration::from_secs(4);
 /// What the viewer can change on the running player that mpv would carry into every later file, and its normal value.
-const ADJUSTMENTS: &[(&str, &str)] = &[
+pub(super) const ADJUSTMENTS: &[(&str, &str)] = &[
     ("speed", "1"),
     ("video-zoom", "0"),
     ("video-aspect-override", "no"),
@@ -68,6 +68,8 @@ pub struct StartArgs {
     pub ignore_learned_limit: bool,
     /// The next part or an episode of the same series: speed, zoom, aspect and hidden subtitles stay as they are.
     pub keep_adjustments: bool,
+    /// The position is saved by the app, not by the server (`progress_persistence: client`).
+    pub client_progress: bool,
 }
 
 /// A viewer's quality pick or the buffering controller's lowering or restore (the buffering-quality design's
@@ -297,6 +299,8 @@ struct TappedSub {
     from_ms: i64,
     until_ms: i64,
     at: Instant,
+    /// Since when nothing was read around the playback position.
+    lost: Option<Instant>,
 }
 
 /// A collected track is renewed when playback comes this close to the end of the stream read when it was handed
@@ -538,6 +542,7 @@ impl Controller {
             subtitle_track_index: self.args.subtitle_index,
             // The user picked this version; never switch it behind their back (`fixed_media_file_v1`).
             allow_alternate_versions: Some(false),
+            progress_persistence: self.args.client_progress.then(|| "client".to_owned()),
         }
     }
 
@@ -692,6 +697,10 @@ impl Controller {
         if std::mem::take(&mut self.resume_after_switch) {
             self.set("pause", "no");
             self.state.paused = false;
+        }
+        // Paused while the server was asked: the host tells mpv at once, and mpv's report is dropped as the old stream's.
+        if let Some(p) = self.backend.get_property("pause") {
+            self.state.paused = p == "yes";
         }
         self.state.load_requested();
         self.loaded_at = Instant::now();
@@ -979,18 +988,8 @@ impl Controller {
 
     /// Whether mpv subtitle track `sid` is a picture format (Blu-ray PGS, DVD, DVB).
     fn sub_is_picture(&self, sid: &str) -> bool {
-        let count: usize = self
-            .backend
-            .get_property("track-list/count")
-            .and_then(|c| c.parse().ok())
-            .unwrap_or(0);
-        (0..count).any(|n| {
-            let get = |k: &str| self.backend.get_property(&format!("track-list/{n}/{k}"));
-            get("type").as_deref() == Some("sub")
-                && get("id").as_deref() == Some(sid)
-                && get("codec")
-                    .is_some_and(|c| matches!(c.as_str(), "hdmv_pgs_subtitle" | "dvd_subtitle" | "dvb_subtitle"))
-        })
+        self.sub_field(sid, "codec")
+            .is_some_and(|c| matches!(c.as_str(), "hdmv_pgs_subtitle" | "dvd_subtitle" | "dvb_subtitle"))
     }
 
     /// Start downloading the plan's separate subtitle files (external and downloaded ones), so selecting one later only
@@ -1177,6 +1176,7 @@ impl Controller {
             from_ms: file.from_ms,
             until_ms: file.until_ms,
             at: Instant::now(),
+            lost: None,
         });
         true
     }
@@ -1193,19 +1193,21 @@ impl Controller {
     /// Keep a collected track ahead of playback: hand mpv the lines read since, once playback comes within
     /// [`TAP_LEAD_MS`] of the end of what it has or leaves it (a seek), at most every [`TAP_REFRESH_GAP`].
     fn refresh_tapped(&mut self, now: Instant) {
-        let Some(t) = &self.tapped else { return };
+        let position = self.position_ms();
+        let Some(t) = &mut self.tapped else { return };
         if now.duration_since(t.at) < TAP_REFRESH_GAP
             || !matches!(self.state.phase, Phase::Playing | Phase::Paused | Phase::Buffering)
         {
             return;
         }
-        let Some(at) = self.position_ms() else { return };
+        let Some(at) = position else { return };
         if at >= t.from_ms && at.saturating_add(TAP_LEAD_MS) <= t.until_ms {
+            t.lost = None;
             return;
         }
         let Some((generation, from, until)) = self.sub_tap.coverage(t.number, at) else {
             // Nothing collected here (the reader lost its place after a seek): mpv's own track takes over for good.
-            if self.state.phase == Phase::Playing && now.duration_since(t.at) >= TAP_LOST {
+            if self.state.phase == Phase::Playing && now.duration_since(*t.lost.get_or_insert(now)) >= TAP_LOST {
                 let stream_index = t.stream_index;
                 if let Some(sid) = self.mpv_sub_id(stream_index) {
                     tracing::info!(
@@ -1643,7 +1645,14 @@ impl Controller {
                     outcome,
                 });
             }
-            Err(e) if matches!(status_of(&e), Some(404 | 410)) => {
+            // Expired (a long pause, a sleeping computer) or lost in a server restart: go on in a new session.
+            Err(e) if status_of(&e) == Some(404) => {
+                tracing::warn!(code = e.code(), "the playback session is gone; starting another");
+                self.server_ended = true;
+                self.reloads = RELOADS_PER_SESSION;
+                self.schedule_recovery("the playback session expired");
+            }
+            Err(e) if status_of(&e) == Some(410) => {
                 tracing::warn!(code = e.code(), "the server ended the playback session");
                 self.server_ended = true;
                 self.sink.notice(Notice::Error {
@@ -1981,6 +1990,7 @@ mod tests {
             cap_kbps: None,
             ignore_learned_limit: false,
             keep_adjustments: false,
+            client_progress: false,
         }
     }
 
@@ -2151,6 +2161,7 @@ mod tests {
         let c = &mut r.controller;
         c.on_event(&MpvEvent::FileLoaded).await;
         c.on_event(&MpvEvent::PlaybackRestart).await;
+        c.backend.set_pause(true).unwrap();
         c.on_event(&prop("pause", PropValue::Flag(true))).await;
         c.change_quality(QualityRequest {
             quality: "720p-medium".into(),
@@ -2327,6 +2338,41 @@ mod tests {
                 .iter()
                 .any(|n| matches!(n, Notice::Error { code, fatal: true, .. } if code == "playback_session_ended"))
         );
+    }
+
+    #[tokio::test]
+    async fn an_expired_session_goes_on_in_a_new_one_at_the_same_place() {
+        let mut r = rig(StartArgs {
+            client_progress: true,
+            ..args()
+        })
+        .await;
+        let c = &mut r.controller;
+        c.on_event(&MpvEvent::FileLoaded).await;
+        c.on_event(&MpvEvent::PlaybackRestart).await;
+        c.settle().await;
+        play_to(c, 42.0).await;
+        // The viewer paused while the new session was asked for.
+        c.backend.set_pause(true).unwrap();
+        let body = PlaybackProgressBody {
+            installation_id: String::new(),
+            sequence: 9,
+            position: 42.0,
+            is_paused: false,
+        };
+        let gone = ApiError::Http {
+            status: 404,
+            retry_after: None,
+            problem: None,
+        };
+        c.progress_done((body, Err(gone))).await;
+        assert!(!c.is_finished());
+        c.tick(Instant::now() + Duration::from_secs(60)).await;
+        assert!(!c.is_finished() && c.state.paused);
+        let log = r.api.playback_log();
+        assert_eq!(log.starts.len(), 2);
+        assert_eq!(log.starts[1].start_position, Some(42.0));
+        assert_eq!(log.starts[1].progress_persistence.as_deref(), Some("client"));
     }
 
     #[tokio::test]

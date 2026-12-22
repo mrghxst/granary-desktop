@@ -1578,14 +1578,6 @@ msgid "Decode video on the GPU. Turn off only to troubleshoot."
 msgstr "Video auf der GPU dekodieren. Nur zur Fehlersuche ausschalten."
 
 #: apps/native/ui/pages/settings.slint
-msgid "Did not work, try again"
-msgstr "Hat nicht geklappt, nochmals versuchen"
-
-#: apps/native/ui/pages/settings.slint
-msgid "Dismiss"
-msgstr "Schließen"
-
-#: apps/native/ui/pages/settings.slint
 msgid "Display"
 msgstr "Anzeige"
 
@@ -1596,14 +1588,6 @@ msgstr "Dolby Vision"
 #: apps/native/ui/pages/settings.slint
 msgid "Download updates automatically"
 msgstr "Updates automatisch laden"
-
-#: apps/native/ui/pages/settings.slint
-msgid "Include beta versions"
-msgstr "Beta-Versionen einbeziehen"
-
-#: apps/native/ui/pages/settings.slint
-msgid "Also offer pre-releases. They get new features first and may have more bugs."
-msgstr "Auch Vorabversionen anbieten. Sie bekommen neue Funktionen zuerst und können mehr Fehler haben."
 
 #: apps/native/ui/pages/settings.slint
 msgid "Downloading version {}"
@@ -1866,10 +1850,6 @@ msgid "Prefer subtitles for the hard of hearing"
 msgstr "Untertitel für Hörgeschädigte bevorzugen"
 
 #: apps/native/ui/pages/settings.slint
-msgid "Preview images the server generated for the file."
-msgstr "Vom Server für die Datei erzeugte Vorschaubilder."
-
-#: apps/native/ui/pages/settings.slint
 msgid "Preview sources"
 msgstr "Quellen für Vorschaubilder"
 
@@ -1906,10 +1886,6 @@ msgid "Release notes"
 msgstr "Versionshinweise"
 
 #: apps/native/ui/pages/settings.slint
-msgid "Remove this computer's value so the profile's setting applies"
-msgstr "Den Wert dieses Computers entfernen, damit die Einstellung des Profils gilt"
-
-#: apps/native/ui/pages/settings.slint
 msgid "Rendering quality"
 msgstr "Darstellungsqualität"
 
@@ -1928,10 +1904,6 @@ msgstr "Neu starten und aktualisieren"
 #: apps/native/ui/pages/settings.slint
 msgid "Restarting to update…"
 msgstr "Wird neu gestartet …"
-
-#: apps/native/ui/pages/settings.slint
-msgid "See what's new"
-msgstr "Neuerungen ansehen"
 
 #: apps/native/ui/pages/settings.slint
 msgid "Seek step"
@@ -1968,10 +1940,6 @@ msgstr "Seekr hat diesen Schlüssel nicht akzeptiert."
 #: apps/native/ui/pages/settings.slint
 msgid "Send Dolby/DTS audio unchanged to an AV receiver."
 msgstr "Dolby-/DTS-Ton unverändert an einen AV-Receiver senden."
-
-#: apps/native/ui/pages/settings.slint
-msgid "Server previews"
-msgstr "Vorschaubilder vom Server"
 
 #: apps/native/ui/pages/settings.slint
 msgid "Show recent log"
@@ -2184,10 +2152,6 @@ msgid "Back"
 msgstr "Zurück"
 
 #: apps/native/ui/player.slint
-msgid "Back 10 seconds"
-msgstr "10 Sekunden zurück"
-
-#: apps/native/ui/player.slint
 msgid "Back or forward (seek step)"
 msgstr "Zurück oder vor (Sprungweite)"
 
@@ -2246,10 +2210,6 @@ msgstr "Ende dieser Folge"
 #: apps/native/ui/player.slint
 msgid "Exit full screen"
 msgstr "Vollbild beenden"
-
-#: apps/native/ui/player.slint
-msgid "Forward 10 seconds"
-msgstr "10 Sekunden vor"
 
 #: apps/native/ui/player.slint
 msgid "Full screen"
@@ -2454,10 +2414,6 @@ msgstr "Sleep-Timer"
 #: apps/native/ui/player.slint
 msgid "Sleep timer · {}"
 msgstr "Sleep-Timer · {}"
-
-#: apps/native/ui/player.slint
-msgid "Sleep timer, {} left"
-msgstr "Sleep-Timer, noch {}"
 
 #: apps/native/ui/player.slint
 msgid "Sleep timer: playback paused."
@@ -3113,3 +3069,6 @@ msgstr "{0}. {1}"
 
 msgid "This part of the book is damaged and can't be shown."
 msgstr "Dieser Teil des Buchs ist beschädigt und kann nicht angezeigt werden."
+
+msgid "{}, {} unread"
+msgstr "{}, {} ungelesen"

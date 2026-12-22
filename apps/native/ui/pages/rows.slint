@@ -120,9 +120,8 @@ export component RowsPage inherits VerticalLayout {
                 wrap: word-wrap;
             }
         }
-        for t in Rows.tags: HorizontalLayout {
+        for t in Rows.tags: FlexboxLayout {
             spacing: 6px;
-            alignment: start;
             Overline {
                 text: t.label;
                 vertical-alignment: center;

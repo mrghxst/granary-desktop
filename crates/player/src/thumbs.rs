@@ -588,7 +588,6 @@ fn alike(a: &RawImage, b: &RawImage) -> bool {
 /// One open preview source.
 pub struct Thumbnailer {
     handle: Handle,
-    source: String,
     /// Matroska with an index: one keyframe per preview, decoded from single-frame files in memory. Otherwise the
     /// stream is open in the handle and each preview is a keyframe seek.
     fetcher: Option<KeyframeFetcher>,
@@ -623,11 +622,7 @@ impl Thumbnailer {
             handle.mpv.command(&["seek", "0", "absolute+keyframes"])?;
             handle.wait(timeout, |e| matches!(e, MpvEvent::PlaybackRestart))?;
         }
-        Ok(Self {
-            handle,
-            source: source.to_owned(),
-            fetcher: None,
-        })
+        Ok(Self { handle, fetcher: None })
     }
 
     /// A decoder for the indexed source behind `fetcher`. Several can decode keyframes of one source side by side;
@@ -635,13 +630,8 @@ impl Thumbnailer {
     pub fn for_index(fetcher: KeyframeFetcher) -> Result<Self, PlayerError> {
         Ok(Self {
             handle: Handle::new(fetcher.index.is_hdr(), false)?,
-            source: fetcher.source.clone(),
             fetcher: Some(fetcher),
         })
-    }
-
-    pub fn source(&self) -> &str {
-        &self.source
     }
 
     /// Whether previews come from the keyframe index (cheap) rather than stream seeks.

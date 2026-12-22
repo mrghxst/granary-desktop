@@ -243,6 +243,9 @@ pub struct PlaybackStartBody {
     /// `false` pins the requested file through every replan (`fixed_media_file_v1`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allow_alternate_versions: Option<bool>,
+    /// `client`: Granary saves the position itself (audiobooks: a part's time is not the book's); omitted = `server`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress_persistence: Option<String>,
     #[serde(flatten)]
     pub bandwidth: BandwidthFields,
 }

@@ -303,9 +303,8 @@ component Hero inherits HorizontalLayout {
             color: Theme.foreground;
             wrap: word-wrap;
         }
-        if Browse.facts.length > 0: HorizontalLayout {
+        if Browse.facts.length > 0: FlexboxLayout {
             spacing: 6px;
-            alignment: start;
             for f[i] in Browse.facts: Badge {
                 text: f;
                 strong: i == 0;
@@ -432,9 +431,8 @@ export component BrowsePage inherits Rectangle {
             }
         }
         // The WebView build's order: Shuffle first, then sort and filters, then active letter / clear.
-        if root.toolbar: HorizontalLayout {
+        if root.toolbar: FlexboxLayout {
             spacing: 8px;
-            alignment: start;
             if Browse.has-shuffle: Button {
                 variant: "primary";
                 height: 36px;

@@ -211,8 +211,11 @@ impl SiloState {
 
     async fn update_registry<T>(&self, f: impl FnOnce(&mut Registry) -> T) -> CmdResult<T> {
         let mut reg = self.registry.lock().await;
-        let out = f(&mut reg);
-        reg.save(&self.registry_path)?;
+        // What is in memory changes only with the file.
+        let mut next = reg.clone();
+        let out = f(&mut next);
+        next.save(&self.registry_path)?;
+        *reg = next;
         Ok(out)
     }
 
@@ -381,7 +384,9 @@ impl SiloState {
                 record.account = None;
                 record.last_profile_id = None;
             }
-            reg.save(&self.registry_path)?;
+            if let Err(e) = reg.save(&self.registry_path) {
+                tracing::warn!(code = e.code(), "server list not saved");
+            }
             return Err(ApiError::NotSignedIn);
         };
         let session = Arc::new(session);
@@ -411,7 +416,12 @@ impl SiloState {
         match r {
             Err(e @ (ApiError::SignedOut | ApiError::NotSignedIn)) => {
                 tracing::warn!(server_id, code = e.code(), "session ended");
-                self.forget_account(server_id, Some(source)).await?;
+                match self.forget_account(server_id, Some(source)).await {
+                    Err(changed) if changed.code == "session_changed" => return Err(changed),
+                    // The list could not be written: signing in again is still what is needed.
+                    Err(e) => tracing::warn!(code = %e.code, "server list not saved"),
+                    Ok(()) => {}
+                }
                 Err(e.into())
             }
             other => other.map_err(Into::into),
@@ -440,12 +450,17 @@ impl SiloState {
         if let Ok(mut selected) = self.selected.write() {
             *selected = Some((server_id.to_owned(), Arc::downgrade(&s)));
         }
-        self.update_registry(|reg| {
-            if let Some(r) = reg.get_mut(server_id) {
-                r.last_profile_id = Some(profile_id.to_owned());
-            }
-        })
-        .await
+        let saved = self
+            .update_registry(|reg| {
+                if let Some(r) = reg.get_mut(server_id) {
+                    r.last_profile_id = Some(profile_id.to_owned());
+                }
+            })
+            .await;
+        if let Err(e) = saved {
+            tracing::warn!(code = %e.code, "the last profile was not saved");
+        }
+        Ok(())
     }
 
     /// The profile selected in this run, if any (the PIN of a locked profile is asked again after a restart).

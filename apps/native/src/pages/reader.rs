@@ -230,6 +230,10 @@ pub fn load(w: &AppWindow, id: &str) {
     r.set_blocks(ModelRc::default());
     r.set_toc(ModelRc::default());
     r.set_page(Image::default());
+    r.set_page_index(0);
+    r.set_pages(0);
+    r.set_can_go_back(false);
+    r.set_footnote_open(false);
     show_look();
     let (server, content) = (ctx().server(), id.to_owned());
     spawn(
@@ -300,8 +304,6 @@ fn opened_book(
         r.set_title(title.into());
         r.set_has_next(next.is_some());
         r.set_fraction(start as f32);
-        r.set_can_go_back(false);
-        r.set_footnote_open(false);
     });
     match book.format {
         crate::books::BookFormat::Epub => open_epub(generation, book.handle, location, progress),
@@ -336,6 +338,10 @@ fn opened_book(
 
 async fn entry_text(handle: &str, name: &str) -> Result<String, CommandError> {
     let bytes = crate::books::book_entry(ctx().state(), handle.to_owned(), name.to_owned()).await?;
+    // A whole novel is about 1 MiB of text; laying out far more would take gigabytes.
+    if bytes.len() > 16 * 1024 * 1024 {
+        return Err(CommandError::plain("book_too_large", "book chapter too large".into()));
+    }
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 

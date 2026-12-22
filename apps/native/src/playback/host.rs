@@ -683,6 +683,9 @@ impl Runner {
                     && self.direct.as_ref().is_none_or(|d| received >= d.loaded_at);
                 if fresh {
                     self.on_event(ev).await;
+                } else if let MpvEvent::Property { name, value } = &ev {
+                    // Speed, zoom and the like belong to the player, not to a stream, and are reported once.
+                    self.note_property(name, value);
                 }
             }
             Cmd::BackendGone => {
@@ -911,6 +914,14 @@ impl Runner {
         for (name, value) in options {
             let _ = backend.set_property(&name, &value);
         }
+        // As in `Controller::begin`: these are global in mpv, and only changes are reported.
+        for (name, value) in super::controller::ADJUSTMENTS {
+            let _ = backend.set_property(name, value);
+        }
+        if let Some(v) = backend.get_property("volume").and_then(|v| v.parse().ok()) {
+            self.state.volume = v;
+        }
+        self.state.muted = backend.get_property("mute").as_deref() == Some("yes");
         let _ = backend.set_pause(false);
         self.state = UiState {
             active: true,
@@ -995,6 +1006,28 @@ impl Runner {
         }
     }
 
+    /// Keep an observed property for the UI.
+    fn note_property(&mut self, name: &str, value: &PropValue) {
+        if !UI_PROPERTIES.iter().any(|(n, _)| *n == name) {
+            return;
+        }
+        let v = match value {
+            PropValue::Flag(b) => serde_json::json!(b),
+            PropValue::Int(i) => serde_json::json!(i),
+            PropValue::Double(d) => serde_json::json!(d),
+            PropValue::Str(s) => serde_json::json!(s),
+            PropValue::None => serde_json::Value::Null,
+        };
+        if name == "hwdec-current"
+            && let PropValue::Str(s) = value
+            && self.hwdec_logged.as_deref().is_some_and(|l| l != s)
+        {
+            tracing::info!(hwdec_current = %s, "mpv hardware decoding changed");
+            self.hwdec_logged = Some(s.clone());
+        }
+        self.state.props.insert(name.to_owned(), v);
+    }
+
     async fn on_event(&mut self, ev: MpvEvent) {
         match &ev {
             MpvEvent::Log { prefix, level, text } => {
@@ -1010,23 +1043,7 @@ impl Runner {
                 return;
             }
             MpvEvent::Property { name, value } => {
-                if UI_PROPERTIES.iter().any(|(n, _)| n == name) {
-                    let v = match value {
-                        PropValue::Flag(b) => serde_json::json!(b),
-                        PropValue::Int(i) => serde_json::json!(i),
-                        PropValue::Double(d) => serde_json::json!(d),
-                        PropValue::Str(s) => serde_json::json!(s),
-                        PropValue::None => serde_json::Value::Null,
-                    };
-                    if name == "hwdec-current"
-                        && let PropValue::Str(s) = value
-                        && self.hwdec_logged.as_deref().is_some_and(|l| l != s)
-                    {
-                        tracing::info!(hwdec_current = %s, "mpv hardware decoding changed");
-                        self.hwdec_logged = Some(s.clone());
-                    }
-                    self.state.props.insert(name.clone(), v);
-                }
+                self.note_property(name, value);
             }
             MpvEvent::FileLoaded | MpvEvent::VideoReconfig => {
                 if matches!(ev, MpvEvent::FileLoaded)
@@ -1303,6 +1320,7 @@ mod tests {
             cap_kbps: None,
             ignore_learned_limit: false,
             keep_adjustments: false,
+            client_progress: false,
         }
     }
 

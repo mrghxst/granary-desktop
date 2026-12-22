@@ -99,6 +99,14 @@ fn target(n: &NotificationItem) -> Option<Route> {
     n.kind.starts_with("request.").then_some(Route::Requests)
 }
 
+/// Another profile: the last one's messages are not theirs.
+pub fn forget(w: &AppWindow) {
+    let i = w.global::<Inbox>();
+    i.set_items(ModelRc::default());
+    i.set_any_unread(false);
+    LIST.with(|l| *l.borrow_mut() = List::default());
+}
+
 pub fn load(w: &AppWindow) {
     let i = w.global::<Inbox>();
     i.set_loading(true);

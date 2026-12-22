@@ -434,7 +434,7 @@ export component ReaderPage inherits Rectangle {
                         selected: Reader.rtl;
                         clicked => { Reader.toggle-rtl(); }
                     }
-                    if Reader.format != "": Text {
+                    if Reader.format == "epub" || Reader.pages > 0: Text {
                         text: Reader.format == "epub" ? Math.round(Reader.fraction * 100) + "%" : @tr("Page {} of {}", Reader.page-index + 1, Reader.pages);
                         horizontal-alignment: right;
                         vertical-alignment: center;

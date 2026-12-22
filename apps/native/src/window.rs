@@ -389,14 +389,29 @@ unsafe extern "system" fn main_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _
             return LRESULT(0);
         }
         WM_GETMINMAXINFO => {
-            if let Some((w, hgt)) = *MIN_SIZE.lock().unwrap_or_else(|e| e.into_inner()) {
-                let s = scale(h);
-                // SAFETY: lParam is MINMAXINFO for this message.
-                unsafe {
-                    let mm = &mut *(lp.0 as *mut MINMAXINFO);
-                    mm.ptMinTrackSize.x = (w as f32 * s) as i32;
-                    mm.ptMinTrackSize.y = (hgt as f32 * s) as i32;
+            // The mini player keeps a size its controls fit in.
+            let (w, hgt) = MIN_SIZE
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .unwrap_or((320.0, 180.0));
+            let s = scale(h);
+            let mut mi = MONITORINFO {
+                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            // SAFETY: lParam is MINMAXINFO for this message; the rest are plain calls on our own window. winit answers
+            // first: it writes the window's own minimum, which is wrong for the mini player and for a small screen.
+            unsafe {
+                let r = DefSubclassProc(h, msg, wp, lp);
+                let mm = &mut *(lp.0 as *mut MINMAXINFO);
+                mm.ptMinTrackSize.x = (w as f32 * s) as i32;
+                mm.ptMinTrackSize.y = (hgt as f32 * s) as i32;
+                if GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
+                    let area = mi.rcWork;
+                    mm.ptMinTrackSize.x = mm.ptMinTrackSize.x.min(area.right - area.left);
+                    mm.ptMinTrackSize.y = mm.ptMinTrackSize.y.min(area.bottom - area.top);
                 }
+                return r;
             }
         }
         // DefWindowProc dispatches WM_SIZE / WM_MOVE from WM_WINDOWPOSCHANGED.

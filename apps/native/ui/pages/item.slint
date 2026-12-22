@@ -409,7 +409,7 @@ component ChapterLine inherits Pressable {
 }
 
 component PlayButton inherits Pressable {
-    label: Item.continue ? @tr("Continue") : Item.progress > 0 ? @tr("Resume, {}", Item.resume-left) : @tr("Play");
+    label: Item.continue ? @tr("Continue") : Item.progress > 0 && Item.resume-left != "" ? @tr("Resume, {}", Item.resume-left) : @tr("Play");
     height: 44px;
     min-width: row.preferred-width + 44px;
     horizontal-stretch: 0;
@@ -518,7 +518,7 @@ component Hero inherits Rectangle {
             VerticalLayout {
                 spacing: 14px;
                 if Item.series-title != "": Pressable {
-                    label: Item.series-title;
+                    label: series.text;
                     height: 22px;
                     horizontal-stretch: 0;
                     min-width: series.preferred-width;
@@ -969,11 +969,11 @@ component BookHero inherits HorizontalLayout {
             spacing: 24px;
             if Item.book-facts.length > 0: VerticalLayout {
                 Rectangle { height: 1px; background: Theme.border.with-alpha(0.6); }
-                HorizontalLayout {
+                FlexboxLayout {
                     padding-top: 16px;
                     padding-bottom: 16px;
-                    spacing: 36px;
-                    alignment: start;
+                    spacing-horizontal: 36px;
+                    spacing-vertical: 12px;
                     for f in Item.book-facts: VerticalLayout {
                         spacing: 2px;
                         Text {
@@ -1003,9 +1003,8 @@ component BookHero inherits HorizontalLayout {
                     color: Theme.foreground.with-alpha(0.9);
                 }
             }
-            if Item.genres.length > 0: HorizontalLayout {
+            if Item.genres.length > 0: FlexboxLayout {
                 spacing: 8px;
-                alignment: start;
                 for g in Item.genres: Rectangle {
                     height: 26px;
                     width: gt.preferred-width + 24px;
@@ -1310,6 +1309,7 @@ component MarkerCard inherits Rectangle {
                 text: m.start;
                 placeholder: @tr("Start");
                 label: @tr("{} start", Item.marker-name(m.kind));
+                enabled: !Item.markers-busy;
                 edited(t) => { Item.marker-edited(i, true, t); }
             }
             Field {
@@ -1317,11 +1317,13 @@ component MarkerCard inherits Rectangle {
                 text: m.end;
                 placeholder: @tr("End");
                 label: @tr("{} end", Item.marker-name(m.kind));
+                enabled: !Item.markers-busy;
                 edited(t) => { Item.marker-edited(i, false, t); }
             }
             IconButton {
                 icon: Icons.trash-2;
                 label: @tr("Clear {}", Item.marker-name(m.kind));
+                enabled: !Item.markers-busy;
                 clicked => { Item.marker-clear(i); }
             }
         }
@@ -1388,14 +1390,14 @@ export component ItemView inherits VerticalLayout {
         spacing: 16px;
         accessible-role: list;
         accessible-label: @tr("Episodes");
-        HorizontalLayout {
+        FlexboxLayout {
             spacing: 8px;
-            alignment: start;
             accessible-role: tab-list;
             for s in Item.seasons: Chip {
                 text: s.label;
                 selected: s.selected;
                 accessible-role: tab;
+                accessible-item-selected: s.selected;
                 clicked => { Item.choose-season(s.value); }
             }
         }

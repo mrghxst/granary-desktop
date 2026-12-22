@@ -48,7 +48,7 @@ const THEME_FORMATS: &[(&str, &str)] = &[
 
 /// Raster image types Granary displays. SVG is refused: it can carry script, and the artwork scheme is served from
 /// an origin Tauri treats as local (phase-5 review M3).
-pub const IMAGE_TYPES: &[&str] = &["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"];
+pub const IMAGE_TYPES: &[&str] = &["image/jpeg", "image/png", "image/webp", "image/gif"];
 
 /// The essence (`type/subtype`, lower case) of a Content-Type if it is an allowed raster type.
 pub fn raster_image_type(content_type: &str) -> Option<&'static str> {
@@ -645,7 +645,7 @@ impl SiloApi for HttpSiloApi {
 
     async fn fetch_image(&self, url: &str) -> Result<ImageData> {
         // Deliberately not `self.request`: no device identity, no bearer, no profile headers.
-        let resp = send_raw(self.http.get(url).header("Accept", "image/*")).await?;
+        let resp = send_raw(self.http.get(url).header("Accept", IMAGE_TYPES.join(", "))).await?;
         let header = resp
             .headers()
             .get(reqwest::header::CONTENT_TYPE)

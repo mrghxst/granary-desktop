@@ -9,6 +9,9 @@ pub enum TlsProblem {
     UntrustedIssuer,
     NameMismatch,
     Revoked,
+    /// Refused for another reason (wrong use, bad signature or encoding).
+    Refused,
+    /// Not about a certificate: usually nothing speaks TLS there.
     Other,
 }
 
@@ -20,7 +23,7 @@ impl TlsProblem {
             Self::UntrustedIssuer => "tls_untrusted",
             Self::NameMismatch => "tls_name_mismatch",
             Self::Revoked => "tls_revoked",
-            Self::Other => "tls_error",
+            Self::Refused | Self::Other => "tls_error",
         }
     }
 }
@@ -200,7 +203,7 @@ fn classify_rustls(e: &rustls::Error) -> TlsProblem {
             C::UnknownIssuer => TlsProblem::UntrustedIssuer,
             C::NotValidForName | C::NotValidForNameContext { .. } => TlsProblem::NameMismatch,
             C::Revoked => TlsProblem::Revoked,
-            _ => TlsProblem::Other,
+            _ => TlsProblem::Refused,
         },
         _ => TlsProblem::Other,
     }
@@ -219,6 +222,8 @@ mod tests {
         assert_eq!(tls_problem(&io), Some(TlsProblem::UntrustedIssuer));
         let expired = rustls::Error::InvalidCertificate(rustls::CertificateError::Expired);
         assert_eq!(tls_problem(&expired), Some(TlsProblem::Expired));
+        let refused = rustls::Error::InvalidCertificate(rustls::CertificateError::BadSignature);
+        assert_eq!(tls_problem(&refused), Some(TlsProblem::Refused));
         let other = std::io::Error::other("x");
         assert_eq!(tls_problem(&other), None);
     }

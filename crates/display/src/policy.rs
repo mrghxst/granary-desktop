@@ -73,19 +73,6 @@ impl DynamicRange {
         })
     }
 
-    /// From mpv `video-params/gamma` (`pq`, `hlg`, else SDR) and `video-params/colormatrix` (`dolbyvision`).
-    pub fn from_mpv(gamma: &str, colormatrix: &str) -> Self {
-        if colormatrix == "dolbyvision" {
-            Self::DolbyVision
-        } else {
-            match gamma {
-                "pq" => Self::Hdr10,
-                "hlg" => Self::Hlg,
-                _ => Self::Sdr,
-            }
-        }
-    }
-
     pub fn is_hdr(self) -> bool {
         !matches!(self, Self::Sdr)
     }
@@ -421,9 +408,6 @@ mod tests {
         );
         assert_eq!(DynamicRange::from_server("hdr10_plus"), Some(DynamicRange::Hdr10Plus));
         assert_eq!(DynamicRange::from_server(""), None);
-        assert_eq!(DynamicRange::from_mpv("pq", "bt.2020-ncl"), DynamicRange::Hdr10);
-        assert_eq!(DynamicRange::from_mpv("pq", "dolbyvision"), DynamicRange::DolbyVision);
-        assert_eq!(DynamicRange::from_mpv("bt.1886", "bt.709"), DynamicRange::Sdr);
         assert!(DynamicRange::HdrUnknown.is_hdr());
     }
 

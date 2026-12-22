@@ -316,6 +316,11 @@ fn show_controls(w: &AppWindow, g: &Grid) {
 /// long scroll through a large library does not keep every poster in memory.
 const ART_AHEAD: usize = 6;
 const ART_KEPT: usize = 16;
+/// Titles asked for at once when the loaded range is read again (the most the server allows).
+const REFRESH_PAGE: i64 = 200;
+// shortcut: a grid scrolled past this many titles gets live changes when it is opened again, not while it is on screen;
+// read only the changed titles once the server's events name them.
+const REFRESH_MAX: usize = 2000;
 
 fn near(view: (usize, usize), line: usize, margin: usize) -> bool {
     line + margin >= view.0 && line <= view.1 + margin
@@ -469,8 +474,9 @@ fn fetch(w: &AppWindow) {
                     Ok(page) => {
                         crate::app::set_offline(false);
                         let from = g.items.len();
+                        let asked = g.cursor.take();
                         g.cursor = page.page.and_then(|p| p.next_cursor);
-                        g.done = g.cursor.is_none() || page.items.is_empty();
+                        g.done = g.cursor.is_none() || g.cursor == asked || page.items.is_empty();
                         if g.items.is_empty() && g.library.is_some() {
                             b.set_subtitle(
                                 w.global::<Strings>()
@@ -515,6 +521,9 @@ fn fetch(w: &AppWindow) {
 pub fn refresh() {
     let Some((mut query, revision, count)) = GRID.with(|g| {
         let mut g = g.borrow_mut();
+        if g.items.len() > REFRESH_MAX {
+            return None;
+        }
         if g.busy {
             g.refresh_pending = true;
             return None;
@@ -526,7 +535,7 @@ pub fn refresh() {
     };
     let server = ctx().server();
     query.cursor = None;
-    query.limit = Some(PAGE);
+    query.limit = Some(REFRESH_PAGE);
     let page_gen = ctx().page_gen();
     spawn_page(
         async move {
@@ -640,6 +649,7 @@ fn reset_header(w: &AppWindow, title: &str) {
     b.set_title(title.into());
     b.set_subtitle("".into());
     b.set_error("".into());
+    b.set_loading_more(false);
     b.set_empty_text("".into());
     b.set_has_sort(false);
     b.set_has_filters(false);

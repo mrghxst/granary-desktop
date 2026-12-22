@@ -202,6 +202,8 @@ export global Player {
     // Sleep timer: "off", "time" or "episode"; the time left.
     in property <string> sleep-kind: "off";
     in property <string> sleep-left;
+    // The time picked in the menu, for its check mark.
+    in-out property <int> sleep-minutes;
     // Stats lines while the stats overlay is open.
     in property <[string]> stats;
     in property <bool> stats-open;
@@ -380,6 +382,8 @@ export component LaunchScreen inherits Rectangle {
     Round {
         x: 16px;
         y: 16px;
+        // The bars may have hidden during the episode before.
+        enabled: true;
         icon: Icons.arrow-left;
         label: @tr("Back");
         clicked => { Player.stop(); }
@@ -959,7 +963,9 @@ component Menus inherits Rectangle {
         room: parent.height;
         heading: @tr("Audio");
         closed => { root.close(); }
-        for c in ChoiceSearch.filtered(Player.audio, audio-panel.query): ChoiceRow {
+        property <[Choice]> tracks: ChoiceSearch.filtered(Player.audio, audio-panel.query);
+        if audio-panel.tracks.length == 0 && audio-panel.query != "": Note { text: @tr("No matches"); }
+        for c in audio-panel.tracks: ChoiceRow {
             text: c.label;
             label: c.label;
             selected: c.selected;
@@ -1093,7 +1099,9 @@ component Menus inherits Rectangle {
         room: parent.height;
         heading: @tr("Language");
         closed => { Player.menu = "find"; }
-        for c in ChoiceSearch.filtered(Player.find-languages, languages.query): ChoiceRow {
+        property <[Choice]> found: ChoiceSearch.filtered(Player.find-languages, languages.query);
+        if languages.found.length == 0 && languages.query != "": Note { text: @tr("No matches"); }
+        for c in languages.found: ChoiceRow {
             text: c.label;
             label: c.label;
             selected: c.selected;
@@ -1333,7 +1341,7 @@ component Menus inherits Rectangle {
             width: parent.width - 24px;
             text: @tr("Applies to this playback. Set the default in Settings → Streaming quality.");
             wrap: word-wrap;
-            color: white.with-alpha(0.45);
+            color: Theme.player-caption;
             font-size: Theme.text-xs;
         }
     }
@@ -1371,7 +1379,9 @@ component Menus inherits Rectangle {
         for m in root.minutes: ChoiceRow {
             text: @tr("{} minutes", m);
             label: self.text;
+            selected: Player.sleep-kind == "time" && Player.sleep-minutes == m;
             clicked => {
+                Player.sleep-minutes = m;
                 Player.set-sleep(m);
                 root.close();
             }
@@ -2027,7 +2037,7 @@ component BookView inherits Rectangle {
                 horizontal-stretch: 1;
                 horizontal-alignment: center;
                 text: Player.book-parts > 1 ? @tr("Part {} of {}", Player.book-part, Player.book-parts) : "";
-                color: white.with-alpha(0.45);
+                color: Theme.player-caption;
                 font-size: Theme.text-xs;
             }
             Text {
@@ -2392,7 +2402,7 @@ export component PlayerWindow inherits Window {
             y: 0;
             height: 96px;
             opacity: Player.bars ? 1 : 0;
-            visible: Player.bars && !Player.launching;
+            visible: Player.bars && !Player.launching && (!Player.book || Player.mini);
             animate opacity { duration: Theme.reduce-motion ? 0ms : 220ms; }
             background: @linear-gradient(180deg, black.with-alpha(Theme.high-contrast ? 0.98 : 0.82) 0%, black.with-alpha(Theme.high-contrast ? 0.92 : 0.62) 60%, transparent 100%);
             HorizontalLayout {
@@ -2482,7 +2492,7 @@ export component PlayerWindow inherits Window {
         Rectangle {
             y: parent.height - self.height;
             height: Player.mini ? 90px : 188px;
-            visible: Player.bars && !Player.launching;
+            visible: Player.bars && !Player.launching && (!Player.book || Player.mini);
             opacity: Player.bars ? 1 : 0;
             animate opacity { duration: Theme.reduce-motion ? 0ms : 220ms; }
             background: @linear-gradient(0deg, black.with-alpha(Theme.high-contrast ? 1 : 0.88) 0%, black.with-alpha(Theme.high-contrast ? 0.95 : 0.68) 60%, transparent 100%);
@@ -2802,7 +2812,7 @@ export component PlayerWindow inherits Window {
 
         if Player.context-open: Rectangle {
             width: 224px;
-            height: 6 * 36px + 12px;
+            height: items.preferred-height;
             x: max(8px, min(Player.context-at.x, parent.width - self.width - 8px));
             y: max(8px, min(Player.context-at.y, parent.height - self.height - 8px));
             border-radius: Theme.radius;

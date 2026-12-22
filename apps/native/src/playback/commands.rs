@@ -418,6 +418,7 @@ pub async fn player_play(
         cap_kbps: request.max_bitrate_kbps,
         ignore_learned_limit: request.ignore_learned_limit,
         keep_adjustments: request.keep_adjustments,
+        client_progress: request.client_progress,
     };
     let item = MediaItem {
         title: request.title.clone().unwrap_or_default(),

@@ -70,14 +70,40 @@ impl DeviceIdentity {
 }
 
 fn device_name() -> String {
-    let name = std::env::var("COMPUTERNAME").unwrap_or_default();
-    let name: String = name.trim().chars().filter(|c| !c.is_control()).take(120).collect();
-    if name.is_empty() { "Windows PC".into() } else { name }
+    header_text(&std::env::var("COMPUTERNAME").unwrap_or_default())
+}
+
+/// The name goes into an HTTP header, which only holds ASCII: with one letter more ("BÜRO-PC") no request would leave.
+fn header_text(name: &str) -> String {
+    let name: String = name
+        .chars()
+        .map(|c| if c.is_ascii_graphic() || c == ' ' { c } else { '?' })
+        .take(120)
+        .collect();
+    let name = name.trim();
+    if name.chars().any(|c| c.is_ascii_alphanumeric()) {
+        name.into()
+    } else {
+        "Windows PC".into()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn any_computer_name_fits_a_header() {
+        for (name, sent) in [
+            ("BÜRO-PC", "B?RO-PC"),
+            ("書斎", "Windows PC"),
+            ("", "Windows PC"),
+            (" LAB 1\n", "LAB 1?"),
+        ] {
+            assert_eq!(header_text(name), sent);
+            assert!(reqwest::header::HeaderValue::from_str(&header_text(name)).is_ok_and(|v| v.to_str().is_ok()));
+        }
+    }
 
     #[test]
     fn device_id_is_created_once_and_reused() {

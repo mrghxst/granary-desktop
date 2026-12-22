@@ -3,14 +3,14 @@
 use crate::artcache::ArtCache;
 use crate::shim::{AppHandle, Manager, State};
 use crate::silo::{CommandError, SiloState};
+use granary_silo_api::api::UserFlag;
 use granary_silo_api::api::{ImageData, raster_image_type};
-use granary_silo_api::api::{PageQuery, UserFlag};
 use granary_silo_api::catalog::NotificationList;
 use granary_silo_api::catalog::{
-    BoxSet, CalendarDay, CalendarQuery, CatalogBrowseCollection, CatalogFilters, CatalogItem, CatalogItemCollection,
-    CatalogItemDetail, CatalogQuery, CollectionCard, CollectionsOverview, Episode, Person, PersonalCollection,
-    RecommendationRow, RequestDiscoverSection, RequestFeatureStatus, RequestMediaPage, Season, Section, TasteProfile,
-    TitleRequest, TitleRequestCreate, WatchDetail,
+    BoxSet, CalendarDay, CalendarQuery, CatalogBrowseCollection, CatalogFilters, CatalogItem, CatalogItemDetail,
+    CatalogQuery, CollectionCard, CollectionsOverview, Episode, Person, PersonalCollection, RecommendationRow,
+    RequestDiscoverSection, RequestFeatureStatus, RequestMediaPage, Season, Section, TasteProfile, TitleRequest,
+    TitleRequestCreate, WatchDetail,
 };
 use granary_silo_api::catalog::{FileMarkers, MarkerRange, MarkerUpdate};
 use granary_silo_api::catalog::{HomeRowOverrideWrite, HomeRows, SubtitleAppearanceSetting};
@@ -157,6 +157,9 @@ pub struct PlayRequest {
     /// The next part or an episode of the same series: the viewer's speed and picture adjustments stay.
     #[serde(default)]
     pub keep_adjustments: bool,
+    /// An audiobook: Granary saves the position in the whole book, the server must not save the part's.
+    #[serde(default)]
+    pub client_progress: bool,
 }
 
 impl PlayRequest {
@@ -326,24 +329,6 @@ pub async fn library_collections(
 ) -> CmdResult<Vec<CollectionCard>> {
     state
         .with_session(&server_id, |s| async move { s.library_collections(&library_id).await })
-        .await
-}
-
-pub async fn collection_items(
-    state: State<'_, SiloState>,
-    server_id: String,
-    library_id: String,
-    collection_id: String,
-    cursor: Option<String>,
-) -> CmdResult<CatalogItemCollection> {
-    let page = PageQuery {
-        limit: Some(60),
-        cursor: cursor.filter(|c| !c.is_empty()),
-    };
-    state
-        .with_session(&server_id, |s| async move {
-            s.library_collection_items(&library_id, &collection_id, &page).await
-        })
         .await
 }
 
@@ -1125,6 +1110,7 @@ mod tests {
             max_bitrate_kbps: None,
             ignore_learned_limit: false,
             keep_adjustments: false,
+            client_progress: false,
         };
         request.validate()?;
         let poster = detail.poster_url.unwrap_or_default();
@@ -1171,6 +1157,7 @@ mod tests {
             max_bitrate_kbps: None,
             ignore_learned_limit: false,
             keep_adjustments: false,
+            client_progress: false,
         };
         assert!(ok.validate().is_ok());
         for bad in [Some("720p medium"), Some("")] {

@@ -663,6 +663,7 @@ fn granary_start_body(caps: &PlaybackCapabilities) -> PlaybackStartBody {
         audio_track_index: Some(0),
         subtitle_track_index: None,
         allow_alternate_versions: Some(false),
+        progress_persistence: None,
         bandwidth: BandwidthFields::default(),
     }
 }

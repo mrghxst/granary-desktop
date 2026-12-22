@@ -61,31 +61,7 @@ fn header<T>(t: DISPLAYCONFIG_DEVICE_INFO_TYPE, luid: LUID, id: u32) -> DISPLAYC
     }
 }
 
-fn active_paths() -> Result<Vec<DISPLAYCONFIG_PATH_INFO>, DisplayError> {
-    // SAFETY: buffers are sized from GetDisplayConfigBufferSizes and truncated to the counts QueryDisplayConfig returns.
-    unsafe {
-        let (mut np, mut nm) = (0u32, 0u32);
-        GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut np, &mut nm)
-            .ok()
-            .map_err(|e| DisplayError::Api(format!("GetDisplayConfigBufferSizes: {e}")))?;
-        let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); np as usize];
-        let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); nm as usize];
-        QueryDisplayConfig(
-            QDC_ONLY_ACTIVE_PATHS,
-            &mut np,
-            paths.as_mut_ptr(),
-            &mut nm,
-            modes.as_mut_ptr(),
-            None,
-        )
-        .ok()
-        .map_err(|e| DisplayError::Api(format!("QueryDisplayConfig: {e}")))?;
-        paths.truncate(np as usize);
-        Ok(paths)
-    }
-}
-
-/// Active paths and modes (for a temporary `SetDisplayConfig`). Retries once when the topology changed between the
+/// Active paths and modes. Retries once when the topology changed between the
 /// size query and the query itself (R4 §1.4).
 fn active_config() -> Result<(Vec<DISPLAYCONFIG_PATH_INFO>, Vec<DISPLAYCONFIG_MODE_INFO>), DisplayError> {
     let mut last = String::new();
@@ -322,7 +298,7 @@ impl DisplayController for WindowsDisplayController {
     fn displays(&self) -> Result<Vec<DisplayInfo>, DisplayError> {
         let dx = dxgi_outputs();
         let mut out = Vec::new();
-        for p in active_paths()? {
+        for p in active_config()?.0 {
             let (src, tgt) = (&p.sourceInfo, &p.targetInfo);
             // SAFETY: each packet is a correctly sized, typed struct whose header is initialised for this path.
             let (gdi, friendly, path, bits, bpc, sdr_raw) = unsafe {

@@ -16,6 +16,7 @@ use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -393,15 +394,16 @@ impl ArtCache {
             return;
         };
         let name = file_name(key);
+        // Loads (and creates) the folder; the write itself must not hold up the readers.
+        drop(self.index(dir));
+        static WRITES: AtomicU64 = AtomicU64::new(0);
+        let tmp = dir.join(format!("{name}.{}.tmp", WRITES.fetch_add(1, Ordering::Relaxed)));
+        let written = fs::File::create(&tmp).and_then(|mut f| f.write_all(&data));
         let mut idx = self.index(dir);
         idx.remove(&name);
         idx.evict(data.len() as u64, now);
         let path = idx.dir.join(&name);
-        let tmp = idx.dir.join(format!("{name}.tmp"));
-        let written = fs::File::create(&tmp)
-            .and_then(|mut f| f.write_all(&data))
-            .and_then(|()| fs::rename(&tmp, &path));
-        if written.is_err() {
+        if written.and_then(|()| fs::rename(&tmp, &path)).is_err() {
             let _ = fs::remove_file(&tmp);
             return;
         }

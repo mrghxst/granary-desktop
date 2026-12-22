@@ -91,7 +91,12 @@ async fn run(app: AppHandle, server_id: String, session: Arc<Session>) {
                 );
                 tokio::time::sleep(wait).await;
             }
-            Err(e @ (ApiError::SignedOut | ApiError::NotSignedIn | ApiError::ProfileRequired)) => {
+            Err(
+                e @ (ApiError::SignedOut
+                | ApiError::NotSignedIn
+                | ApiError::ProfileRequired
+                | ApiError::ProfileVerificationRequired),
+            ) => {
                 tracing::info!(code = e.code(), "events socket stopped");
                 return;
             }

@@ -1223,6 +1223,7 @@ pub fn play_trailer(key: String, title: String) {
     crate::theme_music::stop(true);
     crate::quality_view::end();
     let mine = STARTS.fetch_add(1, Ordering::SeqCst) + 1;
+    flush_book();
     NOW.with(|n| *n.borrow_mut() = None);
     crate::seek_preview::reset();
     LIVE.with(|l| {
@@ -1576,6 +1577,7 @@ async fn prepare_and_play(
         max_bitrate_kbps: prefs.as_ref().and_then(|p| p.max_bitrate_kbps),
         ignore_learned_limit: prefs.as_ref().and_then(|p| p.buffering_mode.as_deref()) == Some("never"),
         keep_adjustments,
+        client_progress: w.kind == "audiobook",
     };
     let next_title = at
         .and_then(|i| episodes.get(i + 1))
@@ -1896,6 +1898,7 @@ fn active_changed(active: bool) {
     }
     STATS.with(|t| *t.borrow_mut() = None);
     crate::quality_view::end();
+    crate::seek_preview::reset();
     with_global(|p| {
         p.set_stats_open(false);
         p.set_help_open(false);
@@ -2347,7 +2350,9 @@ fn notice(p: serde_json::Value) {
                         }
                     }
                 });
-                crate::seek_preview::warm();
+                if !is_book() {
+                    crate::seek_preview::warm();
+                }
                 crate::quality_view::on_plan(&p);
                 LIVE.with(|l| l.borrow_mut().plan = Some(p));
                 menus();

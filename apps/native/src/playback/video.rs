@@ -259,10 +259,6 @@ pub fn set_overlay_visible(visible: bool) {
     }
 }
 
-pub fn overlay_visible() -> bool {
-    is_visible(webview_hwnd())
-}
-
 fn is_visible(h: HWND) -> bool {
     // SAFETY: read-only query.
     !h.is_invalid() && unsafe { IsWindowVisible(h) }.as_bool()

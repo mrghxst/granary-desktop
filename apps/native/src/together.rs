@@ -197,10 +197,12 @@ pub async fn together_start(
         return Err(CommandError::invalid("watch together: ids".into()));
     }
     let asked = crate::app::session_id();
-    let session = silo.with_session(&server_id, |s| async move { Ok(s) }).await?;
     let selection = RoomSelection { content_id, file_id };
-    let grant = silo
-        .with_session(&server_id, |s| async move { s.together_start(&selection).await })
+    let (session, grant) = silo
+        .with_session(&server_id, |s| async move {
+            let grant = s.together_start(&selection).await?;
+            Ok((s, grant))
+        })
         .await?;
     if asked != crate::app::session_id() {
         // Another profile by now: close the room nobody sees, and leave the link that profile may have alone.
@@ -225,9 +227,11 @@ pub async fn together_join(
         return Err(CommandError::invalid("watch together: room code".into()));
     }
     let asked = crate::app::session_id();
-    let session = silo.with_session(&server_id, |s| async move { Ok(s) }).await?;
-    let grant = silo
-        .with_session(&server_id, |s| async move { s.together_join(&code).await })
+    let (session, grant) = silo
+        .with_session(&server_id, |s| async move {
+            let grant = s.together_join(&code).await?;
+            Ok((s, grant))
+        })
         .await?;
     if asked != crate::app::session_id() {
         return Err(CommandError::invalid("watch together: another profile".into()));

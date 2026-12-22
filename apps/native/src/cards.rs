@@ -401,17 +401,6 @@ pub fn new_model(items: &[CatalogItem], wide: bool, surface: &str) -> Rc<VecMode
     m
 }
 
-/// Append more items to an existing card model (a row or grid that loaded its next page).
-pub fn extend(m: &Rc<VecModel<Card>>, items: &[CatalogItem], wide: bool, surface: &str) {
-    let start = m.row_count();
-    let (cards, refs): (Vec<Card>, Vec<Option<String>>) = items.iter().map(|i| card(i, wide, surface)).unzip();
-    for c in cards {
-        m.push(c);
-    }
-    // Artwork only for the new rows: earlier rows keep theirs.
-    fill_range(m, start, refs);
-}
-
 pub fn section(id: &str, title: &str, wide: bool, link: bool, cards: &Rc<VecModel<Card>>) -> Section {
     Section {
         id: id.into(),
