@@ -343,6 +343,9 @@ fn frame(f: serde_json::Value) {
                     .room
                     .as_ref()
                     .is_some_and(|c| c.room_id == next.room_id && c.generation > next.generation);
+                if s.room.as_ref().is_some_and(|c| c.room_id != next.room_id) {
+                    s.command = None;
+                }
                 if !older {
                     s.room = Some(next);
                 }
@@ -606,7 +609,7 @@ pub fn leave() {
     });
 }
 
-fn entered(server: String, session: u64, result: Result<crate::together::RoomView, CommandError>) {
+fn entered(session: u64, result: Result<crate::together::RoomView, CommandError>) {
     // Another server or profile by now (`together.rs` closed the room): what it is doing is not this answer's concern.
     if session != crate::app::session_id() {
         return;
@@ -616,7 +619,6 @@ fn entered(server: String, session: u64, result: Result<crate::together::RoomVie
         Ok(view) => {
             with(|s| {
                 s.error.clear();
-                s.server = server;
                 let room: Option<Room> = serde_json::from_value(view.room).ok();
                 // The new room's socket can be faster than this answer: keep its clock, command and newer snapshot.
                 let known = |r: &Room| room.as_ref().is_some_and(|n| n.room_id == r.room_id);
@@ -658,30 +660,33 @@ pub fn start(content: String) {
         return;
     }
     let (server, session) = (ctx().server(), crate::app::session_id());
-    let s2 = server.clone();
+    // Before the answer: the room's socket can be faster and start the title.
+    with(|s| s.server.clone_from(&server));
     spawn(
         async move {
             let c = ctx();
-            crate::together::together_start(c.app.clone(), c.state(), c.state(), s2, content, None).await
+            crate::together::together_start(c.app.clone(), c.state(), c.state(), server, content, None).await
         },
-        move |_, r| entered(server, session, r),
+        move |_, r| entered(session, r),
     );
 }
 
 fn join(code: String) {
     let (server, session) = (ctx().server(), crate::app::session_id());
-    let s2 = server.clone();
     if with(|s| std::mem::replace(&mut s.busy, true)) {
         return;
     }
-    with(|s| s.error.clear());
+    with(|s| {
+        s.error.clear();
+        s.server.clone_from(&server);
+    });
     show();
     spawn(
         async move {
             let c = ctx();
-            crate::together::together_join(c.app.clone(), c.state(), c.state(), s2, code).await
+            crate::together::together_join(c.app.clone(), c.state(), c.state(), server, code).await
         },
-        move |_, r| entered(server, session, r),
+        move |_, r| entered(session, r),
     );
 }
 
@@ -804,6 +809,18 @@ mod tests {
             panic!("closed connection pinged")
         });
         with(|s| assert_eq!(s.link, "closed"));
+    }
+
+    #[test]
+    fn a_new_room_does_not_run_the_old_rooms_command() {
+        let room = |id: &str| serde_json::json!({"type": "snapshot", "room": {"room_id": id}});
+        frame(room("1"));
+        with(|s| s.command = Some(cmd("pause", "paused", 10.0, "")));
+        frame(room("1"));
+        assert!(with(|s| s.command.is_some()));
+        frame(room("2"));
+        assert!(with(|s| s.command.is_none()));
+        with(reset);
     }
 
     #[test]

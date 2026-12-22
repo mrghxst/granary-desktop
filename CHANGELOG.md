@@ -5,6 +5,15 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The app file is more than 10% smaller.
+
+### Fixed
+
+- Joining another Watch Party no longer repeats the last pause or seek of the one before, and the title starts even when
+  the party's connection is ready very early.
+
 ## [3.3.0-beta.1] - 2026-12-22
 
 ### Added
