@@ -283,9 +283,13 @@ pub fn wire(w: &AppWindow) {
             c.set_probed(false);
             set_error(w, None);
         });
-        spawn_page(silo::servers_probe(ctx().state(), url.to_string()), |w, r| {
+        spawn_page(silo::servers_probe(ctx().state(), url.to_string()), move |w, r| {
             let c = w.global::<Connect>();
             c.set_probing(false);
+            // Edited while it was checked: the answer belongs to another address.
+            if c.get_url() != url {
+                return;
+            }
             match r {
                 Ok(p) => {
                     c.set_probed(true);
