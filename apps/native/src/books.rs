@@ -1,6 +1,6 @@
 //! The reader (R10): the host fetches a book through the session (`readEbookFile`, docs/research/silo-api.md §4.1k)
-//! and keeps it in memory; the WebView asks for one entry at a time (an EPUB document, stylesheet or image, a comic
-//! page) or, for a PDF, the whole file. Nothing is written to disk and the WebView never sees credentials.
+//! and keeps it in memory; the reader asks for one entry at a time (an EPUB document, stylesheet or image, a comic
+//! page) or, for a PDF, the whole file. Nothing is written to disk and the UI never sees credentials.
 use crate::catalog::is_opaque_id;
 use crate::shim::State;
 use crate::silo::{CommandError, SiloState};

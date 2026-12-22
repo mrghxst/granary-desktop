@@ -1,8 +1,8 @@
 //! `tracing` setup: daily-rotated files in `%LOCALAPPDATA%\Granary\logs` (7 kept) plus stderr in debug builds,
 //! every line passed through [`crate::redact`]. Filter via `GRANARY_LOG` (EnvFilter syntax), default `info`.
 //!
-//! Tauri ends the process with `std::process::exit`, which skips destructors, so the non-blocking writer's guard is
-//! parked in a static and [`flush`] must be called on `RunEvent::Exit` and before any explicit exit (review M2).
+//! The non-blocking writer's guard is parked in a static, so [`flush`] must be called before the process ends
+//! (review M2).
 use crate::redact::RedactingWriter;
 use std::path::Path;
 use std::sync::Mutex;

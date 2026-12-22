@@ -642,17 +642,6 @@ impl Thumbnailer {
         self.fetcher.clone()
     }
 
-    /// The keyframe time a preview for `seconds` shows (index mode), so callers can cache per keyframe.
-    pub fn snap(&self, seconds: f64) -> Option<f64> {
-        self.fetcher.as_ref().and_then(|f| f.snap(seconds))
-    }
-
-    /// Every keyframe time in the index (index mode), for background prefetching; `None` in seek mode.
-    pub fn keyframes(&self) -> Option<Vec<f64>> {
-        let index = &self.fetcher.as_ref()?.index;
-        Some(index.cues().iter().map(|c| index.seconds(c)).collect())
-    }
-
     /// Decode a keyframe block from [`KeyframeFetcher::fetch`] (index mode) into a JPEG. An HEVC keyframe made of
     /// several slices is decoded slice by slice on the source's strip decoders, everything else whole on this
     /// handle.

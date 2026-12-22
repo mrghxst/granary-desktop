@@ -2268,7 +2268,8 @@ export component PlayerWindow inherits Window {
     property <bool> bare: !Player.bars || Player.mini;
     changed bare => { if (root.bare && !root.overlay) { keys.focus(); } }
     property <bool> help: Player.help-open;
-    changed help => { if (root.help) { keys.focus(); } }
+    // The list's own close button goes away under the pointer and never reports that it left.
+    changed help => { if (root.help) { keys.focus(); } else { Player.hovered = 0; } }
 
     keys := FocusScope {
         key-pressed(e) => {

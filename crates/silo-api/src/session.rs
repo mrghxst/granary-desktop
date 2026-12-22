@@ -15,7 +15,7 @@ use crate::registry::AccountRecord;
 use crate::secret::Secret;
 use std::future::Future;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::{Mutex as AsyncMutex, RwLock};
 
@@ -48,6 +48,8 @@ pub struct Session {
     account: AccountRecord,
     tokens: RwLock<Tokens>,
     refresh_lock: AsyncMutex<()>,
+    /// Counts refreshes the server did not answer, so requests queued behind one share its failure.
+    refresh_failures: AtomicU64,
     profile: std::sync::RwLock<Option<ProfileAuth>>,
     signed_out: AtomicBool,
 }
@@ -82,6 +84,7 @@ impl Session {
             account,
             tokens: RwLock::new(tokens),
             refresh_lock: AsyncMutex::new(()),
+            refresh_failures: AtomicU64::new(0),
             profile: std::sync::RwLock::new(None),
             signed_out: AtomicBool::new(false),
         }
@@ -225,6 +228,7 @@ impl Session {
     /// Single-flight refresh. `seen` is the generation the caller's failed/stale token belonged to; if another task
     /// refreshed meanwhile, return at once.
     async fn refresh(&self, seen: u64) -> Result<()> {
+        let failed = self.refresh_failures.load(Ordering::SeqCst);
         let _guard = self.refresh_lock.lock().await;
         if self.is_signed_out() {
             return Err(ApiError::SignedOut);
@@ -236,6 +240,10 @@ impl Session {
             }
             t.refresh.clone()
         };
+        // It failed while this request waited its turn: waiting for the same timeout again would only add up.
+        if self.refresh_failures.load(Ordering::SeqCst) != failed {
+            return Err(ApiError::Unreachable("the session could not be renewed".into()));
+        }
         match self.api.refresh(&self.origin, &refresh).await {
             Ok(new) => {
                 if let Err(e) = self.store.set(&self.credential_key, &new.refresh_token) {
@@ -262,7 +270,10 @@ impl Session {
                 self.forget().await;
                 Err(ApiError::SignedOut)
             }
-            Err(e) => Err(e),
+            Err(e) => {
+                self.refresh_failures.fetch_add(1, Ordering::SeqCst);
+                Err(e)
+            }
         }
     }
 
@@ -807,8 +818,6 @@ impl Session {
             .await
     }
 
-    /// Mint a ticket and open the events socket (silo-api.md §9). The socket request itself carries no profile
-    /// headers (`EventsSocketV2Api.kt@ee178d8` L146); the ticket is bound to the profile proof.
     /// Save a title's position (an audiobook across its parts) with `syncProgress`, sent once.
     pub async fn sync_title_progress(
         &self,
@@ -920,6 +929,8 @@ impl Session {
         crate::together::RoomSocket::connect(&self.origin, room_id, &ticket.ticket).await
     }
 
+    /// Mint a ticket and open the events socket (silo-api.md §9). The socket request itself carries no profile
+    /// headers (`EventsSocketV2Api.kt@ee178d8` L146); the ticket is bound to the profile proof.
     pub async fn open_events(&self) -> Result<crate::events::EventsSocket> {
         let ticket = self.events_ticket().await?;
         crate::events::EventsSocket::connect(&self.origin, &ticket.ticket).await
@@ -1085,6 +1096,10 @@ mod tests {
                 ..
             })
         ));
+        // Requests waiting for the same refresh fail with it instead of each trying again.
+        let (a, b) = tokio::join!(s.current_user(), s.current_user());
+        assert!(matches!(a, Err(ApiError::Http { status: 503, .. })));
+        assert!(matches!(b, Err(ApiError::Unreachable(_))));
         assert!(!s.is_signed_out());
         assert_eq!(store.len(), 1);
         api.fail_refresh_with_503(false);

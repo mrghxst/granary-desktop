@@ -34,7 +34,8 @@ pub fn acquire() -> Option<Guard> {
         // SAFETY: closing the handle we just got; then plain window queries and activation.
         unsafe {
             let _ = CloseHandle(handle);
-            if let Ok(h) = FindWindowW(None, w!("Granary"))
+            // winit's window class: an Explorer window can have the same title.
+            if let Ok(h) = FindWindowW(w!("Window Class"), w!("Granary"))
                 && !h.is_invalid()
             {
                 if IsIconic(h).as_bool() {

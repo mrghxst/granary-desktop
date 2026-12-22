@@ -222,15 +222,18 @@ pub fn apply_placement(x: i32, y: i32, width: u32, height: u32, maximized: bool)
     }
     // SAFETY: our own top-level window on its UI thread.
     unsafe {
-        let _ = SetWindowPos(
-            h,
-            None,
-            x,
-            y,
-            width as i32,
-            height as i32,
-            SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
-        );
+        // Twice: moving to a monitor with another scale makes winit rescale the size once.
+        for _ in 0..2 {
+            let _ = SetWindowPos(
+                h,
+                None,
+                x,
+                y,
+                width as i32,
+                height as i32,
+                SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+        }
         if maximized {
             let _ = ShowWindow(h, SW_MAXIMIZE);
         }
@@ -243,6 +246,14 @@ pub fn is_maximized() -> bool {
 }
 pub fn is_fullscreen() -> bool {
     FULLSCREEN.load(SeqCst)
+}
+/// The placement the window goes back to when it leaves fullscreen; `None` outside fullscreen.
+pub fn before_fullscreen() -> Option<WINDOWPLACEMENT> {
+    SAVED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .map(|(_, wp)| *wp)
 }
 pub fn minimize() {
     // SAFETY: our own window.

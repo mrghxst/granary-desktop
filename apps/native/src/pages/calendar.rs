@@ -13,6 +13,8 @@ struct Week {
     /// Day number (since 1970-01-01) of the Monday shown; 0 until the page first opens.
     monday: i64,
     days: Vec<CalendarDay>,
+    /// Profile, week and filter `days` are for: read again, they stay on the page until the answer.
+    of: String,
 }
 
 thread_local! {
@@ -174,22 +176,27 @@ pub fn load(w: &AppWindow) {
     let a = w.global::<Agenda>();
     a.set_error("".into());
     a.set_loading(true);
-    a.set_rows(ModelRc::default());
-    a.set_nothing_on("".into());
-    let monday = WEEK.with(|wk| {
+    let filter = a.get_filter().to_string();
+    let (monday, changed) = WEEK.with(|wk| {
         let mut wk = wk.borrow_mut();
         if wk.monday == 0 {
             wk.monday = dates::monday(today());
         }
-        wk.days.clear();
-        wk.monday
+        let of = format!("{} {} {filter}", crate::app::session_id(), wk.monday);
+        let changed = wk.of != of || wk.days.is_empty();
+        if changed {
+            wk.days.clear();
+            wk.of = of;
+        }
+        (wk.monday, changed)
     });
     if !a.get_picked().is_empty() && !(0..7).any(|i| dates::iso(monday + i) == a.get_picked().as_str()) {
         a.set_picked("".into());
     }
-    show(w);
+    if changed {
+        show(w);
+    }
     let server = ctx().server();
-    let filter = a.get_filter().to_string();
     spawn_page(
         crate::catalog::calendar_week(
             ctx().state(),
@@ -200,13 +207,13 @@ pub fn load(w: &AppWindow) {
             dates::zone(),
             None,
         ),
-        |w, res| {
+        move |w, res| {
             let a = w.global::<Agenda>();
             a.set_loading(false);
             match res {
                 Ok(days) => WEEK.with(|wk| wk.borrow_mut().days = days),
                 Err(e) => {
-                    if !crate::app::reauth(&e) {
+                    if !crate::app::reauth(&e) && changed {
                         a.set_error(
                             w.global::<crate::Errors>()
                                 .invoke_message(e.code.clone().into(), error_detail(&e).into()),

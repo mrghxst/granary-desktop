@@ -1,6 +1,7 @@
 //! The home rows editor (which rows show, in which order), after the WebView build's `HomeRowsEditor.tsx` and
 //! `lib/homeRows.ts`. Renaming rows and building new ones stay in the web app; whatever it saved is kept.
-use crate::app::{ctx, spawn_page};
+use crate::app::{ctx, spawn_session};
+use crate::nav::Route;
 use crate::{AppWindow, EditRow, HomePage};
 use granary_silo_api::catalog::{HomeRowOverride, HomeRowOverrideWrite, HomeRowSetting, HomeRows};
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -127,7 +128,8 @@ fn load(reset: bool) {
         }
     });
     let server = ctx().server();
-    spawn_page(
+    // Not `spawn_page`: a live update can reload the page under the open editor.
+    spawn_session(
         async move {
             let page = crate::catalog::home_rows(ctx().state(), server.clone()).await?;
             let libs = if reset {
@@ -176,16 +178,18 @@ fn write(fut: impl std::future::Future<Output = crate::silo::CmdResult<()>> + Se
         p.set_edit_busy(true);
         p.set_edit_error("".into());
     });
-    spawn_page(fut, move |w, r| {
+    spawn_session(fut, move |w, r| {
         let p = w.global::<HomePage>();
         p.set_edit_busy(false);
         match r {
             Ok(()) => {
                 close();
                 super::home::forget_cache();
-                // The page can get shorter (hidden rows); the scroll view does not clamp by itself.
-                w.global::<crate::PageScroll>().set_y(0.0);
-                crate::app::reload();
+                if crate::app::current() == Some(Route::Home) {
+                    // The page can get shorter (hidden rows); the scroll view does not clamp by itself.
+                    w.global::<crate::PageScroll>().set_y(0.0);
+                    crate::app::reload();
+                }
             }
             Err(e) => p.set_edit_error(error_text(w, &e)),
         }

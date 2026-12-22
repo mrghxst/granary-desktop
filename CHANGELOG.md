@@ -5,6 +5,20 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The next episode's countdown no longer comes back while that episode is loading.
+- Closing the shortcut list with its button lets the player controls hide again.
+- The keyboard's Stop key also leaves the Watch Party.
+- A failed audio or subtitle change no longer shows the new track as playing.
+- The Home rows editor no longer gets stuck when you leave the page while it saves.
+- The sidebar's libraries come back after a failed first try and follow changes on the server.
+- Books keep your place when the text size or window width changes.
+- Back keeps the type tab of a search, list or person, and the search text.
+- For You, Collections and Calendar no longer go blank on live updates; cast pictures no longer go missing.
+- With the server away, waiting requests fail together instead of one after another.
+- The window opens at its saved size on a monitor with another scale, and maximised when it was closed that way.
+
 ## [3.3.0-beta.2] - 2026-12-22
 
 ### Changed

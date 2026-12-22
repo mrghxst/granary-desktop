@@ -1,5 +1,5 @@
-//! Server, account and profile management for the UI (Phase 4, ADR-0004). The WebView only ever sees the views
-//! below: no access, refresh or profile token crosses the IPC boundary. Passwords and PINs arrive as command
+//! Server, account and profile management for the UI (Phase 4, ADR-0004). The UI only ever sees the views
+//! below, never an access, refresh or profile token. Passwords and PINs arrive as command
 //! arguments and are wrapped in [`Secret`] immediately.
 use crate::shim::{AppHandle, Emitter, State};
 use granary_silo_api::api::{ImageData, resolve_artwork_url};
@@ -22,7 +22,7 @@ pub struct RevokedEvent {
     pub server_id: String,
 }
 
-/// Error shape every command returns; the UI translates `code` (see `src/lib/errors.ts`).
+/// Error shape every command returns; the UI translates `code` (`Errors` in Slint).
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct CommandError {

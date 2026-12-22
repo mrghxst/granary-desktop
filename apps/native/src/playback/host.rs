@@ -200,7 +200,10 @@ pub enum Cmd {
         value: String,
         reply: oneshot::Sender<Result<(), String>>,
     },
-    Audio(u32),
+    Audio {
+        index: u32,
+        reply: oneshot::Sender<bool>,
+    },
     Subtitle {
         choice: SubtitleChoice,
         reply: oneshot::Sender<Result<(), String>>,
@@ -259,7 +262,7 @@ impl Cmd {
             Self::Play { .. }
                 | Self::PlayDirect { .. }
                 | Self::Seek { .. }
-                | Self::Audio(_)
+                | Self::Audio { .. }
                 | Self::Subtitle { .. }
                 | Self::RefreshSubtitles(_)
                 | Self::Quality { .. }
@@ -604,10 +607,12 @@ impl Runner {
                 };
                 let _ = reply.send(r);
             }
-            Cmd::Audio(index) => {
+            Cmd::Audio { index, reply } => {
+                let mut ok = true;
                 if let Some(c) = self.controller.as_mut()
                     && let Err(e) = c.select_audio(index).await
                 {
+                    ok = false;
                     tracing::warn!(code = %e.code(), "audio track change failed");
                     let notice = Notice::Error {
                         code: e.code(),
@@ -617,6 +622,7 @@ impl Runner {
                     self.ui
                         .emit(EVENT_NOTICE, serde_json::to_value(&notice).unwrap_or_default());
                 }
+                let _ = reply.send(ok);
             }
             Cmd::Subtitle { choice, reply } => {
                 let r = match self.controller.as_mut() {

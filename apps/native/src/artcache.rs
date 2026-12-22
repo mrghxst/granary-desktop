@@ -1,4 +1,4 @@
-//! Disk cache for artwork (posters, backdrops, logos) served to the WebView (ADR-0010).
+//! Disk cache for artwork (posters, backdrops, logos) (ADR-0010).
 //!
 //! - **Bounded:** the cache never exceeds [`MAX_BYTES`]; every write that would go past it first evicts entries.
 //! - **Least recently used first,** but artwork of items in Continue Watching / Next Up is *kept*: those entries are

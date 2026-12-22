@@ -20,7 +20,7 @@ pub struct ProfileAuth {
     pub token: Option<Secret>,
 }
 
-/// An image body fetched for the WebView (artwork proxy, Phase 5).
+/// An image body fetched for the UI.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageData {
     pub content_type: String,
@@ -46,8 +46,8 @@ const THEME_FORMATS: &[(&str, &str)] = &[
     ("wav", "pcm"),
 ];
 
-/// Raster image types Granary displays. SVG is refused: it can carry script, and the artwork scheme is served from
-/// an origin Tauri treats as local (phase-5 review M3).
+/// Raster image types Granary displays. SVG is refused: it can carry script and refer to
+/// other files (phase-5 review M3).
 pub const IMAGE_TYPES: &[&str] = &["image/jpeg", "image/png", "image/webp", "image/gif"];
 
 /// The essence (`type/subtype`, lower case) of a Content-Type if it is an allowed raster type.
@@ -98,11 +98,11 @@ pub trait SiloApi: Send + Sync {
     async fn home_sections(&self, origin: &str, auth: &Auth) -> Result<SectionCollection>;
     /// `GET /api/v2/catalog` (listCatalogItems), profile-scoped.
     async fn catalog_browse(&self, origin: &str, auth: &Auth, query: &CatalogQuery) -> Result<CatalogBrowseCollection>;
-    /// `GET /api/v2/catalog/items/{id}` (getCatalogItem), profile-scoped.
     async fn shuffle(&self, _origin: &str, _auth: &Auth, _id: &str, _from: Option<&str>) -> Result<Shuffle> {
         Err(ApiError::Internal("Shuffle unavailable".into()))
     }
 
+    /// `GET /api/v2/catalog/items/{id}` (getCatalogItem), profile-scoped.
     async fn catalog_item(&self, origin: &str, auth: &Auth, id: &str) -> Result<CatalogItemDetail>;
     /// `GET /api/v2/catalog/series/{id}/seasons` (listSeriesSeasons), profile-scoped.
     async fn series_seasons(&self, origin: &str, auth: &Auth, series_id: &str) -> Result<SeasonCollection>;
@@ -182,7 +182,7 @@ pub trait SiloApi: Send + Sync {
     async fn box_set(&self, origin: &str, auth: &Auth, id: &str, library_id: &str) -> Result<BoxSet>;
     /// `getCatalogItemBoxSet`.
     async fn item_box_set(&self, origin: &str, auth: &Auth, item_id: &str) -> Result<CatalogItemBoxSet>;
-    /// `createThemeSongPlayback`: a grant for one theme's audio in a format Chromium decodes.
+    /// `createThemeSongPlayback`: a grant for one theme's audio in one of `THEME_FORMATS`.
     async fn theme_playback(&self, origin: &str, auth: &Auth, owner_id: &str, theme_id: &str) -> Result<ThemeGrant>;
     /// Fetch granted audio (no credentials: the grant is in the URL), up to [`MAX_AUDIO_BYTES`].
     async fn fetch_audio(&self, url: &str) -> Result<Vec<u8>>;
@@ -886,7 +886,7 @@ impl SiloApi for HttpSiloApi {
             url_segment(owner_id),
             url_segment(theme_id)
         );
-        // What the WebView decodes; anything else the server converts to AAC in MP4.
+        // Anything else the server converts to AAC in MP4.
         let formats: Vec<serde_json::Value> = THEME_FORMATS
             .iter()
             .map(|(container, codec)| serde_json::json!({ "container": container, "audio_codec": codec }))

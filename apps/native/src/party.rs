@@ -638,12 +638,8 @@ fn entered(session: u64, result: Result<crate::together::RoomView, CommandError>
         Err(e) if crate::app::reauth(&e) => show(),
         Err(e) => {
             if crate::app::current() == Some(Route::WatchParty) {
-                let detail = crate::app::error_detail(&e);
                 if let Some(w) = ctx().win.upgrade() {
-                    let text = w
-                        .global::<crate::Errors>()
-                        .invoke_message(e.code.clone().into(), detail.into());
-                    with(|s| s.error = text.to_string());
+                    set_error(&w, &e);
                 }
                 show();
             } else {
@@ -651,6 +647,14 @@ fn entered(session: u64, result: Result<crate::together::RoomView, CommandError>
             }
         }
     }
+}
+
+fn set_error(w: &AppWindow, e: &CommandError) {
+    let detail = crate::app::error_detail(e);
+    let text = w
+        .global::<crate::Errors>()
+        .invoke_message(e.code.clone().into(), detail.into());
+    with(|s| s.error = text.to_string());
 }
 
 /// Start a party for a title (its More menu); the room's selection then plays.
@@ -699,11 +703,11 @@ pub fn profile_changed() {
 }
 
 /// Whether the current server offers Watch Together to this profile; asks once and calls back with the answer.
-pub fn offered(then: impl FnOnce(&AppWindow, bool) + Send + 'static) {
+pub fn offered(then: impl FnOnce(&AppWindow, Result<bool, CommandError>) + Send + 'static) {
     let server = ctx().server();
     if let Some(known) = with(|s| s.offered) {
         if let Some(w) = ctx().win.upgrade() {
-            then(&w, known);
+            then(&w, Ok(known));
         }
         return;
     }
@@ -715,11 +719,11 @@ pub fn offered(then: impl FnOnce(&AppWindow, bool) + Send + 'static) {
             if server != ctx().server() || epoch != with(|s| s.profile_epoch) {
                 return;
             }
-            let yes = r.ok().map(|c| c.state == "available" && c.allowed);
-            if yes.is_some() {
-                with(|s| s.offered = yes);
+            let r = r.map(|c| c.state == "available" && c.allowed);
+            if let Ok(yes) = r {
+                with(|s| s.offered = Some(yes));
             }
-            then(w, yes.unwrap_or(false));
+            then(w, r);
         },
     );
 }
@@ -764,9 +768,13 @@ pub fn load(w: &AppWindow) {
     p.set_loading(true);
     with(|s| s.error.clear());
     show();
-    offered(|w, yes| {
+    offered(|w, r| {
         let p = w.global::<Party>();
-        p.set_offered(yes);
+        if let Err(e) = &r {
+            set_error(w, e);
+            show();
+        }
+        p.set_offered(r.unwrap_or(false));
         p.set_loading(false);
     });
 }

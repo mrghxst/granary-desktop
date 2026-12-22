@@ -708,6 +708,22 @@ fn render() {
         anchor.get(),
         visible.borrow()
     );
+    // Another text size keeps the reader's place.
+    reader.set_page_turn(-1);
+    ui.window().take_snapshot().unwrap();
+    slint::platform::update_timers_and_animations();
+    let (place, size) = (anchor.get(), reader.get_font_size());
+    reader.set_font_size(size / 2);
+    for _ in 0..3 {
+        ui.window().take_snapshot().unwrap();
+        slint::platform::update_timers_and_animations();
+    }
+    assert!(
+        place > 0.1 && (anchor.get() - place).abs() < 0.02,
+        "{place} became {}",
+        anchor.get()
+    );
+    reader.set_font_size(size);
     nav.set_page("library-grid".into());
     crate::themes::apply(&ui.global::<Theme>(), "true-black");
     grid.set_has_hero(true);

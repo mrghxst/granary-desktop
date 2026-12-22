@@ -416,7 +416,12 @@ pub fn track_label(language: Option<&str>, title: Option<&str>, extras: &[&str])
     let title = title.unwrap_or_default().trim();
     let head = if lang.is_empty() { title.to_owned() } else { lang };
     let mut parts = vec![if head.is_empty() {
-        "Track".to_owned()
+        if crate::pages::settings::ui_language_now() == "de" {
+            "Spur"
+        } else {
+            "Track"
+        }
+        .to_owned()
     } else {
         head.clone()
     }];

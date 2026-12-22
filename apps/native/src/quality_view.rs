@@ -620,8 +620,15 @@ fn announce(plan: &Plan, key: &str) {
             });
         } else if changed {
             toast(head);
-        } else if !plan.degradation_warnings.is_empty() {
-            toast(plan.degradation_warnings.join(" · "));
+        } else {
+            let warnings: Vec<_> = explain(plan)
+                .into_iter()
+                .filter(|r| r.kind == "warning")
+                .map(|r| p.invoke_reason_text(r.kind, r.key, r.a, r.b).to_string())
+                .collect();
+            if !warnings.is_empty() {
+                toast(warnings.join(" · "));
+            }
         }
     });
 }

@@ -197,6 +197,8 @@ pub fn load(w: &AppWindow) {
             let sections = match r {
                 Ok(s) => {
                     crate::app::set_offline(false);
+                    // The sidebar's list can have failed at sign-in, or changed on the server since.
+                    super::shell::refresh_libraries();
                     s
                 }
                 Err(e) => {

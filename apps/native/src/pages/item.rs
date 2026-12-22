@@ -271,7 +271,7 @@ fn show(w: &AppWindow, d: CatalogItemDetail, first: bool) {
     }
     if first {
         PAGE.with(|pg| pg.borrow_mut().waiting = 0);
-        cast(w, &d, generation);
+        cast(w, &d);
         if playable {
             load_watch(&d.content_id);
         }
@@ -434,10 +434,10 @@ fn flags(w: &AppWindow, d: &CatalogItemDetail, first: bool) {
     }
     if d.kind == "movie" || d.kind == "episode" {
         let id = d.content_id.clone();
-        crate::party::offered(move |w, yes| {
+        crate::party::offered(move |w, r| {
             let same = PAGE.with(|p| p.borrow().detail.as_ref().is_some_and(|d| d.content_id == id));
             if same {
-                w.global::<Item>().set_party(yes);
+                w.global::<Item>().set_party(r.unwrap_or(false));
             }
         });
     }
@@ -496,7 +496,7 @@ fn artwork(d: &CatalogItemDetail, generation: u64) {
     }
 }
 
-fn cast(w: &AppWindow, d: &CatalogItemDetail, generation: u64) {
+fn cast(w: &AppWindow, d: &CatalogItemDetail) {
     let mut people: Vec<(Person, Option<String>)> = Vec::new();
     // Direction, writers, then the cast in billing order; `group` marks the first card of each group.
     let mut add = |group: &str, id: &Option<String>, name: &str, role: &str, photo: &Option<String>| {
@@ -535,8 +535,10 @@ fn cast(w: &AppWindow, d: &CatalogItemDetail, generation: u64) {
     let (pw, ph) = ((112.0 * ctx().scale()) as u32, (168.0 * ctx().scale()) as u32);
     for (i, r) in refs.into_iter().enumerate() {
         let Some(reference) = r else { continue };
+        let id = d.content_id.clone();
         fill(reference, pw, ph, move |pg, image| {
-            if pg.generation != generation {
+            // The title, not the page generation: a reload of the same title keeps this cast.
+            if pg.detail.as_ref().is_none_or(|d| d.content_id != id) {
                 return;
             }
             if let Some(m) = &pg.cast

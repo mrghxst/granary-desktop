@@ -66,26 +66,31 @@ pub fn save(p: &Placement) {
     }
 }
 
-/// The normal (restored) placement of the main window, even while it is maximised.
+/// The normal (restored) placement of the main window, even while it is maximised, minimised or fullscreen.
 pub fn current() -> Option<Placement> {
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindowPlacement, GetWindowRect, IsIconic, IsZoomed, WINDOWPLACEMENT,
+        GetWindowPlacement, GetWindowRect, IsIconic, IsZoomed, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, WINDOWPLACEMENT,
+        WPF_RESTORETOMAXIMIZED,
     };
     let h = crate::window::main_hwnd();
-    if h.is_invalid() || crate::window::is_fullscreen() {
+    if h.is_invalid() {
         return None;
     }
     let mut wp = WINDOWPLACEMENT {
         length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
         ..Default::default()
     };
-    // SAFETY: read-only queries on our own window.
-    unsafe { GetWindowPlacement(h, &mut wp) }.ok()?;
+    let saved = crate::window::before_fullscreen();
+    match saved {
+        Some(before) => wp = before,
+        // SAFETY: read-only queries on our own window.
+        None => unsafe { GetWindowPlacement(h, &mut wp) }.ok()?,
+    }
     let mut r = wp.rcNormalPosition;
     // The placement counts from the work area; the real rectangle, when it shows, from the screen (as `apply` does).
     // SAFETY: read-only queries on our own window.
     unsafe {
-        if !IsZoomed(h).as_bool() && !IsIconic(h).as_bool() {
+        if saved.is_none() && !IsZoomed(h).as_bool() && !IsIconic(h).as_bool() {
             GetWindowRect(h, &mut r).ok()?;
         }
     }
@@ -94,8 +99,9 @@ pub fn current() -> Option<Placement> {
         y: r.top,
         width: (r.right - r.left).max(0) as u32,
         height: (r.bottom - r.top).max(0) as u32,
-        // SAFETY: read-only query.
-        maximized: unsafe { IsZoomed(h) }.as_bool(),
+        // A maximised window closed while minimised comes back maximised.
+        maximized: wp.showCmd == SW_SHOWMAXIMIZED.0 as u32
+            || (wp.showCmd == SW_SHOWMINIMIZED.0 as u32 && wp.flags.contains(WPF_RESTORETOMAXIMIZED)),
     })
 }
 

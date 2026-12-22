@@ -116,7 +116,7 @@ fn open_find() {
                 });
             }
             Err(e) => {
-                ui(|p| p.set_find_state("unavailable".into()));
+                close_menu("find");
                 toast_error(&e);
             }
         }
@@ -329,6 +329,15 @@ fn show_style(effective: &str, device_override: bool) {
     });
 }
 
+/// Its data could not be loaded: close the panel, if it is still the open one.
+fn close_menu(name: &'static str) {
+    ui(move |p| {
+        if p.get_menu() == name {
+            p.set_menu("".into());
+        }
+    });
+}
+
 fn open_style() {
     let Some((server, ..)) = crate::player::subtitle_context() else {
         return;
@@ -340,7 +349,10 @@ fn open_style() {
     crate::shim::async_runtime::spawn(async move {
         match crate::catalog::subtitle_appearance(ctx().state(), server).await {
             Ok(a) => ui(move |_| show_style(&a.effective_value, a.has_device_override)),
-            Err(e) => toast_error(&e),
+            Err(e) => {
+                close_menu("style");
+                toast_error(&e);
+            }
         }
     });
 }

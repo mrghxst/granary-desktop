@@ -364,6 +364,9 @@ pub fn back() {
                 _ => None,
             };
             show(w, &e.route, e.scroll);
+            if let Route::Search { q } = &e.route {
+                w.global::<Nav>().set_search_text(q.as_str().into());
+            }
             crate::pages::browse::restore(anchor);
         }
     });

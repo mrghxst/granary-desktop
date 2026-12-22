@@ -737,16 +737,35 @@ fn up_next_start(markers: &[MarkerOccurrence], duration: f64) -> f64 {
 }
 
 fn choose_audio(i: u32) {
-    crate::playback::commands::player_audio(host(), i);
-    NOW.with(|n| {
-        if let Some(n) = n.borrow_mut().as_mut() {
-            n.audio = Some(i);
-            if let Some(v) = n.version() {
-                crate::memory::remember(&n.server, &n.watch, v, Some(i), None);
-            }
+    let before = NOW.with(|n| {
+        let mut n = n.borrow_mut();
+        let n = n.as_mut()?;
+        if let Some(v) = n.version() {
+            crate::memory::remember(&n.server, &n.watch, v, Some(i), None);
         }
+        n.audio.replace(i)
     });
     menus();
+    let mine = generation();
+    crate::shim::async_runtime::spawn(async move {
+        if !crate::playback::commands::player_audio(host(), i).await {
+            undo_pick(mine, move |n| {
+                if n.audio == Some(i) {
+                    n.audio = before;
+                }
+            });
+        }
+    });
+}
+
+/// A track change failed: the menu shows what still plays, unless another title or track was picked meanwhile.
+fn undo_pick(mine: u64, undo: impl FnOnce(&mut Now) + Send + 'static) {
+    crate::app::on_ui(move |_| {
+        if generation() == mine {
+            NOW.with(|n| n.borrow_mut().as_mut().map(undo));
+            menus();
+        }
+    });
 }
 
 fn choose_subtitle(v: &str) {
@@ -771,16 +790,29 @@ fn choose_subtitle(v: &str) {
     if !matches!(choice, SubtitleChoice::Off) && !visible {
         set("sub-visibility", "yes".into());
     }
-    NOW.with(|n| {
-        if let Some(n) = n.borrow_mut().as_mut() {
-            n.subtitle = v.to_owned();
-            if let (Some(pick), Some(ver)) = (remembered, n.version()) {
-                crate::memory::remember(&n.server, &n.watch, ver, None, Some(pick));
-            }
+    let before = NOW.with(|n| {
+        let mut n = n.borrow_mut();
+        let n = n.as_mut()?;
+        if let (Some(pick), Some(ver)) = (remembered, n.version()) {
+            crate::memory::remember(&n.server, &n.watch, ver, None, Some(pick));
         }
+        Some(std::mem::replace(&mut n.subtitle, v.to_owned()))
     });
     menus();
-    run(async move { crate::playback::commands::player_subtitle(host(), choice).await });
+    let (mine, picked) = (generation(), v.to_owned());
+    run(async move {
+        let r = crate::playback::commands::player_subtitle(host(), choice).await;
+        if r.is_err()
+            && let Some(before) = before
+        {
+            undo_pick(mine, move |n| {
+                if n.subtitle == picked {
+                    n.subtitle = before;
+                }
+            });
+        }
+        r
+    });
 }
 
 fn set_sleep(s: Sleep) {
@@ -1807,7 +1839,11 @@ pub fn on_event(event: &str, payload: serde_json::Value) {
                 "fast_forward" => action("seek-forward"),
                 "rewind" => action("seek-back"),
                 "stop" if LIVE.with(|l| l.borrow().starting) => cancel_launch(),
-                "stop" => set_sleep(Sleep::Off),
+                // The host stops the playback itself.
+                "stop" => {
+                    set_sleep(Sleep::Off);
+                    party::leave_active();
+                }
                 _ => {}
             });
         }
@@ -2231,7 +2267,7 @@ fn tick() {
     book_tick();
     let s = settings();
     let party = party::active();
-    let (position, duration, playing, laid_out, sleep, streak) = LIVE.with(|l| {
+    let (position, duration, playing, laid_out, sleep, streak, starting) = LIVE.with(|l| {
         let l = l.borrow();
         (
             l.position,
@@ -2240,6 +2276,8 @@ fn tick() {
             l.laid_out,
             l.sleep,
             l.streak,
+            // The next title is on its way: the old one's reports must not offer it again.
+            l.starting,
         )
     });
     let layout = duration > 0.0 && (duration - laid_out).abs() > 0.5;
@@ -2286,7 +2324,7 @@ fn tick() {
     let in_window = duration > 0.0 && position >= from && position < duration;
     let (counting, asking, remaining, start_next) = LIVE.with(|l| {
         let mut l = l.borrow_mut();
-        let wanted = next.is_some() && s.player.autoplay_next && !l.cancelled && in_window && !party;
+        let wanted = next.is_some() && s.player.autoplay_next && !l.cancelled && in_window && !party && !starting;
         let due = s.player.still_watching_after > 0 && streak >= s.player.still_watching_after;
         let held = due || sleep == Sleep::Episode;
         if l.anchor.is_some() && position < from {
@@ -2307,14 +2345,17 @@ fn tick() {
         }
         (counting, asking, remaining as i32, fire)
     });
-    let marker = active_marker(&markers, position);
+    let marker = active_marker(&markers, position).filter(|_| !starting);
     let skip = match marker {
         Some(m) if m.kind == "intro" || m.kind == "recap" => m.kind.as_str(),
         Some(m) if m.kind == "credits" && (next.is_none() || !is_final_credits(m, duration)) => "credits",
         _ => "",
     };
-    let show_next =
-        next.is_some() && !counting && !asking && (marker.is_some_and(|m| m.kind == "credits") || in_window);
+    let show_next = next.is_some()
+        && !starting
+        && !counting
+        && !asking
+        && (marker.is_some_and(|m| m.kind == "credits") || in_window);
     let covered = with_global_ret(|p| !p.get_menu().is_empty() || p.get_help_open() || p.get_mini())
         || !skip.is_empty()
         || show_next

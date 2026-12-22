@@ -203,6 +203,13 @@ component EpubView inherits Rectangle {
     background: Reader.paper;
     property <length> em: 16px * Reader.font-size / 100;
     property <length> column: min(self.width - 56px, 44 * em);
+    // How far the reader is, kept when another text size or width breaks the lines anew.
+    property <float> share;
+    changed column => { root.reflowed(); }
+    changed em => { root.reflowed(); }
+    function reflowed() {
+        if (!root.restore) { flick.content-y = -max(0px, flick.content-height - flick.height) * root.share; }
+    }
     flick := Flickable {
         content-height: body.preferred-height;
         changed content-height => {
@@ -210,8 +217,9 @@ component EpubView inherits Rectangle {
         }
         flicked => { root.restore = false; }
         changed content-y => {
-            if (!root.restore && self.content-height > self.height) {
-                Reader.scrolled(-self.content-y / (self.content-height - self.height));
+            if (self.content-height > self.height) {
+                root.share = -self.content-y / (self.content-height - self.height);
+                if (!root.restore) { Reader.scrolled(root.share); }
             }
         }
         body := VerticalLayout {

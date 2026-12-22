@@ -502,14 +502,14 @@ impl Controller {
 
     async fn capabilities(session: &Session) -> Result<PlaybackCapabilities, ControllerError> {
         let caps = session.playback_capabilities().await?;
-        if !caps.allowed || !caps.protocol_versions.contains(&PROTOCOL_VERSION) {
+        if !caps.usable() {
             return Err(ControllerError::Unsupported(format!(
-                "state {}, protocols {:?}",
-                caps.state, caps.protocol_versions
+                "state {}, allowed {}, protocols {:?}, installation id {}",
+                caps.state,
+                caps.allowed,
+                caps.protocol_versions,
+                caps.installation_id.is_some()
             )));
-        }
-        if caps.installation_id.as_deref().is_none_or(str::is_empty) {
-            return Err(ControllerError::Unsupported("no installation id".into()));
         }
         Ok(caps)
     }
@@ -660,6 +660,8 @@ impl Controller {
     /// Resolve the stream URL (relay for the server origin, direct otherwise) and hand it to mpv.
     /// The log shows the plan URL's path and query *names* only (evidence of direct play without signatures).
     fn load_plan(&mut self) -> Result<(), ControllerError> {
+        // This load is the retry too, when one was waiting.
+        self.retry_at = None;
         let server_url = self.plan.stream.url.clone();
         if self.sub_tap_for != server_url {
             self.sub_tap = SubTap::new();

@@ -1,5 +1,4 @@
-//! Tauri commands exposed to the UI. Every command is listed in `build.rs` (`COMMANDS`) and granted explicitly in
-//! `capabilities/main.json`; nothing else is reachable from the WebView.
+//! Facts about the running app: its version and the libmpv check.
 use serde::Serialize;
 
 /// Result of the startup libmpv probe, as the UI sees it.
@@ -31,7 +30,7 @@ impl LibmpvStatus {
     }
 }
 
-/// Static host facts, mirrored by `AppInfo` in `src/lib/host.ts`.
+/// Static host facts.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppInfo {

@@ -28,7 +28,6 @@ function Run([string]$Exe, [string[]]$CmdArgs) {
 $ps = (Get-Process -Id $PID).Path
 Run $ps @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'scripts/fetch-libmpv.ps1')
 if ($Install) { Run 'pnpm' @('install', '--frozen-lockfile') }
-# Use the Tauri CLI solely to package the signed-update compatible NSIS installer.
 Run 'cargo' @('build', '--release', '--locked', '-p', 'granary-native')
 $release = Join-Path $root 'target\release'
 Copy-Item (Join-Path $release 'granary-native.exe') (Join-Path $release 'granary.exe') -Force
@@ -52,6 +51,7 @@ $missing = $deps |
   ForEach-Object { $Matches[1].ToLowerInvariant() } | Where-Object { $runtime -notcontains $_ }
 if ($missing) { throw "granary.exe needs runtime files the installer does not ship: $($missing -join ', ')" }
 Get-ChildItem (Join-Path $root 'target\release\bundle\nsis') -Filter '*-setup.exe*' -ErrorAction SilentlyContinue | Remove-Item -Force
+# The Tauri CLI only packages the NSIS installer and its signed update.
 Run 'pnpm' @('--filter', 'granary-installer', 'tauri', 'bundle', '--bundles', 'nsis')
 
 $out = Join-Path $root 'target\release\bundle\nsis'

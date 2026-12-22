@@ -174,6 +174,8 @@ thread_local! {
     static GRID: RefCell<Grid> = RefCell::new(Grid::default());
     /// Sort, letter and filters per library, so Back to a library finds them again.
     static KEPT: RefCell<HashMap<String, Kept>> = RefCell::new(HashMap::new());
+    /// The picked type tab per search, list or person, for the same reason.
+    static KEPT_KIND: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
 }
 
 fn label(w: &AppWindow, key: &str) -> SharedString {
@@ -631,6 +633,13 @@ fn library_query(g: &Grid) -> CatalogQueryArgs {
 /// Forget per-library sort/filter/letter state when switching servers or profiles.
 pub fn forget_kept() {
     KEPT.with(|k| k.borrow_mut().clear());
+    KEPT_KIND.with(|k| k.borrow_mut().clear());
+}
+
+fn kept_kind(route: &Route) -> String {
+    KEPT_KIND
+        .with(|k| k.borrow().get(&format!("{route:?}")).cloned())
+        .unwrap_or_else(|| "all".into())
 }
 
 fn keep(g: &Grid) {
@@ -695,16 +704,18 @@ pub fn load(w: &AppWindow, route: &Route) {
         Route::List { source } => {
             reset_header(w, &label(w, source));
             b.set_subtitle(label(w, &format!("about:{source}")));
-            b.set_tabs(person_tabs(w, "all"));
+            let kind = kept_kind(route);
+            b.set_tabs(person_tabs(w, &kind));
             b.set_empty_text(label(w, &format!("empty:{source}")));
-            restart(w, list_query(source, "all"));
+            restart(w, list_query(source, &kind));
         }
         Route::Search { q } => {
             reset_header(w, q);
             b.set_title(q.as_str().into());
-            b.set_tabs(search_tabs(w, "all"));
+            let kind = kept_kind(route);
+            b.set_tabs(search_tabs(w, &kind));
             b.set_empty_text(w.global::<Strings>().invoke_no_results(q.as_str().into()));
-            restart(w, search_query(q, "all"));
+            restart(w, search_query(q, &kind));
         }
         Route::Library { id, .. } => {
             let name = super::library::library(id).map(|l| l.name).unwrap_or_default();
@@ -748,7 +759,7 @@ pub fn load(w: &AppWindow, route: &Route) {
                 },
             );
         }
-        Route::Person { id } => person(w, id),
+        Route::Person { id } => person(w, id, &kept_kind(route)),
         Route::Collection { id, library, title } => collection(w, id, library, title),
         Route::BoxSet { id, library } => box_set(w, id, library),
         Route::RecommendationSection { kind, key, title } => recommendation(w, kind, key, title),
@@ -817,14 +828,14 @@ fn person_query(id: &str, kind: &str) -> CatalogQueryArgs {
 }
 
 /// A person: photo, life facts and biography over their titles on this server.
-fn person(w: &AppWindow, id: &str) {
+fn person(w: &AppWindow, id: &str, kind: &str) {
     reset_header(w, "");
     let b = w.global::<Browse>();
     b.set_has_hero(true);
     b.set_grid_title(label(w, "filmography"));
-    b.set_tabs(person_tabs(w, "all"));
+    b.set_tabs(person_tabs(w, kind));
     b.set_empty_text(label(w, "emptyPerson"));
-    restart(w, person_query(id, "all"));
+    restart(w, person_query(id, kind));
     let server = ctx().server();
     spawn_page(
         crate::catalog::person_get(ctx().state(), server, id.to_owned()),
@@ -1138,6 +1149,9 @@ pub fn wire(w: &AppWindow) {
     let weak = w.as_weak();
     b.on_tab(move |kind| {
         let Some(w) = weak.upgrade() else { return };
+        if let Some(route) = crate::app::current() {
+            KEPT_KIND.with(|k| k.borrow_mut().insert(format!("{route:?}"), kind.to_string()));
+        }
         let (person, source, q_text) = GRID.with(|g| {
             let q = &g.borrow().query;
             (q.person_id.clone(), q.source.clone().unwrap_or_default(), q.q.clone())

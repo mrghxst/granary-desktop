@@ -955,11 +955,11 @@ msgstr "Regie:"
 
 #: apps/native/ui/pages/item.slint
 msgid "Episode {}"
-msgstr "Episode {}"
+msgstr "Folge {}"
 
 #: apps/native/ui/pages/item.slint
 msgid "Episodes"
-msgstr "Episoden"
+msgstr "Folgen"
 
 #: apps/native/ui/pages/item.slint
 msgid "Finished"
@@ -1847,7 +1847,7 @@ msgstr "Spitzenhelligkeit (Nits)"
 
 #: apps/native/ui/pages/settings.slint
 msgid "Play the next episode automatically"
-msgstr "Nächste Episode automatisch abspielen"
+msgstr "Nächste Folge automatisch abspielen"
 
 #: apps/native/ui/pages/settings.slint
 msgid "Player"
@@ -1887,7 +1887,7 @@ msgstr "RTX Video Super Resolution"
 
 #: apps/native/ui/pages/settings.slint
 msgid "Ready-made previews from seekr.tv for movies and episodes it knows, with your own API key. Sends the title’s TMDB/IMDb id and runtime to Seekr."
-msgstr "Fertige Vorschaubilder von seekr.tv für bekannte Filme und Episoden, mit deinem eigenen API-Schlüssel. Sendet die TMDB-/IMDb-ID und Laufzeit des Titels an Seekr."
+msgstr "Fertige Vorschaubilder von seekr.tv für bekannte Filme und Folgen, mit deinem eigenen API-Schlüssel. Sendet die TMDB-/IMDb-ID und Laufzeit des Titels an Seekr."
 
 #: apps/native/ui/pages/settings.slint
 msgid "Refresh"
@@ -3094,3 +3094,8 @@ msgstr "Serie"
 msgctxt "button"
 msgid "Search"
 msgstr "Suchen"
+
+#: apps/native/ui/shell.slint
+msgctxt "sidebar"
+msgid "Restart to update"
+msgstr "Neu starten"

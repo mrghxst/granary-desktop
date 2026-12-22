@@ -31,7 +31,7 @@ fn worker() -> &'static Mutex<Sender<Job>> {
             };
             let mut open: Option<(Arc<Vec<u8>>, imp::Doc)> = None;
             loop {
-                let job = match rx.recv_timeout(std::time::Duration::from_secs(30)) {
+                let mut job = match rx.recv_timeout(std::time::Duration::from_secs(30)) {
                     Ok(job) => job,
                     Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                         open = None;
@@ -39,6 +39,10 @@ fn worker() -> &'static Mutex<Sender<Job>> {
                     }
                     Err(_) => break,
                 };
+                // Only the newest page is shown: a held arrow key must not render every page it passes.
+                while let Ok(newer) = rx.try_recv() {
+                    job = newer;
+                }
                 if job.reply.is_closed() {
                     continue;
                 }

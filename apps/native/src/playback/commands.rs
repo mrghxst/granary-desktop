@@ -497,8 +497,9 @@ pub async fn player_set(host: State<'_, PlayerHost>, name: String, value: String
         .map_err(host_error)
 }
 
-pub fn player_audio(host: State<'_, PlayerHost>, index: u32) {
-    host.send(Cmd::Audio(index));
+/// `false` when the change failed; the host has reported why.
+pub async fn player_audio(host: State<'_, PlayerHost>, index: u32) -> bool {
+    host.ask(|reply| Cmd::Audio { index, reply }).await.unwrap_or(false)
 }
 
 pub async fn player_subtitle(host: State<'_, PlayerHost>, choice: SubtitleChoice) -> CmdResult<()> {

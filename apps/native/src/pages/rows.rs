@@ -4,11 +4,22 @@ use crate::app::{ctx, error_detail, spawn_page};
 use crate::nav::Route;
 use crate::{AppWindow, Card, Rows, Section, TagLine};
 use granary_silo_api::catalog::{CollectionsOverview, RecommendationRow};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use std::cell::RefCell;
 use std::rc::Rc;
 
-fn begin(w: &AppWindow, kind: &str) {
+thread_local! {
+    /// The view whose rows are on the page: read again, it keeps them until the answer.
+    static SHOWN: RefCell<String> = RefCell::default();
+}
+
+fn begin(w: &AppWindow, kind: &str, view: &str) {
     let r = w.global::<Rows>();
+    let view = format!("{} {kind} {view}", crate::app::session_id());
+    if SHOWN.replace(view.clone()) == view && r.get_sections().row_count() > 0 {
+        r.set_error("".into());
+        return;
+    }
     r.set_kind(kind.into());
     r.set_subtitle("".into());
     r.set_error("".into());
@@ -20,7 +31,7 @@ fn begin(w: &AppWindow, kind: &str) {
 fn failed(w: &AppWindow, e: &crate::silo::CommandError) {
     let r = w.global::<Rows>();
     r.set_loading(false);
-    if !crate::app::reauth(e) {
+    if !crate::app::reauth(e) && r.get_sections().row_count() == 0 {
         r.set_error(
             w.global::<crate::Errors>()
                 .invoke_message(e.code.clone().into(), error_detail(e).into()),
@@ -87,7 +98,7 @@ fn collection_rows(w: &AppWindow, o: CollectionsOverview) -> Vec<Section> {
 }
 
 pub fn load_collections(w: &AppWindow) {
-    begin(w, "collections");
+    begin(w, "collections", "");
     let server = ctx().server();
     spawn_page(
         crate::catalog::collections_overview(ctx().state(), server),
@@ -117,7 +128,7 @@ fn section_id(r: &RecommendationRow) -> String {
 }
 
 pub fn load_recommendations(w: &AppWindow) {
-    begin(w, "recommendations");
+    begin(w, "recommendations", "");
     let server = ctx().server();
     spawn_page(
         crate::catalog::recommendations_discover(ctx().state(), server.clone()),
@@ -166,7 +177,7 @@ pub fn load_recommendations(w: &AppWindow) {
             line(p.get_word_directors(), &t.favorite_directors),
         ]
         .into_iter()
-        .filter(|l| slint::Model::row_count(&l.values) > 0)
+        .filter(|l| l.values.row_count() > 0)
         .collect();
         p.set_tags(ModelRc::new(VecModel::from(lines)));
     });
@@ -174,7 +185,7 @@ pub fn load_recommendations(w: &AppWindow) {
 
 /// A library's Recommended view (its rows) or Collections view (its collections as one row).
 pub fn load_library(w: &AppWindow, id: &str, tab: &str) {
-    begin(w, "library");
+    begin(w, "library", &format!("{id} {tab}"));
     let name = super::library::library(id).map(|l| l.name).unwrap_or_default();
     w.global::<Rows>().set_title(name.into());
     let server = ctx().server();

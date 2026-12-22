@@ -104,7 +104,7 @@ component UpdatePill inherits Pressable {
                 tint: Nav.update-phase == "ready" ? Theme.primary-foreground : Theme.muted-foreground;
             }
             if !root.compact: Text {
-                text: Nav.update-phase == "ready" ? @tr("Restart to update") : Nav.update-phase == "installing" ? @tr("Installing…") : @tr("Downloading update…");
+                text: Nav.update-phase == "ready" ? @tr("sidebar" => "Restart to update") : Nav.update-phase == "installing" ? @tr("Installing…") : @tr("Downloading update…");
                 vertical-alignment: center;
                 overflow: elide;
                 font-size: Theme.text-sm;

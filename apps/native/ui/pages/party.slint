@@ -95,7 +95,7 @@ export component PartyPage inherits VerticalLayout {
         retry: false;
     }
     if Party.loading && !Party.in-room: Loading { }
-    if !Party.loading && !Party.offered && !Party.in-room: Empty {
+    if !Party.loading && !Party.offered && !Party.in-room && Party.error == "": Empty {
         icon: Icons.users;
         text: @tr("Watch together is not available on this server for this profile.");
     }
