@@ -139,7 +139,7 @@ fn read_entry(book: &OpenBook, name: &str) -> CmdResult<Vec<u8>> {
             (&mut file)
                 .take(MAX_ENTRY_BYTES + 1)
                 .read_to_end(&mut out)
-                .map_err(|_| unsupported())?;
+                .map_err(|_| CommandError::plain("damaged_book", "this book could not be read".into()))?;
             if out.len() as u64 > MAX_ENTRY_BYTES {
                 return Err(CommandError::plain("book_too_large", "book entry too large".into()));
             }
@@ -310,6 +310,20 @@ mod tests {
         };
         assert_eq!(read_entry(&pdf, "").unwrap(), b"%PDF-1.7 x");
         assert!(read_entry(&pdf, "x").is_err());
+    }
+
+    #[test]
+    fn a_damaged_entry_is_not_called_an_unsupported_format() {
+        let mut zip = stored_zip(&[("p/1.png", b"one")]);
+        // The data follows the name in the entry's header.
+        let at = zip.windows(7).position(|w| w == b"p/1.png").unwrap() + 7;
+        zip[at] = 0xff;
+        let (_, body, _) = detect(zip).unwrap();
+        let book = OpenBook {
+            handle: "h".into(),
+            body,
+        };
+        assert_eq!(read_entry(&book, "p/1.png").unwrap_err().code, "damaged_book");
     }
 
     #[test]

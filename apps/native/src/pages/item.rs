@@ -276,7 +276,8 @@ fn show(w: &AppWindow, d: CatalogItemDetail, first: bool) {
             load_watch(&d.content_id);
         }
         if let Some(series) = series {
-            load_seasons(series, season);
+            // The season picked here stays when the page loads again while a row is still on its way.
+            load_seasons(series, PAGE.with(|pg| pg.borrow().season).or(season));
         }
         trailers(w, &d);
         if d.kind == "movie" {

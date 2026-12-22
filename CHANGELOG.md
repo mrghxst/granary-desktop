@@ -5,6 +5,14 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A series page keeps the season you picked when it refreshes while similar titles are still loading.
+- A damaged page in a comic or chapter in an EPUB says it is damaged, not that the format is unsupported.
+- The first page of a PDF is sharp in a wide window.
+- A playback that has just been given up no longer goes on behind its error message.
+- Installing over an older version by hand no longer offers to delete settings, which it never did.
+
 ## [3.3.0-beta.3] - 2026-12-23
 
 ### Fixed

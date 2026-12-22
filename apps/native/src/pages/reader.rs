@@ -735,6 +735,8 @@ fn pdf_page(generation: u64, page: Option<u32>, start: f64) {
                         r.set_pages(pages as i32);
                     });
                     position(f64::from(page + 1) / f64::from(pages.max(1)), None);
+                    // The page's width is only known once it is on screen, after the first one was asked for.
+                    refit();
                 }
                 Err(e) => {
                     let e = CommandError::plain("damaged_book", e);
@@ -1089,8 +1091,14 @@ fn link_clicked(url: &str) {
 fn width_changed(logical: f32) {
     // No page is drawn narrower than 800 px.
     let px = ((logical * ctx().scale()).round() as u32).max(800);
+    with(|b| b.width = px);
+    refit();
+}
+
+/// Draws the PDF page again when it was drawn for a clearly different width.
+fn refit() {
     let rerender = with(|b| {
-        b.width = px;
+        let px = b.width.max(800);
         match &mut b.body {
             Body::Pdf { shown, pages, page, .. } if *pages > 0 && px.abs_diff(*shown) * 100 > *shown * 15 => {
                 // At once: dragging the window edge must not queue a render per step.

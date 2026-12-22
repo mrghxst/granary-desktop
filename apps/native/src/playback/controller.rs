@@ -660,8 +660,10 @@ impl Controller {
     /// Resolve the stream URL (relay for the server origin, direct otherwise) and hand it to mpv.
     /// The log shows the plan URL's path and query *names* only (evidence of direct play without signatures).
     fn load_plan(&mut self) -> Result<(), ControllerError> {
-        // This load is the retry too, when one was waiting.
-        self.retry_at = None;
+        // This load is the retry too, when one was waiting; a playback already given up still stops.
+        if self.reloads != u32::MAX {
+            self.retry_at = None;
+        }
         let server_url = self.plan.stream.url.clone();
         if self.sub_tap_for != server_url {
             self.sub_tap = SubTap::new();
@@ -2213,6 +2215,17 @@ mod tests {
         ))
         .await;
         assert_eq!(c.reloads, u32::MAX);
+    }
+
+    #[tokio::test]
+    async fn a_quality_change_does_not_revive_a_failed_playback() {
+        let mut r = rig(args()).await;
+        let c = &mut r.controller;
+        (c.reloads, c.renegotiations) = (RELOADS_PER_SESSION, RENEGOTIATIONS);
+        c.schedule_recovery("gone");
+        let _ = c.change_quality(QualityRequest::default()).await;
+        c.tick(Instant::now()).await;
+        assert!(c.stopped);
     }
 
     #[tokio::test]

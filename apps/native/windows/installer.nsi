@@ -561,6 +561,10 @@ Function un.ConfirmShow ; Add add a `Delete app data` check box
   SetCtlColors $mui.UnConfirmPage.Text C0C0CB 141416
   SendMessage $mui.UnConfirmPage.Text 0x000C 0 'STR:Granary will be removed from this computer. Keep your app data if you plan to reinstall.'
   !insertmacro GRANARY_OPTION $DeleteAppDataCheckbox
+  ; An upgrade keeps the settings: do not offer what it would not do.
+  ${If} $UpdateMode = 1
+    ShowWindow $DeleteAppDataCheckbox 0
+  ${EndIf}
 FunctionEnd
 
 ; 2. Uninstalling Page
