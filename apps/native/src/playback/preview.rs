@@ -29,7 +29,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-/// A decoded preview pushed to the page.
 /// One encoded frame, shared between the cache and the page.
 pub type Jpeg = Arc<[u8]>;
 /// Keyframe frames kept per source (about 10 KB each).
