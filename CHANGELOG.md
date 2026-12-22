@@ -5,6 +5,11 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-23
+
+The stable release of 3.3.0-beta.1 to 3.3.0-beta.3 with the fixes below. The next three sections list everything else
+that is new since 3.2.0.
+
 ### Fixed
 
 - A series page keeps the season you picked when it refreshes while similar titles are still loading.
