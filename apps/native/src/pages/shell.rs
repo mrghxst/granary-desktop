@@ -2,7 +2,7 @@
 use crate::app::{ctx, on_ui, spawn_session};
 use crate::{Nav, NavEntry};
 use slint::ComponentHandle;
-use slint::{ModelRc, VecModel};
+use slint::{Model, ModelRc, VecModel};
 
 fn icon(kind: &str) -> slint::Image {
     let svg: &[u8] = match kind {
@@ -120,5 +120,10 @@ pub(super) fn apply_libraries(w: &crate::AppWindow, libs: &[crate::silo::Library
         })
         .collect();
     super::library::remember_libraries(libs);
-    w.global::<Nav>().set_libraries(ModelRc::new(VecModel::from(rows)));
+    // Asked again with every Home load: an unchanged list stays, and with it the keyboard focus on an entry.
+    let nav = w.global::<Nav>();
+    let key = |e: &NavEntry| (e.id.clone(), e.label.clone());
+    if !nav.get_libraries().iter().map(|e| key(&e)).eq(rows.iter().map(key)) {
+        nav.set_libraries(ModelRc::new(VecModel::from(rows)));
+    }
 }

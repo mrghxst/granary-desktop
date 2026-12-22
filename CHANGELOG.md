@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.3.0-beta.3] - 2026-12-23
+
 ### Fixed
 
 - The next episode's countdown no longer comes back while that episode is loading.
