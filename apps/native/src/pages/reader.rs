@@ -359,11 +359,15 @@ fn open_epub(generation: u64, handle: String, location: String, progress: f64) {
             if pkg.spine.is_empty() {
                 return Err(bad_book());
             }
-            let toc = match (&pkg.nav, &pkg.ncx) {
-                (Some(nav), _) => reader::parse_nav(&entry_text(&h, nav).await.unwrap_or_default(), nav),
-                (None, Some(ncx)) => reader::parse_ncx(&entry_text(&h, ncx).await.unwrap_or_default(), ncx),
-                _ => Vec::new(),
-            };
+            let mut toc = Vec::new();
+            if let Some(nav) = &pkg.nav {
+                toc = reader::parse_nav(&entry_text(&h, nav).await.unwrap_or_default(), nav);
+            }
+            if toc.is_empty()
+                && let Some(ncx) = &pkg.ncx
+            {
+                toc = reader::parse_ncx(&entry_text(&h, ncx).await.unwrap_or_default(), ncx);
+            }
             Ok((pkg.spine, toc))
         },
         move |_, r| match r {
@@ -1143,6 +1147,45 @@ mod tests {
                     !shown.contains('*') && !shown.contains("plain"),
                     "{kind} {text}: {shown}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn a_damaged_chapter_never_panics() {
+        let good = r##"<html><body><h1 id="a">O*n_e</h1><p>x <b>b<i>o</i></b> <a href="b%20c.xhtml#n">[1]</a> &nbsp;<u>u</u><code>`c`</code></p>
+            <aside id="n">né</aside><ul><li>- i</li></ul><pre># p</pre><blockquote>&gt; q</blockquote><img src="../i.png"/></body></html>"##;
+        let pieces = [
+            "<", ">", "&", "*", "**", "[", "](", ")", "`", "#", "<u>", "</b>", "\n", "\u{e9}", "%", "&#0;", "~~", "\\",
+        ];
+        // xorshift64: the same damage on every run.
+        let mut seed = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut next = |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        let rounds: usize = std::env::var("GRANARY_FUZZ_ROUNDS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(300);
+        for _ in 0..rounds {
+            let mut bad: Vec<char> = good.chars().collect();
+            for _ in 0..=next(4) {
+                let at = next(bad.len());
+                let cut = next(3);
+                let to = (at + cut).min(bad.len());
+                bad.splice(at..to, pieces[next(pieces.len())].chars());
+            }
+            let bad: String = bad.into_iter().collect();
+            let _ = (
+                reader::parse_opf(&bad, "a/b"),
+                reader::parse_nav(&bad, "a/b"),
+                reader::parse_ncx(&bad, "a/b"),
+            );
+            for block in reader::chapter_content(&bad, "a/b.xhtml").unwrap_or_default().blocks {
+                let _ = read_block(block);
             }
         }
     }

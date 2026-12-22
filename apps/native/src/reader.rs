@@ -102,7 +102,8 @@ pub struct Package {
 
 /// The reading order and contents documents of an OPF package at `opf_path`.
 pub fn parse_opf(xml: &str, opf_path: &str) -> Option<Package> {
-    let doc = parse(xml)?;
+    let fixed = entities(xml);
+    let doc = parse(&fixed)?;
     let mut manifest = Vec::new();
     for item in named(doc.root(), "item") {
         if let (Some(id), Some(path)) = (
@@ -174,7 +175,8 @@ pub fn parse_nav(xhtml: &str, nav_path: &str) -> Vec<TocEntry> {
 
 /// The table of contents of an EPUB 2 NCX document.
 pub fn parse_ncx(xml: &str, ncx_path: &str) -> Vec<TocEntry> {
-    let Some(doc) = parse(xml) else {
+    let fixed = entities(xml);
+    let Some(doc) = parse(&fixed) else {
         return Vec::new();
     };
     named(doc.root(), "navPoint")
@@ -528,6 +530,13 @@ const BLOCKS: &[&str] = &[
     "hr",
 ];
 
+fn holds_blocks(n: Node) -> bool {
+    n.descendants().skip(1).any(|d| {
+        let name = d.tag_name().name();
+        matches!(name, "img" | "image") || BLOCKS.contains(&name)
+    })
+}
+
 struct Flow {
     path: String,
     out: Vec<ChapterBlock>,
@@ -663,7 +672,8 @@ impl Flow {
                         anchors,
                     });
                 }
-                "a" if self.kind != Kind::Pre => {
+                // A link around a picture or a whole block is walked like any wrapper below, or its content would be lost.
+                "a" if self.kind != Kind::Pre && !holds_blocks(c) => {
                     self.record_anchor(c);
                     let mut inner_plain = String::new();
                     let mut inner_md = String::new();
@@ -867,6 +877,26 @@ mod tests {
         let html = r#"<html><body><p>One</p><section id="two"><div id="in"><h1>Two</h1></div></section></body></html>"#;
         let c = chapter_content(html, "a.xhtml").unwrap();
         assert_eq!(c.blocks[1].anchors, ["two", "in"]);
+    }
+
+    #[test]
+    fn a_link_around_a_picture_or_heading_keeps_it() {
+        let html = r#"<html><body><a href="big.xhtml"><img src="a.jpg" alt="Map"/></a><a href="b"><h1>One</h1></a></body></html>"#;
+        assert_eq!(
+            chapter_blocks(html, "a.xhtml").unwrap(),
+            [
+                Block::Image("a.jpg".into(), "Map".into()),
+                Block::Heading(1, "One".into())
+            ]
+        );
+    }
+
+    #[test]
+    fn package_and_contents_may_hold_html_entities() {
+        let opf = r#"<package><metadata><title>A&nbsp;B</title></metadata><manifest><item id="c" href="c.xhtml"/></manifest><spine><itemref idref="c"/></spine></package>"#;
+        assert_eq!(parse_opf(opf, "x.opf").unwrap().spine, ["c.xhtml"]);
+        let ncx = r#"<ncx><navMap><navPoint><navLabel><text>A&nbsp;B</text></navLabel><content src="c.xhtml"/></navPoint></navMap></ncx>"#;
+        assert_eq!(parse_ncx(ncx, "x.ncx")[0].path, "c.xhtml");
     }
 
     #[test]

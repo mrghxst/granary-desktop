@@ -94,12 +94,12 @@ export global Reader {
 component TextBlock inherits Rectangle {
     in property <ReadBlock> block;
     in property <length> em;
-    height: block.kind == "img" ? min(self.width * block.ratio, 900px) : block.kind == "hr" ? 32px : words.preferred-height + gap;
+    height: block.kind == "img" ? min(self.width * block.ratio, 900px) + gap : block.kind == "hr" ? 32px : words.preferred-height + gap;
     property <length> gap: block.kind == "h1" || block.kind == "h2" ? 0.9 * em : 0.65 * em;
     if block.kind == "img": Image {
         source: block.image;
         width: parent.width;
-        height: parent.height;
+        height: parent.height - root.gap;
         image-fit: contain;
         accessible-role: image;
         accessible-label: block.text != "" ? block.text : @tr("Illustration");
