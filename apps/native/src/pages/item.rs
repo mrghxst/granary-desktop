@@ -73,7 +73,7 @@ const WRITER_JOBS: &[&str] = &[
 pub fn load(w: &AppWindow, id: &str) {
     let p = w.global::<Item>();
     let same = PAGE.with(|pg| pg.borrow().detail.as_ref().is_some_and(|d| d.content_id == id));
-    let first = !same || PAGE.with(|pg| std::mem::take(&mut pg.borrow_mut().waiting)) > 0;
+    let first = !same || PAGE.with(|pg| pg.borrow().waiting) > 0;
     if !same {
         clear(w);
         if let Some(card) = cards::item(id) {
@@ -270,6 +270,7 @@ fn show(w: &AppWindow, d: CatalogItemDetail, first: bool) {
         artwork(&d, generation);
     }
     if first {
+        PAGE.with(|pg| pg.borrow_mut().waiting = 0);
         cast(w, &d, generation);
         if playable {
             load_watch(&d.content_id);

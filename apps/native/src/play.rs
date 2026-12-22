@@ -421,7 +421,7 @@ pub fn track_label(language: Option<&str>, title: Option<&str>, extras: &[&str])
         head.clone()
     }];
     // "German" says nothing new next to "Deutsch".
-    let named = canonical(Some(title)).is_some_and(|t| Some(t) == canonical(language));
+    let named = canonical(Some(title)).is_some_and(|t| Some(t) == canonical(Some(&head)));
     if !title.is_empty() && !title.eq_ignore_ascii_case(&head) && !named {
         parts.push(title.to_owned());
     }
@@ -589,6 +589,10 @@ mod tests {
     fn track_labels_name_the_language() {
         assert_eq!(track_label(Some("ger"), Some("German"), &["5.1"]), "German · 5.1");
         assert_eq!(track_label(Some("ger"), Some("Deutsch"), &[]), "German");
+        assert_eq!(
+            track_label(Some("pt-BR"), Some("Portuguese (Brazil)"), &[]),
+            "Portuguese · Portuguese (Brazil)"
+        );
         assert_eq!(
             track_label(Some("por"), Some("Portuguese (Brazil)"), &[]),
             "Portuguese · Portuguese (Brazil)"

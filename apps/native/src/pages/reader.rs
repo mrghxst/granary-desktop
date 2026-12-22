@@ -1087,7 +1087,8 @@ fn link_clicked(url: &str) {
 }
 
 fn width_changed(logical: f32) {
-    let px = (logical * ctx().scale()).round() as u32;
+    // No page is drawn narrower than 800 px.
+    let px = ((logical * ctx().scale()).round() as u32).max(800);
     let rerender = with(|b| {
         b.width = px;
         match &mut b.body {
