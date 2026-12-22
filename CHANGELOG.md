@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.1.1] - 2026-12-22
+
 ### Fixed
 
 - Back returns to the opened title even when the server answers before the library page appears.
