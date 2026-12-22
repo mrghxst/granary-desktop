@@ -554,7 +554,7 @@ export component BrowsePage inherits Rectangle {
                         list.content-y = -clamp(-list.content-y, max(0px, top + min(stride, list.visible-height) - list.visible-height), top);
                     }
                 }
-                changed restore => {
+                function return-to-title() {
                     if (restore >= 0 && restore < count) {
                         cursor = restore;
                         self.focus();
@@ -562,6 +562,9 @@ export component BrowsePage inherits Rectangle {
                         Browse.restore-index = -1;
                     }
                 }
+                changed restore => { return-to-title(); }
+                // A fast answer can set the index before this page exists.
+                init => { return-to-title(); }
                 changed has-focus => { if (self.has-focus) { reveal(); } }
                 property <bool> menu-open: CardActions.menu-open;
                 changed menu-open => {

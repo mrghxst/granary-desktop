@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Back returns to the opened title even when the server answers before the library page appears.
+
 ## [3.1.0] - 2026-12-21
 
 ### Fixed

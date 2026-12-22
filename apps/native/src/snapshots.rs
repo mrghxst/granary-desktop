@@ -357,6 +357,21 @@ fn render() {
     key(slint::platform::Key::RightArrow);
     key(slint::platform::Key::Return);
     assert_eq!(*opened.borrow(), "999");
+    // Back can receive the list before the page is created.
+    nav.set_page("item".into());
+    let _ = ui.window().take_snapshot().unwrap();
+    nav.set_page("library-grid".into());
+    grid.set_restore_index(500);
+    let _ = ui.window().take_snapshot().unwrap();
+    slint::platform::update_timers_and_animations();
+    let _ = ui.window().take_snapshot().unwrap();
+    assert_eq!(grid.get_restore_index(), -1);
+    right_click(545., 345.);
+    let shown: i32 = menu.get_target().id.parse().unwrap();
+    assert!((470..=530).contains(&shown), "Back shows title {shown}, not 500");
+    menu.set_menu_open(false);
+    grid.set_restore_index(998);
+    slint::platform::update_timers_and_animations();
     // Exercise physical DPI independently of Granary's text preference. Cross the
     // pagination boundary and verify keyboard recovery after dismissing a menu.
     slint::select_bundled_translation("de").unwrap();
