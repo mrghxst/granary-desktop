@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.3.0-beta.2] - 2026-12-22
+
 ### Changed
 
 - The app file is more than 10% smaller.
