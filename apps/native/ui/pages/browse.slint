@@ -678,7 +678,7 @@ export component BrowsePage inherits Rectangle {
                 }
             }
             // Keep the index at a fixed inset from the window edge.
-            if Browse.has-letters: LetterRail {
+            if Browse.has-letters && (Browse.error == "" || Browse.lines.length > 0): LetterRail {
                 compact: root.compact-index;
                 x: parent.width + root.pad - self.width - 14px;
                 y: 0;

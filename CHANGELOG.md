@@ -17,6 +17,7 @@ follow [Semantic Versioning](https://semver.org/).
 - Stopping while the next title is still loading stops it too, and the place in an audiobook is saved when another title starts.
 - Episode air dates are written out instead of shown as `2022-03-01`, and Resume no longer shows the progress of the title opened before.
 - Entries in an EPUB's contents jump to their section even when several chapters share one file.
+- Correcting a server address while it is being checked no longer brings back the old address or its error.
 - E-books and manga no longer offer "Play" in their menu.
 - A damaged page or chapter no longer closes the whole book: the reader says so and the other pages stay reachable.
 - German dates are written as "21. Dezember 2026".
