@@ -1,5 +1,4 @@
 //! A library: recommended rows, the full grid with filters, and its collections.
-use crate::AppWindow;
 use crate::silo::LibraryView as Library;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -41,5 +40,3 @@ pub fn forget_tabs() {
         m.clear();
     }
 }
-
-pub fn wire(_w: &AppWindow) {}

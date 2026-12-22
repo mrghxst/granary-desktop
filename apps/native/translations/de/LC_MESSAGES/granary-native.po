@@ -97,8 +97,8 @@ msgid "Please sign in."
 msgstr "Bitte melde dich an."
 
 #: apps/native/ui/errors.slint
-msgid "Settings could not be saved."
-msgstr "Einstellungen konnten nicht gespeichert werden."
+msgid "The change could not be saved on this PC."
+msgstr "Die Änderung konnte auf diesem PC nicht gespeichert werden."
 
 #: apps/native/ui/errors.slint
 msgid "Something went wrong."
@@ -1694,8 +1694,8 @@ msgid "High"
 msgstr "Hoch"
 
 #: apps/native/ui/pages/settings.slint
-msgid "How much GPU work goes into scaling and HDR. Automatic is Balanced on this integrated GPU: no debanding, slightly cheaper HDR peak detection. Applies from the next title."
-msgstr "Wie viel GPU-Arbeit in Skalierung und HDR fließt. Automatisch ist auf dieser integrierten GPU Ausgewogen: kein Debanding, etwas günstigere HDR-Spitzenmessung. Gilt ab dem nächsten Titel."
+msgid "How much GPU work goes into scaling and HDR. Automatic is Balanced on this integrated GPU (no debanding, slightly cheaper HDR peak detection), and Fast for 4K on battery or in HDR. Applies from the next title."
+msgstr "Wie viel GPU-Arbeit in Skalierung und HDR fließt. Automatisch ist auf dieser integrierten GPU Ausgewogen (kein Debanding, etwas günstigere HDR-Spitzenmessung), und Schnell bei 4K im Akkubetrieb oder in HDR. Gilt ab dem nächsten Titel."
 
 #: apps/native/ui/pages/settings.slint
 msgid "How much GPU work goes into scaling and HDR. Automatic is High on this PC. Applies from the next title."
@@ -1936,10 +1936,6 @@ msgstr "Gib eine Zahl von 0 bis 5 ein."
 #: apps/native/ui/pages/settings.slint
 msgid "Enter a number from 80 to 10000."
 msgstr "Gib eine Zahl von 80 bis 10000 ein."
-
-#: apps/native/ui/player.slint
-msgid "Granary controls"
-msgstr "Granary-Steuerung"
 
 #: apps/native/ui/pages/settings.slint
 msgid "Seekr did not accept this key."
@@ -3080,3 +3076,13 @@ msgstr "Dieser Teil des Buchs ist beschädigt und kann nicht angezeigt werden."
 
 msgid "{}, {} unread"
 msgstr "{}, {} ungelesen"
+
+#: apps/native/ui/pages/requests.slint
+msgctxt "one title"
+msgid "Series"
+msgstr "Serie"
+
+#: apps/native/ui/player.slint
+msgctxt "button"
+msgid "Search"
+msgstr "Suchen"

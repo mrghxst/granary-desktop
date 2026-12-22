@@ -108,6 +108,7 @@ Function "${PREFIX}GranaryProgress"
   SetCtlColors $mui.InstFilesPage.Log EEEEF0 202024
   !if "${PREFIX}" == ""
     ${If} $PassiveMode = 1
+    ${AndIf} $UpdateMode = 1
       !insertmacro MUI_HEADER_TEXT "Updating Granary" "Granary will reopen when the update is complete."
     ${EndIf}
   !endif

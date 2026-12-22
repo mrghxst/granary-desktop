@@ -12,9 +12,7 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::Controls::MARGINS;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    ReleaseCapture, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
-};
+use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::BOOL;
@@ -265,14 +263,6 @@ pub fn close() {
         let _ = PostMessageW(Some(main_hwnd()), WM_CLOSE, WPARAM(0), LPARAM(0));
     }
 }
-/// Start a native move of the main window (from the controls window, which has its own title area).
-pub fn drag_main() {
-    // SAFETY: standard "drag by client area" sequence on the UI thread.
-    unsafe {
-        let _ = ReleaseCapture();
-        let _ = SendMessageW(main_hwnd(), WM_SYSCOMMAND, Some(WPARAM(0xF012)), Some(LPARAM(0)));
-    }
-}
 
 /// Borderless fullscreen on the window's monitor (UI thread). The style and placement come back on leave.
 pub fn set_fullscreen(on: bool) {
@@ -424,6 +414,18 @@ unsafe extern "system" fn main_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _
                 fit_overlay();
             }
             changed();
+        }
+        // Alt+Tab and the taskbar bring back this window; the player's keys belong to the controls over it. A click
+        // (WA_CLICKACTIVE) or a minimised window is left alone.
+        WM_ACTIVATE if wp.0 == WA_ACTIVE as usize && VIDEO_UP.load(SeqCst) => {
+            // SAFETY: plain calls on our own two windows.
+            unsafe {
+                let r = DefSubclassProc(h, msg, wp, lp);
+                if IsWindowVisible(overlay_hwnd()).as_bool() {
+                    let _ = SetForegroundWindow(overlay_hwnd());
+                }
+                return r;
+            }
         }
         WM_ENDSESSION if wp.0 != 0 => {
             if let Some(output) = DISPLAY_OUTPUT.get().and_then(std::sync::Weak::upgrade) {

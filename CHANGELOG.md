@@ -9,8 +9,29 @@ follow [Semantic Versioning](https://semver.org/).
 
 - Settings, General: "Edge-to-edge artwork" lets the Home banner and a title's artwork fill the full width of the page. The framed box stays the default.
 
+- While a Watch Party plays, the player shows its room code, so the host can share it.
+
+### Changed
+
+- Languages of audio and subtitle tracks have German names when Granary is shown in German.
+- An idle or paused player and local seek previews need less processor time and memory.
+
 ### Fixed
 
+- Keyboard shortcuts work in the player after coming back to Granary with Alt+Tab or from the taskbar.
+- Changing the quality or a track while a resumed title is still loading no longer starts it from the beginning.
+- When the sign-in ends during playback, Granary asks for it instead of trying to reconnect.
+- In German, the player no longer adds a second button to the taskbar.
+- A trailer moved to another screen follows that screen's HDR settings.
+- A drag on the seek bar also counts when the pointer leaves the bar before it is released, and its arrow keys use the seek step from the settings.
+- The player's controls hide again after the mini player was left with the pointer on a button.
+- A title opened by another profile no longer shows the watched state and choices of the profile before, and a PIN typed for one profile does not stay for the next.
+- A slow answer to a PIN no longer undoes a profile chosen meanwhile.
+- When the seasons or episodes of a series cannot be loaded, the page says so and offers Retry.
+- Back returns to the same place in search results, lists, collections and people.
+- The audiobook player's chapter list no longer covers its controls, and long chapter names no longer push buttons off the page.
+- Labels of requests are readable in every theme.
+- Updates keep the taskbar pin and the start with Windows.
 - Pictures and headings inside a link show in EPUBs instead of being left out, and a picture keeps its distance from the text below.
 - EPUBs whose package or contents file uses names such as `&nbsp;` open and list their chapters; an empty contents page falls back to the older contents file.
 

@@ -163,7 +163,8 @@ fn load(reset: bool) {
     );
 }
 
-fn close() {
+/// Also when the profile or server changes: the rows belong to the one they were loaded for.
+pub(super) fn close() {
     EDIT.with(|e| *e.borrow_mut() = Edit::default());
     crate::app::on_ui(|w| w.global::<HomePage>().set_editing(false));
 }

@@ -445,15 +445,13 @@ pub fn wire(w: &AppWindow) {
         spawn_session(
             crate::catalog::request_cancel(ctx().state(), server, id.clone()),
             move |w, res| match res {
-                Ok(t) => {
-                    let line = ask(w, &t);
-                    set_ask(&id, |a| {
-                        let (image, has_image) = (a.image.clone(), a.has_image);
-                        *a = line;
-                        a.image = image;
-                        a.has_image = has_image;
-                    });
+                // The answer is the request as it was before the cancellation: read the list again.
+                Ok(_)
+                    if crate::app::current() == Some(Route::Requests) && w.global::<Requests>().get_tab() == "mine" =>
+                {
+                    mine(w)
                 }
+                Ok(_) => {}
                 Err(e) => {
                     set_ask(&id, |a| a.busy = false);
                     crate::app::toast_error(&e);

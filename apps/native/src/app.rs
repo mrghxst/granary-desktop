@@ -82,6 +82,14 @@ pub fn save(key: Save, task: impl Future<Output = ()> + Send + 'static) {
         );
     });
 }
+/// Done once every save queued under `key` so far has finished.
+pub fn saved(key: Save) -> impl Future<Output = ()> + Send + 'static {
+    let (done, wait) = tokio::sync::oneshot::channel::<()>();
+    save(key, async move { drop(done) });
+    async move {
+        let _ = wait.await;
+    }
+}
 pub fn finish_ui() {
     crate::pages::reader::flush();
     crate::player::flush_book();
@@ -338,7 +346,12 @@ pub fn back() {
         let entry = ctx().history.lock().ok().and_then(|mut h| h.back());
         if let Some(e) = entry {
             let anchor = match previous {
-                Some(Route::Item { id }) if matches!(e.route.page(), "library-grid" | "explore") => {
+                Some(Route::Item { id })
+                    if matches!(
+                        e.route.page(),
+                        "library-grid" | "explore" | "list" | "search" | "person" | "collection"
+                    ) =>
+                {
                     crate::pages::browse::anchor(&id)
                 }
                 _ => None,
@@ -481,7 +494,6 @@ pub fn run(version: String, libmpv: crate::commands::LibmpvStatus) -> Result<(),
     std::thread::spawn(crate::playback::preview::sweep_temp);
     app.manage(crate::artcache::ArtCache::default());
     app.manage(crate::seekr::SeekrState::default());
-    app.manage(crate::catalog::PreviewSheets::default());
     app.manage(crate::update::UpdateState::default());
 
     let win = AppWindow::new()?;

@@ -139,7 +139,6 @@ pub fn wire(w: &AppWindow) {
     home_rows::wire(w);
     item::wire(w);
     markers::wire(w);
-    library::wire(w);
     rows::wire(w);
     notifications::wire(w);
     requests::wire(w);

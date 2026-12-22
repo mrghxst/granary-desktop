@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Pre-push secret scan. Uses gitleaks if installed; otherwise checks the content that would be pushed
+  Pre-push secret scan. Runs gitleaks if installed, and checks the content that would be pushed
   (commits not yet on origin, plus staged changes) for the values in .env.local and for common token
   patterns. Never prints secret values, only key names and file paths.
 .OUTPUTS
@@ -14,9 +14,12 @@ $ErrorActionPreference = 'Stop'
 $root = (git rev-parse --show-toplevel).Trim()
 Set-Location $root
 
+$found = $false
+
+# gitleaks reads the history only; the checks below also cover .env.local values and staged changes.
 if (Get-Command gitleaks -ErrorAction SilentlyContinue) {
   gitleaks git --no-banner --redact .
-  exit $LASTEXITCODE
+  if ($LASTEXITCODE -ne 0) { $found = $true }
 }
 
 # Determine the range to scan: everything not yet on origin/main.
@@ -34,8 +37,6 @@ $patches = @()
 $patches += (git log -p --no-color $Range 2>$null) -join "`n"
 $patches += (git diff --cached --no-color) -join "`n"
 $text = $patches -join "`n"
-
-$found = $false
 
 # 1. Exact .env.local values (length >= 6 to avoid trivial matches).
 $envFile = Join-Path $root '.env.local'
@@ -75,5 +76,5 @@ $bad = $files | Where-Object { $_ -match '(^|/)\.env(\.|$)' -and $_ -notmatch '\
 if ($bad) { Write-Host "SECRET-SCAN: env file staged/committed: $($bad -join ', ')" -ForegroundColor Red; $found = $true }
 
 if ($found) { Write-Host 'SECRET-SCAN: FAILED'; exit 1 }
-Write-Host "SECRET-SCAN: clean (range $Range + staged; gitleaks not installed, built-in scan used)"
+Write-Host "SECRET-SCAN: clean (range $Range + staged)"
 exit 0

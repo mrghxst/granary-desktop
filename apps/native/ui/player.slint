@@ -65,6 +65,8 @@ export global Player {
     in property <string> auto-value;
     in property <string> now-rung;
     in property <bool> in-party;
+    // The code friends join with, while a Watch Party plays here.
+    in property <string> party-code;
     // The buffering pill: "prompt", "undo" or ""; the share of its time left.
     in property <string> pill;
     in property <float> pill-left;
@@ -820,6 +822,8 @@ component VolumeTrack inherits Rectangle {
 component SliderKeys inherits FocusScope {
     callback adjust(int);
     key-pressed(e) => {
+        // An open menu owns Up and Down, also when the focus went past its last line.
+        if (Player.menu != "" && (e.text == Key.UpArrow || e.text == Key.DownArrow)) { return reject; }
         if (e.text == Key.LeftArrow || e.text == Key.DownArrow) { root.adjust(-1); return accept; }
         if (e.text == Key.RightArrow || e.text == Key.UpArrow) { root.adjust(1); return accept; }
         reject
@@ -849,7 +853,7 @@ component ChapterTick inherits Rectangle {
 }
 
 component SeekBar inherits SliderKeys {
-    adjust(by) => { Player.skip(by * 10); }
+    adjust(by) => { Player.action(by > 0 ? "seek-forward" : "seek-back"); }
     property <float> shown: drag.pressed ? drag-value : (Player.duration > 0 ? Player.position / Player.duration : 0);
     property <float> drag-value;
     height: 24px;
@@ -858,8 +862,8 @@ component SeekBar inherits SliderKeys {
     accessible-value: Player.position-text;
     accessible-value-minimum: 0;
     accessible-value-maximum: Player.duration;
-    accessible-action-increment => { Player.skip(10); }
-    accessible-action-decrement => { Player.skip(-10); }
+    accessible-action-increment => { Player.action("seek-forward"); }
+    accessible-action-decrement => { Player.action("seek-back"); }
     track := Rectangle {
         y: (parent.height - self.height) / 2;
         height: root.has-focus || drag.has-hover || drag.pressed ? 12px : 9px;
@@ -927,6 +931,9 @@ component SeekBar inherits SliderKeys {
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) {
                 root.drag-value = clamp(self.mouse-x / root.width, 0, 1);
+            } else if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left) {
+                // Not `clicked`: a drag may end above or below the thin bar.
+                Player.seek(clamp(self.mouse-x / root.width, 0, 1) * Player.duration);
             }
         }
         moved => {
@@ -938,9 +945,6 @@ component SeekBar inherits SliderKeys {
             if (self.has-hover || self.pressed) {
                 Player.want-preview(clamp(self.mouse-x / root.width, 0, 1) * Player.duration);
             }
-        }
-        clicked => {
-            Player.seek(clamp(self.mouse-x / root.width, 0, 1) * Player.duration);
         }
     }
 }
@@ -1047,7 +1051,7 @@ component Menus inherits Rectangle {
                 padding-right: 12px;
                 padding-bottom: 4px;
                 Button {
-                    text: @tr("Search");
+                    text: @tr("button" => "Search");
                     busy: Player.find-busy;
                     enabled: !Player.find-busy;
                     horizontal-stretch: 1;
@@ -1829,15 +1833,15 @@ component BookSeekBar inherits SliderKeys {
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) {
                 root.drag-value = clamp(self.mouse-x / root.width, 0, 1);
+            } else if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left) {
+                // Not `clicked`: a drag may end above or below the thin bar.
+                Player.book-seek(clamp(self.mouse-x / root.width, 0, 1) * Player.book-total);
             }
         }
         moved => {
             if (self.pressed) {
                 root.drag-value = clamp(self.mouse-x / root.width, 0, 1);
             }
-        }
-        clicked => {
-            Player.book-seek(clamp(self.mouse-x / root.width, 0, 1) * Player.book-total);
         }
     }
 }
@@ -1906,7 +1910,8 @@ component BookView inherits Rectangle {
     }
 
     column := VerticalLayout {
-        property <length> room: root.width;
+        // The chapter list beside it takes its share of a wide window.
+        property <length> room: root.width - (root.wide && Player.book-list-open ? min(400px, root.width / 2 - 308px) + 20px : 0px);
         x: (self.room - self.width) / 2;
         y: root.compact ? 64px : 84px;
         width: min(560px, self.room - 48px);
@@ -2200,7 +2205,8 @@ component BookView inherits Rectangle {
 }
 
 export component PlayerWindow inherits Window {
-    title: @tr("Granary controls");
+    // Never translated: `player::TITLE` finds this window by it and makes it see-through.
+    title: "Granary controls";
     no-frame: true;
     background: transparent;
     default-font-family: Theme.font;
@@ -2433,6 +2439,24 @@ export component PlayerWindow inherits Window {
                 }
                 if Player.mini: Rectangle {
                     horizontal-stretch: 1;
+                }
+                if !Player.mini && Player.party-code != "": Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    height: 32px;
+                    width: party-code.preferred-width + 26px;
+                    border-radius: 16px;
+                    background: white.with-alpha(0.12);
+                    border-width: 1px;
+                    border-color: white.with-alpha(0.3);
+                    accessible-role: text;
+                    accessible-label: @tr("Room code") + " " + Player.party-code;
+                    party-code := Text {
+                        text: @tr("Room code") + "  " + Player.party-code;
+                        color: white;
+                        font-size: Theme.text-sm;
+                        font-weight: 600;
+                        accessible-role: none;
+                    }
                 }
                 // How it plays, never a guess: green Direct Play, blue Direct Stream, amber Transcoding.
                 if !Player.mini && Player.method != "": chip := Pressable {

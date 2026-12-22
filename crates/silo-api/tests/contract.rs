@@ -3,7 +3,7 @@
 //! same subset.
 #![allow(clippy::unwrap_used, clippy::expect_used)] // test code: a panic is the failure report
 
-use granary_silo_api::api::{PageQuery, UserFlag};
+use granary_silo_api::api::UserFlag;
 use granary_silo_api::credentials::{CredentialStore, MemoryStore};
 use granary_silo_api::device::{CLIENT_FAMILY, CLIENT_NAME, DEVICE_PLATFORM, DeviceIdentity};
 use granary_silo_api::{ApiError, Auth, HttpSiloApi, ProfileAuth, Secret, Session, SiloApi, probe};
@@ -145,7 +145,6 @@ const RESPONSES: &[(&str, &str, &str)] = &[
     ("stopPlayback", "200", "upstream_playback_stop_completed.json"),
     ("stopPlayback", "200", "upstream_playback_stop_replayed.json"),
     ("replanPlayback", "200", "upstream_playback_replan_reanchored.json"),
-    ("getWatchTrickplay", "200", "upstream_get_watch_trickplay_ok.json"),
     ("createEventsSocketTicket", "200", "upstream_events_socket_ticket.json"),
     // 0.2: people, library tabs, similar titles, filters
     ("getPerson", "200", "person.json"),
@@ -175,7 +174,6 @@ const PLAYBACK_OPS: &[&str] = &[
     "updatePlaybackProgress",
     "stopPlayback",
     "replanPlayback",
-    "getWatchTrickplay",
     "createEventsSocketTicket",
 ];
 
@@ -695,8 +693,6 @@ fn upstream_playback_fixtures_decode_with_granary_types() {
         assert_eq!(m.outcome, outcome);
         assert_eq!(m.accepted.map(|a| a.sequence), Some(42));
     }
-    let t: WatchTrickplay = serde_json::from_value(load("upstream_get_watch_trickplay_ok.json")).unwrap();
-    assert!(t.tile_columns > 0 && !t.sheets.is_empty());
     let e: EventsSocketTicket = serde_json::from_value(load("upstream_events_socket_ticket.json")).unwrap();
     assert_eq!(e.protocol, "silo.events.v2");
 }
@@ -1029,13 +1025,11 @@ async fn http_client_speaks_the_playback_contract() {
             .playable()
             .is_some()
     );
-    let t = api.watch_trickplay(&o, &a, "42", "42").await.unwrap();
-    assert_eq!(t.file_id, "42");
     assert_eq!(api.events_ticket(&o, &a).await.unwrap().protocol, "silo.events.v2");
 
     // Every request carried the profile header and a body that matches the upstream request schema.
     let reqs = server.received_requests().await.unwrap();
-    assert_eq!(reqs.len(), 7);
+    assert_eq!(reqs.len(), 6);
     for req in &reqs {
         assert_eq!(req.headers.get("x-profile-id").unwrap(), "p-primary");
         assert_eq!(req.headers.get("authorization").unwrap(), "Bearer fixture-access-1");
@@ -1057,9 +1051,6 @@ async fn http_client_speaks_the_playback_contract() {
             assert_valid(&body, &o["requestBody"], &format!("{id} request body"));
         } else {
             assert!(req.body.is_empty(), "{id} sends no body");
-        }
-        if *id == "getWatchTrickplay" {
-            assert_eq!(req.url.query(), Some("file_id=42"));
         }
     }
 }
@@ -1222,15 +1213,6 @@ async fn http_client_speaks_the_detail_and_library_contract() {
         tab.cards().iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
         ["c1", "c2"]
     );
-    let page = PageQuery {
-        limit: Some(60),
-        cursor: None,
-    };
-    let items = api
-        .library_collection_items(&o, &a, "lib-1", "c1", &page)
-        .await
-        .unwrap();
-    assert_eq!(items.page.and_then(|p| p.next_cursor).as_deref(), Some("cursor-2"));
     let similar = api.similar(&o, &a, "m1").await.unwrap();
     assert_eq!(
         similar.items[0].overlay_summary.as_ref().and_then(|b| b.hdr.as_deref()),
@@ -1487,13 +1469,6 @@ async fn http_client_speaks_the_home_rows_contract() {
         .expect(1)
         .mount(&server)
         .await;
-    Mock::given(method("DELETE"))
-        .and(path("/api/v2/profile/sections"))
-        .and(query_param("scope", "home"))
-        .respond_with(ResponseTemplate::new(204))
-        .expect(1)
-        .mount(&server)
-        .await;
     let write = [
         HomeRowOverrideWrite {
             id: "o-1".into(),
@@ -1513,7 +1488,6 @@ async fn http_client_speaks_the_home_rows_contract() {
         },
     ];
     api.home_rows_replace(&server.uri(), &auth, &write).await.unwrap();
-    api.home_rows_reset(&server.uri(), &auth).await.unwrap();
 }
 
 /// The subtitle appearance operations, against the upstream fixtures

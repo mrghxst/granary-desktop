@@ -8,7 +8,7 @@
 //!   request when the first is not answered, and downloads the pointer has left are given up when their slot is
 //!   needed;
 //! - one thread decodes, the wanted keyframe first, else the newest fetched, and pushes each frame newer than the one
-//!   on screen to the page ([`EVENT_PREVIEW`]); the page shows the latest it got until the exact one arrives; a second
+//!   on screen to the page ([`crate::seek_preview::pushed`]); the page shows the latest it got until the exact one arrives; a second
 //!   decoder joins only while the pointer is on the bar and the first is busy; HEVC keyframes of several slices are
 //!   decoded slice by slice on the source's strip decoders (`granary_player::hevc`);
 //! - while nobody hovers and the main player is healthy, a paced background fill decodes a grid, coarse to fine, so
@@ -21,17 +21,17 @@
 //! AIOStreams/media); decoding stays in a second libmpv handle because our FFmpeg is linked into libmpv (ADR-0009).
 use super::host::{Cmd, PlayerHost};
 use crate::settings::SettingsStore;
-use crate::shim::{AppHandle, Emitter, Manager, State};
+use crate::shim::{AppHandle, Manager, State};
 use crate::silo::CmdResult;
 use granary_player::Phase;
-use serde::Serialize;
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 /// A decoded preview pushed to the page.
-pub const EVENT_PREVIEW: &str = "player://preview";
+/// One encoded frame, shared between the cache and the page.
+pub type Jpeg = Arc<[u8]>;
 /// Keyframe frames kept per source (about 10 KB each).
 const CACHE: usize = 600;
 /// Fetch threads. One more than [`SLOTS`]: the thread of a download given up needs a moment to come back.
@@ -637,7 +637,7 @@ impl Sched {
     }
 
     /// Store a decoded frame; whether the page should get it (newer than what it shows, or the wanted one).
-    fn finish(&mut self, key: u64, asked: u64, url: Option<Arc<String>>) -> bool {
+    fn finish(&mut self, key: u64, asked: u64, url: Option<Jpeg>) -> bool {
         self.busy.remove(&key);
         let Some(url) = url else {
             self.fail_key(key, Instant::now());
@@ -669,13 +669,13 @@ impl Sched {
 
 #[derive(Default)]
 struct Frames {
-    /// Keyframe time (ms) → JPEG data URL.
-    keys: BTreeMap<u64, Arc<String>>,
+    /// Keyframe time (ms) → JPEG.
+    keys: BTreeMap<u64, Jpeg>,
     order: VecDeque<u64>,
 }
 
 impl Frames {
-    fn remember(&mut self, key: u64, url: Arc<String>) {
+    fn remember(&mut self, key: u64, url: Jpeg) {
         if self.keys.insert(key, url).is_none() {
             self.order.push_back(key);
             while self.order.len() > CACHE {
@@ -687,7 +687,7 @@ impl Frames {
     }
 
     /// The cached frame closest to `requested`, preferring the keyframe at or before it (what an exact preview shows).
-    fn nearest(&self, requested: u64) -> Option<(u64, Arc<String>)> {
+    fn nearest(&self, requested: u64) -> Option<(u64, Jpeg)> {
         let before = self.keys.range(..=requested).next_back();
         let after = self.keys.range(requested..).next();
         let pick = match (before, after) {
@@ -772,14 +772,6 @@ fn spot_step(duration: f64) -> f64 {
     (duration / 400.0).ceil().clamp(2.0, 10.0)
 }
 
-fn data_url(jpeg: &[u8]) -> Arc<String> {
-    use base64::Engine;
-    Arc::new(format!(
-        "data:image/jpeg;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(jpeg)
-    ))
-}
-
 /// The stream previews may read, or `None` (previews off, transcode, stopped), closing the session in that case.
 async fn source(app: &AppHandle, host: &PlayerHost, settings: &SettingsStore) -> Option<String> {
     if !settings.current().player.preview_source_on("local") {
@@ -794,7 +786,7 @@ async fn source(app: &AppHandle, host: &PlayerHost, settings: &SettingsStore) ->
 
 impl PreviewState {
     /// None while opening or decoding, Some(None) on a definitive miss.
-    pub fn pending_frame(&self, generation: u64, seconds: f64) -> Option<Option<Arc<String>>> {
+    pub fn pending_frame(&self, generation: u64, seconds: f64) -> Option<Option<Jpeg>> {
         let current = lock(&self.session);
         let Some(session) = current.as_ref().filter(|s| s.generation == generation) else {
             return Some(None);
@@ -881,37 +873,19 @@ impl PreviewState {
     }
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NearFrame {
-    /// The time the frame shows, in seconds (a keyframe time in index mode).
-    pub at: f64,
-    pub url: String,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct WantReply {
     /// Identifies the source; pushed frames of another generation belong to an earlier file.
     pub generation: u64,
     /// The time the exact preview shows (the keyframe at or before the request), once the source is open.
     pub key: Option<f64>,
     /// The exact preview, when it was made before.
-    pub url: Option<String>,
+    pub url: Option<Jpeg>,
     /// Otherwise the closest frame made so far, as a stand-in.
-    pub near: Option<NearFrame>,
-}
-
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-struct PushedFrame {
-    generation: u64,
-    at: f64,
-    url: Arc<String>,
+    pub near: Option<Jpeg>,
 }
 
 /// Ask for the preview at `seconds` in the playing file. Answers at once: with the frame when it was made before,
-/// otherwise with the nearest one made so far; the exact frame follows as an [`EVENT_PREVIEW`] event. `None` when
+/// otherwise with the nearest one made so far; the exact frame follows through [`crate::seek_preview::pushed`]. `None` when
 /// previews are off or nothing previewable is playing (transcode, stopped). `seq` rises with every request of the
 /// page: requests are served on several threads, and one that arrives after a newer one only reads the cache.
 pub async fn player_preview_want(
@@ -937,10 +911,7 @@ pub async fn player_preview_want(
     let near = if hit.is_none() {
         key.or_else(|| bucket(seconds))
             .and_then(|k| s.frames.nearest(k))
-            .map(|(at, url)| NearFrame {
-                at: at as f64 / 1000.0,
-                url: (*url).clone(),
-            })
+            .map(|(_, jpeg)| jpeg)
     } else {
         None
     };
@@ -949,7 +920,7 @@ pub async fn player_preview_want(
     Ok(Some(WantReply {
         generation: session.generation,
         key: key.map(|k| k as f64 / 1000.0),
-        url: hit.map(|u| (*u).clone()),
+        url: hit,
         near,
     }))
 }
@@ -989,7 +960,6 @@ fn room(app: &AppHandle) -> Room {
 /// Store a finished decode and push it to the page when it is newer than what the page shows.
 #[cfg(windows)]
 fn deliver(
-    app: &AppHandle,
     shared: &Shared,
     generation: u64,
     (key, asked): (u64, u64),
@@ -998,7 +968,7 @@ fn deliver(
     first: bool,
 ) {
     let url = match jpeg {
-        Ok(j) => Some(data_url(&j)),
+        Ok(j) => Some(j.into()),
         Err(e) => {
             tracing::debug!(error = %e, key, "seek preview frame failed");
             None
@@ -1016,18 +986,7 @@ fn deliver(
     };
     shared.wake.notify_all();
     if show && let Some(url) = url {
-        push(app, generation, key, url);
-    }
-}
-
-fn push(app: &AppHandle, generation: u64, key: u64, url: Arc<String>) {
-    let frame = PushedFrame {
-        generation,
-        at: key as f64 / 1000.0,
-        url,
-    };
-    if let Err(e) = app.emit(EVENT_PREVIEW, frame) {
-        tracing::debug!(error = %e, "preview event not sent");
+        crate::seek_preview::pushed(generation, key as f64 / 1000.0, url);
     }
 }
 
@@ -1073,10 +1032,10 @@ fn run(app: &AppHandle, shared: &Arc<Shared>, source: &str, generation: u64) {
                     tracing::warn!(error = %e, "seek previews: fewer fetch threads");
                 }
             }
-            let (app, shared, f) = (app.clone(), Arc::clone(shared), f.clone());
+            let (shared, f) = (Arc::clone(shared), f.clone());
             let spawned = std::thread::Builder::new()
                 .name("preview-render-2".into())
-                .spawn(move || second_decoder(&app, &shared, f, generation));
+                .spawn(move || second_decoder(&shared, f, generation));
             if let Err(e) = spawned {
                 tracing::warn!(error = %e, "seek previews: one decoder only");
             }
@@ -1114,14 +1073,14 @@ fn run(app: &AppHandle, shared: &Arc<Shared>, source: &str, generation: u64) {
         };
         let took = started.elapsed();
         tracing::debug!(key, ms = took.as_millis() as u64, "seek preview decoded");
-        deliver(app, shared, generation, (key, asked), jpeg, took, true);
+        deliver(shared, generation, (key, asked), jpeg, took, true);
     }
 }
 
 /// The second decoder (index mode): its libmpv handle is made at the first job, so files that are never swept
 /// quickly do not pay for it.
 #[cfg(windows)]
-fn second_decoder(app: &AppHandle, shared: &Shared, fetcher: granary_player::thumbs::KeyframeFetcher, generation: u64) {
+fn second_decoder(shared: &Shared, fetcher: granary_player::thumbs::KeyframeFetcher, generation: u64) {
     use granary_player::thumbs::Thumbnailer;
     let mut thumb: Option<Thumbnailer> = None;
     loop {
@@ -1158,7 +1117,7 @@ fn second_decoder(app: &AppHandle, shared: &Shared, fetcher: granary_player::thu
             ms = took.as_millis() as u64,
             "seek preview decoded (second decoder)"
         );
-        deliver(app, shared, generation, (job.key, job.asked), jpeg, took, false);
+        deliver(shared, generation, (job.key, job.asked), jpeg, took, false);
     }
 }
 
@@ -1285,7 +1244,7 @@ mod tests {
         assert_eq!(bucket(f64::NAN), None);
         let mut f = Frames::default();
         for i in 0..(CACHE as u64 + 10) {
-            f.remember(i, Arc::new(String::new()));
+            f.remember(i, Jpeg::default());
         }
         assert_eq!(f.keys.len(), CACHE);
         assert!(!f.keys.contains_key(&0));
@@ -1295,8 +1254,8 @@ mod tests {
     fn nearest_prefers_the_keyframe_before_on_ties() {
         let mut f = Frames::default();
         assert!(f.nearest(5).is_none());
-        f.remember(10_000, Arc::new("a".into()));
-        f.remember(20_000, Arc::new("b".into()));
+        f.remember(10_000, b"a".as_slice().into());
+        f.remember(20_000, b"b".as_slice().into());
         assert_eq!(f.nearest(0).map(|x| x.0), Some(10_000));
         assert_eq!(f.nearest(15_000).map(|x| x.0), Some(10_000));
         assert_eq!(f.nearest(15_001).map(|x| x.0), Some(20_000));
@@ -1324,8 +1283,8 @@ mod tests {
         });
     }
 
-    fn url(s: &str) -> Option<Arc<String>> {
-        Some(Arc::new(s.into()))
+    fn url(s: &str) -> Option<Jpeg> {
+        Some(s.as_bytes().into())
     }
 
     /// The download `job` arrived and its frame was decoded.
@@ -1435,7 +1394,7 @@ mod tests {
         s.dir = -1.0;
         want(&mut s, 100.0);
         s.last_hover = Some(now);
-        s.frames.remember(100_000, Arc::new("a".into()));
+        s.frames.remember(100_000, b"a".as_slice().into());
         assert_eq!(s.take_job(now).map(|j| j.key), Some(90_000));
         assert_eq!(spot_step(7200.0), 10.0);
         assert_eq!(spot_step(600.0), 2.0);
@@ -1609,7 +1568,7 @@ mod tests {
         want(&mut s, 100.0);
         assert!(s.hovering(now + HOVER_QUIET * 2), "its frame is still being made");
         assert!(!s.hovering(now + HOVER_WAIT));
-        s.frames.remember(100_000, Arc::new("a".into()));
+        s.frames.remember(100_000, b"a".as_slice().into());
         assert!(!s.hovering(now + HOVER_QUIET * 2));
     }
 

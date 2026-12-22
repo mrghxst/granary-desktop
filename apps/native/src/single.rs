@@ -1,6 +1,6 @@
 //! One Granary at a time: a second launch brings the running window forward and exits before it touches anything
 //! (display repair, player). The named mutex is per user session.
-use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE};
+use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, GetLastError, HANDLE};
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowW, IsIconic, SW_RESTORE, SW_SHOW, SetForegroundWindow, ShowWindow,
@@ -22,9 +22,15 @@ impl Drop for Guard {
 /// `Some` when this is the only Granary; `None` after bringing the running one forward.
 pub fn acquire() -> Option<Guard> {
     // SAFETY: creates (or opens) a named mutex owned by this process; the handle is closed by `Guard`.
-    let handle = unsafe { CreateMutexW(None, false, w!("Local\\Granary.Desktop.SingleInstance")) }.ok()?;
+    let handle = unsafe { CreateMutexW(None, false, w!("Local\\Granary.Desktop.SingleInstance")) };
     // SAFETY: reads the calling thread's last error right after CreateMutexW.
-    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+    let error = unsafe { GetLastError() };
+    let handle = handle.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "single-instance lock not created");
+        HANDLE::default()
+    });
+    // Access denied: the running Granary was started as administrator.
+    if error == ERROR_ALREADY_EXISTS || error == ERROR_ACCESS_DENIED {
         // SAFETY: closing the handle we just got; then plain window queries and activation.
         unsafe {
             let _ = CloseHandle(handle);

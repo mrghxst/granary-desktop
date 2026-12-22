@@ -113,7 +113,7 @@ impl Socket {
     }
 
     pub async fn close(mut self) {
-        let _ = timeout(self.silence, self.ws.close(None)).await;
+        let _ = timeout(Duration::from_secs(2), self.ws.close(None)).await;
     }
 }
 

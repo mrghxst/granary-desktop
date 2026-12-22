@@ -68,7 +68,7 @@ export global Requests {
     }
     public pure function word(key: string) -> string {
         if (key == "movie") { return @tr("Film"); }
-        if (key == "series") { return @tr("Series"); }
+        if (key == "series") { return @tr("one title" => "Series"); }
         if (key == "not_configured") { return @tr("Requests are not set up on this server. The server's administrator can turn them on."); }
         if (key == "disabled") { return @tr("Requests are turned off on this server."); }
         if (key == "not_allowed") { return @tr("This profile is not allowed to make requests."); }
@@ -90,12 +90,15 @@ component StatePill inherits Rectangle {
     height: 24px;
     width: t.preferred-width + 20px;
     border-radius: 12px;
+    // The colour is only the tint: as text it is too faint in some themes.
     background: tone.with-alpha(0.15);
+    border-width: 1px;
+    border-color: tone.with-alpha(0.6);
     t := Text {
         text: Requests.state-label(root.state);
         font-size: Theme.text-xs;
         font-weight: 600;
-        color: root.tone;
+        color: Theme.foreground;
     }
 }
 

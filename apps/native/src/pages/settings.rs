@@ -12,7 +12,7 @@ use crate::update::UpdateStatus;
 use crate::{AppWindow, CardActions, Choice, Prefs, Setting, SettingGroup, Theme};
 use granary_silo_api::playback::PlaybackConnection;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 const QUALITY_PREFERRED: &str = "playback.preferred_quality";
@@ -47,7 +47,6 @@ struct LiveModels {
 
 thread_local! {
     static PAGE: RefCell<Page> = RefCell::new(Page::default());
-    static APPLIED_LANG: Cell<&'static str> = const { Cell::new("") };
     static MODELS: RefCell<Option<LiveModels>> = const { RefCell::new(None) };
 }
 
@@ -70,18 +69,26 @@ pub fn apply(w: &AppWindow, s: &Settings) {
     }
     actions.set_edge_artwork(s.edge_artwork);
     let lang = ui_language(&s.language, sys_locale::get_locale().as_deref());
-    if APPLIED_LANG.with(|l| l.replace(lang) != lang) {
+    let mut applied = APPLIED_LANG.lock().unwrap_or_else(|e| e.into_inner());
+    if *applied != lang {
+        *applied = lang;
+        drop(applied);
         let _ = slint::select_bundled_translation(lang);
     }
 }
 
-/// The bundled language to show: German for a German choice or system, English ("en" = the source strings) otherwise.
-/// The interface language in use now: "de" or "en".
+/// What [`apply`] chose last; empty before it ran.
+static APPLIED_LANG: std::sync::Mutex<&'static str> = std::sync::Mutex::new("");
+
+/// The interface language in use now: "de" or "en" (any thread).
 pub(crate) fn ui_language_now() -> &'static str {
-    let s = ctx().state::<crate::settings::SettingsStore>().current();
-    ui_language(&s.language, sys_locale::get_locale().as_deref())
+    match *APPLIED_LANG.lock().unwrap_or_else(|e| e.into_inner()) {
+        "de" => "de",
+        _ => "en",
+    }
 }
 
+/// The bundled language to show: German for a German choice or system, English ("en" = the source strings) otherwise.
 fn ui_language(setting: &str, system: Option<&str>) -> &'static str {
     let lang = if setting == "system" {
         system.unwrap_or("")

@@ -149,8 +149,6 @@ pub trait SiloApi: Send + Sync {
         session_id: &str,
         body: &PlaybackReplanBody,
     ) -> Result<PlaybackDecision>;
-    /// `getWatchTrickplay`.
-    async fn watch_trickplay(&self, origin: &str, auth: &Auth, id: &str, file_id: &str) -> Result<WatchTrickplay>;
     /// `createEventsSocketTicket`.
     async fn events_ticket(&self, origin: &str, auth: &Auth) -> Result<EventsSocketTicket>;
     /// Stream a media URL from a playback plan (`getPlaybackMedia`/`Manifest`/`Segment`/`Subtitle`).
@@ -170,15 +168,6 @@ pub trait SiloApi: Send + Sync {
     async fn library_sections(&self, origin: &str, auth: &Auth, library_id: &str) -> Result<SectionCollection>;
     /// `getLibraryCollections`.
     async fn library_collections(&self, origin: &str, auth: &Auth, library_id: &str) -> Result<LibraryCollectionTab>;
-    /// `getLibraryCollectionItems`.
-    async fn library_collection_items(
-        &self,
-        origin: &str,
-        auth: &Auth,
-        library_id: &str,
-        collection_id: &str,
-        page: &PageQuery,
-    ) -> Result<CatalogItemCollection>;
     /// `listSimilar`.
     async fn similar(&self, origin: &str, auth: &Auth, id: &str) -> Result<CatalogItemCollection>;
     /// `getCatalogFilters` for one library.
@@ -203,8 +192,6 @@ pub trait SiloApi: Send + Sync {
     async fn home_row_overrides(&self, origin: &str, auth: &Auth) -> Result<HomeRowOverrideCollection>;
     /// `replaceProfileSectionOverrides` for the home page (`204`): the complete set replaces what was saved.
     async fn home_rows_replace(&self, origin: &str, auth: &Auth, overrides: &[HomeRowOverrideWrite]) -> Result<()>;
-    /// `resetProfileSectionOverrides` for the home page (`204`): back to the administrator's layout.
-    async fn home_rows_reset(&self, origin: &str, auth: &Auth) -> Result<()>;
     /// `getSubtitleProviderStatus`.
     async fn subtitle_provider_status(&self, origin: &str, auth: &Auth) -> Result<SubtitleFeatureStatus>;
     /// `getSubtitleAIStatus`.
@@ -379,15 +366,6 @@ impl UserFlag {
             Self::NotInterested => ("/api/v2/not-interested", Method::PUT),
         }
     }
-}
-
-/// Cursor paging for list operations (`limit`, `cursor`).
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
-pub struct PageQuery {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub limit: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<String>,
 }
 
 /// `reqwest` + rustls with the platform verifier (Windows certificate store, ADR-0004 L3).
@@ -707,15 +685,6 @@ impl SiloApi for HttpSiloApi {
         send_json(self.authed(Method::POST, origin, &path, auth).json(body)).await
     }
 
-    async fn watch_trickplay(&self, origin: &str, auth: &Auth, id: &str, file_id: &str) -> Result<WatchTrickplay> {
-        let path = format!("/api/v2/watch/{}/trickplay", url_segment(id));
-        send_json(
-            self.authed(Method::GET, origin, &path, auth)
-                .query(&[("file_id", file_id)]),
-        )
-        .await
-    }
-
     async fn events_ticket(&self, origin: &str, auth: &Auth) -> Result<EventsSocketTicket> {
         send_json(self.authed(Method::POST, origin, "/api/v2/events/ws-ticket", auth)).await
     }
@@ -879,22 +848,6 @@ impl SiloApi for HttpSiloApi {
         send_json(self.authed(Method::GET, origin, &path, auth)).await
     }
 
-    async fn library_collection_items(
-        &self,
-        origin: &str,
-        auth: &Auth,
-        library_id: &str,
-        collection_id: &str,
-        page: &PageQuery,
-    ) -> Result<CatalogItemCollection> {
-        let path = format!(
-            "/api/v2/library/{}/collections/{}/items",
-            url_segment(library_id),
-            url_segment(collection_id)
-        );
-        send_json(self.authed(Method::GET, origin, &path, auth).query(page)).await
-    }
-
     async fn similar(&self, origin: &str, auth: &Auth, id: &str) -> Result<CatalogItemCollection> {
         let path = format!("/api/v2/recommendations/similar/{}", url_segment(id));
         send_json(self.authed(Method::GET, origin, &path, auth).query(&[("limit", "20")])).await
@@ -973,15 +926,6 @@ impl SiloApi for HttpSiloApi {
             self.authed(Method::PUT, origin, "/api/v2/profile/sections", auth)
                 .query(&[("scope", "home")])
                 .json(&body),
-        )
-        .await
-        .map(drop)
-    }
-
-    async fn home_rows_reset(&self, origin: &str, auth: &Auth) -> Result<()> {
-        send_raw(
-            self.authed(Method::DELETE, origin, "/api/v2/profile/sections", auth)
-                .query(&[("scope", "home")]),
         )
         .await
         .map(drop)

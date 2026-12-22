@@ -63,12 +63,10 @@ fn path() -> std::path::PathBuf {
 }
 
 fn load_from(path: &Path) -> std::io::Result<Memory> {
-    let bytes = match std::fs::read(path) {
-        Ok(b) => b,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Memory::default()),
-        Err(e) => return Err(e),
+    let Some(text) = granary_silo_api::registry::read_retrying(path)? else {
+        return Ok(Memory::default());
     };
-    match serde_json::from_slice(&bytes) {
+    match serde_json::from_str(&text) {
         Ok(m) => Ok(m),
         Err(e) => {
             let mut backup = path.as_os_str().to_os_string();

@@ -23,8 +23,7 @@ raw-window-handle = "0.6.2"
 # The system language for the "System default" choice (Slint itself reads it the same way at startup).
 sys-locale = "0.3.2"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
-# rc: Arc<str> fields in host payloads (the Tauri build got it through tauri).
-serde = { workspace = true, features = ["rc"] }
+serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
@@ -47,7 +46,7 @@ roxmltree = "0.21.3"
 zip = { version = "9.6.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 # In-app updates (ADR-0015, now without the Tauri plugin): the same signed feed and minisign key.
 minisign-verify = "0.3.0"
-base64 = "0.22.1"
+base64 = "0.23.1"
 semver = "1.0.28"
 
 [target.'cfg(windows)'.dependencies.windows]

@@ -1,7 +1,7 @@
 //! In-process [`SiloApi`] that behaves like a small Silo server: token rotation, expiry, revocation, PIN profiles,
 //! profile-restricted libraries. Used by unit tests, the desktop host's tests and UI development without a server
 //! (ADR-0004 "Consequences"). Data is synthetic.
-use crate::api::{Auth, ImageData, PageQuery, SiloApi, UserFlag};
+use crate::api::{Auth, ImageData, SiloApi, UserFlag};
 use crate::catalog::*;
 use crate::error::{ApiError, Result};
 use crate::media::{MediaRequest, MediaResponse, parse_range};
@@ -2024,12 +2024,6 @@ impl SiloApi for MockSiloApi {
         })
     }
 
-    async fn watch_trickplay(&self, _origin: &str, auth: &Auth, _id: &str, _file_id: &str) -> Result<WatchTrickplay> {
-        self.check(auth)?;
-        self.check_profile(auth)?;
-        Err(problem(404, "not_found"))
-    }
-
     async fn sync_progress(
         &self,
         _origin: &str,
@@ -2339,27 +2333,6 @@ impl SiloApi for MockSiloApi {
         })
     }
 
-    async fn library_collection_items(
-        &self,
-        _origin: &str,
-        auth: &Auth,
-        library_id: &str,
-        collection_id: &str,
-        _page: &PageQuery,
-    ) -> Result<CatalogItemCollection> {
-        self.check(auth)?;
-        if collection_id != format!("{library_id}-all") {
-            return Err(problem(404, "not_found"));
-        }
-        let items = self
-            .visible_cards(auth)?
-            .into_iter()
-            .filter(|(lib, _)| *lib == library_id)
-            .map(|(_, c)| c)
-            .collect();
-        Ok(CatalogItemCollection { items, page: None })
-    }
-
     async fn similar(&self, _origin: &str, auth: &Auth, id: &str) -> Result<CatalogItemCollection> {
         self.check(auth)?;
         let items = self
@@ -2470,15 +2443,6 @@ impl SiloApi for MockSiloApi {
             return Err(problem(422, "validation_failed"));
         }
         *self.home_overrides.lock().map_err(|_| problem(500, "internal"))? = overrides.to_vec();
-        Ok(())
-    }
-
-    async fn home_rows_reset(&self, _origin: &str, auth: &Auth) -> Result<()> {
-        self.check(auth)?;
-        self.home_overrides
-            .lock()
-            .map_err(|_| problem(500, "internal"))?
-            .clear();
         Ok(())
     }
 

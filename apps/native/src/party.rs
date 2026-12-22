@@ -615,10 +615,21 @@ fn entered(server: String, session: u64, result: Result<crate::together::RoomVie
     match result {
         Ok(view) => {
             with(|s| {
-                reset(s);
                 s.error.clear();
                 s.server = server;
-                s.room = serde_json::from_value(view.room).ok();
+                let room: Option<Room> = serde_json::from_value(view.room).ok();
+                // The new room's socket can be faster than this answer: keep its clock, command and newer snapshot.
+                let known = |r: &Room| room.as_ref().is_some_and(|n| n.room_id == r.room_id);
+                if s.room.as_ref().is_some_and(|r| !known(r)) {
+                    reset(s);
+                    if s.link == "connected" {
+                        s.pings = 0;
+                        s.ping.start(TimerMode::Repeated, Duration::from_secs(1), ping);
+                    }
+                }
+                if s.room.is_none() {
+                    s.room = room;
+                }
             });
             sync();
         }
@@ -714,6 +725,8 @@ fn show() {
         return;
     };
     let p = w.global::<Party>();
+    let code = with(|s| s.room.as_ref().map(|r| r.code.clone())).unwrap_or_default();
+    crate::player::with_global(|p| p.set_party_code(code.into()));
     with(|s| {
         p.set_busy(s.busy);
         p.set_error(s.error.clone().into());

@@ -247,21 +247,6 @@ pub async fn watch_state(state: State<'_, SiloState>, server_id: String, item_id
         .await
 }
 
-/// Seek-bar previews (`getWatchTrickplay`); only called when the version has `trickplay_available`.
-pub async fn watch_trickplay(
-    state: State<'_, SiloState>,
-    server_id: String,
-    item_id: String,
-    file_id: String,
-) -> CmdResult<granary_silo_api::playback::WatchTrickplay> {
-    state
-        .with_session(
-            &server_id,
-            |s| async move { s.watch_trickplay(&item_id, &file_id).await },
-        )
-        .await
-}
-
 /// Favourite / watchlist / watched / not-interested toggle on an item (all `204`).
 pub async fn catalog_set_flag(
     state: State<'_, SiloState>,
@@ -887,20 +872,10 @@ fn raster(img: ImageData) -> CmdResult<ImageData> {
 /// One picture: the reference is resolved against the saved server origin and fetched without credentials (ADR-0004
 /// amendment 3).
 ///
-/// - Seek-preview sheets (server trickplay) live only in memory ([`PreviewSheets`]); they never touch the disk.
-/// - Other artwork comes from the bounded disk cache (ADR-0010). A stale copy is served at once and refreshed in the
-///   background (stale-while-revalidate), so cached posters never wait for the network.
+/// Artwork comes from the bounded disk cache (ADR-0010). A stale copy is served at once and refreshed in the
+/// background (stale-while-revalidate), so cached posters never wait for the network.
 pub async fn artwork(app: &AppHandle, server_id: &str, reference: &str) -> CmdResult<Vec<u8>> {
     let key = crate::artcache::cache_key(server_id, reference);
-    if crate::artcache::is_preview_sheet(reference) {
-        let sheets = app.state::<PreviewSheets>();
-        if let Some(hit) = sheets.inner().0.get(&key) {
-            return Ok(hit.to_vec());
-        }
-        let img = raster(app.state::<SiloState>().artwork(server_id, reference).await?)?;
-        sheets.inner().0.put(key, img.bytes.clone());
-        return Ok(img.bytes);
-    }
     let dir = artwork_dir();
     let cached = {
         let (k, d, a) = (key.clone(), dir.clone(), app.clone());
@@ -952,15 +927,6 @@ fn store(app: &AppHandle, dir: std::path::PathBuf, key: String, img: ImageData) 
     });
 }
 
-/// Seek-preview sheets of the files being played, in memory only (64 MiB, least recently used dropped first).
-pub struct PreviewSheets(pub crate::artcache::MemCache);
-
-impl Default for PreviewSheets {
-    fn default() -> Self {
-        Self(crate::artcache::MemCache::new(64 * 1024 * 1024))
-    }
-}
-
 fn artwork_dir() -> std::path::PathBuf {
     crate::paths::local_dir().join("artwork")
 }
@@ -989,7 +955,6 @@ pub async fn artwork_cache_info(app: AppHandle) -> CmdResult<(u64, u64)> {
 pub async fn artwork_cache_clear(app: AppHandle) -> CmdResult<()> {
     crate::art::clear_memory();
     crate::pages::home::forget_cache();
-    app.state::<PreviewSheets>().inner().0.clear();
     let _ = crate::shim::async_runtime::spawn_blocking(move || app.state::<ArtCache>().clear(&artwork_dir())).await;
     Ok(())
 }

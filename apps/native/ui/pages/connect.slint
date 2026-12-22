@@ -40,6 +40,8 @@ export global Connect {
     // Add server
     in-out property <string> url;
     in property <bool> probing;
+    // The checked address is being saved.
+    in property <bool> adding;
     in property <bool> probed;
     in property <string> probe-version;
     in property <bool> probe-insecure;
@@ -269,6 +271,7 @@ export component AddServerPage inherits Centered {
             label: @tr("Server address");
             type: InputType.text;
             text <=> Connect.url;
+            enabled: !Connect.adding;
             // What was checked is no longer what would be added.
             edited => { Connect.probing = false; Connect.probed = false; Connect.error-code = ""; }
             accepted(t) => { if (t != "" && !Connect.probing) { Connect.check(t); } }
@@ -294,7 +297,7 @@ export component AddServerPage inherits Centered {
                 text: Connect.probing ? @tr("Checking…") : @tr("Check");
                 variant: Connect.probed ? "secondary" : "primary";
                 busy: Connect.probing;
-                enabled: !Connect.probing && Connect.url != "";
+                enabled: !Connect.probing && !Connect.adding && Connect.url != "";
                 clicked => { Connect.check(Connect.url); }
             }
         }
@@ -331,7 +334,7 @@ export component AddServerPage inherits Centered {
             Button {
                 text: Connect.probe-known ? @tr("Update address") : @tr("Add server");
                 variant: "primary";
-                enabled: !Connect.probing;
+                enabled: !Connect.probing && !Connect.adding;
                 clicked => { Connect.confirm-add(); }
             }
         }
@@ -554,12 +557,15 @@ export component ProfilesPage inherits Rectangle {
                             password: true;
                             type: InputType.number;
                             accepted(t) => {
-                                if (t != "") {
+                                if (t != "" && !Connect.profile-busy) {
                                     Connect.unlock(t);
                                     self.text = "";
                                 }
                             }
                             init => { self.focus-input(); }
+                            // Another profile was picked: its PIN starts empty.
+                            property <string> profile: Connect.pin-for;
+                            changed profile => { self.text = ""; self.focus-input(); }
                         }
                         Button {
                             text: @tr("Unlock");

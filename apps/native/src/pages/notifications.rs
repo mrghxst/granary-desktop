@@ -238,7 +238,7 @@ pub fn wire(w: &AppWindow) {
                     Ok(()) => crate::pages::shell::refresh_unread(),
                     // A page loaded since then already shows the server's state.
                     Err(_) if ctx().page_gen() == page => mark(w, &ids, false),
-                    Err(_) => {}
+                    Err(_) => crate::pages::shell::refresh_unread(),
                 },
             );
         }

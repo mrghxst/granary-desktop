@@ -4,7 +4,7 @@
 //! - on a 401 refresh **once** (single-flight: concurrent requests share one refresh) and retry the request once;
 //! - a refresh rejected with 401/403 means the session is revoked: forget the credential, report [`ApiError::SignedOut`];
 //! - a refresh that fails for any other reason (503 + `Retry-After`, network) keeps the tokens.
-use crate::api::{Auth, PageQuery, ProfileAuth, SiloApi, UserFlag};
+use crate::api::{Auth, ProfileAuth, SiloApi, UserFlag};
 use crate::catalog::*;
 use crate::credentials::{CredentialStore, account_key};
 use crate::error::{ApiError, Result};
@@ -358,6 +358,12 @@ impl Session {
 
     /// Select a profile. A PIN-locked profile needs `pin`; the returned profile token is kept in memory only.
     pub async fn select_profile(&self, profile_id: &str, pin: Option<&Secret>) -> Result<()> {
+        self.set_profile(Some(self.unlock_profile(profile_id, pin).await?));
+        Ok(())
+    }
+
+    /// What selecting the profile needs, without selecting it yet (checking a PIN can take a while).
+    pub async fn unlock_profile(&self, profile_id: &str, pin: Option<&Secret>) -> Result<ProfileAuth> {
         let token = match pin {
             None => None,
             Some(pin) => {
@@ -372,11 +378,10 @@ impl Session {
                 v.profile_token
             }
         };
-        self.set_profile(Some(ProfileAuth {
+        Ok(ProfileAuth {
             id: profile_id.to_owned(),
             token,
-        }));
-        Ok(())
+        })
     }
 
     pub async fn libraries(&self) -> Result<Vec<UserLibrary>> {
@@ -489,11 +494,6 @@ impl Session {
             .await
     }
 
-    pub async fn watch_trickplay(&self, id: &str, file_id: &str) -> Result<WatchTrickplay> {
-        self.call_profile(|auth| async move { self.api.watch_trickplay(&self.origin, &auth, id, file_id).await })
-            .await
-    }
-
     pub async fn set_flag(&self, flag: UserFlag, id: &str, on: bool) -> Result<()> {
         self.call_profile(|auth| async move { self.api.set_flag(&self.origin, &auth, flag, id, on).await })
             .await
@@ -526,20 +526,6 @@ impl Session {
             .map(|t| t.cards())
     }
 
-    pub async fn library_collection_items(
-        &self,
-        library_id: &str,
-        collection_id: &str,
-        page: &PageQuery,
-    ) -> Result<CatalogItemCollection> {
-        self.call_profile(|auth| async move {
-            self.api
-                .library_collection_items(&self.origin, &auth, library_id, collection_id, page)
-                .await
-        })
-        .await
-    }
-
     pub async fn similar(&self, id: &str) -> Result<Vec<CatalogItem>> {
         self.call_profile(|auth| async move { self.api.similar(&self.origin, &auth, id).await })
             .await
@@ -548,11 +534,12 @@ impl Session {
 
     /// The Collections page. The server's collections are an extra: a server without them still lists the rest.
     pub async fn collections_overview(&self) -> Result<CollectionsOverview> {
+        // Read first: the profile can change while the list loads.
+        let me = self.profile().map(|p| p.id).unwrap_or_default();
         let all = self
             .call_profile(|auth| async move { self.api.collections(&self.origin, &auth).await })
             .await?
             .items;
-        let me = self.profile().map(|p| p.id).unwrap_or_default();
         let (mine, shared) = all.into_iter().partition(|c| c.creator_profile_id == me);
         let server = self
             .call_profile(|auth| async move { self.api.server_collections(&self.origin, &auth).await })
@@ -729,11 +716,6 @@ impl Session {
 
     pub async fn home_rows_replace(&self, overrides: &[HomeRowOverrideWrite]) -> Result<()> {
         self.call_profile(|auth| async move { self.api.home_rows_replace(&self.origin, &auth, overrides).await })
-            .await
-    }
-
-    pub async fn home_rows_reset(&self) -> Result<()> {
-        self.call_profile(|auth| async move { self.api.home_rows_reset(&self.origin, &auth).await })
             .await
     }
 

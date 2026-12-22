@@ -2,7 +2,7 @@
 //! `getPlaybackSegment` and `getPlaybackSubtitle` (silo-api.md §13). Bodies are streamed, never buffered whole.
 use crate::api::Auth;
 use bytes::Bytes;
-use futures_core::Stream;
+use futures_util::Stream;
 use std::pin::Pin;
 
 /// Request headers the relay forwards from mpv to the server (conditional and range requests; OAS @6791aac

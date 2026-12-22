@@ -236,9 +236,12 @@ pub fn load(w: &AppWindow, id: &str) {
     r.set_footnote_open(false);
     show_look();
     let (server, content) = (ctx().server(), id.to_owned());
+    let saved = crate::app::saved(crate::app::Save::Reader);
     spawn(
         async move {
             let c = ctx();
+            // Reopened right after closing: the place just left has to reach the server first.
+            let _ = tokio::time::timeout(Duration::from_secs(3), saved).await;
             let item = crate::catalog::catalog_item(c.state(), server.clone(), content.clone()).await?;
             let series = match &item.series_id {
                 Some(s) => crate::catalog::catalog_item(c.state(), server.clone(), s.clone())
@@ -646,7 +649,11 @@ fn comic_page(generation: u64, page: usize) {
     spawn(
         async move {
             let bytes = crate::books::book_entry(ctx().state(), handle, name).await?;
-            crate::art::decode(&bytes, MAX_IMAGE.0, MAX_IMAGE.1).ok_or_else(bad_book)
+            crate::shim::async_runtime::spawn_blocking(move || crate::art::decode(&bytes, MAX_IMAGE.0, MAX_IMAGE.1))
+                .await
+                .ok()
+                .flatten()
+                .ok_or_else(bad_book)
         },
         move |_, r| {
             if with(|b| (b.generation, b.render)) != (generation, render) {
@@ -691,7 +698,12 @@ fn pdf_page(generation: u64, page: Option<u32>, start: f64) {
         async move {
             let shown = crate::pdf::render(bytes, page, start, width).await?;
             let want = shown.page;
-            let px = crate::art::decode(&shown.png, u32::MAX, u32::MAX).ok_or("the page could not be shown")?;
+            let px =
+                crate::shim::async_runtime::spawn_blocking(move || crate::art::decode(&shown.png, u32::MAX, u32::MAX))
+                    .await
+                    .ok()
+                    .flatten()
+                    .ok_or("the page could not be shown")?;
             Ok::<_, String>((want, shown.pages, px))
         },
         move |_, r| {

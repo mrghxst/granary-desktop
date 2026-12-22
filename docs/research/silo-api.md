@@ -162,6 +162,15 @@ A collection's titles are paged with `listCatalogItems`: `source=user_collection
 `source=library_collection&library_id=&collection_id=` for a library's. Not covered by the contract fixtures in
 `crates/silo-api/tests` yet (the OAS subset is still the one of `@6791aac`).
 
+### 4.1b-2 Shuffle
+
+Read from `silo-server/internal/apiv2/shuffles.go@db2ac8d8`. Granary uses the library scope only.
+
+| Operation | Response |
+| --- | --- |
+| `POST /api/v2/shuffles` (`createShuffle`), body `{scope: {kind: "library", id}}` | `201 Shuffle {id*, scope*, current*: CatalogItem, next*: CatalogItem, created_at*, updated_at*}`. `next` equals `current` only when the scope has one playable item. |
+| `POST /api/v2/shuffles/{shuffle_id}/advance` (`advanceShuffle`), body `{from_content_id}` | `Shuffle`. It advances only while that item is still current, so a retry changes nothing. |
+
 ### 4.1c Calendar
 
 `GET /api/v2/calendar` (`getCalendar`, `profile_scoped`), read from `silo-server/internal/apiv2/home.go@749db96a` and

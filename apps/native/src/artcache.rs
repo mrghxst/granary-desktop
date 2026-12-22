@@ -12,12 +12,12 @@
 //! are left out of the cache key so the same image is not stored again and again.
 //! Each file stores its full key and content type in a small header, so a hash collision can never serve the wrong
 //! image.
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 /// Hard upper bound of the cache on disk.
@@ -86,69 +86,9 @@ pub fn cache_key(server_id: &str, reference: &str) -> String {
 }
 
 /// Seek-preview sprite sheets (server trickplay keys start with `trickplay/`, silo-server
-/// `internal/trickplay/manifest.go@6791aac` L9, L41-44) only matter while that file plays: they stay in memory.
-pub fn is_preview_sheet(reference: &str) -> bool {
+/// `internal/trickplay/manifest.go@6791aac` L9, L41-44), which versions before 0.4.2 kept on disk.
+fn is_preview_sheet(reference: &str) -> bool {
     reference.split('?').next().unwrap_or_default().contains("trickplay/")
-}
-
-type MemEntry = Arc<Vec<u8>>;
-
-/// Byte-bounded in-memory LRU for images that must never reach the disk (seek-preview sheets).
-pub struct MemCache {
-    inner: Mutex<(VecDeque<(String, MemEntry)>, usize)>,
-    limit: usize,
-}
-
-impl MemCache {
-    pub fn new(limit: usize) -> Self {
-        Self {
-            inner: Mutex::default(),
-            limit,
-        }
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, (VecDeque<(String, MemEntry)>, usize)> {
-        // A poisoned lock only means an earlier call panicked; the cache stays usable.
-        self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-
-    pub fn get(&self, key: &str) -> Option<MemEntry> {
-        let mut g = self.lock();
-        let i = g.0.iter().position(|(k, _)| k == key)?;
-        let e = g.0.remove(i)?;
-        let v = Arc::clone(&e.1);
-        g.0.push_back(e);
-        Some(v)
-    }
-
-    pub fn put(&self, key: String, bytes: Vec<u8>) {
-        if bytes.len() > self.limit / 4 {
-            return;
-        }
-        let mut g = self.lock();
-        if let Some(i) = g.0.iter().position(|(k, _)| *k == key)
-            && let Some((_, old)) = g.0.remove(i)
-        {
-            g.1 = g.1.saturating_sub(old.len());
-        }
-        g.1 += bytes.len();
-        g.0.push_back((key, Arc::new(bytes)));
-        while g.1 > self.limit {
-            let Some((_, old)) = g.0.pop_front() else { break };
-            g.1 = g.1.saturating_sub(old.len());
-        }
-    }
-
-    pub fn clear(&self) {
-        let mut g = self.lock();
-        g.0.clear();
-        g.1 = 0;
-    }
-
-    #[cfg(test)]
-    fn bytes(&self) -> usize {
-        self.lock().1
-    }
 }
 
 /// The key stored in a cache file's header, read without loading the image.
@@ -399,11 +339,16 @@ impl ArtCache {
         static WRITES: AtomicU64 = AtomicU64::new(0);
         let tmp = dir.join(format!("{name}.{}.tmp", WRITES.fetch_add(1, Ordering::Relaxed)));
         let written = fs::File::create(&tmp).and_then(|mut f| f.write_all(&data));
+        // A full disk must not cost the pictures that are already there.
+        if written.is_err() {
+            let _ = fs::remove_file(&tmp);
+            return;
+        }
         let mut idx = self.index(dir);
         idx.remove(&name);
         idx.evict(data.len() as u64, now);
         let path = idx.dir.join(&name);
-        if written.and_then(|()| fs::rename(&tmp, &path)).is_err() {
+        if fs::rename(&tmp, &path).is_err() {
             let _ = fs::remove_file(&tmp);
             return;
         }
@@ -568,24 +513,8 @@ mod tests {
     }
 
     #[test]
-    fn memory_cache_is_bounded_and_lru() {
+    fn old_preview_sheets_are_recognised() {
         assert!(is_preview_sheet("/api/v2/artwork/trickplay/9/1/2.1.jpg?exp=1"));
         assert!(!is_preview_sheet("/api/v2/artwork/posters/9.jpg?k=trickplay/"));
-        let m = MemCache::new(100);
-        m.put("a".into(), vec![0; 20]);
-        m.put("b".into(), vec![0; 20]);
-        assert!(m.get("a").is_some()); // a is now the most recent
-        for k in ["c", "d", "e", "f"] {
-            m.put(k.into(), vec![0; 20]);
-        }
-        assert!(m.bytes() <= 100);
-        assert!(m.get("a").is_some() && m.get("b").is_none());
-        m.put("huge".into(), vec![0; 60]);
-        assert!(
-            m.get("huge").is_none(),
-            "an entry over a quarter of the limit is not kept"
-        );
-        m.clear();
-        assert_eq!(m.bytes(), 0);
     }
 }

@@ -96,6 +96,7 @@ pub fn load_add(w: &AppWindow) {
     let c = w.global::<Connect>();
     c.set_url("".into());
     c.set_probing(false);
+    c.set_adding(false);
     c.set_probed(false);
     set_error(w, None);
 }
@@ -312,9 +313,9 @@ pub fn wire(w: &AppWindow) {
         let weak = ctx().win.clone();
         let Some(w) = weak.upgrade() else { return };
         let origin = w.global::<Connect>().get_url().to_string();
-        w.global::<Connect>().set_probing(true);
+        w.global::<Connect>().set_adding(true);
         spawn_page(silo::servers_add(ctx().state(), origin), |w, r| {
-            w.global::<Connect>().set_probing(false);
+            w.global::<Connect>().set_adding(false);
             match r {
                 Ok(s) => {
                     ctx().set_server(&s.server_id);
@@ -330,12 +331,13 @@ pub fn wire(w: &AppWindow) {
 
     c.on_sign_in(|user, pass| {
         let server = ctx().server();
-        crate::app::on_ui(|w| {
+        // At once, not on the next turn: a double click must not sign in twice.
+        if let Some(w) = ctx().win.upgrade() {
             let c = w.global::<Connect>();
             c.set_login_busy(true);
             c.set_password_change(false);
-            set_error(w, None);
-        });
+            set_error(&w, None);
+        }
         let (user, pass) = (user.to_string(), pass.to_string());
         spawn_page(
             async move {

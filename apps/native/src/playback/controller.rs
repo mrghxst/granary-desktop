@@ -193,6 +193,13 @@ pub enum ControllerError {
     Player(String),
 }
 
+fn needs_sign_in(e: &ApiError) -> bool {
+    matches!(
+        e,
+        ApiError::SignedOut | ApiError::NotSignedIn | ApiError::ProfileRequired | ApiError::ProfileVerificationRequired
+    )
+}
+
 impl ControllerError {
     pub fn code(&self) -> String {
         match self {
@@ -781,12 +788,12 @@ impl Controller {
         (self.plan.is_direct() && !self.stopped && !self.stream_url.is_empty()).then_some(self.stream_url.as_str())
     }
 
-    pub fn timeline(&self) -> &Timeline {
-        &self.plan.timeline
-    }
-
     /// Source-timeline position of the player right now.
     pub fn source_position(&self) -> f64 {
+        // mpv reports 0 until the first frame of a load; the place it starts at is what counts.
+        if !self.started_reported {
+            return self.last_source_position;
+        }
         self.plan.timeline.source_position(self.state.position)
     }
 
@@ -1646,6 +1653,10 @@ impl Controller {
                 });
             }
             // Expired (a long pause, a sleeping computer) or lost in a server restart: go on in a new session.
+            // The player has given up already: the next tick stops it.
+            Err(e) if status_of(&e) == Some(404) && self.reloads == u32::MAX => {
+                tracing::debug!(code = e.code(), "late answer after the playback failed");
+            }
             Err(e) if status_of(&e) == Some(404) => {
                 tracing::warn!(code = e.code(), "the playback session is gone; starting another");
                 self.server_ended = true;
@@ -1664,22 +1675,7 @@ impl Controller {
                 });
                 self.stop().await;
             }
-            // Signed out elsewhere, or the profile's PIN changed: every further request fails the same way.
-            Err(
-                e @ (ApiError::SignedOut
-                | ApiError::NotSignedIn
-                | ApiError::ProfileRequired
-                | ApiError::ProfileVerificationRequired),
-            ) => {
-                tracing::warn!(code = e.code(), "the session ended during playback");
-                self.server_ended = true;
-                self.sink.notice(Notice::Error {
-                    code: e.code().into(),
-                    message: String::new(),
-                    fatal: true,
-                });
-                self.stop().await;
-            }
+            Err(e) if needs_sign_in(&e) => self.end_signed_out(&e).await,
             Err(e) => {
                 // 409 progress_conflict must not be retried; transient failures catch up with the next sample.
                 tracing::warn!(code = e.code(), sequence = body.sequence, "progress sample not applied");
@@ -1692,6 +1688,18 @@ impl Controller {
                 }
             }
         }
+    }
+
+    /// Signed out elsewhere, or the profile's PIN changed: every further request fails the same way.
+    async fn end_signed_out(&mut self, e: &ApiError) {
+        tracing::warn!(code = e.code(), "the session ended during playback");
+        self.server_ended = true;
+        self.sink.notice(Notice::Error {
+            code: e.code().into(),
+            message: String::new(),
+            fatal: true,
+        });
+        self.stop().await;
     }
 
     /// Tests: wait for every in-flight (and due) progress sample to be handled.
@@ -1760,9 +1768,13 @@ impl Controller {
         self.relay.clear();
         self.started_reported = false;
         self.cause = "recovery";
-        if let Err(e) = self.negotiate(resume).await {
-            self.reloads = RELOADS_PER_SESSION;
-            self.schedule_recovery(&e.to_string());
+        match self.negotiate(resume).await {
+            Err(ControllerError::Api(e)) if needs_sign_in(&e) => self.end_signed_out(&e).await,
+            Err(e) => {
+                self.reloads = RELOADS_PER_SESSION;
+                self.schedule_recovery(&e.to_string());
+            }
+            Ok(_) => {}
         }
     }
 
@@ -1775,7 +1787,7 @@ impl Controller {
         // instead of "ended", which would start the next episode or audiobook part and cascade through all of them.
         let at = self.source_position();
         if let Some(length) = self.source_duration()
-            && length - at > EARLY_EOF_SECONDS
+            && (length - at > EARLY_EOF_SECONDS || !self.started_reported)
         {
             tracing::warn!(
                 position = format!("{at:.1}"),
@@ -2155,6 +2167,42 @@ mod tests {
         assert!(calls.last().unwrap().ends_with("start=600.000"), "{calls:?}");
         assert_eq!(calls[calls.len() - 2], "set pause=no");
         assert!(!r.controller.state().paused);
+    }
+
+    #[tokio::test]
+    async fn a_quality_change_before_the_first_frame_keeps_the_resume_position() {
+        let mut r = rig(args()).await;
+        let c = &mut r.controller;
+        c.on_event(&MpvEvent::FileLoaded).await;
+        c.change_quality(QualityRequest {
+            quality: "720p-medium".into(),
+            ..QualityRequest::default()
+        })
+        .await
+        .unwrap();
+        assert_eq!(c.source_position(), 30.0);
+    }
+
+    #[tokio::test]
+    async fn a_late_404_does_not_revive_a_failed_playback() {
+        let mut r = rig(args()).await;
+        let c = &mut r.controller;
+        c.reloads = u32::MAX;
+        c.progress_done((
+            PlaybackProgressBody {
+                installation_id: String::new(),
+                sequence: 9,
+                position: 1.0,
+                is_paused: false,
+            },
+            Err(ApiError::Http {
+                status: 404,
+                problem: None,
+                retry_after: None,
+            }),
+        ))
+        .await;
+        assert_eq!(c.reloads, u32::MAX);
     }
 
     #[tokio::test]

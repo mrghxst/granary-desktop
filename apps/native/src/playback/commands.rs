@@ -192,8 +192,7 @@ pub fn install(app: &crate::shim::App, app_version: String, hwdec: String, libmp
             .hwnd()
             .map_err(|e| e.to_string())?
             .0 as isize;
-        super::video::attach(main)?;
-        tracing::info!(below = super::video::video_below_webview(), "video window attached");
+        super::video::attach()?;
         let h = handle.clone();
         super::video::on_moved(move || {
             if let Some(host) = h.try_state::<PlayerHost>() {

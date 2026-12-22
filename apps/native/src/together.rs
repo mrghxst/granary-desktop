@@ -2,6 +2,7 @@
 //! gets the snapshot and every socket frame as `together://event` and sends frames back through `together_send`.
 //! The socket closes after at most 5 minutes and is reopened with a fresh ticket; a closed room, a refused ticket or
 //! this profile joining on another device ends the link.
+use crate::catalog::is_opaque_id;
 use crate::playback::events::{backoff, reconnect_wait};
 use crate::shim::{AppHandle, Emitter, Manager, State};
 use crate::silo::{CmdResult, CommandError, SiloState};
@@ -179,10 +180,6 @@ pub async fn together_capabilities(silo: State<'_, SiloState>, server_id: String
         .await
 }
 
-fn opaque_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 128 && !id.chars().any(char::is_control)
-}
-
 /// Start a Watch Party for a title: a new host-pick room with it selected, then the room socket.
 pub async fn together_start(
     app: AppHandle,
@@ -193,7 +190,7 @@ pub async fn together_start(
     file_id: Option<String>,
 ) -> CmdResult<RoomView> {
     // The server checks the ids (positive integers as strings, `WatchTogetherSelectionInputBody`).
-    if !opaque_id(&content_id) || file_id.as_deref().is_some_and(|f| !opaque_id(f)) {
+    if !is_opaque_id(&content_id) || file_id.as_deref().is_some_and(|f| !is_opaque_id(f)) {
         return Err(CommandError::invalid("watch together: ids".into()));
     }
     let asked = crate::app::session_id();
@@ -280,8 +277,6 @@ mod tests {
 
     #[test]
     fn ids_and_terminal_refusals() {
-        assert!(opaque_id("42") && opaque_id("9007199254740993"));
-        assert!(!opaque_id("") && !opaque_id("a\nb"));
         let http = |status| ApiError::Http {
             status,
             problem: None,

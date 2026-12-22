@@ -3,7 +3,7 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Choice } from "../data.slint";
-import { Alert, Muted, Switch, Select, Field, Button, IconButton } from "../widgets.slint";
+import { Alert, FocusRing, Muted, Switch, Select, Field, Button, IconButton } from "../widgets.slint";
 
 export struct Setting {
     key: string,
@@ -80,7 +80,7 @@ export global Prefs {
         if (key == "hwdecOff") { return @tr("Off"); }
         if (key == "renderQuality") { return @tr("Rendering quality"); }
         if (key == "renderQualityHint") { return @tr("How much GPU work goes into scaling and HDR. Automatic is High on this PC. Applies from the next title."); }
-        if (key == "renderQualityHintIntegrated") { return @tr("How much GPU work goes into scaling and HDR. Automatic is Balanced on this integrated GPU: no debanding, slightly cheaper HDR peak detection. Applies from the next title."); }
+        if (key == "renderQualityHintIntegrated") { return @tr("How much GPU work goes into scaling and HDR. Automatic is Balanced on this integrated GPU (no debanding, slightly cheaper HDR peak detection), and Fast for 4K on battery or in HDR. Applies from the next title."); }
         if (key == "renderAuto") { return @tr("Automatic"); }
         if (key == "renderFast") { return @tr("Fast"); }
         if (key == "renderBalanced") { return @tr("Balanced"); }
@@ -386,7 +386,7 @@ component Row inherits VerticalLayout {
             align-right: true;
             popup-width: 280px;
             text: setting.shown;
-            label: setting.label;
+            label: setting.label + ": " + setting.shown;
             choices: setting.choices;
             enabled: setting.enabled;
             chosen(v) => { Prefs.chosen(setting.key, v); }
@@ -486,7 +486,18 @@ component Row inherits VerticalLayout {
         clip: true;
         accessible-role: text;
         accessible-label: setting.label;
-        Flickable {
+        // Focusable, so that the keyboard can scroll it.
+        lines := FocusScope {
+            function by(step: length) { view.content-y = clamp(view.content-y - step, min(0px, view.height - view.content-height), 0px); }
+            key-pressed(e) => {
+                if (e.text == Key.DownArrow) { self.by(40px); return accept; }
+                if (e.text == Key.UpArrow) { self.by(-40px); return accept; }
+                if (e.text == Key.PageDown) { self.by(320px); return accept; }
+                if (e.text == Key.PageUp) { self.by(-320px); return accept; }
+                reject
+            }
+        }
+        view := Flickable {
             content-height: code.preferred-height + 24px;
             code := Text {
                 x: 12px;
@@ -498,6 +509,12 @@ component Row inherits VerticalLayout {
                 font-size: Theme.text-xs;
                 color: Theme.muted-foreground;
             }
+        }
+        FocusRing {
+            target-width: parent.width;
+            target-height: parent.height;
+            shown: lines.has-focus;
+            radius: Theme.radius-sm;
         }
     }
 }

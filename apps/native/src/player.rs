@@ -1523,26 +1523,29 @@ async fn prepare_and_play(
     let Some(version) = w.versions.iter().find(|v| v.file_id == choice.file_id) else {
         return Ok(false);
     };
-    let episodes = if let Some(q) = &queue {
-        [&q.current, &q.next]
-            .map(|item| Episode {
-                content_id: item.content_id.clone(),
-                title: item.title.clone(),
-                ..Episode::default()
-            })
-            .to_vec()
-    } else {
-        match (&w.series_id, w.season_number) {
-            (Some(series), Some(season)) => episodes_around(server, series, season, &w.content_id).await,
-            _ => Vec::new(),
+    let episodes = async {
+        if let Some(q) = &queue {
+            [&q.current, &q.next]
+                .map(|item| Episode {
+                    content_id: item.content_id.clone(),
+                    title: item.title.clone(),
+                    ..Episode::default()
+                })
+                .to_vec()
+        } else {
+            match (&w.series_id, w.season_number) {
+                (Some(series), Some(season)) => episodes_around(server, series, season, &w.content_id).await,
+                _ => Vec::new(),
+            }
         }
     };
-    let appearance = catalog::subtitle_appearance(silo, server.to_owned())
-        .await
-        .map(|a| a.effective_value)
-        .unwrap_or_default();
-
-    let prefs = crate::quality::quality_settings(silo, server.to_owned()).await.ok();
+    let (episodes, appearance, prefs) = tokio::join!(
+        episodes,
+        catalog::subtitle_appearance(silo, server.to_owned()),
+        crate::quality::quality_settings(silo, server.to_owned()),
+    );
+    let appearance = appearance.map(|a| a.effective_value).unwrap_or_default();
+    let prefs = prefs.ok();
     if STARTS.load(Ordering::SeqCst) != mine {
         return Ok(true);
     }
@@ -1796,7 +1799,6 @@ pub fn on_event(event: &str, payload: serde_json::Value) {
             let _ = slint::invoke_from_event_loop(move || state(&payload));
         }
         crate::playback::host::EVENT_NOTICE => notice(payload),
-        crate::playback::preview::EVENT_PREVIEW => crate::seek_preview::pushed(&payload),
         crate::playback::host::EVENT_MEDIA_KEY => {
             let key = payload.as_str().unwrap_or_default().to_owned();
             let _ = slint::invoke_from_event_loop(move || match key.as_str() {
@@ -1864,6 +1866,10 @@ fn window_changed(full: bool, mini: bool) {
     }
     with_global(|p| {
         p.set_fullscreen(full);
+        // Controls that go away under the pointer never report that it left.
+        if p.get_mini() != mini {
+            p.set_hovered(0);
+        }
         p.set_mini(mini);
     });
 }

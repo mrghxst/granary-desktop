@@ -9,10 +9,7 @@ use serde::Serialize;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Gdi::{
-    BLACK_BRUSH, GetMonitorInfoW, GetStockObject, HBRUSH, MONITOR_DEFAULTTONEAREST, MONITORINFO, MONITORINFOEXW,
-    MonitorFromWindow,
-};
+use windows::Win32::Graphics::Gdi::{BLACK_BRUSH, GetStockObject, HBRUSH};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, GetKeyState, GetKeyboardState, IsWindowEnabled, SetFocus, ToUnicode, VK_CONTROL, VK_SHIFT,
@@ -189,7 +186,7 @@ pub fn moved() {
 }
 
 /// Create the (hidden) video child of the main window. UI thread, after [`crate::window::attach_main`].
-pub fn attach(_main: isize) -> Result<(), String> {
+pub fn attach() -> Result<(), String> {
     create_video_child()?;
     Ok(())
 }
@@ -286,32 +283,4 @@ pub fn disable_mpv_children() -> u32 {
         }
     }
     n
-}
-
-/// The controls window is owned by the main window, so it is always above the video (kept for the host's log).
-pub fn video_below_webview() -> bool {
-    !webview_hwnd().is_invalid()
-}
-
-/// GDI device name (`\\.\DISPLAY1`) of the monitor showing most of the main window.
-pub fn monitor_device() -> Option<String> {
-    let main = main_hwnd();
-    if main.is_invalid() {
-        return None;
-    }
-    // SAFETY: read-only monitor queries; MONITORINFOEXW starts with MONITORINFO and cbSize says which one it is.
-    unsafe {
-        let mon = MonitorFromWindow(main, MONITOR_DEFAULTTONEAREST);
-        let mut info = MONITORINFOEXW::default();
-        info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
-        if !GetMonitorInfoW(mon, &mut info as *mut MONITORINFOEXW as *mut MONITORINFO).as_bool() {
-            return None;
-        }
-        let n = info
-            .szDevice
-            .iter()
-            .position(|c| *c == 0)
-            .unwrap_or(info.szDevice.len());
-        Some(String::from_utf16_lossy(&info.szDevice[..n]))
-    }
 }

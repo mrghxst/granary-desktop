@@ -122,8 +122,6 @@ component UpdatePill inherits Pressable {
 
 export component TitleBar inherits Rectangle {
     in property <length> sidebar-width;
-    out property <length> search-x: search.x;
-    out property <length> search-w: search.width;
     public function focus-search() {
         search.focus-input();
         search.select-all();
@@ -276,7 +274,7 @@ component SideItem inherits Pressable {
             }
         }
         if root.badge > 0 && root.compact: Rectangle {
-            x: 24px;
+            x: parent.width / 2;
             y: 6px;
             width: 8px;
             height: 8px;

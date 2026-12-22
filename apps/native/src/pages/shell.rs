@@ -22,6 +22,7 @@ pub fn enter(server: &str) {
     crate::cards::forget_items();
     crate::party::profile_changed();
     super::home::forget_cache();
+    super::home_rows::close();
     super::library::forget_tabs();
     super::browse::forget_kept();
     super::markers::forget_allowed();
@@ -31,6 +32,7 @@ pub fn enter(server: &str) {
         let nav = w.global::<Nav>();
         nav.set_libraries(ModelRc::default());
         nav.set_unread(0);
+        super::item::clear(w);
         super::notifications::forget(w);
         super::requests::forget(w);
     });
@@ -97,6 +99,7 @@ pub fn leave() {
     crate::party::leave_active();
     crate::app::session_changed();
     super::home::forget_cache();
+    super::home_rows::close();
     super::library::forget_tabs();
     super::browse::forget_kept();
     super::markers::forget_allowed();

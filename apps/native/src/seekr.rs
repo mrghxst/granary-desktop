@@ -168,23 +168,10 @@ struct Inner {
     sheets: VecDeque<(String, Arc<ImageData>)>,
 }
 
+#[derive(Default)]
 pub struct SeekrState {
-    http: Option<reqwest::Client>,
+    http: std::sync::OnceLock<Option<reqwest::Client>>,
     inner: Mutex<Inner>,
-}
-
-impl Default for SeekrState {
-    fn default() -> Self {
-        Self {
-            http: reqwest::Client::builder()
-                .redirect(reqwest::redirect::Policy::none())
-                .user_agent(concat!("Granary/", env!("CARGO_PKG_VERSION")))
-                .timeout(Duration::from_secs(15))
-                .build()
-                .ok(),
-            inner: Mutex::default(),
-        }
-    }
 }
 
 fn retry_after(resp: &reqwest::Response) -> Duration {
@@ -203,6 +190,21 @@ struct Lookup {
 }
 
 impl SeekrState {
+    /// Made on first use: most people have no Seekr key.
+    fn http(&self) -> Result<&reqwest::Client, SeekrError> {
+        self.http
+            .get_or_init(|| {
+                reqwest::Client::builder()
+                    .redirect(reqwest::redirect::Policy::none())
+                    .user_agent(concat!("Granary/", env!("CARGO_PKG_VERSION")))
+                    .timeout(Duration::from_secs(15))
+                    .build()
+                    .ok()
+            })
+            .as_ref()
+            .ok_or_else(|| SeekrError::Other("HTTP unavailable".into()))
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
         // A poisoned lock only means an earlier call panicked; the caches stay usable.
         self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -211,9 +213,7 @@ impl SeekrState {
     /// `true` when Seekr accepts the key.
     pub async fn validate(&self, key: &str) -> Result<bool, SeekrError> {
         let resp = self
-            .http
-            .as_ref()
-            .ok_or_else(|| SeekrError::Other("HTTP unavailable".into()))?
+            .http()?
             .get(format!("{API}/v1/keys/validate"))
             .header("X-API-Key", key)
             .send()
@@ -232,15 +232,12 @@ impl SeekrState {
         let now = Instant::now();
         {
             let mut g = self.lock();
-            if let Some((at, t)) = g.tracks.get(&ck)
-                && now.duration_since(*at) < LOOKUP_TTL
-            {
+            g.tracks.retain(|_, (at, _)| now.duration_since(*at) < LOOKUP_TTL);
+            g.missing.retain(|_, at| now.duration_since(*at) < MISSING_TTL);
+            if let Some((_, t)) = g.tracks.get(&ck) {
                 return Ok(Arc::clone(t));
             }
-            if g.missing
-                .get(&ck)
-                .is_some_and(|at| now.duration_since(*at) < MISSING_TTL)
-            {
+            if g.missing.contains_key(&ck) {
                 return Err(SeekrError::NotFound);
             }
             if g.limited_until.is_some_and(|until| now < until) {
@@ -251,9 +248,7 @@ impl SeekrState {
         let mut query = ident.query();
         query.push(("duration_ms", duration_ms.to_string()));
         let resp = self
-            .http
-            .as_ref()
-            .ok_or_else(|| SeekrError::Other("HTTP unavailable".into()))?
+            .http()?
             .get(format!("{API}/sprites"))
             .query(&query)
             .header("X-API-Key", key)
@@ -284,9 +279,7 @@ impl SeekrState {
             return Err(SeekrError::Other("unexpected VTT host".into()));
         }
         let vtt = self
-            .http
-            .as_ref()
-            .ok_or_else(|| SeekrError::Other("HTTP unavailable".into()))?
+            .http()?
             .get(&lookup.vtt_url)
             .send()
             .await
@@ -322,9 +315,7 @@ impl SeekrState {
             return Ok(Arc::clone(img));
         }
         let mut resp = self
-            .http
-            .as_ref()
-            .ok_or_else(|| SeekrError::Other("HTTP unavailable".into()))?
+            .http()?
             .get(url)
             .header("Accept", "image/*")
             .send()

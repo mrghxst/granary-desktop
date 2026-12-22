@@ -220,7 +220,6 @@ export component IconButton inherits Pressable {
 export component Field inherits Rectangle {
     in property <bool> chrome;
     in property <string> placeholder;
-    in property <string> shortcut;
     in property <bool> password: false;
     in property <image> leading;
     in property <bool> has-leading: false;
@@ -246,7 +245,7 @@ export component Field inherits Rectangle {
     accessible-role: none;
     HorizontalLayout {
         padding-left: 12px;
-        padding-right: root.password ? 4px : root.shortcut != "" ? 8px : 12px;
+        padding-right: root.password ? 4px : 12px;
         spacing: 8px;
         if root.has-leading: Icon {
             y: (parent.height - self.height) / 2;
@@ -291,21 +290,6 @@ export component Field inherits Rectangle {
                     }
                     reject
                 }
-            }
-        }
-        if root.shortcut != "" && input.text == "" && !input.has-focus: Rectangle {
-            y: (parent.height - self.height) / 2;
-            height: 20px;
-            width: max(20px, sc.preferred-width + 10px);
-            border-radius: 5px;
-            background: Theme.background;
-            border-width: 1px;
-            border-color: Theme.border;
-            sc := Text {
-                text: root.shortcut;
-                font-size: 11px;
-                font-weight: 600;
-                color: Theme.subtle-foreground;
             }
         }
         if root.password: IconButton {

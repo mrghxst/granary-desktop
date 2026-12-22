@@ -90,14 +90,9 @@ pub fn open_link(link: Link) -> CmdResult<()> {
     shell_open(&target).map_err(CommandError::internal)
 }
 
-/// A YouTube video id as TMDB/the server reports it: 11 URL-safe characters (some older ids are shorter).
-fn valid_youtube_key(key: &str) -> bool {
-    (6..=16).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-}
-
 /// Opens a trailer on YouTube in the default browser. The UI passes only the video key; the URL is built here.
 pub fn open_trailer(key: String) -> CmdResult<()> {
-    if !valid_youtube_key(&key) {
+    if !crate::trailer::valid_key(&key) {
         return Err(CommandError::invalid("not a YouTube video id".into()));
     }
     tracing::info!("opening trailer");
@@ -191,9 +186,17 @@ pub fn export(dir: &Path, dest_dir: &Path, stamp: &str) -> std::io::Result<PathB
 }
 
 fn downloads_dir() -> PathBuf {
-    std::env::var_os("USERPROFILE")
-        .map(|p| PathBuf::from(p).join("Downloads"))
-        .unwrap_or_else(paths::local_dir)
+    use std::os::windows::ffi::OsStringExt;
+    use windows::Win32::UI::Shell::{FOLDERID_Downloads, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+    // SAFETY: Windows allocates the path; it is copied, then freed once.
+    unsafe {
+        SHGetKnownFolderPath(&FOLDERID_Downloads, KF_FLAG_DEFAULT, None).map(|p| {
+            let dir = PathBuf::from(std::ffi::OsString::from_wide(p.as_wide()));
+            windows::Win32::System::Com::CoTaskMemFree(Some(p.0.cast()));
+            dir
+        })
+    }
+    .unwrap_or_else(|_| paths::local_dir())
 }
 
 /// Export the redacted logs to the Downloads folder and return the file path.
@@ -229,8 +232,8 @@ mod tests {
 
     #[test]
     fn trailer_keys_are_strict() {
-        assert!(valid_youtube_key("dQw4w9WgXcQ"));
-        assert!(valid_youtube_key("a-b_C1d2E3f"));
+        assert!(crate::trailer::valid_key("dQw4w9WgXcQ"));
+        assert!(crate::trailer::valid_key("a-b_C1d2E3f"));
         for bad in [
             "",
             "abc",
@@ -240,7 +243,7 @@ mod tests {
             "https://evil.example/",
             "aaaaaaaaaaaaaaaaaaaaaaa",
         ] {
-            assert!(!valid_youtube_key(bad), "{bad}");
+            assert!(!crate::trailer::valid_key(bad), "{bad}");
         }
     }
 

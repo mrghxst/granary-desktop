@@ -336,54 +336,57 @@ pub fn media_lines(w: &WatchDetail) -> (String, Option<String>) {
     }
 }
 
-/// English names for the languages tracks usually carry; anything else shows its code.
-/// shortcut: a fixed English table, not localised; swap for ICU display names when the UI gets German.
-const NAMES: &[(&str, &str)] = &[
-    ("en", "English"),
-    ("de", "German"),
-    ("fr", "French"),
-    ("es", "Spanish"),
-    ("it", "Italian"),
-    ("ja", "Japanese"),
-    ("pt", "Portuguese"),
-    ("ru", "Russian"),
-    ("zh", "Chinese"),
-    ("ko", "Korean"),
-    ("nl", "Dutch"),
-    ("sv", "Swedish"),
-    ("no", "Norwegian"),
-    ("nb", "Norwegian"),
-    ("da", "Danish"),
-    ("fi", "Finnish"),
-    ("pl", "Polish"),
-    ("tr", "Turkish"),
-    ("ar", "Arabic"),
-    ("hi", "Hindi"),
-    ("cs", "Czech"),
-    ("el", "Greek"),
-    ("he", "Hebrew"),
-    ("hu", "Hungarian"),
-    ("th", "Thai"),
-    ("uk", "Ukrainian"),
-    ("vi", "Vietnamese"),
-    ("id", "Indonesian"),
-    ("ro", "Romanian"),
-    ("hr", "Croatian"),
-    ("sr", "Serbian"),
-    ("sl", "Slovenian"),
-    ("sk", "Slovak"),
-    ("bg", "Bulgarian"),
-    ("ca", "Catalan"),
-    ("ms", "Malay"),
-    ("is", "Icelandic"),
-    ("et", "Estonian"),
-    ("lv", "Latvian"),
-    ("lt", "Lithuanian"),
-    ("fa", "Persian"),
+/// English and German names for the languages tracks usually carry; anything else shows its code.
+const NAMES: &[(&str, &str, &str)] = &[
+    ("en", "English", "Englisch"),
+    ("de", "German", "Deutsch"),
+    ("fr", "French", "Französisch"),
+    ("es", "Spanish", "Spanisch"),
+    ("it", "Italian", "Italienisch"),
+    ("ja", "Japanese", "Japanisch"),
+    ("pt", "Portuguese", "Portugiesisch"),
+    ("ru", "Russian", "Russisch"),
+    ("zh", "Chinese", "Chinesisch"),
+    ("ko", "Korean", "Koreanisch"),
+    ("nl", "Dutch", "Niederländisch"),
+    ("sv", "Swedish", "Schwedisch"),
+    ("no", "Norwegian", "Norwegisch"),
+    ("nb", "Norwegian", "Norwegisch"),
+    ("da", "Danish", "Dänisch"),
+    ("fi", "Finnish", "Finnisch"),
+    ("pl", "Polish", "Polnisch"),
+    ("tr", "Turkish", "Türkisch"),
+    ("ar", "Arabic", "Arabisch"),
+    ("hi", "Hindi", "Hindi"),
+    ("cs", "Czech", "Tschechisch"),
+    ("el", "Greek", "Griechisch"),
+    ("he", "Hebrew", "Hebräisch"),
+    ("hu", "Hungarian", "Ungarisch"),
+    ("th", "Thai", "Thailändisch"),
+    ("uk", "Ukrainian", "Ukrainisch"),
+    ("vi", "Vietnamese", "Vietnamesisch"),
+    ("id", "Indonesian", "Indonesisch"),
+    ("ro", "Romanian", "Rumänisch"),
+    ("hr", "Croatian", "Kroatisch"),
+    ("sr", "Serbian", "Serbisch"),
+    ("sl", "Slovenian", "Slowenisch"),
+    ("sk", "Slovak", "Slowakisch"),
+    ("bg", "Bulgarian", "Bulgarisch"),
+    ("ca", "Catalan", "Katalanisch"),
+    ("ms", "Malay", "Malaiisch"),
+    ("is", "Icelandic", "Isländisch"),
+    ("et", "Estonian", "Estnisch"),
+    ("lv", "Latvian", "Lettisch"),
+    ("lt", "Lithuanian", "Litauisch"),
+    ("fa", "Persian", "Persisch"),
 ];
 
 /// "German", or the code in capitals when unknown; empty for no language.
 pub fn language_name(code: Option<&str>) -> String {
+    language_name_in(code, crate::pages::settings::ui_language_now() == "de")
+}
+
+fn language_name_in(code: Option<&str>, german: bool) -> String {
     let raw = code.unwrap_or_default().trim();
     if matches!(raw, "" | "und" | "zxx" | "mul") {
         return String::new();
@@ -391,8 +394,8 @@ pub fn language_name(code: Option<&str>) -> String {
     let p = primary(Some(raw));
     NAMES
         .iter()
-        .find(|(k, _)| *k == p)
-        .map(|(_, n)| n.to_string())
+        .find(|(k, _, _)| *k == p)
+        .map(|(_, en, de)| if german { *de } else { *en }.to_owned())
         .unwrap_or_else(|| {
             if raw.len() <= 3 {
                 raw.to_uppercase()
@@ -582,6 +585,7 @@ mod tests {
             "English · Commentary"
         );
         assert_eq!(track_label(Some("und"), None, &[]), "Track");
-        assert_eq!(language_name(Some("tlh")), "TLH");
+        assert_eq!(language_name_in(Some("tlh"), false), "TLH");
+        assert_eq!(language_name_in(Some("ger"), true), "Deutsch");
     }
 }

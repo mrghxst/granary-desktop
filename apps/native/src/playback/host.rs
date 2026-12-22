@@ -406,6 +406,11 @@ impl Runner {
         // Commands that arrived while another one waited for the server.
         let mut waiting = VecDeque::new();
         loop {
+            // Nothing plays and nothing is due: no reason to wake up.
+            let due = self.controller.is_some()
+                || self.direct.is_some()
+                || self.idle_since.is_some()
+                || self.move_check_at.is_some();
             // `None` is a tick.
             let next = match waiting.pop_front() {
                 Some(cmd) => Some(cmd),
@@ -414,7 +419,7 @@ impl Runner {
                         Some(cmd) => Some(cmd),
                         None => break,
                     },
-                    _ = tick.tick() => None,
+                    _ = tick.tick(), if due => None,
                 },
             };
             if let Some(stop) = self.step(next, &mut rx, &mut waiting).await {
@@ -726,7 +731,7 @@ impl Runner {
                 }
             }
             Cmd::WindowMoved => {
-                if self.controller.is_some() {
+                if self.active_backend().is_some() {
                     self.move_check_at = Some(Instant::now() + MOVE_SETTLE);
                 }
             }

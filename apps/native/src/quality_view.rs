@@ -764,6 +764,18 @@ fn ensure_poll() {
     }
     let timer = slint::Timer::default();
     timer.start(slint::TimerMode::Repeated, NETWORK_POLL, || {
+        // Paused: no outage to watch for, and the pause does not count as silence.
+        let paused = VIEW.with(|v| {
+            let v = v.borrow();
+            let paused = matches!(v.status, Status::Paused);
+            if paused {
+                v.net.borrow_mut().last_data_at = now_ms();
+            }
+            paused
+        });
+        if paused {
+            return;
+        }
         crate::shim::async_runtime::spawn(async {
             let host = ctx().state::<crate::playback::host::PlayerHost>();
             let Ok(Some(r)) = crate::playback::commands::player_network(host).await else {

@@ -209,6 +209,9 @@ fn dedup_rates(mut v: Vec<Rational>) -> Vec<Rational> {
 /// GDI device name (`\\.\DISPLAY1`) of the monitor that holds most of the window.
 pub fn gdi_name_for_window(hwnd: isize) -> Option<String> {
     use windows::Win32::Foundation::HWND;
+    if hwnd == 0 {
+        return None;
+    }
     // SAFETY: MonitorFromWindow tolerates any HWND value (DEFAULTTONEAREST); MONITORINFOEXW is sized via cbSize.
     unsafe {
         let mon = MonitorFromWindow(HWND(hwnd as *mut core::ffi::c_void), MONITOR_DEFAULTTONEAREST);

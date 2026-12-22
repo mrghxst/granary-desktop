@@ -91,7 +91,7 @@ jobs:
             # NSIS requires /D to be last and unquoted, including paths with spaces.
             $p = Start-Process $installer.FullName -ArgumentList "$mode /NS /D=$dir" -PassThru -Wait
             if ($p.ExitCode -ne 0) { throw "Setup failed ($mode): $($p.ExitCode)" }
-            foreach ($file in @('granary.exe', 'uninstall.exe', 'libmpv-2.dll', 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
+            foreach ($file in @('granary.exe', 'uninstall.exe', 'libmpv-2.dll', 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll', 'mpv.conf', 'LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_LICENSES.txt')) {
               if (!(Test-Path -LiteralPath (Join-Path $dir $file))) { throw "Missing $file after $mode" }
             }
           }

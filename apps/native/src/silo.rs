@@ -154,6 +154,8 @@ pub struct SaveTarget {
 
 pub struct SiloState {
     selected: std::sync::RwLock<Option<(String, std::sync::Weak<Session>)>>,
+    /// Counts profile choices: a slow PIN check must not undo a later one.
+    choices: std::sync::atomic::AtomicU64,
     api: Arc<dyn SiloApi>,
     store: Arc<dyn CredentialStore>,
     registry_path: PathBuf,
@@ -170,6 +172,7 @@ impl SiloState {
             registry_path,
             registry: Mutex::new(registry),
             selected: Default::default(),
+            choices: Default::default(),
             sessions: Mutex::new(HashMap::new()),
         }
     }
@@ -217,6 +220,13 @@ impl SiloState {
         next.save(&self.registry_path)?;
         *reg = next;
         Ok(out)
+    }
+
+    /// For what already happened (signed in, signed out, removed): memory follows even if the file cannot be written.
+    async fn record_change<T>(&self, f: impl FnOnce(&mut Registry) -> T) -> (T, CmdResult<()>) {
+        let mut reg = self.registry.lock().await;
+        let out = f(&mut reg);
+        (out, reg.save(&self.registry_path).map_err(Into::into))
     }
 
     pub async fn servers(&self) -> Vec<ServerView> {
@@ -272,12 +282,12 @@ impl SiloState {
             session.logout().await;
         }
         self.sessions.lock().await.remove(server_id);
-        let removed = self.update_registry(|reg| reg.remove(server_id)).await?;
+        let (removed, saved) = self.record_change(|reg| reg.remove(server_id)).await;
         if let Some(acc) = removed.and_then(|r| r.account) {
             self.store
                 .delete(&granary_silo_api::credentials::account_key(server_id, &acc.user_id))?;
         }
-        Ok(())
+        saved
     }
 
     pub async fn activate(&self, server_id: &str) -> CmdResult<()> {
@@ -328,14 +338,18 @@ impl SiloState {
             .lock()
             .await
             .insert(server_id.to_owned(), Arc::new(session));
-        self.update_registry(|reg| {
-            if let Some(r) = reg.get_mut(server_id) {
-                r.account = Some(account.clone());
-                r.last_profile_id = None;
-            }
-            reg.active = Some(server_id.to_owned());
-        })
-        .await?;
+        let ((), saved) = self
+            .record_change(|reg| {
+                if let Some(r) = reg.get_mut(server_id) {
+                    r.account = Some(account.clone());
+                    r.last_profile_id = None;
+                }
+                reg.active = Some(server_id.to_owned());
+            })
+            .await;
+        if let Err(e) = saved {
+            tracing::warn!(code = %e.code, "server list not saved; the sign-in lasts until Granary closes");
+        }
         tracing::info!(server_id, user_id = %account.user_id, "signed in");
         Ok(LoginView {
             account: AccountView {
@@ -402,14 +416,14 @@ impl SiloState {
             return Err(CommandError::plain("session_changed", "Session changed".into()));
         }
         sessions.remove(server_id);
-        // Not `update_registry`: the session is gone, so the account is too, even if the file cannot be written.
-        let mut reg = self.registry.lock().await;
-        if let Some(r) = reg.get_mut(server_id) {
-            r.account = None;
-            r.last_profile_id = None;
-        }
-        reg.save(&self.registry_path)?;
-        Ok(())
+        self.record_change(|reg| {
+            if let Some(r) = reg.get_mut(server_id) {
+                r.account = None;
+                r.last_profile_id = None;
+            }
+        })
+        .await
+        .1
     }
 
     /// Map session-level outcomes: a revoked or missing credential clears the account so the UI shows sign-in.
@@ -445,9 +459,16 @@ impl SiloState {
     }
 
     pub async fn select_profile(&self, server_id: &str, profile_id: &str, pin: Option<Secret>) -> CmdResult<()> {
+        use std::sync::atomic::Ordering::SeqCst;
+        let choice = self.choices.fetch_add(1, SeqCst) + 1;
         let s = self.session(server_id).await?;
-        self.settle(server_id, &s, s.select_profile(profile_id, pin.as_ref()).await)
+        let profile = self
+            .settle(server_id, &s, s.unlock_profile(profile_id, pin.as_ref()).await)
             .await?;
+        if self.choices.load(SeqCst) != choice {
+            return Err(CommandError::plain("session_changed", "Session changed".into()));
+        }
+        s.set_profile(Some(profile));
         if let Ok(mut selected) = self.selected.write() {
             *selected = Some((server_id.to_owned(), Arc::downgrade(&s)));
         }
@@ -659,6 +680,21 @@ mod tests {
         assert_eq!(s2.libraries(&id).await.unwrap_err().code, "not_signed_in");
         s2.remove(&id).await?;
         assert!(s2.servers().await.is_empty());
+        let _ = std::fs::remove_dir_all(path.parent().unwrap_or(&path));
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_unwritable_server_list_still_follows_sign_in_and_removal() -> Result<(), CommandError> {
+        let (_, store, s, path) = state();
+        let id = s.add("https://mock.example").await?.server_id;
+        // A folder in the file's place: every save fails.
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir_all(path.join("in-the-way")).unwrap();
+        s.login(&id, "alice", Secret::new("pw")).await?;
+        assert!(s.servers().await[0].account.is_some());
+        assert_eq!(s.remove(&id).await.unwrap_err().code, "storage");
+        assert!(s.servers().await.is_empty() && store.is_empty());
         let _ = std::fs::remove_dir_all(path.parent().unwrap_or(&path));
         Ok(())
     }

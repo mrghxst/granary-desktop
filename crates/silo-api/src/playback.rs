@@ -707,29 +707,6 @@ pub struct PlaybackConnection {
     pub auto_budget_kbps: Option<i64>,
 }
 
-/// `WatchTrickplaySheet`.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct TrickplaySheet {
-    pub index: i64,
-    pub url: String,
-}
-
-/// `WatchTrickplay` (`getWatchTrickplay`, OAS:L234363): seek-preview sprite sheets.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct WatchTrickplay {
-    pub file_id: String,
-    pub interval_ms: i64,
-    pub thumbnail_width: i64,
-    pub thumbnail_height: i64,
-    pub tile_columns: i64,
-    pub tile_rows: i64,
-    pub thumbnail_count: i64,
-    pub expires_at: String,
-    pub sheets: Vec<TrickplaySheet>,
-}
-
 /// `EventsSocketTicket` (OAS:L34928), `POST /api/v2/events/ws-ticket`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

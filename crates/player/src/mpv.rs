@@ -33,14 +33,6 @@ impl MemoryFiles {
     pub fn remove(&self, uri: &str) {
         self.lock().remove(uri);
     }
-
-    pub fn len(&self) -> usize {
-        self.lock().len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
 }
 
 struct MemoryReader {

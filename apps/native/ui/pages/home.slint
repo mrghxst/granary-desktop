@@ -241,7 +241,7 @@ export component Home inherits VerticalLayout {
         backdrop: HomePage.hero-backdrop;
         page-width: root.page-width;
     }
-    if !HomePage.loading && HomePage.error == "" && HomePage.sections.length == 0: Empty {
+    if !HomePage.loading && HomePage.error == "" && !HomePage.has-hero && HomePage.sections.length == 0: Empty {
         text: @tr("Nothing here yet.");
         hint: @tr("Once your server has titles, they show up here.");
     }
@@ -252,7 +252,7 @@ export component Home inherits VerticalLayout {
         open-all(x) => { HomePage.explore(x); }
     }
     if HomePage.editing: RowsEditor { }
-    if !HomePage.loading && !HomePage.editing: HorizontalLayout {
+    if !HomePage.loading && !HomePage.editing && HomePage.error == "": HorizontalLayout {
         alignment: start;
         Button {
             text: @tr("Edit home rows");

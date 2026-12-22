@@ -111,7 +111,8 @@ pub fn load(w: &AppWindow, id: &str) {
     );
 }
 
-fn clear(w: &AppWindow) {
+/// Also when the profile or server changes: the same title can come with other rights and tracks.
+pub(super) fn clear(w: &AppWindow) {
     let p = w.global::<Item>();
     p.set_title(SharedString::default());
     p.set_has_logo(false);
@@ -427,7 +428,9 @@ fn flags(w: &AppWindow, d: &CatalogItemDetail, first: bool) {
         let id = d.content_id.clone();
         crate::party::offered(move |w, yes| {
             let same = PAGE.with(|p| p.borrow().detail.as_ref().is_some_and(|d| d.content_id == id));
-            w.global::<Item>().set_party(yes && same);
+            if same {
+                w.global::<Item>().set_party(yes);
+            }
         });
     }
 }
@@ -495,12 +498,7 @@ fn cast(w: &AppWindow, d: &CatalogItemDetail, generation: u64) {
                 id: id.clone().unwrap_or_default().into(),
                 name: name.into(),
                 role: role.into(),
-                initials: name
-                    .split_whitespace()
-                    .filter_map(|w| w.chars().next())
-                    .take(2)
-                    .collect::<String>()
-                    .into(),
+                initials: super::browse::initials(name).into(),
                 group: if first { group.into() } else { "".into() },
                 group_of: group.into(),
                 ..Person::default()
@@ -559,9 +557,11 @@ fn load_watch(id: &str) {
     let id = id.to_owned();
     spawn_page(
         async move {
-            let watch = crate::catalog::watch_state(silo, server.clone(), id).await;
-            let quality = crate::quality::quality_settings(silo, server).await.ok();
-            (watch, quality)
+            let (watch, quality) = tokio::join!(
+                crate::catalog::watch_state(silo, server.clone(), id),
+                crate::quality::quality_settings(silo, server),
+            );
+            (watch, quality.ok())
         },
         |w, (watch, quality)| match watch {
             Ok(watch) => {
@@ -648,7 +648,8 @@ fn tracks(w: &AppWindow) {
             0.0
         };
         p.set_progress(progress as f32);
-        let left = ((duration - resume) / 60.0).round() as i64;
+        // The last half minute still is "1m left".
+        let left = (((duration - resume) / 60.0).round() as i64).max(i64::from(duration > resume));
         p.set_resume_left(
             cards::runtime_label(left)
                 .map(|l| t.invoke_left(l.into()))
@@ -791,6 +792,7 @@ fn load_seasons(series: String, initial: Option<i64>) {
 fn load_episodes(w: &AppWindow, series: String, season: i64) {
     let p = w.global::<Item>();
     p.set_episodes_loading(true);
+    p.set_episodes_error("".into());
     PAGE.with(|pg| pg.borrow_mut().season = Some(season));
     let server = ctx().server();
     spawn_page(
@@ -803,7 +805,12 @@ fn load_episodes(w: &AppWindow, series: String, season: i64) {
             p.set_episodes_loading(false);
             match r {
                 Ok(e) => episodes(w, &e),
-                Err(e) => toast_error(&e),
+                // A failed refresh keeps the list that is shown.
+                Err(e) if p.get_episodes().row_count() > 0 => toast_error(&e),
+                Err(e) => p.set_episodes_error(
+                    w.global::<crate::Errors>()
+                        .invoke_message(e.code.clone().into(), crate::app::error_detail(&e).into()),
+                ),
             }
         },
     );
@@ -1403,6 +1410,13 @@ pub fn wire(w: &AppWindow) {
         p.set_episodes(ModelRc::default());
         PAGE.with(|pg| pg.borrow_mut().episodes = None);
         load_episodes(&w, series, n);
+    });
+    p.on_retry_episodes(|| {
+        if let Some(w) = ctx().win.upgrade()
+            && let Some(s) = w.global::<Item>().get_seasons().iter().find(|s| s.selected)
+        {
+            w.global::<Item>().invoke_choose_season(s.value);
+        }
     });
     p.on_episode_card(episode_card);
     p.on_play_episode(|id| crate::player::play(id.to_string(), false));

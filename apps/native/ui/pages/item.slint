@@ -92,6 +92,8 @@ export global Item {
     // Seasons and episodes.
     in property <[Choice]> seasons;
     in property <bool> episodes-loading;
+    in property <string> episodes-error;
+    callback retry-episodes();
     in property <[EpisodeRow]> episodes;
     in property <[Person]> cast;
     in property <bool> has-box-set;
@@ -303,8 +305,8 @@ component ReadButton inherits Pressable {
     property <string> words: !started ? @tr("Read") : Item.manga ? @tr("Continue · {}", Item.read-next) : @tr("Continue · {}%", Math.round(Item.read-progress * 100));
     label: words;
     height: 44px;
-    min-width: row.preferred-width + 44px;
-    horizontal-stretch: 0;
+    // A long chapter name must not push the other actions off the page.
+    width: min(row.preferred-width + 44px, 300px);
     clicked => { Item.read(); }
     Rectangle {
         border-radius: self.height / 2;
@@ -330,6 +332,7 @@ component ReadButton inherits Pressable {
             }
             Text {
                 text: root.words;
+                overflow: elide;
                 vertical-alignment: center;
                 font-size: Theme.text-base;
                 font-weight: 700;
@@ -812,7 +815,7 @@ component BookHero inherits HorizontalLayout {
     padding-top: 16px;
     alignment: stretch;
     side := VerticalLayout {
-        width: root.wide ? 260px : 176px;
+        width: root.wide ? 260px : 212px;
         alignment: start;
         spacing: 16px;
         Rectangle {
@@ -1419,6 +1422,10 @@ export component ItemView inherits VerticalLayout {
         if Item.episodes-loading && Item.episodes.length == 0: HorizontalLayout {
             alignment: start;
             Spinner { }
+        }
+        if Item.episodes-error != "": Alert {
+            text: Item.episodes-error;
+            retried => { Item.retry-episodes(); }
         }
         for e in Item.episodes: EpisodeLine {
             e: e;

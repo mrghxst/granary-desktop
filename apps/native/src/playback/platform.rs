@@ -306,7 +306,7 @@ pub fn os_version() -> String {
 /// (`hdr_switching`: the HDR mode setting is not "off").
 pub fn output_facts(hdr_switching: bool) -> OutputFacts {
     use granary_display::DisplayController;
-    let Some(device) = super::video::monitor_device() else {
+    let Some(device) = granary_display::win::gdi_name_for_window(super::video::main_hwnd().0 as isize) else {
         return OutputFacts::default();
     };
     let display = granary_display::win::WindowsDisplayController

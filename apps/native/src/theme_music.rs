@@ -85,7 +85,8 @@ pub fn title(themes: Option<&granary_silo_api::catalog::ThemeSongSet>) {
     let looped = settings.theme_music_loop;
     let key = format!("{owner}/{theme}");
     if *lock_key() == key {
-        if let Some(t) = tune() {
+        // Still loading: the thread that starts it uses the current setting.
+        if let Some(t) = TUNE.get().and_then(Option::as_ref) {
             let _ = t.mpv.set_property("loop-file", if looped { "inf" } else { "no" });
         }
         return;

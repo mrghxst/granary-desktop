@@ -33,7 +33,7 @@ pub struct TrailerStream {
     pub user_agent: Option<String>,
 }
 
-/// Same YouTube video-id validation as `about::open_trailer`.
+/// A YouTube video id as TMDB/the server reports it: 11 URL-safe characters (some older ids are shorter).
 pub fn valid_key(key: &str) -> bool {
     (6..=16).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
@@ -225,6 +225,13 @@ impl MediaSource for TrailerSource {
                             .send()
                             .await
                             .map_err(|e| ApiError::Unreachable(e.without_url().to_string()))?;
+                        if !resp.status().is_success() {
+                            return Ok(MediaResponse {
+                                status: resp.status().as_u16(),
+                                headers: Vec::new(),
+                                body: Box::pin(stream::empty()),
+                            });
+                        }
                         resp.headers()
                             .get(reqwest::header::CONTENT_RANGE)
                             .and_then(|v| v.to_str().ok())

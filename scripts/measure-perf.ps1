@@ -9,7 +9,7 @@
   - waits -IdleSeconds, then sums the working set and private bytes of granary.exe and its child processes;
   - closes the window and waits for a clean exit.
   The first run is a "cold" run (OS file cache may be warm from the build); all runs are reported.
-  Results go to docs/evidence/phase-8/perf.json and are printed as a table. Idempotent; runs on PowerShell 5.1 and 7.
+  Results go to -Out and are printed as a table. Idempotent; runs on PowerShell 5.1 and 7.
 
 .EXAMPLE
   ./scripts/measure-perf.ps1 -Exe target/release/granary.exe -Runs 5

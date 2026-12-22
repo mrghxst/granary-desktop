@@ -208,7 +208,6 @@ fn select(
         id: id.into(),
         label: label(w, id),
         value_label: current.map(&show).unwrap_or_default().into(),
-        toggle: false,
         on: false,
         choices: choices(list, current.unwrap_or("")),
     }
@@ -219,7 +218,6 @@ fn toggle(w: &AppWindow, id: &str, on: bool) -> FilterControl {
         id: id.into(),
         label: label(w, id),
         value_label: SharedString::new(),
-        toggle: true,
         on,
         choices: ModelRc::default(),
     }
@@ -1041,7 +1039,7 @@ fn hero_picture(reference: Option<String>, generation: u64) {
 }
 
 /// Up to two initials of a name ("Ada Brook" → "AB").
-fn initials(name: &str) -> String {
+pub(super) fn initials(name: &str) -> String {
     name.split_whitespace()
         .filter_map(|w| w.chars().next())
         .take(2)

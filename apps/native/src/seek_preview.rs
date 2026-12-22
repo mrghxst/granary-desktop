@@ -109,20 +109,16 @@ fn pixels(img: &image::RgbaImage) -> Pixels {
     Pixels::clone_from_slice(img.as_raw(), img.width(), img.height())
 }
 
-/// A frame of the local previews (`data:image/jpeg;base64,…`).
-fn decode_rgba(url: &str) -> Option<image::RgbaImage> {
-    use base64::Engine;
-    let b64 = url.split_once(";base64,")?.1;
-    let bytes = base64::engine::general_purpose::STANDARD.decode(b64).ok()?;
-    Some(
-        image::load_from_memory_with_format(&bytes, image::ImageFormat::Jpeg)
-            .ok()?
-            .to_rgba8(),
-    )
-}
-
-fn decode_data_url(url: &str) -> Option<Pixels> {
-    decode_rgba(url).map(|i| pixels(&i))
+/// A frame of the local previews, decoded off the async threads.
+async fn decode(jpeg: crate::playback::preview::Jpeg) -> Option<image::RgbaImage> {
+    crate::shim::async_runtime::spawn_blocking(move || {
+        image::load_from_memory_with_format(&jpeg, image::ImageFormat::Jpeg)
+            .ok()
+            .map(|i| i.to_rgba8())
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 /// The Seekr cue for a playing position (`source = client / scale`): the last one starting at or before it.
@@ -263,8 +259,10 @@ pub fn ambient(position: f64, on: bool) {
                     None,
                 )
                 .await;
-                let url = reply.ok().flatten().and_then(|r| r.url.or(r.near.map(|n| n.url)));
-                url.as_deref().and_then(decode_rgba)
+                match reply.ok().flatten().and_then(|r| r.url.or(r.near)) {
+                    Some(jpeg) => decode(jpeg).await,
+                    None => None,
+                }
             }
             None => None,
         };
@@ -352,8 +350,10 @@ pub fn want(seconds: f64, duration: f64) {
                     }
                 })
             });
-            if let Some(px) = r.url.or(r.near.map(|n| n.url)).as_deref().and_then(decode_data_url) {
-                show(seq, px);
+            if let Some(jpeg) = r.url.or(r.near)
+                && let Some(img) = decode(jpeg).await
+            {
+                show(seq, pixels(&img));
                 return;
             }
             // Opening has no key yet, so a pushed frame cannot be matched to this hover.
@@ -366,8 +366,10 @@ pub fn want(seconds: f64, duration: f64) {
                     .state::<crate::playback::preview::PreviewState>()
                     .pending_frame(generation, seconds)
                 {
-                    if let Some(px) = frame.and_then(|f| decode_data_url(&f)) {
-                        show(seq, px);
+                    if let Some(jpeg) = frame
+                        && let Some(img) = decode(jpeg).await
+                    {
+                        show(seq, pixels(&img));
                         return;
                     }
                     break;
@@ -377,16 +379,8 @@ pub fn want(seconds: f64, duration: f64) {
     });
 }
 
-/// A local frame finished decoding (`player://preview`): shown when it is the one the pointer waits for.
-pub fn pushed(payload: &serde_json::Value) {
-    let num = |k: &str| payload.get(k).and_then(serde_json::Value::as_f64);
-    let (Some(generation), Some(at)) = (payload.get("generation").and_then(serde_json::Value::as_u64), num("at"))
-    else {
-        return;
-    };
-    let Some(url) = payload.get("url").and_then(|v| v.as_str()).map(str::to_owned) else {
-        return;
-    };
+/// A local frame finished decoding: shown when it is the one the pointer waits for.
+pub fn pushed(generation: u64, at: f64, jpeg: crate::playback::preview::Jpeg) {
     let _ = slint::invoke_from_event_loop(move || {
         let seq = LIVE.with(|l| {
             let l = l.borrow();
@@ -394,9 +388,9 @@ pub fn pushed(payload: &serde_json::Value) {
             exact.then_some(l.seq)
         });
         if let Some(seq) = seq {
-            crate::shim::async_runtime::spawn_blocking(move || {
-                if let Some(px) = decode_data_url(&url) {
-                    show(seq, px);
+            crate::shim::async_runtime::spawn(async move {
+                if let Some(img) = decode(jpeg).await {
+                    show(seq, pixels(&img));
                 }
             });
         }
@@ -493,20 +487,14 @@ mod tests {
         assert!(ordered_providers(&p).is_empty());
     }
 
-    #[test]
-    fn local_frames_are_jpeg_data_urls() {
+    #[tokio::test]
+    async fn local_frames_are_jpegs() {
         let img = image::RgbImage::from_pixel(4, 2, image::Rgb([200, 10, 10]));
         let mut jpeg = Vec::new();
         image::DynamicImage::ImageRgb8(img)
             .write_to(&mut std::io::Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
             .ok();
-        use base64::Engine;
-        let url = format!(
-            "data:image/jpeg;base64,{}",
-            base64::engine::general_purpose::STANDARD.encode(&jpeg)
-        );
-        let px = decode_data_url(&url);
-        assert_eq!(px.map(|p| (p.width(), p.height())), Some((4, 2)));
-        assert!(decode_data_url("not a url").is_none());
+        assert_eq!(decode(jpeg.into()).await.map(|p| (p.width(), p.height())), Some((4, 2)));
+        assert!(decode(b"not a picture".as_slice().into()).await.is_none());
     }
 }
