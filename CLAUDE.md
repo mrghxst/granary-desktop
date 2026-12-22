@@ -1,7 +1,7 @@
 # CLAUDE.md — Granary
 
-**Always read `PROGRESS.md` first.** It is the single source of truth for phase, current step, decisions, blockers.
-The full build specification is `prompt.md` (PART B). Never edit `prompt.md`.
+**Read "Current work" at the top of `PROGRESS.md` first.** It holds the project status and what needs a person; the rest is a historical log. Decisions are in `docs/adr/`.
+`prompt.md` (PART B) is the original specification. Where it differs (Tauri/React, private repo), this file and the ADRs apply. Never edit `prompt.md`.
 
 ## What this is
 Granary: a Windows 11 x64 desktop client for the self-hosted Silo media server.
@@ -39,11 +39,9 @@ monitors, high refresh/VRR, Windows HDR often permanently on. Secondary: HTPC + 
 8. AGPL-3.0-or-later; keep `THIRD_PARTY_NOTICES.md` current (mpv/FFmpeg versions + source links).
 9. Resumability: after compaction/restart re-read this file and `PROGRESS.md`. Commit + push after every step
    (Conventional Commits).
-10. Autonomy: don't ask; decide with evidence + ADR. Blocked → "Blocked / needs human" in PROGRESS.md, stub, continue.
-11. Quality bar before each gate: `scripts/verify.ps1` green. No `unwrap()/expect()` in non-test Rust without a
+10. Autonomy: don't ask; decide with evidence + ADR. Blocked → add it to "Needs a person" in PROGRESS.md, stub, continue.
+11. Quality bar before each commit that closes a step: `scripts/verify.ps1` green. No `unwrap()/expect()` in non-test Rust without a
     justification comment. No TODO without a PROGRESS.md entry.
-12. End-to-end first: connect → browse → play natively → report progress before deepening.
-13. Gate passed → print `GATE <N> PASSED` block, update PROGRESS.md, commit, push.
 
 ## Conventions
 - Rust 2024 edition, `tracing` for logs (tokens redacted), `thiserror` for errors.
