@@ -61,7 +61,7 @@ Logs are in `%LOCALAPPDATA%\Granary\logs`. Raise the log detail with `$env:GRANA
 
 ## Checks
 
-`./scripts/verify.ps1` must be green before every commit that closes a piece of work. It runs these steps, which are
+`./scripts/verify.ps1` must be green before you push a finished piece of work. It runs these steps, which are
 the same as CI:
 
 - libmpv pin;

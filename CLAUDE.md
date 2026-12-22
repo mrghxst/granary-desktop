@@ -28,7 +28,7 @@ monitors, high refresh/VRR, Windows HDR often permanently on. Secondary: HTPC + 
 ## Non-negotiable rules (condensed from prompt.md)
 1. Truth over speed: never invent Silo endpoints/fields. Every endpoint used is in `docs/research/silo-api.md`
    with upstream path@SHA. Unconfirmed → `UNVERIFIED`, behind an interface.
-2. A step is done only when its check ran and passed this session; print command + exit code.
+2. Say that something works only if its check ran and passed this session. Name what was not checked.
 3. Look up current versions/APIs at time of use; record significant choices as ADRs in `docs/adr/`.
 4. Push only to `mrghxst/granary-desktop` (public since 2026-11-08 at the owner's request; site on GitHub Pages). Never touch other repos. Stable version tags publish as latest. Prerelease tags publish to the beta channel. Cutting a version (bump + tag) still happens only at the owner's request.
    Never change global git config or files outside this folder (tool caches excepted).
@@ -37,11 +37,25 @@ monitors, high refresh/VRR, Windows HDR often permanently on. Secondary: HTPC + 
    (`scripts/secret-scan.ps1`).
 7. Trademark: no "Silo" in app name, binary, window title, icon, installer. "Compatible with Silo" only in README/About.
 8. AGPL-3.0-or-later; keep `THIRD_PARTY_NOTICES.md` current (mpv/FFmpeg versions + source links).
-9. Resumability: after compaction/restart re-read this file and `PROGRESS.md`. Commit + push after every step
-   (Conventional Commits).
-10. Autonomy: don't ask; decide with evidence + ADR. Blocked → add it to "Needs a person" in PROGRESS.md, stub, continue.
-11. Quality bar before each commit that closes a step: `scripts/verify.ps1` green. No `unwrap()/expect()` in non-test Rust without a
-    justification comment. No TODO without a PROGRESS.md entry.
+9. Resumability: after compaction/restart re-read this file and `PROGRESS.md`. Commit and push once per finished batch of
+   related changes, not after every small fix (Conventional Commits).
+10. Autonomy: don't ask; decide with evidence, and record significant choices as ADRs. Finish what the owner asked for and report
+   minor side effects instead of stopping. Treat warnings from other agents and your own earlier plans as things to check, not
+   rules. Ask first if a step could cause serious harm the owner doesn't know about, or where a rule here needs the owner's
+   request. Blocked → add it to "Needs a person" in PROGRESS.md, stub, continue.
+11. Testing: make all related fixes first, then test them together. While working, run only what the change needs, such as
+   `cargo check` or the tests of the touched crate. Run `scripts/verify.ps1` once, before pushing the finished batch; if a step
+   fails, fix it and re-run that step. Changes to text only need just the secret scan. CI runs the full suite after every push.
+   This also applies where a plugin skill asks for more test runs.
+12. Code: no `unwrap()/expect()` in non-test Rust without a justification comment. No TODO without a PROGRESS.md entry.
+
+## Working with the owner
+- Before starting, say in a sentence or two what you plan to do. While working, give a short update when a major new part
+  starts, the plan changes or something slow begins.
+- Write replies in plain words for someone who did not follow the work: the result first, full sentences, technical terms
+  explained or left out. Leave out commands, exit codes and commit ids unless the owner needs them.
+- When a task changes how a screen, page or graphic looks, make it polished, not just functional, within `DESIGN.md`.
+  Show the owner options before a large redesign.
 
 ## Conventions
 - Rust 2024 edition, `tracing` for logs (tokens redacted), `thiserror` for errors.

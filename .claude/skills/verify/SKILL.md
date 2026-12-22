@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run Granary's full local check suite (cargo fmt --check, clippy -D warnings, cargo test, release tag tests, licenses, secret scan). Use before every commit that closes a step, and to reproduce CI locally.
+description: Run Granary's full local check suite (cargo fmt --check, clippy -D warnings, cargo test, release tag tests, licenses, secret scan). Use once before pushing a finished batch of changes, not after each small fix, and to reproduce CI locally.
 ---
 
 # verify
@@ -18,7 +18,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1 -Install 
   already prepared (CI does this after its cache step).
 - CI (`.github/workflows/ci.yml`) runs the same script: `scripts/verify.ps1 -Install -SkipFetch`.
 
-When reporting the result, quote the command and its exit code, e.g. `scripts/verify.ps1 → exit 0`.
+When reporting the result, say whether it passed and name any step that failed.
 
 Common fixes:
 - `rustfmt` failed → `cargo fmt --all`.
