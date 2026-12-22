@@ -156,11 +156,11 @@ export component AppWindow inherits Window {
                 if Nav.page == "add-server": AddServerPage { }
                 if Nav.page == "login": LoginPage { }
                 if Nav.page == "profiles": ProfilesPage { }
-                if Nav.page == "home": Scroller {
-                    Home { }
+                if Nav.page == "home": home := Scroller {
+                    Home { page-width: home.visible-width; }
                 }
-                if Nav.page == "item": Scroller {
-                    ItemView { }
+                if Nav.page == "item": page := Scroller {
+                    ItemView { page-width: page.visible-width; }
                 }
                 if Nav.page == "explore" || Nav.page == "list" || Nav.page == "search" || Nav.page == "library-grid" || Nav.page == "person" || Nav.page == "collection" || Nav.page == "recommendation-section": BrowsePage { }
                 if Nav.page == "settings" || Nav.page == "about": Scroller {

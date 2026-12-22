@@ -1594,6 +1594,14 @@ msgid "Downloading version {}"
 msgstr "Version {} wird geladen"
 
 #: apps/native/ui/pages/settings.slint
+msgid "Edge-to-edge artwork"
+msgstr "Hintergrundbild über die ganze Breite"
+
+#: apps/native/ui/pages/settings.slint
+msgid "On Home and on a title's page the large picture fills the full width instead of a framed box."
+msgstr "Auf der Startseite und auf der Seite eines Titels füllt das große Bild die ganze Breite statt eines gerahmten Kastens."
+
+#: apps/native/ui/pages/settings.slint
 msgid "Empty = automatic ({})."
 msgstr "Leer = automatisch ({})."
 

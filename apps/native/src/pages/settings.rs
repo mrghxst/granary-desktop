@@ -55,7 +55,7 @@ fn window() -> Option<AppWindow> {
     ctx().win.upgrade()
 }
 
-/// Apply the settings that change the whole UI (language, theme, poster tags).
+/// Apply the settings that change the whole UI (language, theme, poster tags, artwork).
 /// Only switches the bundled translation when the effective language actually changed — calling
 /// `select_bundled_translation` unconditionally invalidates every `@tr(...)` binding and causes a full-window repaint.
 pub fn apply(w: &AppWindow, s: &Settings) {
@@ -68,6 +68,7 @@ pub fn apply(w: &AppWindow, s: &Settings) {
     if actions.get_show_tags() != s.poster_tags {
         actions.set_show_tags(s.poster_tags);
     }
+    actions.set_edge_artwork(s.edge_artwork);
     let lang = ui_language(&s.language, sys_locale::get_locale().as_deref());
     if APPLIED_LANG.with(|l| l.replace(lang) != lang) {
         let _ = slint::select_bundled_translation(lang);
@@ -468,6 +469,7 @@ fn general(r: &mut Rows, s: &Settings) {
     );
     r.pick("theme", "theme", Some("themeHint"), &s.theme, crate::themes::CHOICES);
     r.toggle("posterTags", "posterTags", Some("posterTagsHint"), s.poster_tags);
+    r.toggle("edgeArtwork", "edgeArtwork", Some("edgeArtworkHint"), s.edge_artwork);
     r.toggle("themeMusic", "themeMusic", Some("themeMusicHint"), s.theme_music);
     if s.theme_music {
         r.toggle(
@@ -1103,6 +1105,7 @@ fn toggled(key: &str, on: bool) {
     let key = key.to_owned();
     change(move |s| match key.as_str() {
         "posterTags" => s.poster_tags = on,
+        "edgeArtwork" => s.edge_artwork = on,
         "themeMusic" => s.theme_music = on,
         "themeMusicLoop" => s.theme_music_loop = on,
         "autoUpdate" => s.auto_update = on,

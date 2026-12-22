@@ -21,6 +21,8 @@ export global CardActions {
     callback dismiss(Card);
     // Quality tags on posters (Settings → Interface).
     in-out property <bool> show-tags: false;
+    // The Home banner and a title's artwork fill the page's width instead of a framed box.
+    in property <bool> edge-artwork;
 }
 
 // One quality tag on a poster: small, bold, upper case on a dark plate.

@@ -2,7 +2,7 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Card, Section } from "../data.slint";
-import { Button, Alert, Muted, Spinner, Loading, Empty, Icon, IconButton, Heading } from "../widgets.slint";
+import { Button, Alert, Muted, Spinner, Loading, Empty, Icon, IconButton, Heading, EdgeArtwork } from "../widgets.slint";
 import { MediaRow, CardActions } from "../cards.slint";
 
 // One row in the home rows editor.
@@ -42,31 +42,38 @@ export component Hero inherits Rectangle {
     in property <Card> card;
     in property <string> overview;
     in property <image> backdrop;
+    in property <length> page-width;
+    property <bool> edge: CardActions.edge-artwork;
     // The WebView build's min-h-[18rem] / lg:min-h-[24rem].
     property <bool> wide: self.width >= 900px;
-    height: max(self.wide ? 384px : 288px, body.preferred-height);
+    height: max((self.wide ? 384px : 288px) + (self.edge ? 56px : 0px), body.preferred-height);
     border-radius: Theme.radius-lg;
-    background: Theme.card;
-    border-width: 1px;
+    background: self.edge ? transparent : Theme.card;
+    border-width: self.edge ? 0px : 1px;
     border-color: Theme.border;
-    clip: true;
+    clip: !self.edge;
     accessible-role: groupbox;
     accessible-label: card.title;
-    Image {
+    if root.edge: EdgeArtwork {
+        page-width: root.page-width;
+        height: parent.height + 180px;
+        source: root.backdrop;
+    }
+    if !root.edge: Image {
         width: parent.width;
         height: parent.height;
         source: root.backdrop;
         image-fit: cover;
         opacity: 0.65;
     }
-    Rectangle {
+    if !root.edge: Rectangle {
         background: @linear-gradient(90deg, Theme.background 0%, Theme.background.with-alpha(0.76) 48%, transparent 100%);
     }
-    Rectangle {
+    if !root.edge: Rectangle {
         background: @linear-gradient(0deg, Theme.background.with-alpha(0.6) 0%, transparent 45%);
     }
     body := VerticalLayout {
-        x: root.wide ? 40px : 24px;
+        x: root.edge ? 0px : root.wide ? 40px : 24px;
         width: min(672px, parent.width - 2 * self.x);
         padding-top: root.wide ? 40px : 24px;
         padding-bottom: root.wide ? 40px : 24px;
@@ -82,7 +89,7 @@ export component Hero inherits Rectangle {
         }
         if root.overview != "": Text {
             text: root.overview;
-            color: Theme.muted-foreground;
+            color: root.edge ? Theme.foreground : Theme.muted-foreground;
             font-size: Theme.text-base;
             wrap: word-wrap;
             overflow: elide;
@@ -221,6 +228,7 @@ component RowsEditor inherits Rectangle {
     }
 }
 export component Home inherits VerticalLayout {
+    in property <length> page-width;
     spacing: 40px;
     if HomePage.error != "": Alert {
         text: HomePage.error;
@@ -231,6 +239,7 @@ export component Home inherits VerticalLayout {
         card: HomePage.hero;
         overview: HomePage.hero-overview;
         backdrop: HomePage.hero-backdrop;
+        page-width: root.page-width;
     }
     if !HomePage.loading && HomePage.error == "" && HomePage.sections.length == 0: Empty {
         text: @tr("Nothing here yet.");

@@ -17,6 +17,8 @@ pub struct Settings {
     pub theme: String,
     /// Quality tags (4K, HDR, audio) on poster cards.
     pub poster_tags: bool,
+    /// The Home banner and a title's artwork fill the page's width instead of a framed box (opt-in).
+    pub edge_artwork: bool,
     /// Play a title's theme tune quietly on its page (opt-in, as on the server).
     pub theme_music: bool,
     /// Repeat the theme tune while the page is open.
@@ -151,6 +153,7 @@ impl Default for Settings {
             language: "system".into(),
             theme: "midnight-cinema".into(),
             poster_tags: false,
+            edge_artwork: false,
             theme_music: false,
             theme_music_loop: false,
             auto_update: true,

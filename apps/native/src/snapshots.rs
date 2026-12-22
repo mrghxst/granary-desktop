@@ -935,6 +935,7 @@ fn render_site() {
     let dir = target.join("site-shots");
     std::fs::create_dir_all(&dir).unwrap();
     let art = |id: &str| Image::load_from_path(&target.join(format!("site-art/{id}.png"))).unwrap();
+    let white = || Image::from_rgba8(slint::SharedPixelBuffer::clone_from_slice(&[255; 16 * 9 * 4], 16, 9));
     let save = |win: &slint::Window, name: &str| {
         slint::platform::update_timers_and_animations();
         let _ = win.take_snapshot().unwrap();
@@ -1031,6 +1032,15 @@ fn render_site() {
         shelf("Hidden Gems", &[5, 11, 4, 9, 10, 8, 2], false),
     ])));
     save(ui.window(), "home");
+    ui.global::<CardActions>().set_edge_artwork(true);
+    save(ui.window(), "home-edge");
+    h.set_hero_backdrop(white());
+    save(ui.window(), "home-edge-white");
+    ui.window().set_size(slint::PhysicalSize::new(960, 600));
+    save(ui.window(), "home-edge-small");
+    ui.window().set_size(slint::PhysicalSize::new(1440, 900));
+    h.set_hero_backdrop(art("backdrop-m4"));
+    ui.global::<CardActions>().set_edge_artwork(false);
     let grid = ui.global::<Browse>();
     n.set_page("library-grid".into());
     n.set_section("Movies".into());
@@ -1076,6 +1086,15 @@ fn render_site() {
     i.set_has_similar(true);
     i.set_similar(shelf("More like this", &[2, 4, 5, 7, 6, 8, 9], false));
     save(ui.window(), "detail");
+    // The "Edge-to-edge artwork" setting, also with a white picture and in the smallest window.
+    ui.global::<CardActions>().set_edge_artwork(true);
+    save(ui.window(), "detail-edge");
+    i.set_backdrop(white());
+    save(ui.window(), "detail-edge-white");
+    ui.window().set_size(slint::PhysicalSize::new(960, 600));
+    save(ui.window(), "detail-edge-small");
+    ui.window().set_size(slint::PhysicalSize::new(1440, 900));
+    ui.global::<CardActions>().set_edge_artwork(false);
     n.set_signed_in(false);
     n.set_page("settings".into());
     pages::settings::preview_defaults(&ui);

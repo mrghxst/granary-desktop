@@ -716,3 +716,30 @@ export component Badge inherits Rectangle {
         color: Theme.foreground;
     }
 }
+
+// The "Edge-to-edge artwork" setting: the backdrop fills the page's width and fades into it below the title.
+export component EdgeArtwork inherits Rectangle {
+    in property <length> page-width;
+    in property <image> source;
+    // A blurred poster stands in for the artwork.
+    in property <bool> faint;
+    // The page's top padding.
+    y: -20px;
+    width: page-width;
+    clip: true;
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.source;
+        image-fit: cover;
+        opacity: root.faint ? 0.35 : 1;
+    }
+    Rectangle {
+        // Text reaches further across a narrow page.
+        property <percent> stop: root.page-width < 900px ? 72% : 48%;
+        background: @linear-gradient(90deg, Theme.background.with-alpha(0.94) 0%, Theme.background.with-alpha(0.82) self.stop, Theme.background.with-alpha(0) 100%);
+    }
+    Rectangle {
+        background: @linear-gradient(0deg, Theme.background 0%, Theme.background.with-alpha(0.88) 20%, Theme.background.with-alpha(0.25) 60%, Theme.background.with-alpha(0) 85%);
+    }
+}

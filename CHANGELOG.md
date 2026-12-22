@@ -5,6 +5,15 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Settings, General: "Edge-to-edge artwork" lets the Home banner and a title's artwork fill the full width of the page. The framed box stays the default.
+
+### Fixed
+
+- Pictures and headings inside a link show in EPUBs instead of being left out, and a picture keeps its distance from the text below.
+- EPUBs whose package or contents file uses names such as `&nbsp;` open and list their chapters; an empty contents page falls back to the older contents file.
+
 ## [3.2.0] - 2026-12-22
 
 The stable release of 3.2.0-beta.1 and 3.2.0-beta.2, with no further changes. The two sections below list everything

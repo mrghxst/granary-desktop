@@ -3,7 +3,7 @@
 import { Theme, WindowBounds } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Choice, Person, Fact, Section, EpisodeRow, Card } from "../data.slint";
-import { Icon, Pressable, MenuKeys, FocusRing, Button, IconButton, Select, Chip, Alert, Muted, Spinner, Bar, Badge, Field } from "../widgets.slint";
+import { Icon, Pressable, MenuKeys, FocusRing, Button, IconButton, Select, Chip, Alert, Muted, Spinner, Bar, Badge, Field, EdgeArtwork } from "../widgets.slint";
 import { MediaRow, CardActions } from "../cards.slint";
 
 // A manga chapter on its series' page.
@@ -462,13 +462,20 @@ component PlayButton inherits Pressable {
 }
 
 component Hero inherits Rectangle {
+    in property <length> page-width;
     border-radius: Theme.radius-lg;
-    background: Theme.card;
-    border-width: 1px;
+    background: CardActions.edge-artwork ? transparent : Theme.card;
+    border-width: CardActions.edge-artwork ? 0px : 1px;
     border-color: Theme.border;
-    min-height: max(448px, body.preferred-height);
+    min-height: max(CardActions.edge-artwork ? 500px : 448px, body.preferred-height);
+    if CardActions.edge-artwork: EdgeArtwork {
+        page-width: root.page-width;
+        source: Item.backdrop;
+        faint: Item.blurred;
+        height: parent.height + 120px;
+    }
     // Artwork clipped to the box; the track menus are not.
-    Rectangle {
+    if !CardActions.edge-artwork: Rectangle {
         border-radius: Theme.radius-lg;
         clip: true;
         Image {
@@ -487,7 +494,7 @@ component Hero inherits Rectangle {
         }
     }
     body := HorizontalLayout {
-        padding: root.width >= 900px ? 40px : 24px;
+        padding: CardActions.edge-artwork ? 0px : root.width >= 900px ? 40px : 24px;
         spacing: 40px;
         alignment: start;
         if Item.has-poster && root.width >= 900px: VerticalLayout {
@@ -1356,17 +1363,24 @@ component MarkerCard inherits Rectangle {
 }
 
 export component ItemView inherits VerticalLayout {
+    in property <length> page-width;
     spacing: 40px;
     if Item.error != "": Alert {
         text: Item.error;
         retried => { Item.retry(); }
     }
     if Item.loading && Item.title == "": Rectangle {
-        height: 448px;
+        height: CardActions.edge-artwork ? 500px : 448px;
         border-radius: 16px;
-        background: Theme.card;
-        clip: true;
-        Image {
+        background: CardActions.edge-artwork ? transparent : Theme.card;
+        clip: !CardActions.edge-artwork;
+        if CardActions.edge-artwork: EdgeArtwork {
+            page-width: root.page-width;
+            source: Item.backdrop;
+            faint: Item.blurred;
+            height: parent.height + 120px;
+        }
+        if !CardActions.edge-artwork: Image {
             width: parent.width;
             height: parent.height;
             source: Item.backdrop;
@@ -1374,8 +1388,9 @@ export component ItemView inherits VerticalLayout {
             opacity: 0.45;
         }
         if Item.has-poster: Image {
-            x: 40px;
-            y: parent.height - self.height - 40px;
+            property <length> inset: CardActions.edge-artwork ? 0px : 40px;
+            x: self.inset;
+            y: parent.height - self.height - self.inset;
             width: 200px;
             height: 300px;
             source: Item.poster;
@@ -1383,7 +1398,7 @@ export component ItemView inherits VerticalLayout {
         }
         Spinner { }
     }
-    if Item.title != "" && !Item.audiobook: Hero { }
+    if Item.title != "" && !Item.audiobook: Hero { page-width: root.page-width; }
     if Item.title != "" && Item.audiobook: BookHero { }
     if Item.markers-open: MarkerCard { }
     if Item.seasons.length > 0: VerticalLayout {
