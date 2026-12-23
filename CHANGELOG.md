@@ -5,6 +5,19 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-12-23
+
+### Changed
+
+- The chapter playing now looks the same in the audiobook player and on the book's page, and matches the sidebar: a
+  lighter background, a border and a bold title, without the white bar.
+- The audiobook player's chapter list follows your theme. It stays dark in light themes, like the rest of the player.
+- The arrow keys mark a chapter in that list with the same focus ring as everywhere else.
+
+### Fixed
+
+- The current chapter's progress line no longer starts as a speck.
+
 ## [3.3.0] - 2026-12-23
 
 The stable release of 3.3.0-beta.1 to 3.3.0-beta.3 with the fixes below. The next three sections list everything else
