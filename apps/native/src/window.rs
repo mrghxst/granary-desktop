@@ -443,6 +443,19 @@ unsafe extern "system" fn main_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _
                 fit_overlay();
             }
             changed();
+            // Draw the new size now and wait until it is on screen. The usual WM_PAINT comes only once the mouse
+            // pauses, so while an edge is dragged the content lagged behind it, and jumped about at the left and top
+            // edges, where Windows moves the window first.
+            if msg == WM_SIZE && wp.0 != SIZE_MINIMIZED as usize {
+                let top = if VIDEO_UP.load(SeqCst) { overlay_hwnd() } else { h };
+                // SAFETY: the next handler (winit) takes the size first; then plain calls on our own windows.
+                unsafe {
+                    let r = DefSubclassProc(h, msg, wp, lp);
+                    let _ = RedrawWindow(Some(top), None, None, RDW_INTERNALPAINT | RDW_UPDATENOW);
+                    let _ = DwmFlush();
+                    return r;
+                }
+            }
         }
         // Alt+Tab and the taskbar bring back this window; the player's keys belong to the controls over it. A click
         // (WA_CLICKACTIVE) or a minimised window is left alone.
