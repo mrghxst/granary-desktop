@@ -23,7 +23,7 @@ You need **Windows 11 x64**, a GPU with Direct3D 11 video decoding and access to
 1. Get the **x64 setup EXE** and matching **.sha256** file from the [latest release](https://github.com/mrghxst/granary-desktop/releases/latest). Compare the checksum in PowerShell using the actual filename.
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\Granary_3.4.0_x64-setup.exe
+   Get-FileHash -Algorithm SHA256 .\Granary_3.5.0_x64-setup.exe
    ```
 
 2. Run the per-user installer. No administrator rights are needed. The installer is **unsigned**. Windows may warn or block installation. See [installation and signing](https://mrghxst.github.io/granary-desktop/docs/installation/).

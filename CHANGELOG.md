@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.5.0] - 2026-12-23
+
 ### Added
 
 - TV mode (Settings → General, or start with `--tv`): full screen with larger text and controls, made for a television
