@@ -499,7 +499,6 @@ component Hero inherits Rectangle {
     body := HorizontalLayout {
         padding: CardActions.edge-artwork ? 0px : root.width >= 900px ? 40px : 24px;
         spacing: 40px;
-        alignment: start;
         if Item.has-poster && root.width >= 900px: VerticalLayout {
             alignment: end;
             Rectangle {
@@ -559,14 +558,20 @@ component Hero inherits Rectangle {
                         accessible-label: Item.title;
                     }
                 }
-                if !Item.has-logo: Text {
-                    text: Item.title;
-                    font-size: root.width >= 900px ? Theme.text-5xl : Theme.text-3xl;
-                    font-weight: 800;
-                    letter-spacing: root.width >= 900px ? -1.1px : -0.7px;
-                    color: Theme.foreground;
-                    wrap: word-wrap;
-                    accessible-role: AccessibleRole.text;
+                // Plain boxes around the title and the overview, so the texts' measure does not cap the column's width.
+                if !Item.has-logo: Rectangle {
+                    height: title.preferred-height;
+                    title := Text {
+                        x: 0;
+                        width: min(parent.width, 640px);
+                        text: Item.title;
+                        font-size: root.width >= 900px ? Theme.text-5xl : Theme.text-3xl;
+                        font-weight: 800;
+                        letter-spacing: root.width >= 900px ? -1.1px : -0.7px;
+                        color: Theme.foreground;
+                        wrap: word-wrap;
+                        accessible-role: AccessibleRole.text;
+                    }
                 }
                 if Item.book && Item.book-authors != "": Text {
                     text: @tr("by {}", Item.book-authors);
@@ -574,64 +579,63 @@ component Hero inherits Rectangle {
                     color: Theme.foreground;
                     wrap: word-wrap;
                 }
-                // Many tags on a narrow window: the row scrolls instead of leaving the card.
-                Flickable {
-                    height: 24px;
-                    content-width: facts.preferred-width;
-                    interactive: self.content-width > self.width;
-                    facts := HorizontalLayout {
-                        spacing: 10px;
-                        alignment: start;
+                FlexboxLayout {
+                    spacing-horizontal: 10px;
+                    spacing-vertical: 6px;
+                    if Item.facts != "": Text {
+                        text: Item.facts;
+                        font-size: Theme.text-sm;
+                        font-weight: 500;
+                        color: Theme.foreground.with-alpha(0.88);
                         height: 24px;
-                        if Item.facts != "": Text {
-                            text: Item.facts;
-                            font-size: Theme.text-sm;
-                            font-weight: 500;
-                            color: Theme.foreground.with-alpha(0.88);
-                            vertical-alignment: center;
-                        }
-                        if Item.content-rating != "": Badge {
-                            text: Item.content-rating;
-                            strong: true;
-                        }
-                        if Item.rating != "": Rectangle {
-                            height: 24px;
-                            width: rating-row.preferred-width + 16px;
-                            border-radius: 6px;
-                            background: Theme.rating.with-alpha(0.13);
-                            border-width: 1px;
-                            border-color: Theme.rating.with-alpha(0.32);
-                            rating-row := HorizontalLayout {
-                                x: 8px;
-                                spacing: 5px;
-                                Icon {
-                                    y: (parent.height - self.height) / 2;
-                                    source: Icons.star-filled;
-                                    size: 13px;
-                                    tint: Theme.rating;
-                                }
-                                Text {
-                                    text: Item.rating;
-                                    font-size: Theme.text-xs;
-                                    font-weight: 700;
-                                    color: Theme.foreground;
-                                    vertical-alignment: center;
-                                }
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    if Item.content-rating != "": Badge {
+                        text: Item.content-rating;
+                        strong: true;
+                    }
+                    if Item.rating != "": Rectangle {
+                        height: 24px;
+                        width: rating-row.preferred-width + 16px;
+                        border-radius: 6px;
+                        background: Theme.rating.with-alpha(0.13);
+                        border-width: 1px;
+                        border-color: Theme.rating.with-alpha(0.32);
+                        rating-row := HorizontalLayout {
+                            x: 8px;
+                            spacing: 5px;
+                            Icon {
+                                y: (parent.height - self.height) / 2;
+                                source: Icons.star-filled;
+                                size: 13px;
+                                tint: Theme.rating;
+                            }
+                            Text {
+                                text: Item.rating;
+                                font-size: Theme.text-xs;
+                                font-weight: 700;
+                                color: Theme.foreground;
+                                vertical-alignment: center;
                             }
                         }
-                        for t in Item.tags: Badge {
-                            text: t;
-                        }
+                    }
+                    for t in Item.tags: Badge {
+                        text: t;
                     }
                 }
-                if Item.overview != "": Text {
-                    text: Item.overview;
-                    max-width: 640px;
-                    height: min(self.preferred-height, 66px * Theme.text-scale);
-                    wrap: word-wrap;
-                    overflow: elide;
-                    font-size: Theme.text-base;
-                    color: Theme.foreground.with-alpha(0.9);
+                if Item.overview != "": Rectangle {
+                    height: min(overview.preferred-height, 66px * Theme.text-scale);
+                    overview := Text {
+                        x: 0;
+                        width: min(parent.width, 640px);
+                        height: parent.height;
+                        text: Item.overview;
+                        wrap: word-wrap;
+                        overflow: elide;
+                        font-size: Theme.text-base;
+                        color: Theme.foreground.with-alpha(0.9);
+                    }
                 }
                 for c in Item.credits: HorizontalLayout {
                     spacing: 16px;
@@ -644,6 +648,7 @@ component Hero inherits Rectangle {
                     }
                     Text {
                         text: c.value;
+                        max-width: 532px;
                         font-size: Theme.text-sm;
                         color: Theme.foreground;
                         overflow: elide;
@@ -684,43 +689,37 @@ component Hero inherits Rectangle {
                     : Item.book-meta + (Item.read-finished ? (Item.book-meta == "" ? "" : " · ") + @tr("Finished") : "");
                 font-size: Theme.text-xs;
             }
-            if Item.track-choices: Flickable {
-                height: 42px;
-                content-width: tracks.preferred-width;
-                interactive: self.content-width > self.width;
-                tracks := HorizontalLayout {
-                    y: 3px;
-                    height: 36px;
-                    spacing: 8px;
-                    alignment: start;
-                    if Item.versions.length > 1: Select {
-                        prefix: @tr("Version");
-                        text: Item.version-text;
-                        label: @tr("Version: {}", Item.version-text);
-                        choices: Item.versions;
-                        chosen(v) => { Item.choose-version(v); }
-                    }
-                    if Item.audio.length > 0: Select {
-                        text: Item.audio-text;
-                        label: @tr("Audio: {}", Item.audio-text);
-                        prefix: @tr("Audio");
-                        choices: Item.audio;
-                        chosen(v) => { Item.choose-audio(v); }
-                    }
-                    Select {
-                        text: Item.quality-text;
-                        label: @tr("Quality: {}", Item.quality-text);
-                        prefix: @tr("Quality");
-                        choices: Item.qualities;
-                        chosen(v) => { Item.choose-quality(v); }
-                    }
-                    Select {
-                        text: Item.subtitle-text;
-                        label: @tr("Subtitles: {}", Item.subtitle-text);
-                        prefix: @tr("Subtitles");
-                        choices: Item.subtitles;
-                        chosen(v) => { Item.choose-subtitle(v); }
-                    }
+            if Item.track-choices: FlexboxLayout {
+                padding-top: 3px;
+                padding-bottom: 3px;
+                spacing: 8px;
+                if Item.versions.length > 1: Select {
+                    prefix: @tr("Version");
+                    text: Item.version-text;
+                    label: @tr("Version: {}", Item.version-text);
+                    choices: Item.versions;
+                    chosen(v) => { Item.choose-version(v); }
+                }
+                if Item.audio.length > 0: Select {
+                    text: Item.audio-text;
+                    label: @tr("Audio: {}", Item.audio-text);
+                    prefix: @tr("Audio");
+                    choices: Item.audio;
+                    chosen(v) => { Item.choose-audio(v); }
+                }
+                Select {
+                    text: Item.quality-text;
+                    label: @tr("Quality: {}", Item.quality-text);
+                    prefix: @tr("Quality");
+                    choices: Item.qualities;
+                    chosen(v) => { Item.choose-quality(v); }
+                }
+                Select {
+                    text: Item.subtitle-text;
+                    label: @tr("Subtitles: {}", Item.subtitle-text);
+                    prefix: @tr("Subtitles");
+                    choices: Item.subtitles;
+                    chosen(v) => { Item.choose-subtitle(v); }
                 }
             }
         }

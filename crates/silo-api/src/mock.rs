@@ -800,7 +800,7 @@ mod demo {
             title: "Northern Lights",
             year: 2023,
             minutes: 118,
-            overview: "A night-shift radio host follows a signal across the tundra.",
+            overview: "A night-shift radio host follows a signal across the tundra, and finds that the voice on the other end has been answering calls from a station that closed thirty years ago.",
             genres: &["Drama", "Mystery"],
             position: Some(1520.0),
             played: false,

@@ -15,6 +15,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Title pages: the version, audio, quality and subtitle buttons use the free width of the card, and wrap when it is too
+  narrow, instead of being cut off in a small row that scrolls. The same goes for the tags above them.
 - Dragging a window edge keeps the content in place instead of shaking and lagging behind.
 - A preview that arrived while the pointer kept moving was thrown away.
 
