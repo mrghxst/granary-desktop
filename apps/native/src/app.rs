@@ -255,9 +255,14 @@ pub fn reauth(e: &crate::silo::CommandError) -> bool {
 
 // ---------------------------------------------------------------- navigation
 
-fn apply_accessibility(w: &AppWindow) {
+pub(crate) fn apply_accessibility(w: &AppWindow) {
     let theme = w.global::<crate::Theme>();
-    theme.set_text_scale(crate::window::text_scale());
+    // From the sofa: the largest text the layout is made for.
+    theme.set_text_scale(if crate::tv::on() {
+        1.15
+    } else {
+        crate::window::text_scale()
+    });
     theme.set_high_contrast(crate::window::high_contrast());
     theme.set_reduce_motion(crate::window::reduced_motion());
 }
@@ -267,7 +272,7 @@ fn scroll_now(w: &AppWindow) -> f32 {
 }
 
 /// Show `route` (UI thread): the page, its sidebar entry, Back, then load its data.
-fn show(w: &AppWindow, route: &Route, scroll: f32) {
+fn show(w: &AppWindow, route: &Route, scroll: f32, focus: Option<crate::spatial::Spot>) {
     ctx().page_gen.fetch_add(1, Ordering::SeqCst);
     if !matches!(route, Route::Item { .. }) {
         crate::theme_music::stop(false);
@@ -276,7 +281,10 @@ fn show(w: &AppWindow, route: &Route, scroll: f32) {
     w.global::<crate::CardActions>().set_menu_open(false);
     nav.set_page(route.page().into());
     // Before the new page exists: a field on it may take the focus for itself.
-    w.invoke_focus_page();
+    // The search opens its page while the user is still typing.
+    if !(matches!(route, Route::Search { .. }) && crate::spatial::typing(w.window())) {
+        w.invoke_focus_page();
+    }
     nav.set_section(route.section().into());
     let signed_in = !matches!(
         route,
@@ -297,6 +305,7 @@ fn show(w: &AppWindow, route: &Route, scroll: f32) {
         // Content arrives after the first frame: apply the saved position again while the page grows (up to 2 s).
         restore_scroll(scroll, ctx().page_gen(), 0);
     }
+    crate::tv::land(w, focus);
 }
 
 fn restore_scroll(scroll: f32, generation: u64, tries: u32) {
@@ -320,10 +329,12 @@ fn restore_scroll(scroll: f32, generation: u64, tries: u32) {
 pub fn navigate(route: Route) {
     on_ui(move |w| {
         let scroll = scroll_now(w);
+        let focus = crate::spatial::focus_spot(w.window(), w.get_sidebar_width());
         if let Ok(mut h) = ctx().history.lock() {
+            h.keep_focus(focus);
             h.push(route.clone(), scroll);
         }
-        show(w, &route, 0.0);
+        show(w, &route, 0.0, None);
     });
 }
 
@@ -333,7 +344,7 @@ pub fn navigate_replace(route: Route) {
         if let Ok(mut h) = ctx().history.lock() {
             h.replace(route.clone());
         }
-        show(w, &route, 0.0);
+        show(w, &route, 0.0, None);
     });
 }
 
@@ -343,7 +354,7 @@ pub fn navigate_reset(route: Route) {
         if let Ok(mut h) = ctx().history.lock() {
             h.reset(route.clone());
         }
-        show(w, &route, 0.0);
+        show(w, &route, 0.0, None);
     });
 }
 
@@ -363,7 +374,7 @@ pub fn back() {
                 }
                 _ => None,
             };
-            show(w, &e.route, e.scroll);
+            show(w, &e.route, e.scroll, e.focus);
             if let Route::Search { q } = &e.route {
                 w.global::<Nav>().set_search_text(q.as_str().into());
             }
@@ -626,6 +637,11 @@ fn attach(
         {
             w.global::<crate::CardActions>().set_menu_open(false);
         }
+        if let Some(w) = menu_window.upgrade()
+            && crate::tv::window_event(w.window(), event, crate::app::back)
+        {
+            return EventResult::PreventDefault;
+        }
         EventResult::Propagate
     });
     if let Some(p) = crate::winstate::load().or_else(crate::winstate::first) {
@@ -666,6 +682,7 @@ fn attach(
                         apply_accessibility(&w);
                         crate::player::sync_theme(&w);
                     }
+                    crate::tv::fit(w.window());
                     ctx()
                         .scale
                         .store(w.window().scale_factor().to_bits(), Ordering::Relaxed);
@@ -691,6 +708,9 @@ fn attach(
     }
     crate::update::spawn_automatic(app.clone());
     crate::pages::start(win);
+    let setting = async_runtime::block_on(app.state::<crate::settings::SettingsStore>().get()).tv_mode;
+    crate::tv::set(win, crate::tv::wanted(setting));
+    crate::pad::start();
 
     Ok(())
 }

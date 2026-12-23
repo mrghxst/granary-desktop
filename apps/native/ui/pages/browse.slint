@@ -185,10 +185,11 @@ component LetterRail inherits FocusScope {
     }
     changed has-focus => { if (self.has-focus) { move-to(cursor); } }
     key-pressed(e) => {
-        if (e.text == Key.UpArrow) { move-to(cursor - cols); return accept; }
+        // At its edges the arrows leave the index.
+        if (e.text == Key.UpArrow && cursor >= cols) { move-to(cursor - cols); return accept; }
         if (e.text == Key.DownArrow) { move-to(cursor + cols); return accept; }
-        if (e.text == Key.LeftArrow) { move-to(cursor - 1); return accept; }
-        if (e.text == Key.RightArrow) { move-to(cursor + 1); return accept; }
+        if (e.text == Key.LeftArrow && Math.mod(cursor, cols) > 0) { move-to(cursor - 1); return accept; }
+        if (e.text == Key.RightArrow && Math.mod(cursor, cols) < cols - 1) { move-to(cursor + 1); return accept; }
         if (e.text == Key.Home) { move-to(0); return accept; }
         if (e.text == Key.End) { move-to(letters.length - 1); return accept; }
         if (e.text == Key.Return || e.text == " ") {
@@ -559,6 +560,8 @@ export component BrowsePage inherits Rectangle {
                 accessible-role: AccessibleRole.list;
                 accessible-label: count > 0 ? current.title + " " + current.subtitle : Browse.title;
                 focus-on-click: false;
+                // An empty list shows no focus ring.
+                focus-on-tab-navigation: count > 0;
                 function reveal() {
                     if (rows > 0 && list.content-height > 0px) {
                         let stride = list.content-height / rows;
@@ -596,8 +599,12 @@ export component BrowsePage inherits Rectangle {
                     }
                     if (e.text == Key.Return || e.text == " ") { CardActions.open(current); return accept; }
                     let delta = e.text == Key.LeftArrow ? -1 : e.text == Key.RightArrow ? 1
-                        : e.text == Key.UpArrow ? -columns : e.text == Key.DownArrow ? columns : 0;
+                        : e.text == Key.UpArrow ? -columns : e.text == Key.DownArrow ? columns
+                        : e.text == Key.PageUp ? -3 * columns : e.text == Key.PageDown ? 3 * columns : 0;
                     if (delta == 0) { return reject; }
+                    // At the edges the arrows go on to the sidebar, the filters or the letters.
+                    if ((e.text == Key.LeftArrow && active-col == 0) || (e.text == Key.UpArrow && active-row == 0)
+                        || (e.text == Key.RightArrow && (active-col == columns - 1 || cursor == count - 1))) { return reject; }
                     cursor = clamp(cursor + delta, 0, count - 1);
                     self.focus();
                     reveal();

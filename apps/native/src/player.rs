@@ -163,7 +163,7 @@ pub(crate) fn is_playing_atomic() -> bool {
 static STARTS: AtomicU64 = AtomicU64::new(0);
 static ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-fn with_window(f: impl FnOnce(&PlayerWindow)) {
+pub(crate) fn with_window(f: impl FnOnce(&PlayerWindow)) {
     if let Some(w) = WIN.with(|w| w.borrow().as_ref().and_then(slint::Weak::upgrade)) {
         f(&w);
     }
@@ -220,6 +220,7 @@ pub fn create(main: &AppWindow) -> Result<Player, Box<dyn std::error::Error>> {
         let Some(w) = weak.upgrade() else { return keep.stop() };
         if let Some(h) = crate::app::hwnd_of(w.window()) {
             crate::window::attach_overlay(h);
+            watch(&w);
             keep.stop();
         } else if started.elapsed() > Duration::from_secs(5) {
             tracing::error!("player controls window has no handle");
@@ -229,6 +230,53 @@ pub fn create(main: &AppWindow) -> Result<Player, Box<dyn std::error::Error>> {
     WIN.with(|c| *c.borrow_mut() = Some(w.as_weak()));
     sync_theme(main);
     Ok(Player { _window: w })
+}
+
+/// The controls window follows the main one's size: keep its TV scale, and hear the mouse and a remote's Back key.
+fn watch(w: &PlayerWindow) {
+    use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+    let weak = w.as_weak();
+    w.window().on_winit_window_event(move |window, event| {
+        if matches!(event, WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }) {
+            // Once Slint knows the new size.
+            let weak = weak.clone();
+            slint::Timer::single_shot(Duration::ZERO, move || {
+                if let Some(w) = weak.upgrade() {
+                    crate::tv::fit(w.window());
+                }
+            });
+        }
+        if crate::tv::window_event(window, event, || action("escape")) {
+            EventResult::PreventDefault
+        } else {
+            EventResult::Propagate
+        }
+    });
+}
+
+/// Open or close one of the player's menus.
+pub(crate) fn toggle_menu(name: &str) {
+    with_window(|w| {
+        w.invoke_activity();
+        let p = w.global::<PlayerGlobal>();
+        if !p.get_help_open() && !p.get_launching() {
+            let open = p.get_menu() == name;
+            p.set_menu(if open { "" } else { name }.into());
+        }
+    });
+}
+
+/// The main button with no control focused: answer what the player offers, else pause.
+pub(crate) fn confirm() {
+    with_global(|p| {
+        if p.get_asking() || p.get_up_next() >= 0 {
+            p.invoke_next();
+        } else if !p.get_skip_kind().is_empty() {
+            p.invoke_skip_marker();
+        } else {
+            p.invoke_toggle_pause();
+        }
+    });
 }
 
 /// Move the keyboard focus as Tab or Shift+Tab does: the arrow keys in the player's menus.
@@ -289,6 +337,11 @@ fn wire(w: &PlayerWindow) {
         let Some(name) = key_name(&text, shift, ctrl) else {
             return false;
         };
+        let mut handled = None;
+        with_window(|w| handled = crate::tv::player_key(w, &name));
+        if let Some(handled) = handled {
+            return handled;
+        }
         match action_for(&name) {
             Some(a) => {
                 action(a);
@@ -518,7 +571,7 @@ fn round1(v: f64) -> f64 {
 }
 
 /// A named player action (key map, buttons, the right-click menu).
-fn action(a: &str) {
+pub(crate) fn action(a: &str) {
     let (position, volume, muted, speed, sub_delay, sub_visible, aspect, mini, fullscreen) = LIVE.with(|l| {
         let l = l.borrow();
         (
@@ -605,7 +658,7 @@ fn action(a: &str) {
                 true
             });
             if closed {
-            } else if fullscreen {
+            } else if fullscreen && !crate::tv::remote() {
                 action("fullscreen");
             } else if mini {
                 action("mini");
@@ -1897,7 +1950,7 @@ fn window_changed(full: bool, mini: bool) {
         l.active
     });
     // The next playback starts the way this one is left (never the mini player).
-    if active && !mini && !is_book() {
+    if active && !mini && !is_book() && !crate::tv::on() {
         crate::memory::set_fullscreen(full);
     }
     with_global(|p| {
@@ -1923,6 +1976,7 @@ fn active_changed(active: bool) {
     let app = ctx().app.clone();
     if active {
         if let Some(want) = crate::memory::fullscreen()
+            && !crate::tv::on()
             && want != full
             && !mini
             && !is_book()

@@ -9,6 +9,81 @@ export global ChoiceSearch {
     pure callback filtered([Choice], string) -> [Choice];
 }
 
+// State of the on-screen keyboard (osk.slint), here because `Field` drives it.
+export global Osk {
+    // A controller is in use, or TV mode is on: Return on a text field opens the keyboard.
+    in property <bool> wanted;
+    in-out property <bool> open;
+    // The field is in the window's lower half: the keyboard goes above it.
+    in-out property <bool> above;
+    // The key press on its way comes from this keyboard, not from a real one.
+    in property <bool> typing;
+    in-out property <int> row;
+    in-out property <int> col;
+    in-out property <bool> upper;
+    in-out property <bool> symbols;
+    out property <[[string]]> letters: [
+        ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+        ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
+        ["a", "s", "d", "f", "g", "h", "j", "k", "l", "-"],
+        ["z", "x", "c", "v", "b", "n", "m", ".", ":", "/"],
+    ];
+    out property <[[string]]> signs: [
+        ["!", "?", "#", "$", "%", "&", "*", "+", "=", "_"],
+        ["(", ")", "[", "]", "{", "}", "<", ">", "|", "\\"],
+        ["ä", "ö", "ü", "ß", "é", "è", "à", "ç", "ñ", "@"],
+        [",", ";", "'", "\"", "^", "~", "`", "€", "£", "§"],
+    ];
+    out property <[[string]]> keys: symbols ? signs : letters;
+    callback send(string);
+    // An arrow key that leaves the text field; `true` when the focus moved.
+    callback leave(string) -> bool;
+
+    public pure function shown(key: string) -> string { return upper && !symbols ? key.to-uppercase() : key; }
+    public function show(above: bool) {
+        self.above = above;
+        row = 1;
+        col = 0;
+        upper = false;
+        symbols = false;
+        open = true;
+    }
+    // The last row has five wide keys, two columns each.
+    public function press(r: int, c: int) {
+        if (r < 4) {
+            send(shown(keys[r][c]));
+            upper = false;
+        } else if (c < 2) {
+            upper = !upper;
+            symbols = false;
+        } else if (c < 4) {
+            symbols = !symbols;
+        } else if (c < 6) {
+            send(" ");
+        } else if (c < 8) {
+            send(Key.Backspace);
+        } else {
+            open = false;
+            send(Key.Return);
+        }
+    }
+    public function key(text: string) -> bool {
+        if (text == Key.UpArrow) { row = max(0, row - 1); return true; }
+        if (text == Key.DownArrow) { row = min(4, row + 1); return true; }
+        if (text == Key.LeftArrow) {
+            col = row == 4 ? max(0, floor(col / 2) * 2 - 2) : max(0, col - 1);
+            return true;
+        }
+        if (text == Key.RightArrow) {
+            col = row == 4 ? min(8, floor(col / 2) * 2 + 2) : min(9, col + 1);
+            return true;
+        }
+        if (text == Key.Return) { press(row, col); return true; }
+        if (text == Key.Escape) { open = false; return true; }
+        return false;
+    }
+}
+
 export component Icon inherits Image {
     in property <color> tint: Theme.foreground;
     in property <length> size: 18px;
@@ -95,11 +170,12 @@ export component MenuKeys inherits FocusScope {
     in-out property <int> current: -1;
     // The line the first press goes to.
     in property <int> start: 0;
+    in property <bool> auto-focus: true;
     callback picked(int);
     width: 0;
     height: 0;
     focus-on-click: false;
-    init => { self.focus(); }
+    init => { if (root.auto-focus) { self.focus(); } }
     key-pressed(e) => {
         if (e.text == Key.DownArrow || e.text == Key.UpArrow) {
             root.current = root.current < 0 ? root.start : clamp(root.current + (e.text == Key.DownArrow ? 1 : -1), 0, max(0, root.count - 1));
@@ -242,6 +318,8 @@ export component Field inherits Rectangle {
     in property <string> label;
     in-out property <string> text <=> input.text;
     in property <bool> enabled: true;
+    // The on-screen keyboard can open for it; not in popups, which cover it.
+    in property <bool> on-screen: true;
     in property <InputType> type: InputType.text;
     out property <bool> focused: input.has-focus;
     property <bool> reveal: false;
@@ -297,11 +375,29 @@ export component Field inherits Rectangle {
                 input-type: root.password && !root.reveal ? InputType.password : root.type;
                 accepted => { root.accepted(self.text); }
                 edited => { root.edited(self.text); }
+                changed has-focus => { if (!self.has-focus && root.on-screen) { Osk.open = false; } }
                 key-pressed(e) => {
+                    if (root.on-screen && !Osk.typing) {
+                        if (Osk.open) {
+                            if (Osk.key(e.text)) { return accept; }
+                            // Someone types on a real keyboard.
+                            Osk.open = false;
+                        } else if (Osk.wanted && e.text == Key.Return) {
+                            Osk.show(root.absolute-position.y > WindowBounds.height / 2);
+                            return accept;
+                        }
+                    }
                     if (e.text == Key.UpArrow && root.navigate(-1)) {return accept;}
                     if (e.text == Key.DownArrow && root.navigate(1)) {return accept;}
+                    // Up and Down leave the field; Left and Right move the text cursor while there is a real keyboard.
+                    if ((e.text == Key.UpArrow || e.text == Key.DownArrow || (Osk.wanted && (e.text == Key.LeftArrow || e.text == Key.RightArrow))) && Osk.leave(e.text)) {
+                        return accept;
+                    }
                     if (e.text == Key.Escape) {
+                        let empty = root.text == "";
                         root.escape();
+                        // Back on a remote: first clears the text, then leaves the page.
+                        if (Osk.wanted && (empty || root.text != "")) { return reject; }
                         return accept;
                     }
                     reject
@@ -603,7 +699,9 @@ export component Select inherits Chip {
             drop-shadow-offset-y: 10px;
             drop-shadow-color: black.with-alpha(0.6);
             clip: true;
-            if !root.searchable: MenuKeys {
+            // Not under an `if`: that would take the focus before the popup opens, and opening clears it.
+            MenuKeys {
+                auto-focus: !root.searchable;
                 count: root.results.length;
                 current <=> root.current;
                 picked(i) => {
@@ -611,7 +709,9 @@ export component Select inherits Chip {
                     menu.close();
                 }
             }
-            if root.searchable: Field {
+            Field {
+                visible: root.searchable;
+                on-screen: false;
                 navigate(delta) => { root.move-by(delta); return true; }
                 x: 8px;
                 y: 8px;
@@ -623,7 +723,7 @@ export component Select inherits Chip {
                 has-leading: true;
                 leading: Icons.search;
                 text <=> root.query;
-                init => { self.focus-input(); }
+                init => { if (root.searchable) { self.focus-input(); } }
                 escape => { menu.close(); }
                 accepted(t) => {
                     if (root.results.length > 0) {

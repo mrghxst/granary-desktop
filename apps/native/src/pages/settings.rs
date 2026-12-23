@@ -475,6 +475,7 @@ fn general(r: &mut Rows, s: &Settings) {
         &[("system", "languageSystem"), ("en", "languageEn"), ("de", "languageDe")],
     );
     r.pick("theme", "theme", Some("themeHint"), &s.theme, crate::themes::CHOICES);
+    r.toggle("tvMode", "tvMode", Some("tvModeHint"), s.tv_mode);
     r.toggle("posterTags", "posterTags", Some("posterTagsHint"), s.poster_tags);
     r.toggle("edgeArtwork", "edgeArtwork", Some("edgeArtworkHint"), s.edge_artwork);
     r.toggle("themeMusic", "themeMusic", Some("themeMusicHint"), s.theme_music);
@@ -1086,7 +1087,12 @@ fn monitor(s: &mut Settings, key: &str, f: impl FnOnce(&mut MonitorSettings)) {
     f(m);
 }
 
-fn toggled(key: &str, on: bool) {
+pub(crate) fn toggled(key: &str, on: bool) {
+    if key == "tvMode"
+        && let Some(w) = window()
+    {
+        crate::tv::set(&w, on);
+    }
     if let Some(k) = key.strip_prefix("mon:").and_then(|r| r.strip_suffix(":vrr")) {
         let k = k.to_owned();
         return change(move |s| monitor(s, &k, |m| m.vrr = on));
@@ -1111,6 +1117,7 @@ fn toggled(key: &str, on: bool) {
     }
     let key = key.to_owned();
     change(move |s| match key.as_str() {
+        "tvMode" => s.tv_mode = on,
         "posterTags" => s.poster_tags = on,
         "edgeArtwork" => s.edge_artwork = on,
         "themeMusic" => s.theme_music = on,

@@ -5,6 +5,23 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- TV mode (Settings → General, or start with `--tv`): full screen with larger text and controls, made for a television
+  seen from the sofa.
+- Xbox-style controllers work everywhere: browse, search, play, read and change settings without a mouse. A remote or
+  the arrow keys of a keyboard work the same way.
+- An on-screen keyboard for search and sign-in when a controller or remote is in use.
+- Going back with a controller or remote returns to the poster you came from.
+
+### Changed
+
+- The arrow keys move between all controls on a page, not only inside poster grids.
+
+### Fixed
+
+- Sort, filter, track and settings menus can be used with the keyboard again, and long ones start in their search box.
+
 ## [3.4.0] - 2026-12-23
 
 ### Changed

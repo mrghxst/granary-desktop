@@ -17,6 +17,8 @@ pub struct Settings {
     pub theme: String,
     /// Quality tags (4K, HDR, audio) on poster cards.
     pub poster_tags: bool,
+    /// Start in TV mode: full screen with a larger interface (opt-in, ADR-0018).
+    pub tv_mode: bool,
     /// The Home banner and a title's artwork fill the page's width instead of a framed box (opt-in).
     pub edge_artwork: bool,
     /// Play a title's theme tune quietly on its page (opt-in, as on the server).
@@ -153,6 +155,7 @@ impl Default for Settings {
             language: "system".into(),
             theme: "midnight-cinema".into(),
             poster_tags: false,
+            tv_mode: false,
             edge_artwork: false,
             theme_music: false,
             theme_music_loop: false,

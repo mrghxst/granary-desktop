@@ -5,7 +5,8 @@ import { Theme, WindowBounds } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Errors } from "errors.slint";
 import { Card, Section, GridLine, NavEntry, Choice, Person, Fact, EpisodeRow } from "data.slint";
-import { ChoiceSearch, Icon, Button, IconButton, Spinner } from "widgets.slint";
+import { ChoiceSearch, Osk, Icon, Button, IconButton, Spinner } from "widgets.slint";
+import { OnScreenKeyboard } from "osk.slint";
 import { CardActions, PosterMenu } from "cards.slint";
 import { Nav, TitleBar, Sidebar } from "shell.slint";
 import { HomePage, Home, EditRow } from "pages/home.slint";
@@ -21,7 +22,7 @@ import { Party, PartyMember, PartyPage } from "pages/party.slint";
 import { Reader, ReadBlock, TocLine, ReaderPage } from "pages/reader.slint";
 import { Connect, ServersPage, AddServerPage, LoginPage, ProfilesPage, ServerRow, ProfileRow } from "pages/connect.slint";
 
-export { ChoiceSearch, Theme, WindowBounds, Errors, Card, Section, GridLine, NavEntry, Choice, Person, Fact, CardActions, Nav, HomePage, EditRow, Connect, ServerRow, ProfileRow, Browse, FilterControl, Strings, Player, PlayerWindow, Span, Reason, QualityRung, FindResult, BookMark, Item, ItemText, EpisodeRow, Rows, TagLine, Inbox, Notice, Requests, Offer, OfferRow, Ask, Agenda, WeekDay, Prefs, Setting, SettingGroup, Party, PartyMember, Reader, ReadBlock, TocLine, BookChapter, MarkerField }
+export { ChoiceSearch, Osk, Theme, WindowBounds, Errors, Card, Section, GridLine, NavEntry, Choice, Person, Fact, CardActions, Nav, HomePage, EditRow, Connect, ServerRow, ProfileRow, Browse, FilterControl, Strings, Player, PlayerWindow, Span, Reason, QualityRung, FindResult, BookMark, Item, ItemText, EpisodeRow, Rows, TagLine, Inbox, Notice, Requests, Offer, OfferRow, Ask, Agenda, WeekDay, Prefs, Setting, SettingGroup, Party, PartyMember, Reader, ReadBlock, TocLine, BookChapter, MarkerField }
 
 // The scroll position of the page on screen; the Rust side keeps one per history entry (Back returns to it).
 export global PageScroll {
@@ -233,6 +234,10 @@ export component AppWindow inherits Window {
                 }
             }
             PosterMenu { width: parent.width; height: parent.height; }
+            if Osk.open: OnScreenKeyboard {
+                x: (parent.width - self.width) / 2;
+                y: Osk.above ? 48px : parent.height - self.height - 24px;
+            }
             if Toast.shown: Rectangle {
                 x: (parent.width - self.width) / 2;
                 y: parent.height - self.height - 28px;

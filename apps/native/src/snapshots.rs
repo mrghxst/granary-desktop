@@ -254,6 +254,192 @@ fn shortcuts_work_without_a_focused_control() {
         .unwrap();
 }
 
+#[test]
+fn arrow_keys_reach_everything_on_a_tv() {
+    std::thread::Builder::new()
+        .stack_size(32 * 1024 * 1024)
+        .spawn(|| {
+            use slint::platform::{Key, WindowEvent};
+            slint::platform::set_platform(Box::new(Preview)).unwrap();
+            let ui = AppWindow::new().unwrap();
+            let weak = ui.as_weak();
+            ui.on_key(move |e| tv::main_key(&weak.unwrap(), &e.text));
+            let weak = ui.as_weak();
+            let osk = ui.global::<Osk>();
+            osk.on_leave(move |text| tv::main_key(&weak.unwrap(), &text));
+            let typed = Rc::new(std::cell::RefCell::new(String::new()));
+            let sent = typed.clone();
+            osk.on_send(move |text| sent.borrow_mut().push_str(&text));
+            osk.set_wanted(true);
+            let nav = ui.global::<Nav>();
+            nav.set_signed_in(true);
+            nav.set_tv(true);
+            nav.set_page("library-grid".into());
+            ui.global::<Theme>().set_reduce_motion(true);
+            ui.global::<Theme>().set_text_scale(1.15);
+            let grid = ui.global::<Browse>();
+            grid.set_title("Movies".into());
+            grid.set_has_sort(true);
+            grid.set_sort_label("Title".into());
+            grid.set_has_letters(true);
+            grid.set_lines(slint::ModelRc::new(slint::VecModel::from_iter((0..6).map(|row| {
+                GridLine {
+                    cards: slint::ModelRc::new(slint::VecModel::from_iter((0..5).map(|col| Card {
+                        id: format!("{row}{col}").into(),
+                        title: format!("Film {row}{col}").into(),
+                        ..Default::default()
+                    }))),
+                }
+            }))));
+            let opened = Rc::new(std::cell::RefCell::new(String::new()));
+            let last = opened.clone();
+            ui.global::<CardActions>()
+                .on_open(move |c| *last.borrow_mut() = c.id.to_string());
+            ui.show().unwrap();
+            // A 1080p TV: the layout is 1280 by 720.
+            let window = ui.window();
+            window.set_size(slint::PhysicalSize::new(1920, 1080));
+            window.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 1.5 });
+            window.dispatch_event(WindowEvent::Resized {
+                size: slint::LogicalSize::new(1280., 720.),
+            });
+            window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+            let draw = |name: &str| {
+                slint::platform::update_timers_and_animations();
+                let _ = window.take_snapshot().unwrap();
+                let pixels = window.take_snapshot().unwrap();
+                let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/screens");
+                std::fs::create_dir_all(&dir).unwrap();
+                image::save_buffer(
+                    dir.join(format!("tv-{name}.png")),
+                    pixels.as_bytes(),
+                    pixels.width(),
+                    pixels.height(),
+                    image::ColorType::Rgba8,
+                )
+                .unwrap();
+            };
+            let press = |keys: &[Key]| {
+                for k in keys {
+                    let text = slint::SharedString::from(*k);
+                    window.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+                    window.dispatch_event(WindowEvent::KeyReleased { text });
+                    slint::platform::update_timers_and_animations();
+                    let _ = window.take_snapshot().unwrap();
+                }
+            };
+            use Key::{DownArrow, Escape, LeftArrow, Return, RightArrow, UpArrow};
+            draw("start");
+            let side = ui.get_sidebar_width();
+            assert!(spatial::first(window, side, true), "the first poster");
+            press(&[RightArrow, DownArrow, Return]);
+            assert_eq!(*opened.borrow(), "11");
+            draw("grid");
+            press(&[LeftArrow, Return]);
+            assert_eq!(*opened.borrow(), "10");
+            // Past the first column is the sidebar, and back.
+            opened.borrow_mut().clear();
+            let went = Rc::new(std::cell::RefCell::new(String::new()));
+            let page = went.clone();
+            nav.on_go(move |p| *page.borrow_mut() = p.to_string());
+            press(&[LeftArrow, Return]);
+            assert_ne!(*went.borrow(), "", "the sidebar beside the grid");
+            draw("sidebar");
+            press(&[RightArrow, Return]);
+            assert_ne!(*opened.borrow(), "", "back to the posters");
+            // A menu closed with Back gives the focus back to its button.
+            let option = |v: &str| Choice {
+                value: v.into(),
+                label: v.into(),
+                ..Default::default()
+            };
+            ui.global::<ChoiceSearch>().on_filtered(pages::filter_choices);
+            grid.set_sorts(slint::ModelRc::new(slint::VecModel::from(vec![
+                option("title"),
+                option("year"),
+            ])));
+            let sorted = Rc::new(std::cell::Cell::new(0));
+            let count = sorted.clone();
+            grid.on_sort(move |_| count.set(count.get() + 1));
+            for _ in 0..2 {
+                press(&[UpArrow]);
+            }
+            press(&[Return, DownArrow, Escape]);
+            assert_eq!(sorted.get(), 0);
+            assert!(spatial::on_control(window), "back on the menu's button");
+            press(&[Return, DownArrow, Return]);
+            assert_eq!(sorted.get(), 1, "a line picked from the menu");
+            // A long menu starts in its search box.
+            grid.set_sorts(slint::ModelRc::new(slint::VecModel::from_iter(
+                (0..12).map(|i| option(&format!("by {i}"))),
+            )));
+            press(&[Return]);
+            assert!(spatial::typing(window));
+            press(&[DownArrow, Return]);
+            assert_eq!(sorted.get(), 2);
+            assert!(spatial::on_control(window) && !spatial::typing(window));
+            // Up through the filters to the search, whose keyboard types.
+            for _ in 0..12 {
+                press(&[UpArrow]);
+            }
+            assert!(spatial::typing(window), "the search is above everything");
+            assert!(!osk.get_open());
+            press(&[Return]);
+            assert!(osk.get_open());
+            press(&[
+                RightArrow, Return, DownArrow, DownArrow, DownArrow, DownArrow, RightArrow, Return,
+            ]);
+            draw("keyboard");
+            assert_eq!(*typed.borrow(), "w", "then the key for signs");
+            assert!(osk.get_symbols());
+            press(&[Escape]);
+            assert!(!osk.get_open());
+            // Left and Right leave the field too.
+            press(&[DownArrow]);
+            assert!(!spatial::typing(window));
+            ui.hide().unwrap();
+
+            // The player: Up from the video lands on the buttons, arrows move along them, Back returns to the video.
+            let video = PlayerWindow::new().unwrap();
+            let player = video.global::<Player>();
+            player.set_remote(true);
+            player.set_has_next(true);
+            video.show().unwrap();
+            let window = video.window();
+            window.set_size(slint::PhysicalSize::new(1280, 720));
+            window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+            let _ = window.take_snapshot().unwrap();
+            assert!(!spatial::on_control(window), "the video itself");
+            let edge = spatial::Spot {
+                x: 0.,
+                y: 720.,
+                w: 56.,
+                h: 0.,
+                in_side: false,
+            };
+            assert!(spatial::step(window, spatial::Dir::Up, 0., Some(edge)));
+            assert!(spatial::on_control(window));
+            let n = Rc::new(std::cell::Cell::new(0));
+            let m = n.clone();
+            player.on_next(move || m.set(m.get() + 1));
+            assert!(spatial::step(window, spatial::Dir::Right, 0., None));
+            window.dispatch_event(WindowEvent::KeyPressed {
+                text: Key::Return.into(),
+            });
+            assert_eq!(n.get(), 1, "next episode is right of play");
+            for _ in 0..8 {
+                spatial::step(window, spatial::Dir::Right, 0., None);
+            }
+            assert!(spatial::step(window, spatial::Dir::Up, 0., None), "the seek bar");
+            video.invoke_focus_video();
+            assert!(!spatial::on_control(window));
+            video.hide().unwrap();
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
 fn render() {
     slint::platform::set_platform(Box::new(Preview)).unwrap();
     let ui = AppWindow::new().unwrap();

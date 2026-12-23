@@ -462,6 +462,8 @@ export component MediaRow inherits VerticalLayout {
             tint: Theme.foreground;
             filled: true;
             label: @tr("Scroll left");
+            // For the mouse: moving through the cards scrolls the row.
+            focus-on-tab-navigation: false;
             enabled: flick.content-x < 0;
             clicked => {
                 root.smooth = true;
@@ -475,6 +477,7 @@ export component MediaRow inherits VerticalLayout {
             tint: Theme.foreground;
             filled: true;
             label: @tr("Scroll right");
+            focus-on-tab-navigation: false;
             enabled: flick.content-x > flick.width - flick.content-width;
             clicked => {
                 root.smooth = true;

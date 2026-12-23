@@ -142,6 +142,8 @@ impl Route {
 pub struct Entry {
     pub route: Route,
     pub scroll: f32,
+    /// The control that had the focus, for Back.
+    pub focus: Option<crate::spatial::Spot>,
 }
 
 #[derive(Debug, Default)]
@@ -173,19 +175,31 @@ impl History {
                 self.stack.push(k);
             }
         }
-        self.stack.push(Entry { route, scroll: 0.0 });
+        self.stack.push(Entry {
+            route,
+            scroll: 0.0,
+            focus: None,
+        });
     }
 
     /// Replace the current page (no Back step for it).
     pub fn replace(&mut self, route: Route) {
         self.stack.pop();
-        self.stack.push(Entry { route, scroll: 0.0 });
+        self.stack.push(Entry {
+            route,
+            scroll: 0.0,
+            focus: None,
+        });
     }
 
     /// Start over at `route` (server list, sign-in).
     pub fn reset(&mut self, route: Route) {
         self.stack.clear();
-        self.stack.push(Entry { route, scroll: 0.0 });
+        self.stack.push(Entry {
+            route,
+            scroll: 0.0,
+            focus: None,
+        });
     }
 
     /// Back one step: the route and the scroll position it was left at.
@@ -199,6 +213,13 @@ impl History {
 
     pub fn can_back(&self) -> bool {
         self.stack.len() > 1
+    }
+
+    /// Remember the focused control of the page about to be left.
+    pub fn keep_focus(&mut self, focus: Option<crate::spatial::Spot>) {
+        if let Some(last) = self.stack.last_mut() {
+            last.focus = focus;
+        }
     }
 
     /// Update the current page's route in place (filters, tabs) without a new history step.

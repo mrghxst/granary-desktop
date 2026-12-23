@@ -31,6 +31,7 @@ describes the move from WebView2. Historical reviews and earlier ADRs describe t
 
 - **Window and pages**. In `apps/native/src`, `main.rs` and `app.rs` initialize Slint, settings, navigation and the playback host. Slint components live in `apps/native/ui`. Tokio performs requests off the UI thread. Page generations discard stale responses.
 - **Library**. The typed client in `crates/silo-api` supplies the catalog. The browse grid pages through cursors. A server refresh replaces the loaded range in place. The reader owns its document until navigation closes it.
+- **TV and controllers**. `pad.rs` reads Xbox-style controllers, `tv.rs` turns buttons into key presses and holds TV mode, `spatial.rs` moves the focus to the nearest control ([ADR 0018](adr/0018-tv-mode-and-controllers.md)).
 - **Playback**. The player UI delegates commands to the playback host and controller. `crates/player` wraps libmpv. A native overlay shows controls above video. The display session in `crates/display` journals HDR and refresh changes before applying them and restores them on exit or crash recovery.
 - **Shutdown**. Normal quit and restart for updates flush pending saves, leave Watch Party and stop the host with bounded waits.
 - **Distribution**. `scripts/release-build.ps1` builds the native executable. The Tauri CLI reads `apps/native/tauri.conf.json` and `apps/native/windows` solely to package NSIS. The public site builds separately from `site/`.

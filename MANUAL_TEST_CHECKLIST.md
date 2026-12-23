@@ -140,6 +140,12 @@ so you can confirm they are back afterwards. Run on AC power: Windows will not e
        restored after stopping.
 6. [ ] Receiver switched off during playback (device disappears): playback continues silently
        (`audio-fallback-to-null`), no crash; switching it on and re-selecting the device restores sound.
+7. [ ] TV mode with an Xbox controller, from the sofa (ADR-0018): pick a profile, open a title, play, seek, change the
+       subtitles, go back, search with the on-screen keyboard. Every step works without a mouse, the focused control is
+       always visible, held directions repeat at a comfortable speed, and the mouse pointer stays hidden until the
+       mouse moves. Pull the controller's battery and connect it again: it works within a few seconds.
+8. [ ] TV mode on a 4K TV at 100 % and at 300 % Windows scaling: the layout is the same size and nothing is cut off at
+       the edges.
 
 ## Polish (Phase 8)
 - [ ] German keyboard during playback with the controls hidden: `#` cycles the audio track, Shift+ß (`?`) opens the

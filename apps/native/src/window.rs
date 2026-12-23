@@ -87,6 +87,24 @@ pub fn set_video_up(up: bool) {
     VIDEO_UP.store(up, SeqCst);
 }
 
+pub fn video_up() -> bool {
+    VIDEO_UP.load(SeqCst)
+}
+
+/// The main window's monitor scale (1.0 = 96 dpi).
+pub fn dpi_scale() -> f32 {
+    scale(main_hwnd())
+}
+
+/// Does one of this process's windows have the keyboard?
+pub fn in_front() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let mut process = 0;
+    // SAFETY: read-only queries; the process ID goes into our own variable.
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut process)) };
+    process == std::process::id()
+}
+
 fn scale(h: HWND) -> f32 {
     // SAFETY: read-only query.
     let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(h) };

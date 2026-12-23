@@ -3099,3 +3099,30 @@ msgstr "Suchen"
 msgctxt "sidebar"
 msgid "Restart to update"
 msgstr "Neu starten"
+
+#: apps/native/ui/pages/settings.slint
+msgid "TV mode"
+msgstr "TV-Modus"
+
+msgid "Full screen with larger text and controls, for a television with a controller or remote. The View button switches it too."
+msgstr "Vollbild mit größerer Schrift und größeren Bedienelementen, für einen Fernseher mit Controller oder Fernbedienung. Die Ansichtstaste schaltet ihn ebenfalls um."
+
+#: apps/native/ui/shell.slint
+msgid "Exit Granary"
+msgstr "Granary beenden"
+
+#: apps/native/ui/osk.slint
+msgid "On-screen keyboard"
+msgstr "Bildschirmtastatur"
+
+msgid "Capital letters"
+msgstr "Großbuchstaben"
+
+msgid "Space"
+msgstr "Leerzeichen"
+
+msgid "Delete"
+msgstr "Löschen"
+
+msgid "Done"
+msgstr "Fertig"

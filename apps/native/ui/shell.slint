@@ -15,6 +15,8 @@ export global Nav {
     in-out property <string> section: "";
     in property <bool> can-back: false;
     in property <bool> signed-in: false;
+    // TV mode: full screen, no window buttons, an Exit entry in the sidebar.
+    in property <bool> tv;
     in property <[NavEntry]> libraries;
     in property <int> unread: 0;
     in property <string> profile-name;
@@ -192,7 +194,7 @@ export component TitleBar inherits Rectangle {
             Nav.search("");
         }
     }
-    HorizontalLayout {
+    if !Nav.tv: HorizontalLayout {
         x: parent.width - 3 * 46px;
         width: 3 * 46px;
         Caption {
@@ -478,6 +480,12 @@ export component Sidebar inherits Rectangle {
                 compact: root.compact;
                 active: Nav.section == "about";
                 clicked => { Nav.go("about"); }
+            }
+            if Nav.tv: SideItem {
+                text: @tr("Exit Granary");
+                icon: Icons.power;
+                compact: root.compact;
+                clicked => { Nav.close(); }
             }
         }
     }

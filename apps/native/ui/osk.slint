@@ -1,0 +1,85 @@
+// The on-screen keyboard for a controller or remote (ADR-0018). The text field keeps the focus and hands it the
+// arrow keys and Return (`Field` in widgets.slint); a real keyboard goes on typing into the field.
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Icon, Osk } from "widgets.slint";
+
+component OskKey inherits TouchArea {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon;
+    in property <string> label: text;
+    in property <bool> current;
+    in property <bool> active;
+    in property <bool> wide;
+    mouse-cursor: pointer;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { self.clicked(); }
+    Rectangle {
+        border-radius: Theme.radius-sm;
+        background: root.current ? Theme.primary : root.pressed || root.active ? Theme.surface-raised : root.has-hover ? Theme.surface-hover : Theme.secondary;
+        if !root.has-icon: Text {
+            text: root.text;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            font-size: root.wide ? Theme.text-sm : Theme.text-lg;
+            font-weight: 600;
+            color: root.current ? Theme.primary-foreground : Theme.foreground;
+            accessible-role: none;
+        }
+        if root.has-icon: Icon {
+            source: root.icon;
+            size: 20px;
+            tint: root.current ? Theme.primary-foreground : Theme.foreground;
+        }
+    }
+}
+
+export component OnScreenKeyboard inherits Rectangle {
+    property <length> key-w: 56px;
+    property <length> key-h: 44px;
+    property <length> gap: 6px;
+    width: 10 * key-w + 9 * gap + 28px;
+    height: 5 * key-h + 4 * gap + 28px;
+    border-radius: Theme.radius-lg;
+    background: Theme.popover;
+    border-width: 1px;
+    border-color: Theme.border-strong;
+    drop-shadow-blur: 28px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: black.with-alpha(0.55);
+    accessible-role: groupbox;
+    accessible-label: @tr("On-screen keyboard");
+    TouchArea { }
+    for line[r] in Osk.keys: Rectangle {
+        for key[c] in line: OskKey {
+            x: 14px + c * (root.key-w + root.gap);
+            y: 14px + r * (root.key-h + root.gap);
+            width: root.key-w;
+            height: root.key-h;
+            text: Osk.shown(key);
+            current: Osk.row == r && Osk.col == c;
+            clicked => { Osk.press(r, c); }
+        }
+    }
+    for key[i] in [
+        { text: @tr("Capital letters"), icon: Icons.chevron-up, drawn: true },
+        { text: Osk.symbols ? "abc" : "?#ä", icon: Icons.chevron-up, drawn: false },
+        { text: @tr("Space"), icon: Icons.chevron-up, drawn: false },
+        { text: @tr("Delete"), icon: Icons.delete, drawn: true },
+        { text: @tr("Done"), icon: Icons.chevron-up, drawn: false },
+    ]: OskKey {
+        x: 14px + i * self.width + i * root.gap;
+        y: 14px + 4 * (root.key-h + root.gap);
+        width: 2 * root.key-w + root.gap;
+        height: root.key-h;
+        wide: true;
+        text: key.text;
+        icon: key.icon;
+        has-icon: key.drawn;
+        active: i == 0 && Osk.upper;
+        current: Osk.row == 4 && floor(Osk.col / 2) == i;
+        clicked => { Osk.press(4, i * 2); }
+    }
+}

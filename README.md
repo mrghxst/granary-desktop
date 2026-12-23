@@ -85,6 +85,8 @@ The defaults are close to mpv's. Press `?` or F1 while a video plays to see them
 | N / P             | Next / previous episode | T               | Mini player                    |
 | q                 | Stop                    | Esc             | Leave fullscreen / close menus |
 
+On a TV, turn on **TV mode** in Settings and use an Xbox-style controller or a remote.
+
 The [docs](https://mrghxst.github.io/granary-desktop/docs/shortcuts/) list every shortcut, including the ones for
 audiobooks and the reader.
 

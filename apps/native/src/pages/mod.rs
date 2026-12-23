@@ -146,6 +146,7 @@ pub fn wire(w: &AppWindow) {
     reader::wire(w);
     calendar::wire(w);
     settings::wire(w);
+    crate::tv::wire(w);
 
     let weak = w.as_weak();
     w.on_key(move |e| {
@@ -166,6 +167,14 @@ pub fn wire(w: &AppWindow) {
         {
             w.invoke_focus_search();
             return true;
+        }
+        if !e.modifiers.control
+            && !e.modifiers.alt
+            && !e.modifiers.shift
+            && !e.modifiers.meta
+            && let Some(w) = weak.upgrade()
+        {
+            return crate::tv::main_key(&w, &e.text);
         }
         false
     });

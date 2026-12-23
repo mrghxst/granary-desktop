@@ -50,6 +50,8 @@ export global Player {
     // How it plays: `direct_play`, `direct_stream`, `transcode`, `transcode_audio`, or "" before a plan.
     in property <string> method;
     in property <string> method-summary;
+    // Controlled from the sofa (`tv.rs`): the arrows move between the controls.
+    in property <bool> remote;
     // The resolution playing, on the toolbar's quality button.
     in property <string> res;
     in property <bool> quality-busy;
@@ -534,6 +536,7 @@ component Panel inherits Rectangle {
                 has-leading: true;
                 leading: Icons.search;
                 text <=> root.query;
+                on-screen: false;
                 init => { self.focus-input(); }
                 escape => { root.closed(); }
             }
@@ -826,7 +829,7 @@ component SliderKeys inherits FocusScope {
     callback adjust(int);
     key-pressed(e) => {
         // An open menu owns Up and Down, also when the focus went past its last line.
-        if (Player.menu != "" && (e.text == Key.UpArrow || e.text == Key.DownArrow)) { return reject; }
+        if ((Player.menu != "" || Player.remote) && (e.text == Key.UpArrow || e.text == Key.DownArrow)) { return reject; }
         if (e.text == Key.LeftArrow || e.text == Key.DownArrow) { root.adjust(-1); return accept; }
         if (e.text == Key.RightArrow || e.text == Key.UpArrow) { root.adjust(1); return accept; }
         reject
@@ -2255,6 +2258,7 @@ export component PlayerWindow inherits Window {
 
     // Keys need a focused element: back to the window's own when a menu or a hidden bar takes the focused one away.
     forward-focus: keys;
+    public function focus-video() { keys.focus(); }
     property <bool> overlay: Player.menu != "" || Player.context-open || Player.help-open || Player.book-list-open;
     changed overlay => { if (!root.overlay) { keys.focus(); } }
     property <bool> bare: !Player.bars || Player.mini;
@@ -2530,6 +2534,8 @@ export component PlayerWindow inherits Window {
                         clicked => { Player.toggle-mute(); }
                     }
                     if !Player.mini: vol := SliderKeys {
+                        // A television has its own volume, and Left and Right could not get past this.
+                        enabled: !Player.remote;
                         adjust(by) => { Player.set-volume(clamp(Player.volume + by * 5, 0, 100)); }
                         width: root.width < 900px ? 72px : 104px;
                         accessible-role: slider;

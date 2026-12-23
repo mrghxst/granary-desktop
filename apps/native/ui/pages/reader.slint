@@ -355,8 +355,13 @@ export component ReaderPage inherits Rectangle {
                 Reader.close();
                 return accept;
             }
+            // On the toolbar the arrows move between its buttons; Down goes back to the page.
+            if (!self.has-focus && (e.text == Key.LeftArrow || e.text == Key.RightArrow || e.text == Key.UpArrow || e.text == Key.DownArrow)) {
+                if (e.text == Key.DownArrow) { self.focus(); return accept; }
+                return reject;
+            }
             if (Reader.format == "epub") {
-                if (e.text == Key.PageDown || e.text == " ") { Reader.page-turn = 1; return accept; }
+                if (e.text == Key.PageDown || e.text == Key.DownArrow || e.text == " ") { Reader.page-turn = 1; return accept; }
                 if (e.text == Key.PageUp) { Reader.page-turn = -1; return accept; }
                 if (e.text == Key.RightArrow) { Reader.step(1); return accept; }
                 if (e.text == Key.LeftArrow) { Reader.step(-1); return accept; }
