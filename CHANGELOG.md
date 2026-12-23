@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-12-23
+
 ### Changed
 
 - Seek-bar previews made on your PC appear faster and follow the pointer, most of all in large files. On a server that

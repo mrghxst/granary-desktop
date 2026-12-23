@@ -4,7 +4,7 @@ Granary 3 is the stable Windows client. Run `cargo run --locked -p granary-nativ
 
 ## Current work
 
-Granary 3 is the stable client: 3.5.0 is the latest release and adds TV mode and controller support (ADR-0018). It closes a full audit-and-fix cycle (2026-12-22) before the app is advertised to new users: it has to start on every Windows 11 PC, survive sign-outs and bad networks, and read well with keyboard, Narrator and in German. See [the changelog](CHANGELOG.md) for releases and [the architecture guide](docs/ARCHITECTURE.md) for the code map.
+Granary 3 is the stable client: 3.6.0 is the latest release: steady window resizing and faster seek previews for large files (ADR-0009 revision 9), after TV mode and controller support in 3.5.0 (ADR-0018). It closes a full audit-and-fix cycle (2026-12-22) before the app is advertised to new users: it has to start on every Windows 11 PC, survive sign-outs and bad networks, and read well with keyboard, Narrator and in German. See [the changelog](CHANGELOG.md) for releases and [the architecture guide](docs/ARCHITECTURE.md) for the code map.
 
 Needs a person: a real Xbox controller and a TV, Narrator speech, HDR and refresh-rate changes on external displays, an AV receiver, long UHD HDR playback on a live server, and a clean PC without developer tools. The list is in [MANUAL_TEST_CHECKLIST.md](MANUAL_TEST_CHECKLIST.md).
 
