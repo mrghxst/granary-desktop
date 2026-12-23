@@ -1,16 +1,17 @@
-//! Seek-bar previews for direct-played files without server trickplay (ADR-0009, revisions 5 to 8). One session per
+//! Seek-bar previews for direct-played files without server trickplay (ADR-0009, revisions 5 to 9). One session per
 //! source, opened in the background on the first request, so asking never blocks:
 //! - the page says which time the pointer is over ([`player_preview_want`]) and numbers its requests; the newest
 //!   wins, also when an older one arrives after it;
 //! - Matroska files are read through their keyframe index, one range request per keyframe that ends as soon as the
-//!   keyframe is complete. The server is asked for little ([`Sched::take_job`]): at most [`SLOTS`] downloads in the
-//!   air, the keyframe under the pointer first and at once, nothing for spots the pointer only passes, a second
-//!   request when the first is not answered, and downloads the pointer has left are given up when their slot is
-//!   needed;
+//!   keyframe is complete, the one under the pointer first and at once. How much is asked for depends on how fast
+//!   the server answers ([`Sched::quick`]). A quick one gets up to [`QUICK_SLOTS`] downloads at a time, also for
+//!   spots the pointer only passes. A slow one is asked for little ([`Sched::take_job`]): at most [`SLOTS`], nothing
+//!   for spots passed, a second request when the first is not answered, and downloads the pointer has left are
+//!   given up when their slot is needed;
 //! - one thread decodes, the wanted keyframe first, else the newest fetched, and pushes each frame newer than the one
-//!   on screen to the page ([`crate::seek_preview::pushed`]); the page shows the latest it got until the exact one arrives; a second
-//!   decoder joins only while the pointer is on the bar and the first is busy; HEVC keyframes of several slices are
-//!   decoded slice by slice on the source's strip decoders (`granary_player::hevc`);
+//!   on screen to the page ([`crate::seek_preview::pushed`]), which keeps the closest to the pointer until the exact
+//!   one arrives; [`HELPERS`] more decoders join only while the pointer is on the bar and the first is busy; HEVC
+//!   keyframes of several slices are decoded slice by slice on the source's strip decoders (`granary_player::hevc`);
 //! - while nobody hovers and the main player is healthy, a paced background fill decodes a grid, coarse to fine, so
 //!   the bar has a frame close to any spot at once;
 //! - playback comes first ([`Room`]): while the main player is short of buffered video, hovering fetches one keyframe
@@ -33,9 +34,19 @@ use std::time::{Duration, Instant};
 pub type Jpeg = Arc<[u8]>;
 /// Keyframe frames kept per source (about 10 KB each).
 const CACHE: usize = 600;
-/// Fetch threads. One more than [`SLOTS`]: the thread of a download given up needs a moment to come back.
-const FETCHERS: usize = 3;
-/// Downloads in the air at once. A remote link answers one request for a far-off part of the file in well under a
+/// Fetch threads. One more than [`QUICK_SLOTS`]: the thread of a download given up needs a moment to come back.
+const FETCHERS: usize = 4;
+/// Decoders that join the first one during a hover. A 4K keyframe of 1 to 3 MB in one slice keeps a core busy for
+/// 0.2 to 0.4 s, so a sweep over a large film shows as many frames as there are decoders for them.
+const HELPERS: usize = 2;
+/// A server whose requests are answered within this long (the median of the last [`ANSWERS`]) is quick. One that
+/// reads from a disk answers within 25 to 50 ms, one that reads from remote storage takes 100 to 300 ms and more.
+const QUICK_ANSWER: Duration = Duration::from_millis(120);
+const ANSWERS: usize = 8;
+/// Downloads in the air at once on a quick server. More bring nothing: decoding is the limit then (measured,
+/// ADR-0009 revision 9).
+const QUICK_SLOTS: usize = 3;
+/// Downloads in the air at once on a slow server. A remote link answers one request for a far-off part of the file in well under a
 /// second when it is left alone and takes several seconds when a handful arrive together (measured through a
 /// server that reads from remote storage: 0.02 to 0.7 s alone, 2 to 5 s with three others, and after a burst of
 /// ten in a second nothing for 20 s). Two is the pointer's download and its second request, or one the pointer
@@ -46,7 +57,7 @@ const SLOTS: usize = 2;
 const SETTLE: Duration = Duration::from_millis(120);
 /// At most this many downloads for the pointer are started within [`BURST_WINDOW`], however the pointer moves: a
 /// download given up still keeps the server busy until it would have answered.
-const BURST: usize = 4;
+const BURST: usize = 6;
 const BURST_WINDOW: Duration = Duration::from_secs(2);
 /// A download the server has not started to answer after this long is given up and asked for again.
 const PATIENCE: Duration = Duration::from_secs(8);
@@ -68,7 +79,7 @@ const TRIES: u32 = 3;
 const HOVER_WAIT: Duration = Duration::from_secs(30);
 /// Fetched keyframes of spots the pointer has left that wait for the decoder; older ones are dropped.
 const LEFT_KEPT: usize = 6;
-/// Pause between two background frames, so the playing stream keeps the connection.
+/// Pause between two background frames on a slow server, so the playing stream keeps the connection.
 const PACE: Duration = Duration::from_millis(300);
 /// Wait before the background fill starts, so the first seconds of playback get the bandwidth.
 const WARM_DELAY: Duration = Duration::from_secs(4);
@@ -104,6 +115,35 @@ struct Session {
     shared: Arc<Shared>,
 }
 
+impl Session {
+    fn open(
+        source: &str,
+        generation: u64,
+        room: Box<dyn Fn() -> Room + Send + Sync>,
+        show: Box<dyn Fn(f64, Jpeg) + Send + Sync>,
+    ) -> Self {
+        let shared = Arc::new(Shared {
+            state: Mutex::new(Sched::new()),
+            wake: Condvar::new(),
+            room,
+            show,
+        });
+        let (worker, url) = (Arc::clone(&shared), source.to_owned());
+        let spawned = std::thread::Builder::new()
+            .name("preview-render".into())
+            .spawn(move || run(&worker, &url));
+        if let Err(e) = spawned {
+            tracing::warn!(error = %e, "seek previews: no render thread");
+            lock(&shared.state).fail();
+        }
+        Self {
+            source: source.to_owned(),
+            generation,
+            shared,
+        }
+    }
+}
+
 impl Drop for Session {
     fn drop(&mut self) {
         let mut s = lock(&self.shared.state);
@@ -119,6 +159,10 @@ impl Drop for Session {
 struct Shared {
     state: Mutex<Sched>,
     wake: Condvar,
+    /// How much of the connection the main player leaves ([`room`]).
+    room: Box<dyn Fn() -> Room + Send + Sync>,
+    /// Hands a finished frame and its time to the page.
+    show: Box<dyn Fn(f64, Jpeg) + Send + Sync>,
 }
 
 /// How much of the connection previews may take, from the main player's buffer.
@@ -222,6 +266,8 @@ struct Sched {
     flight_ids: u64,
     /// When the last downloads for the pointer were started ([`BURST`]).
     starts: VecDeque<Instant>,
+    /// How long the server took to start answering, for the last [`ANSWERS`] requests.
+    answers: VecDeque<Duration>,
     /// The newest request number the page sent. Requests are answered on several threads and can arrive out of
     /// order; an older one must not move the pointer back.
     seq: u64,
@@ -263,6 +309,7 @@ impl Sched {
             flights: Vec::new(),
             flight_ids: 0,
             starts: VecDeque::new(),
+            answers: VecDeque::new(),
             seq: 0,
             fetched: Vec::new(),
             shown: 0,
@@ -338,8 +385,30 @@ impl Sched {
         (key, true)
     }
 
+    fn learn_answer(&mut self, took: Duration) {
+        if self.answers.len() == ANSWERS {
+            self.answers.pop_front();
+        }
+        self.answers.push_back(took);
+    }
+
+    /// The server answers fast enough to be asked for more at a time. Not known before its first answer, and over
+    /// as soon as one request waits for longer than [`QUICK_ANSWER`].
+    fn quick(&self, now: Instant) -> bool {
+        let mut sorted: Vec<Duration> = self.answers.iter().copied().collect();
+        sorted.sort_unstable();
+        sorted.get(sorted.len() / 2).is_some_and(|m| *m <= QUICK_ANSWER)
+            && self
+                .flights
+                .iter()
+                .all(|f| f.cancel.answered() || now.duration_since(f.started) <= QUICK_ANSWER)
+    }
+
     /// Another download for the pointer may start now ([`BURST`]).
     fn may_start(&mut self, now: Instant) -> bool {
+        if self.quick(now) {
+            return true;
+        }
         while self
             .starts
             .front()
@@ -425,9 +494,12 @@ impl Sched {
             .map(|(i, _)| i)
     }
 
-    /// The next download for a fetch thread, at most [`SLOTS`] in the air:
-    /// 1. the keyframe under the pointer: at once when nothing is in the air, else once the pointer has stayed on
-    ///    it for [`SETTLE`]; when the slots are taken, a download the pointer has left is given up for it;
+    /// The next download for a fetch thread, at most [`SLOTS`] or [`QUICK_SLOTS`] in the air:
+    /// 1. the keyframe under the pointer: at once when nothing is in the air or the server is quick and the
+    ///    decoders keep up, else once the pointer has stayed on it for [`SETTLE`]. When the slots are taken, a
+    ///    download the pointer has left is given up for it. On a quick server a moving pointer waits for the next
+    ///    free slot instead (giving up would throw away downloads that are nearly done), and all others are given
+    ///    up once it rests;
     /// 2. a second request for it when the server has not answered the first after [`HEDGE`];
     /// 3. a keyframe next to it;
     /// 4. the background grid.
@@ -441,9 +513,25 @@ impl Sched {
             .position(|f| !f.cancel.answered() && now.duration_since(f.started) >= PATIENCE)
         {
             self.give_up(i);
+            self.learn_answer(PATIENCE);
         }
+        let quick = self.quick(now);
         let tight = self.room == Room::Tight && self.hovering(now);
-        let slots = if tight { 1 } else { SLOTS };
+        // The pointer has come to rest: the whole link is for its keyframe.
+        if quick
+            && let Some((key, since)) = self.wanted.as_ref().and_then(|w| w.key.map(|k| (k, w.since)))
+            && now.duration_since(since) >= SETTLE
+            && !self.frames.keys.contains_key(&key)
+        {
+            while let Some(i) = self.flights.iter().position(|f| f.key != key) {
+                self.give_up(i);
+            }
+        }
+        let slots = match (tight, quick) {
+            (true, _) => 1,
+            (_, true) => QUICK_SLOTS,
+            _ => SLOTS,
+        };
         let wanted = self
             .wanted
             .as_ref()
@@ -451,11 +539,16 @@ impl Sched {
         if let Some((w, since)) = wanted
             && self.open_for(w.1, now, true)
         {
-            let settled = self.flights.is_empty() || now.duration_since(since) >= SETTLE;
+            let settled = self.flights.is_empty()
+                || (quick && self.fetched.len() <= HELPERS)
+                || now.duration_since(since) >= SETTLE;
             if !settled || !self.may_start(now) {
                 return None;
             }
             if self.flights.len() >= slots {
+                if quick && !tight && self.flights.iter().all(|f| f.kind == Kind::Hover) {
+                    return None;
+                }
                 let victim = self.victim(w.1, now)?;
                 self.give_up(victim);
             }
@@ -522,9 +615,9 @@ impl Sched {
         e.at = now;
     }
 
-    /// Work for the second decoder: only while the pointer is on the bar and the first decoder is busy, so an idle
+    /// Work for the other decoders: only while the pointer is on the bar and the first decoder is busy, so an idle
     /// bar and the background fill cost one core's worth of decoding at most.
-    fn take_fetched_second(&mut self, now: Instant) -> Option<Fetched> {
+    fn take_fetched_helper(&mut self, now: Instant) -> Option<Fetched> {
         if !self.decoding || !self.hovering(now) {
             return None;
         }
@@ -846,27 +939,14 @@ impl PreviewState {
         {
             return Arc::clone(s);
         }
-        let session = Arc::new(Session {
-            source: source.to_owned(),
-            generation: self.generation.fetch_add(1, Ordering::SeqCst) + 1,
-            shared: Arc::new(Shared {
-                state: Mutex::new(Sched::new()),
-                wake: Condvar::new(),
-            }),
-        });
-        let (app, shared, source, generation) = (
-            app.clone(),
-            Arc::clone(&session.shared),
-            source.to_owned(),
-            session.generation,
-        );
-        let spawned = std::thread::Builder::new()
-            .name("preview-render".into())
-            .spawn(move || run(&app, &shared, &source, generation));
-        if let Err(e) = spawned {
-            tracing::warn!(error = %e, "seek previews: no render thread");
-            lock(&session.shared.state).fail();
-        }
+        let app = app.clone();
+        let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let session = Arc::new(Session::open(
+            source,
+            generation,
+            Box::new(move || room(&app)),
+            Box::new(move |at, jpeg| crate::seek_preview::pushed(generation, at, jpeg)),
+        ));
         *current = Some(Arc::clone(&session));
         session
     }
@@ -877,10 +957,8 @@ pub struct WantReply {
     pub generation: u64,
     /// The time the exact preview shows (the keyframe at or before the request), once the source is open.
     pub key: Option<f64>,
-    /// The exact preview, when it was made before.
-    pub url: Option<Jpeg>,
-    /// Otherwise the closest frame made so far, as a stand-in.
-    pub near: Option<Jpeg>,
+    /// The exact preview and its time, when it was made before; otherwise the closest frame made so far.
+    pub frame: Option<(f64, Jpeg)>,
 }
 
 /// Ask for the preview at `seconds` in the playing file. Answers at once: with the frame when it was made before,
@@ -906,21 +984,16 @@ pub async fn player_preview_want(
         return Ok(None);
     }
     let (key, _newest) = s.want(seconds, seq, Instant::now());
-    let hit = key.and_then(|k| s.frames.keys.get(&k).cloned());
-    let near = if hit.is_none() {
-        key.or_else(|| bucket(seconds))
-            .and_then(|k| s.frames.nearest(k))
-            .map(|(_, jpeg)| jpeg)
-    } else {
-        None
-    };
+    let frame = key
+        .or_else(|| bucket(seconds))
+        .and_then(|k| s.frames.nearest(k))
+        .map(|(k, jpeg)| (k as f64 / 1000.0, jpeg));
     drop(s);
     session.shared.wake.notify_all();
     Ok(Some(WantReply {
         generation: session.generation,
         key: key.map(|k| k as f64 / 1000.0),
-        url: hit,
-        near,
+        frame,
     }))
 }
 
@@ -960,7 +1033,6 @@ fn room(app: &AppHandle) -> Room {
 #[cfg(windows)]
 fn deliver(
     shared: &Shared,
-    generation: u64,
     (key, asked): (u64, u64),
     jpeg: Result<Vec<u8>, granary_player::PlayerError>,
     took: Duration,
@@ -985,13 +1057,13 @@ fn deliver(
     };
     shared.wake.notify_all();
     if show && let Some(url) = url {
-        crate::seek_preview::pushed(generation, key as f64 / 1000.0, url);
+        (shared.show)(key as f64 / 1000.0, url);
     }
 }
 
 /// The session's decoder thread: opens the source, starts the fetchers (index mode) and decodes until closed.
 #[cfg(windows)]
-fn run(app: &AppHandle, shared: &Arc<Shared>, source: &str, generation: u64) {
+fn run(shared: &Arc<Shared>, source: &str) {
     use granary_player::thumbs::Thumbnailer;
     let mut thumb = match Thumbnailer::open(source, OPEN_TIMEOUT) {
         Ok(t) => t,
@@ -1023,20 +1095,22 @@ fn run(app: &AppHandle, shared: &Arc<Shared>, source: &str, generation: u64) {
         }
         if let Mode::Index(f) = &s.mode {
             for n in 0..FETCHERS {
-                let (app, shared, f) = (app.clone(), Arc::clone(shared), f.clone());
+                let (shared, f) = (Arc::clone(shared), f.clone());
                 let spawned = std::thread::Builder::new()
                     .name(format!("preview-fetch-{n}"))
-                    .spawn(move || fetch_loop(&app, &shared, &f));
+                    .spawn(move || fetch_loop(&shared, &f));
                 if let Err(e) = spawned {
                     tracing::warn!(error = %e, "seek previews: fewer fetch threads");
                 }
             }
-            let (shared, f) = (Arc::clone(shared), f.clone());
-            let spawned = std::thread::Builder::new()
-                .name("preview-render-2".into())
-                .spawn(move || second_decoder(&shared, f, generation));
-            if let Err(e) = spawned {
-                tracing::warn!(error = %e, "seek previews: one decoder only");
+            for n in 0..HELPERS {
+                let (shared, f) = (Arc::clone(shared), f.clone());
+                let spawned = std::thread::Builder::new()
+                    .name(format!("preview-render-{}", n + 2))
+                    .spawn(move || helper_decoder(&shared, f));
+                if let Err(e) = spawned {
+                    tracing::warn!(error = %e, "seek previews: fewer decoders");
+                }
             }
         }
     }
@@ -1062,7 +1136,7 @@ fn run(app: &AppHandle, shared: &Arc<Shared>, source: &str, generation: u64) {
                 s = wait(shared, s, Duration::from_secs(10));
             }
         };
-        // The second decoder may take what else is fetched.
+        // The other decoders may take what else is fetched.
         shared.wake.notify_all();
         let (key, asked, work) = job;
         let started = Instant::now();
@@ -1072,14 +1146,14 @@ fn run(app: &AppHandle, shared: &Arc<Shared>, source: &str, generation: u64) {
         };
         let took = started.elapsed();
         tracing::debug!(key, ms = took.as_millis() as u64, "seek preview decoded");
-        deliver(shared, generation, (key, asked), jpeg, took, true);
+        deliver(shared, (key, asked), jpeg, took, true);
     }
 }
 
-/// The second decoder (index mode): its libmpv handle is made at the first job, so files that are never swept
+/// Another decoder (index mode): its libmpv handle is made at the first job, so files that are never swept
 /// quickly do not pay for it.
 #[cfg(windows)]
-fn second_decoder(shared: &Shared, fetcher: granary_player::thumbs::KeyframeFetcher, generation: u64) {
+fn helper_decoder(shared: &Shared, fetcher: granary_player::thumbs::KeyframeFetcher) {
     use granary_player::thumbs::Thumbnailer;
     let mut thumb: Option<Thumbnailer> = None;
     loop {
@@ -1089,7 +1163,7 @@ fn second_decoder(shared: &Shared, fetcher: granary_player::thumbs::KeyframeFetc
                 if s.closed {
                     return;
                 }
-                if let Some(job) = s.take_fetched_second(Instant::now()) {
+                if let Some(job) = s.take_fetched_helper(Instant::now()) {
                     break job;
                 }
                 s = wait(shared, s, Duration::from_secs(10));
@@ -1099,7 +1173,7 @@ fn second_decoder(shared: &Shared, fetcher: granary_player::thumbs::KeyframeFetc
             match Thumbnailer::for_index(fetcher.clone()) {
                 Ok(t) => thumb = Some(t),
                 Err(e) => {
-                    tracing::warn!(error = %e, "seek previews: one decoder only");
+                    tracing::warn!(error = %e, "seek previews: fewer decoders");
                     // Hand the keyframe back to the first decoder.
                     lock(&shared.state).fetched.push(job);
                     shared.wake.notify_all();
@@ -1114,20 +1188,20 @@ fn second_decoder(shared: &Shared, fetcher: granary_player::thumbs::KeyframeFetc
         tracing::debug!(
             key = job.key,
             ms = took.as_millis() as u64,
-            "seek preview decoded (second decoder)"
+            "seek preview decoded (helper)"
         );
-        deliver(shared, generation, (job.key, job.asked), jpeg, took, false);
+        deliver(shared, (job.key, job.asked), jpeg, took, false);
     }
 }
 
 #[cfg(not(windows))]
-fn run(_app: &AppHandle, shared: &Arc<Shared>, _source: &str, _generation: u64) {
+fn run(shared: &Arc<Shared>, _source: &str) {
     lock(&shared.state).fail();
 }
 
 /// A fetch thread (index mode): takes downloads from [`Sched::take_job`] until the session closes.
 #[cfg(windows)]
-fn fetch_loop(app: &AppHandle, shared: &Shared, fetcher: &granary_player::thumbs::KeyframeFetcher) {
+fn fetch_loop(shared: &Shared, fetcher: &granary_player::thumbs::KeyframeFetcher) {
     loop {
         let job = {
             let mut s = lock(&shared.state);
@@ -1140,7 +1214,7 @@ fn fetch_loop(app: &AppHandle, shared: &Shared, fetcher: &granary_player::thumbs
                     // Claim the reading, so the other fetch threads do not ask too.
                     s.room_at = Some(now);
                     drop(s);
-                    let r = room(app);
+                    let r = (shared.room)();
                     s = lock(&shared.state);
                     s.room = r;
                     continue;
@@ -1151,7 +1225,7 @@ fn fetch_loop(app: &AppHandle, shared: &Shared, fetcher: &granary_player::thumbs
                 // Short while the pointer waits (a second request may be due) or background work waits on a timer;
                 // otherwise a request wakes us.
                 let nap = if s.hovering(now) {
-                    Duration::from_millis(150)
+                    SETTLE / 2
                 } else if s.warm_wanted && !s.warm.is_empty() {
                     Duration::from_millis(250)
                 } else {
@@ -1161,7 +1235,7 @@ fn fetch_loop(app: &AppHandle, shared: &Shared, fetcher: &granary_player::thumbs
             }
         };
         let warm = job.kind == Kind::Warm;
-        if warm && room(app) != Room::Plenty {
+        if warm && (shared.room)() != Room::Plenty {
             // The main player needs the bandwidth: put the target back and look again later.
             let mut s = lock(&shared.state);
             s.give_up_id(job.id);
@@ -1173,6 +1247,9 @@ fn fetch_loop(app: &AppHandle, shared: &Shared, fetcher: &granary_player::thumbs
         let took = started.elapsed();
         let mut s = lock(&shared.state);
         let now = Instant::now();
+        if let Some(t) = job.cancel.answer_time() {
+            s.learn_answer(t);
+        }
         match fetched {
             Ok((_, block)) => {
                 tracing::debug!(
@@ -1200,11 +1277,154 @@ fn fetch_loop(app: &AppHandle, shared: &Shared, fetcher: &granary_player::thumbs
                 s.land(job.id, None, now);
             }
         }
-        if warm {
+        if warm && !s.quick(now) {
             s.warm_after = now + PACE;
         }
         drop(s);
         shared.wake.notify_all();
+    }
+}
+
+/// Manual benchmark of the whole path (scheduler, relay, download, decode): a pointer jumps and sweeps over a file on an
+/// HTTP server. `GRANARY_BENCH_URLS=http://host/a.mkv,... cargo test --release -p granary-native preview_feel --
+/// --ignored --nocapture`.
+#[cfg(all(test, windows))]
+#[allow(clippy::unwrap_used, clippy::expect_used)] // test code
+mod bench {
+    use super::*;
+    use crate::playback::relay::{FetchFuture, MediaSource, Relay};
+    use futures_util::TryStreamExt;
+    use granary_silo_api::media::MediaResponse;
+
+    struct Plain(reqwest::Client);
+    impl MediaSource for Plain {
+        fn fetch(&self, url: String, _: bool, headers: Vec<(String, String)>) -> FetchFuture {
+            let req = headers.iter().fold(self.0.get(url), |r, (k, v)| r.header(k, v));
+            Box::pin(async move {
+                let r = req.send().await.unwrap();
+                Ok(MediaResponse {
+                    status: r.status().as_u16(),
+                    headers: ["content-length", "content-range"]
+                        .iter()
+                        .filter_map(|n| Some(((*n).into(), r.headers().get(*n)?.to_str().ok()?.into())))
+                        .collect(),
+                    body: Box::pin(r.bytes_stream().map_err(std::io::Error::other)),
+                })
+            })
+        }
+    }
+
+    const MS: Duration = Duration::from_millis(1);
+
+    #[test]
+    #[ignore = "manual benchmark"]
+    fn preview_feel() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let _in = rt.enter();
+        let relay = rt.block_on(Relay::start()).unwrap();
+        let client = reqwest::Client::builder()
+            .http1_only()
+            .pool_max_idle_per_host(4)
+            .build()
+            .unwrap();
+        for url in std::env::var("GRANARY_BENCH_URLS")
+            .expect("GRANARY_BENCH_URLS")
+            .split(',')
+        {
+            let local = relay.register(Arc::new(Plain(client.clone())), url).unwrap();
+            let warm = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let w = Arc::clone(&warm);
+            let opened = Instant::now();
+            let s = Session::open(
+                &local,
+                1,
+                Box::new(move || {
+                    if w.load(Ordering::SeqCst) {
+                        Room::Plenty
+                    } else {
+                        Room::Normal
+                    }
+                }),
+                Box::new(|_, _| {}),
+            );
+            let state = || lock(&s.shared.state);
+            while matches!(state().mode, Mode::Opening) {
+                std::thread::sleep(MS);
+            }
+            let open = opened.elapsed().as_millis();
+            let end = match &state().mode {
+                Mode::Index(f) => f.last_keyframe().unwrap(),
+                _ => panic!("no index"),
+            };
+            let seq = std::cell::Cell::new(0);
+            let want = |at: f64| {
+                seq.set(seq.get() + 1);
+                let key = state().want(at, Some(seq.get()), Instant::now()).0.unwrap();
+                s.shared.wake.notify_all();
+                key
+            };
+            // Milliseconds until the exact frame is there.
+            let exact = |key: u64| {
+                let t = Instant::now();
+                while t.elapsed() < Duration::from_secs(10) && !state().frames.keys.contains_key(&key) {
+                    std::thread::sleep(MS);
+                }
+                t.elapsed().as_millis()
+            };
+            let mut jumps: Vec<u128> = (0..12)
+                .map(|i| {
+                    let t = exact(want(end * f64::from(i * 37 % 100) / 101.0));
+                    std::thread::sleep(MS * 250);
+                    t
+                })
+                .collect();
+            let first = jumps.remove(0);
+            jumps.sort_unstable();
+            // Sweeps over fresh ground: how far the shown frame is from the pointer, and how many new ones appear.
+            let (mut off, mut shown, mut rest) = (Vec::new(), 0, Vec::new());
+            for i in 0..4 {
+                let from = [0.02, 0.27, 0.52, 0.77][i] * end;
+                let (t, mut last, mut key) = (Instant::now(), None, 0);
+                while t.elapsed() < MS * 1500 {
+                    key = want(from + end * 0.2 * t.elapsed().as_secs_f64() / 1.5);
+                    std::thread::sleep(MS * 8);
+                    let near = state().frames.nearest(key).map(|n| n.0);
+                    if let Some(n) = near {
+                        off.push(n.abs_diff(key) as f64 / 10.0 / end);
+                        shown += u32::from(last != near);
+                        last = near;
+                    }
+                }
+                rest.push(exact(key));
+                std::thread::sleep(MS * 250);
+            }
+            off.sort_by(f64::total_cmp);
+            rest.sort_unstable();
+            // The background fill, from here on.
+            warm.store(true, Ordering::SeqCst);
+            {
+                let mut g = state();
+                g.wanted = None;
+                g.last_hover = None;
+                g.warm_after = Instant::now();
+                g.warm_wanted = true;
+                g.fill_warm();
+            }
+            s.shared.wake.notify_all();
+            let (before, t) = (state().frames.keys.len(), Instant::now());
+            std::thread::sleep(Duration::from_secs(5));
+            let filled = (state().frames.keys.len() - before) as f64 / t.elapsed().as_secs_f64();
+            println!(
+                "{:10} open {open:4}  first {first:4}  jump med {:4} max {:4}  sweep: {:4.1} new/s, off {:4.1}%  rest med {:4} max {:4}  fill {filled:4.1}/s",
+                url.rsplit('/').next().unwrap(),
+                jumps[jumps.len() / 2],
+                jumps[jumps.len() - 1],
+                f64::from(shown) / 6.0,
+                off[off.len() / 2],
+                rest[2],
+                rest[3],
+            );
+        }
     }
 }
 
@@ -1474,6 +1694,34 @@ mod tests {
     }
 
     #[test]
+    fn a_quick_server_is_asked_for_spots_the_pointer_passes() {
+        let mut s = Sched::new();
+        s.mode = Mode::Seek;
+        let t0 = Instant::now();
+        s.last_hover = Some(t0);
+        s.learn_answer(QUICK_ANSWER / 4);
+        let mut jobs = Vec::new();
+        for i in 1..=10u64 {
+            s.want(i as f64 * 10.0, Some(i), t0);
+            jobs.extend(s.take_job(t0));
+        }
+        // The first three; the others wait for a slot, and none is given up for them.
+        assert_eq!(jobs.iter().map(|j| j.key).collect::<Vec<_>>(), [10_000, 20_000, 30_000]);
+        s.land(jobs[0].id, Some(Vec::new()), t0);
+        assert_eq!(s.take_job(t0).map(|j| j.key), Some(100_000), "the newest spot is next");
+        // It rests there: the spots it only passed no longer take a share of the link.
+        assert!(s.take_job(t0 + SETTLE).is_none());
+        assert_eq!(s.flights.iter().map(|f| f.key).collect::<Vec<_>>(), [100_000]);
+        // One request waiting for long ends it at once.
+        assert!(s.quick(t0 + QUICK_ANSWER) && !s.quick(t0 + QUICK_ANSWER * 2));
+        // Slow answers end it too.
+        s.flights.clear();
+        s.learn_answer(QUICK_ANSWER * 2);
+        s.learn_answer(QUICK_ANSWER * 2);
+        assert!(!s.quick(t0));
+    }
+
+    #[test]
     fn a_download_the_server_never_answers_is_asked_for_again() {
         let mut s = Sched::new();
         s.mode = Mode::Seek;
@@ -1542,7 +1790,7 @@ mod tests {
     }
 
     #[test]
-    fn the_second_decoder_only_helps_a_busy_first_one_during_a_hover() {
+    fn other_decoders_only_help_a_busy_first_one_during_a_hover() {
         let mut s = Sched::new();
         s.mode = Mode::Seek;
         let now = Instant::now();
@@ -1552,10 +1800,10 @@ mod tests {
             block: Vec::new(),
         });
         s.last_hover = Some(now);
-        assert!(s.take_fetched_second(now).is_none(), "the first decoder is free");
+        assert!(s.take_fetched_helper(now).is_none(), "the first decoder is free");
         s.decoding = true;
-        assert!(s.take_fetched_second(now + HOVER_QUIET).is_none(), "nobody hovers");
-        assert_eq!(s.take_fetched_second(now).map(|f| f.key), Some(1));
+        assert!(s.take_fetched_helper(now + HOVER_QUIET).is_none(), "nobody hovers");
+        assert_eq!(s.take_fetched_helper(now).map(|f| f.key), Some(1));
     }
 
     #[test]

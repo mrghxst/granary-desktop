@@ -200,6 +200,31 @@
     `docs/research/silo-api.md`): it is generated per library when `trickplay_enabled` is on, which is off by
     default (`silo-server/docs/architecture/trickplay.md@749db96a`). Granary uses it whenever
     `trickplay_available` is true.
+- **Revision 9 (2026-12-23, 3.6.0): as much as the server can take.** Previews of a 2 GB episode felt good, those of
+  20 to 60 GB films did not. Benchmark: `preview_feel` in `preview.rs`, a scripted pointer through the real relay
+  against sparse Matroska files on a server behind an emulated link (20 ms round trip, 250 Mbit/s). A jump took
+  306 ms at 2 GB and 689 ms at 60 GB (median), a sweep showed 4 to 5 new pictures a second.
+  - **The limits of revision 8 held everywhere.** They protect a server on slow remote storage, but a server that
+    answers in 25 ms was asked just as little. `Sched::quick` now looks at the median time to the first byte of the
+    last 8 requests. Up to 120 ms: three downloads at once, no wait and no limit for passed spots, no pause in the
+    background fill. Above it, or as soon as one request waits longer: the limits of revision 8, with 6
+    instead of 4 downloads started per 2 s (4 made the fifth quick jump wait). With the line at 400 ms, slow
+    storage was asked for too much and the picture at the end of a sweep came later than before. A moving pointer
+    waits for the next free slot rather than giving up downloads that are nearly done; once it rests, all others are
+    given up. Four or five downloads brought nothing more.
+  - **The page dropped pictures.** It only took the picture for its newest request, so a moving pointer showed
+    none that arrived a moment later. It now takes each one that is closer to the pointer than the one shown.
+  - **A new connection per keyframe.** Stopping a read at the keyframe's end closed the connection. A 1.4 MB range
+    took 201 ms on a new connection and 71 ms on a kept one. A rest of up to 1 MiB is now read and dropped, which
+    keeps it.
+  - **Three decoders during a hover** instead of two. A 4K keyframe in one slice takes 230 to 430 ms on one core;
+    five decoders were slower than three. Hardware decoding again did not pay (330 against 297 ms): each keyframe
+    is a file of its own and sets the decoder up anew.
+  - Pictures are 480 pixels wide instead of 320, at no measurable cost.
+  - Result on the same link: a jump 96 ms at 2 GB and 180 to 310 ms at 60 GB, a sweep 26 and 7 to 9 new pictures a
+    second. On a 900 Mbit/s link 96 ms at 60 GB: what remains is the download. On emulated slow storage (100 to 300 ms per answer, median of
+    several cold starts), the longest jump went from about 1110 to 910 ms, the end of a sweep from about 800 to
+    660 ms and a sweep from 3.8 to 4.6 pictures a second. Not compared side by side with another app.
 
 ## Consequences
 - Measured on the dev machine (test media, mock server through the relay): open 0.24 s, a new frame 35–90 ms (SDR

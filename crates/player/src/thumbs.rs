@@ -20,9 +20,10 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const SDR_FILTER: &str = "scale=w=320:h=-2";
+/// 480 wide: the seek bar shows pictures at 240 logical pixels, on screens of up to 200 %.
+const SDR_FILTER: &str = "scale=w=480:h=-2";
 /// PQ/HLG to SDR: linearise, convert to BT.709 primaries, Hable tone curve, back to a BT.709 transfer.
-const HDR_FILTER: &str = "zscale=w=320:h=-2:t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,\
+const HDR_FILTER: &str = "zscale=w=480:h=-2:t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,\
 tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p";
 /// Protocol of the in-memory single-frame files.
 const PROTOCOL: &str = "granary-frame";

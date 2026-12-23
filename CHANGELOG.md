@@ -5,6 +5,17 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Seek-bar previews made on your PC appear faster and follow the pointer, most of all in large files. On a server that
+  answers quickly, more pictures load at a time; on a slow one Granary stays careful, as before.
+- Seek-bar previews are sharper.
+
+### Fixed
+
+- Dragging a window edge keeps the content in place instead of shaking and lagging behind.
+- A preview that arrived while the pointer kept moving was thrown away.
+
 ## [3.5.0] - 2026-12-23
 
 ### Added

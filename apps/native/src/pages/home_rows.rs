@@ -345,8 +345,8 @@ mod tests {
     #[test]
     fn reload_groups_generated_rows_in_sidebar_order_before_save() {
         let libs = [
-            ("4", "Movies - segmnt", "movies"),
-            ("5", "TV - segmnt", "tv"),
+            ("4", "Movies - Remote", "movies"),
+            ("5", "TV - Remote", "tv"),
             ("1", "Movies", "movies"),
             ("2", "TV Shows", "tv"),
             ("3", "Audiobooks", "audiobooks"),
@@ -372,7 +372,7 @@ mod tests {
             shelf("books", serde_json::json!({"filter_library_id":3})),
             shelf("new", serde_json::json!({"generated_library_id":4})),
             shelf("new-release", serde_json::json!({"library_ids":[4]})),
-            row("Recently Added in TV - segmnt", false),
+            row("Recently Added in TV - Remote", false),
         ];
         let order = library_order(&rows, &libs);
         assert_eq!(
@@ -382,7 +382,7 @@ mod tests {
                 "new",
                 "new-release",
                 "mine",
-                "Recently Added in TV - segmnt",
+                "Recently Added in TV - Remote",
                 "movies",
                 "tv",
                 "listening",

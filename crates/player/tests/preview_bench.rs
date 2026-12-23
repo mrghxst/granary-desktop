@@ -78,7 +78,7 @@ fn run(label: &str, file: &str, extra: &[(&str, &str)], vf: &str) {
     mpv.quit();
 }
 
-const HDR: &str = "zscale=w=320:h=-2:t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,\
+const HDR: &str = "zscale=w=480:h=-2:t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,\
 tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p";
 
 #[test]
@@ -89,7 +89,7 @@ fn preview_decode_variants() {
         let vf = if file.starts_with("hdr") {
             HDR
         } else {
-            "scale=w=320:h=-2"
+            "scale=w=480:h=-2"
         };
         run("current", file, &[], vf);
         run("no filter", file, &[], "");

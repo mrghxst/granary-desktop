@@ -60,6 +60,10 @@ impl Cancel {
     }
 }
 
+/// At most this much of an answer is read for nothing to keep the connection. On a 250 Mbit/s link with 20 ms round
+/// trips 1 MiB takes about 35 ms, a new connection and its slow start 130 ms (measured, ADR-0009 revision 9).
+const DRAIN: u64 = 1 << 20;
+
 /// How long a cancellable read waits for the server before it looks at its [`Cancel`] again.
 const TURN: Duration = Duration::from_millis(100);
 
@@ -142,8 +146,9 @@ impl RangeSource for HttpRange {
 }
 
 impl HttpRange {
-    /// One range request. With `enough`, the body is read piece by piece and the connection is dropped once the
-    /// bytes it asks for are there: what the server would still send is not transferred.
+    /// One range request. With `enough`, the body is read piece by piece until the bytes it asks for are there. A
+    /// short rest is read and dropped in the background, so the connection to the server stays usable for the next
+    /// request ([`DRAIN`]); with more to come the connection is dropped, and the rest is not transferred.
     fn read(&mut self, offset: u64, len: u64, enough: Option<&Enough<'_>>) -> io::Result<Vec<u8>> {
         if len == 0 {
             return Ok(Vec::new());
@@ -209,6 +214,7 @@ impl HttpRange {
         }
         let mut out = Vec::with_capacity(usize::try_from(len.min(64 * 1024 * 1024)).unwrap_or(0));
         let mut limit = if chunked { len } else { length.unwrap_or(len).min(len) };
+        let full = limit;
         let mut enough = enough;
         let mut piece = vec![0u8; 64 * 1024];
         while (out.len() as u64) < limit {
@@ -245,6 +251,12 @@ impl HttpRange {
             if &end != b"\r\n" {
                 return Err(io::Error::new(io::ErrorKind::InvalidData, "bad chunk ending"));
             }
+        }
+        let rest = full.saturating_sub(out.len() as u64);
+        if !chunked && (1..=DRAIN).contains(&rest) {
+            let _ = std::thread::Builder::new()
+                .name("range-drain".into())
+                .spawn(move || io::copy(&mut r.take(rest), &mut io::sink()));
         }
         out.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
         Ok(out)

@@ -4,8 +4,8 @@
 - Date: 2026-12-07
 - Inputs:
   - Owner report (2026-12-07): switching to another built-in subtitle language needs a skip and a wait before the
-    lines are in sync, and causes more lag than a small text track should, mostly on files served from Usenet
-    through segmnt.
+    lines are in sync, and causes more lag than a small text track should, mostly on files on slow remote
+    storage.
   - mpv `demux/demux.c` (master, 2026-12-07): packets of streams that are not selected are dropped
     (`add_packet_locked`, `drop = !ds->selected`); selecting a stream calls `refresh_track` →
     `initiate_refresh_seek`, which clears the queues of **every** stream ("We need to re-read all packets anyway, so
@@ -50,7 +50,7 @@
 ## Alternatives considered
 
 - **Server-side extraction of the embedded track:** reads the whole file on the server (0.4.3 regression), which on
-  segmnt downloads the whole film from Usenet.
+  slow remote storage downloads the whole film.
 - **A byte cache in the relay for mpv's re-read:** would have to hold the whole read-ahead a second time (up to
   1 GiB).
 - **Selecting a second track with `secondary-sid`:** covers one extra track only and still refreshes on change.

@@ -14,11 +14,15 @@ type Pixels = SharedPixelBuffer<Rgba8Pixel>;
 struct Live {
     /// The title the previews belong to; a new one starts over.
     item: String,
-    /// Rises with every hover position; an answer for an older one is dropped.
+    /// Rises with every hover position; an answer for an older one only shows when it is closer than the picture
+    /// on screen.
     seq: u64,
-    /// Local previews: the source generation and the keyframe time the newest request wants.
+    /// The spot under the pointer: the time asked for, then the keyframe time that shows it, once known.
+    target: f64,
+    /// Local previews: the source generation of the newest answer.
     generation: Option<u64>,
-    key: Option<f64>,
+    /// The time of the picture on screen.
+    shown: Option<f64>,
     seekr: Arc<Previews>,
 }
 
@@ -93,10 +97,23 @@ impl Previews {
     }
 }
 
-/// Show `pixels` for request `seq`, unless a newer position was asked for meanwhile.
-fn show(seq: u64, pixels: Pixels) {
+/// Whether a picture of `at` belongs on screen: it is at least as close to the pointer as the one there. The pointer
+/// may have moved on while it was made; waiting for one that matches exactly would leave a sweep without pictures.
+fn closer(at: f64, shown: Option<f64>, target: f64) -> bool {
+    shown.is_none_or(|s| (at - target).abs() <= (s - target).abs())
+}
+
+/// Show a picture of `at` made for `item`, when it belongs on screen ([`closer`]).
+fn show(item: String, at: f64, pixels: Pixels) {
     let _ = slint::invoke_from_event_loop(move || {
-        if LIVE.with(|l| l.borrow().seq) == seq {
+        let fits = LIVE.with_borrow_mut(|l| {
+            let fits = l.item == item && closer(at, l.shown, l.target);
+            if fits {
+                l.shown = Some(at);
+            }
+            fits
+        });
+        if fits {
             crate::player::with_global(|p| {
                 p.set_preview(slint::Image::from_rgba8(pixels));
                 p.set_has_preview(true);
@@ -259,8 +276,8 @@ pub fn ambient(position: f64, on: bool) {
                     None,
                 )
                 .await;
-                match reply.ok().flatten().and_then(|r| r.url.or(r.near)) {
-                    Some(jpeg) => decode(jpeg).await,
+                match reply.ok().flatten().and_then(|r| r.frame) {
+                    Some((_, jpeg)) => decode(jpeg).await,
                     None => None,
                 }
             }
@@ -313,7 +330,7 @@ pub fn want(seconds: f64, duration: f64) {
             };
         }
         l.seq = seq;
-        l.key = None;
+        l.target = seconds;
         l.seekr.clone()
     });
     crate::shim::async_runtime::spawn(async move {
@@ -325,7 +342,7 @@ pub fn want(seconds: f64, duration: f64) {
                 if duration >= 1.0
                     && let Some(tile) = previews.tile(&server, &item, duration, seconds, seq).await
                 {
-                    show(seq, pixels(&tile));
+                    show(item, seconds, pixels(&tile));
                     return;
                 }
                 continue;
@@ -344,16 +361,20 @@ pub fn want(seconds: f64, duration: f64) {
             let (generation, key) = (r.generation, r.key);
             let _ = slint::invoke_from_event_loop(move || {
                 LIVE.with_borrow_mut(|l| {
-                    if l.seq == seq {
-                        l.generation = Some(generation);
-                        l.key = key;
+                    if l.generation.replace(generation) != Some(generation) {
+                        l.shown = None;
+                    }
+                    if l.seq == seq
+                        && let Some(key) = key
+                    {
+                        l.target = key;
                     }
                 })
             });
-            if let Some(jpeg) = r.url.or(r.near)
+            if let Some((at, jpeg)) = r.frame
                 && let Some(img) = decode(jpeg).await
             {
-                show(seq, pixels(&img));
+                show(item, at, pixels(&img));
                 return;
             }
             // Opening has no key yet, so a pushed frame cannot be matched to this hover.
@@ -370,7 +391,7 @@ pub fn want(seconds: f64, duration: f64) {
                     if let Some(jpeg) = frame
                         && let Some(img) = decode(jpeg).await
                     {
-                        show(seq, pixels(&img));
+                        show(item, key.unwrap_or(seconds), pixels(&img));
                         return;
                     }
                     break;
@@ -380,18 +401,16 @@ pub fn want(seconds: f64, duration: f64) {
     });
 }
 
-/// A local frame finished decoding: shown when it is the one the pointer waits for.
+/// A local frame finished decoding: shown when it is closer to the pointer than the picture on screen.
 pub fn pushed(generation: u64, at: f64, jpeg: crate::playback::preview::Jpeg) {
     let _ = slint::invoke_from_event_loop(move || {
-        let seq = LIVE.with(|l| {
-            let l = l.borrow();
-            let exact = l.generation == Some(generation) && l.key.is_some_and(|k| (k - at).abs() < 0.001);
-            exact.then_some(l.seq)
+        let item = LIVE.with_borrow(|l| {
+            (l.generation == Some(generation) && closer(at, l.shown, l.target)).then(|| l.item.clone())
         });
-        if let Some(seq) = seq {
+        if let Some(item) = item {
             crate::shim::async_runtime::spawn(async move {
                 if let Some(img) = decode(jpeg).await {
-                    show(seq, pixels(&img));
+                    show(item, at, pixels(&img));
                 }
             });
         }
@@ -402,6 +421,14 @@ pub fn pushed(generation: u64, at: f64, jpeg: crate::playback::preview::Jpeg) {
 mod tests {
     use super::*;
     use crate::seekr::SeekrCue;
+
+    #[test]
+    fn a_picture_only_replaces_one_farther_from_the_pointer() {
+        assert!(closer(50.0, None, 10.0));
+        assert!(closer(20.0, Some(50.0), 10.0));
+        assert!(!closer(50.0, Some(20.0), 10.0));
+        assert!(closer(20.0, Some(20.0), 10.0));
+    }
 
     #[test]
     fn seekr_cue_is_the_last_started_one() {
