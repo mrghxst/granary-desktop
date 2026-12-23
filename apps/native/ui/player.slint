@@ -5,7 +5,7 @@ import { ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Choice } from "data.slint";
-import { ChoiceSearch, MenuKeys, Field, Icon, Pressable, FocusRing, Spinner, Button } from "widgets.slint";
+import { ChoiceSearch, MenuKeys, Field, Icon, Pressable, FocusRing, RowSurface, Spinner, Button } from "widgets.slint";
 
 // A subtitle search result.
 export struct FindResult {
@@ -1706,17 +1706,16 @@ component BookChapters inherits Rectangle {
                 height: root.row-h;
                 Pressable {
                     x: 8px;
+                    y: 3px;
                     width: parent.width - 16px;
                     height: root.row-h - 6px;
                     label: c-title.text;
                     accessible-item-selected: i == Player.book-current;
                     clicked => { Player.book-seek(c.start); Player.book-list-open = false; }
-                    Rectangle {
-                        border-radius: 10px;
-                        border-width: 1px;
-                        border-color: white.with-alpha(i == lines.current ? 0.9 : Theme.high-contrast ? 0.6 : i == Player.book-current ? 0.38 : parent.hovered ? 0.23 : 0.10);
-                        background: i == Player.book-current ? #303036 : parent.hovered ? #25252a : #19191e;
-                        animate background, border-color { duration: Theme.pace; }
+                    RowSurface {
+                        on-player: true;
+                        current: i == Player.book-current;
+                        hovered: parent.hovered;
                         if i == Player.book-current: Rectangle {
                             property <float> end: i + 1 < Player.book-chapters.length ? Player.book-chapters[i + 1].start : Player.book-total;
                             x: 12px;
@@ -1724,15 +1723,9 @@ component BookChapters inherits Rectangle {
                             height: 2px;
                             width: (parent.width - 24px) * clamp((Player.book-at - c.start) / max(1, end - c.start), 0, 1);
                             border-radius: 1px;
+                            // Just after a chapter starts it would be a speck.
+                            visible: self.width >= 8px;
                             background: white.with-alpha(0.48);
-                        }
-                        if i == Player.book-current: Rectangle {
-                            x: 0;
-                            y: 10px;
-                            width: 3px;
-                            height: parent.height - 20px;
-                            border-radius: 1.5px;
-                            background: white;
                         }
                         HorizontalLayout {
                             padding-left: 8px;
@@ -1743,7 +1736,7 @@ component BookChapters inherits Rectangle {
                                 vertical-alignment: center;
                                 horizontal-alignment: right;
                                 text: i + 1;
-                                color: Theme.player-caption;
+                                color: i == Player.book-current ? white.with-alpha(0.85) : Theme.player-caption;
                                 font-size: Theme.text-xs;
                             }
                             c-title := Text {
@@ -1758,7 +1751,7 @@ component BookChapters inherits Rectangle {
                             Text {
                                 vertical-alignment: center;
                                 text: Player.time-text(c.start);
-                                color: Theme.player-caption;
+                                color: i == Player.book-current ? white.with-alpha(0.85) : Theme.player-caption;
                                 font-size: Theme.text-xs;
                             }
                         }
@@ -1766,8 +1759,7 @@ component BookChapters inherits Rectangle {
                     FocusRing {
                         target-width: parent.width;
                         target-height: parent.height;
-                        shown: parent.has-focus;
-                        radius: 10px;
+                        shown: parent.has-focus || i == lines.current;
                     }
                 }
             }

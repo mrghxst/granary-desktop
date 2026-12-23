@@ -55,6 +55,10 @@ Single typeface: **Plus Jakarta Sans** (self-hosted Latin + Latin-Ext in `apps/n
 - `radius-sm`: `8px` — buttons, inputs, popups, sidebar rows, segmented containers
 - `radius-xs`: `6px` — menu items, small badges, inline pills
 
+## Current Row in a List
+
+The current row (the sidebar's open page, the chapter playing now) has a `surface-hover` ground, a 1px border and a semibold title. Never a side bar or other extra marker. Rows that all have a border use `border-strong` on the current one; build them with `RowSurface` (`widgets.slint`). On the player it uses the `player-row` tokens, which stay dark in light themes. Tabs, chips and menu checks keep their own styles.
+
 ## Motion & Stability Rules
 
 - **Single pace**: `Theme.pace` (`160ms` standard, `0ms` when Windows Animation Effects are off via `SPI_GETCLIENTAREAANIMATION`).

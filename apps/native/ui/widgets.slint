@@ -57,6 +57,22 @@ export component Pressable inherits FocusScope {
     @children
 }
 
+// A bordered list row. The current one has the sidebar's active ground and a stronger border, never a side bar
+// (DESIGN.md); its title is semibold.
+export component RowSurface inherits Rectangle {
+    in property <bool> current;
+    in property <bool> hovered;
+    // On the player, which is dark in every theme.
+    in property <bool> on-player;
+    property <color> active-ground: on-player ? Theme.player-row-hover : Theme.surface-hover;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: on-player ? (current || hovered ? Theme.player-border-strong : Theme.player-border)
+        : current || hovered ? Theme.border-strong : Theme.border;
+    background: current ? active-ground : hovered ? active-ground.with-alpha(0.65) : on-player ? Theme.player-row : Theme.card;
+    animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
+}
+
 export component FocusRing inherits Rectangle {
     in property <bool> shown;
     in property <length> radius: Theme.radius-sm;

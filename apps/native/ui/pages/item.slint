@@ -3,7 +3,7 @@
 import { Theme, WindowBounds } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Choice, Person, Fact, Section, EpisodeRow, Card } from "../data.slint";
-import { Icon, Pressable, MenuKeys, FocusRing, Button, IconButton, Select, Chip, Alert, Muted, Spinner, Bar, Badge, Field, EdgeArtwork } from "../widgets.slint";
+import { Icon, Pressable, MenuKeys, FocusRing, RowSurface, Button, IconButton, Select, Chip, Alert, Muted, Spinner, Bar, Badge, Field, EdgeArtwork } from "../widgets.slint";
 import { MediaRow, CardActions } from "../cards.slint";
 
 // A manga chapter on its series' page.
@@ -736,12 +736,9 @@ component BookChapterLine inherits Pressable {
     accessible-item-selected: c.current;
     height: max(40px, row.preferred-height);
     clicked => { Item.read-chapter(c.id); }
-    Rectangle {
-        border-radius: Theme.radius-sm;
-        border-width: 1px;
-        border-color: c.current || root.hovered ? Theme.border-strong : Theme.border;
-        background: c.current ? (root.hovered ? Theme.primary.with-alpha(0.2) : Theme.primary.with-alpha(0.15)) : root.hovered ? Theme.muted.with-alpha(0.6) : Theme.card;
-        animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
+    RowSurface {
+        current: c.current;
+        hovered: root.hovered;
         row := HorizontalLayout {
             padding-left: 12px;
             padding-right: 12px;
