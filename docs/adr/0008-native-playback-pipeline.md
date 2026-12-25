@@ -91,6 +91,10 @@ The code and this record disagreed in places; this is what the code does:
   that is a whole film frame: the clock started about 40 ms late and mpv held the next picture to catch up.
   `video-latency-hacks` skips the wait, but it also turns off the look-ahead that variable frame rates need, so
   `Mpv` turns it on before a `seek` command and off at `PLAYBACK_RESTART`. A user `mpv.conf` that sets it keeps it.
+  Read from the screen (2160p HEVC film with the frame number in the picture, 280 Hz, 20 jumps each): a picture held
+  longer than 60 ms after 3 jumps instead of 20; new picture after 92 instead of 100 ms (median); first picture 11 ms
+  after its sound (at worst 73) instead of 41 ms before it, level again by the fifth. mpv's own `PLAYBACK_RESTART`
+  comes before the picture with this option, so it must not be used to time jumps.
 - A relative seek counts from the last seek's target until mpv has reached it (at most 2 s).
 - `player_seek` gives up background preview downloads first.
 

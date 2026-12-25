@@ -7,13 +7,13 @@ follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Jumps in a film are faster: Granary no longer waits out the first picture before the sound starts.
+- After a jump the sound starts with the first picture instead of one film picture later.
 - Films start one server round trip sooner.
 - A jump gets the connection to itself: seek-bar previews that are still loading in the background make way for it.
 
 ### Fixed
 
-- A short stutter right after most jumps: one picture stayed on screen twice as long.
+- The short stutter after a jump: one picture stayed on screen twice as long, after every jump measured. It is now rare.
 - Pressing skip several times quickly moves the full distance (outside watch parties). Presses made while the player was
   still jumping could be lost.
 
