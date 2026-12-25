@@ -264,6 +264,15 @@ impl DisplaySession {
             }
         }
         let after = ctrl.display(&d.id).unwrap_or(d);
+        // Windows hands out frames at the rate of one screen only: beside a 280 Hz one a 75 Hz screen took 275 a second,
+        // and with display-synced video mpv then showed nearly every picture at the wrong time, 94 ms off the sound.
+        let hz = after.refresh.hz();
+        if ctrl
+            .displays()
+            .is_ok_and(|all| all.iter().any(|o| (o.refresh.hz() - hz).abs() > hz * 0.01))
+        {
+            plan.video_sync = "audio";
+        }
         let hdr_output = hdr.hdr_output() && after.hdr_enabled;
         let mut options = policy::mpv_options(&after, &policy.prefs, hdr_output, &plan);
         // With `wid` embedding mpv may not notice a mode change; tell it the refresh in use (R4 §8.4).
@@ -530,6 +539,23 @@ mod tests {
         let d = m.display(&m.id())?;
         assert!(!d.hdr_enabled);
         assert_eq!(d.refresh, Rational::new(60, 1));
+        Ok(())
+    }
+
+    #[test]
+    fn screens_at_different_rates_time_the_film_by_its_sound() -> Result<(), DisplayError> {
+        for (other, sync) in [(280, "audio"), (75, "display-resample")] {
+            let m = MockDisplayController::single(true, Rational::new(75, 1));
+            let first = m.display(&m.id())?;
+            let mut second = first.clone();
+            second.id.target_id += 1;
+            second.gdi_name = r"\\.\DISPLAY9".into();
+            second.refresh = Rational::new(other, 1);
+            let m = MockDisplayController::with(vec![first, second]);
+            let mut s = DisplaySession::new(path("rates"), zero());
+            let a = s.prepare(&m, GDI, &hdr10(24_000.0 / 1001.0), &Policy::default())?;
+            assert_eq!(opt(&a, "video-sync"), Some(sync), "{other} Hz beside it");
+        }
         Ok(())
     }
 

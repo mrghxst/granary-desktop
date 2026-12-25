@@ -104,3 +104,12 @@ The code and this record disagreed in places; this is what the code does:
 - **Custom mpv stream protocol (`stream_cb`)**: no loopback socket, but reimplements seeking/ranges/HLS in C callbacks
   on mpv's threads. Rejected for complexity; the relay gives the same isolation with standard HTTP semantics.
 - **mpv's own OSC / a native overlay**: would not match the web-app look (ADR-0001) and duplicates UI logic.
+
+## Amendment 3 (screens at different refresh rates, 2026-12-25)
+- `video-sync=display-resample` needs every presented frame to take one refresh of the screen it is on. With screens at
+  279.96 and 74.92 Hz Windows took about 275 frames a second on the slower one, in flip and in blt mode. On the
+  75 Hz screen mpv then showed nearly every picture at the wrong time and stayed 94 ms off the sound.
+- When another active screen's refresh differs by more than 1 %, `DisplaySession::prepare` uses `video-sync=audio`.
+  Same film, 16 jumps per screen: offset 0.0 ms, no mistimed picture, back after 94 instead of 125 ms (median), and no
+  film time lost after a jump (39 ms on the 280 Hz screen before).
+- `d3d11-exclusive-fs=yes` cures it too, but only in full screen, and the overlay needs a composed window.
