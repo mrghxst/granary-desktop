@@ -144,18 +144,15 @@ fn selecting_an_embedded_subtitle_over_http_shows_the_current_line() {
         return;
     }
     let url = serve(file, 6 * 1024 * 1024);
-    let opts: Vec<(String, String)> = [
+    let mut opts = granary_player::options::desktop_baseline();
+    opts.extend([
         ("vo", "null"),
         ("ao", "null"),
+        ("hwdec", "no"),
         ("idle", "yes"),
         ("keep-open", "yes"),
         ("config", "no"),
         ("terminal", "no"),
-        ("cache", "yes"),
-        ("demuxer-max-bytes", "768MiB"),
-        ("demuxer-max-back-bytes", "128MiB"),
-        ("stream-buffer-size", "4MiB"),
-        ("cache-pause-wait", "3"),
         // As in the app (commands.rs): the quoted status list must parse, or the stream would not open.
         (
             "stream-lavf-o",
@@ -163,9 +160,8 @@ fn selecting_an_embedded_subtitle_over_http_shows_the_current_line() {
         ),
         ("sid", "no"),
     ]
-    .iter()
-    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
-    .collect();
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v.to_owned())));
     let mpv = Mpv::new(&opts).unwrap();
     mpv.command(&["loadfile", &url]).unwrap();
     wait_for(

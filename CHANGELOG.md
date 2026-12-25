@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Reduced the main player's stream reads from 4 MiB to 128 KiB to shorten seeks on network shares. The read-ahead cache is unchanged.
+
 ## [3.6.0] - 2026-12-23
 
 ### Changed

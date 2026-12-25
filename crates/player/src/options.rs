@@ -52,7 +52,7 @@ pub fn desktop_baseline() -> Vec<(String, String)> {
         ("cache", "yes"),
         ("demuxer-max-bytes", "768MiB"),
         ("demuxer-max-back-bytes", "128MiB"),
-        ("stream-buffer-size", "4MiB"),
+        ("stream-buffer-size", "128KiB"),
         ("cache-pause-wait", "3"),
     ]
     .into_iter()
