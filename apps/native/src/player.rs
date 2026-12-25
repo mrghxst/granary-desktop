@@ -451,7 +451,7 @@ fn skip_by(seconds: f64) {
     }) {
         seek_to(pos + seconds);
     } else if !party::gate(party::Request::Skip(seconds)) {
-        run(async move { crate::playback::commands::player_seek(host(), seconds, true).await });
+        run(async move { crate::playback::commands::player_seek(host(), ctx().state(), seconds, true).await });
     }
 }
 
@@ -1275,7 +1275,7 @@ pub fn reading() -> Option<Reading> {
 
 /// Transport the room asks for (never gated).
 pub fn room_seek(seconds: f64) {
-    run(async move { crate::playback::commands::player_seek(host(), seconds, false).await });
+    run(async move { crate::playback::commands::player_seek(host(), ctx().state(), seconds, false).await });
 }
 
 pub fn room_pause(paused: bool) {
@@ -1535,6 +1535,17 @@ async fn prepare_and_play(
         None
     };
     let id = queue.as_ref().map_or(id, |q| q.current.content_id.as_str());
+    // These do not depend on the title: asked for along with it, so the start does not wait for one more answer.
+    let settings = tokio::spawn({
+        let server = server.to_owned();
+        async move {
+            let silo = ctx().state::<SiloState>();
+            tokio::join!(
+                catalog::subtitle_appearance(silo, server.clone()),
+                crate::quality::quality_settings(silo, server),
+            )
+        }
+    });
     let w = catalog::watch_state(silo, server.to_owned(), id.to_owned()).await?;
     let (heading, sub) = play::media_lines(&w);
     crate::app::on_ui(move |main| {
@@ -1624,13 +1635,9 @@ async fn prepare_and_play(
             }
         }
     };
-    let (episodes, appearance, prefs) = tokio::join!(
-        episodes,
-        catalog::subtitle_appearance(silo, server.to_owned()),
-        crate::quality::quality_settings(silo, server.to_owned()),
-    );
+    let (episodes, settings) = tokio::join!(episodes, settings);
+    let (appearance, prefs) = settings.map_or((None, None), |(a, p)| (a.ok(), p.ok()));
     let appearance = appearance.map(|a| a.effective_value).unwrap_or_default();
-    let prefs = prefs.ok();
     if STARTS.load(Ordering::SeqCst) != mine {
         return Ok(true);
     }

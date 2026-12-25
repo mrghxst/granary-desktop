@@ -24,6 +24,8 @@ use serde::Serialize;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// A skip counts from the last seek's target for at most this long, in case that seek lands somewhere else.
+const SEEK_PENDING: Duration = Duration::from_secs(2);
 pub const PROGRESS_INTERVAL: Duration = Duration::from_secs(10);
 pub const PAUSED_HEARTBEAT: Duration = Duration::from_secs(5 * 60);
 /// Reloads of the same session after a dropped connection before a new attempt is negotiated.
@@ -246,6 +248,9 @@ pub struct Controller {
     sequence: i64,
     last_progress: Option<Instant>,
     last_source_position: f64,
+    /// The newest seek and when it was asked for, until it lands. mpv finishes the seek it is in first (up to 0.3 s) and
+    /// reports the old position meanwhile.
+    seek_target: Option<(f64, Instant)>,
     /// Tracks applied for the current load.
     tracks_applied: bool,
     stop_id: Option<String>,
@@ -452,6 +457,7 @@ impl Controller {
             sequence: 0,
             last_progress: None,
             last_source_position: 0.0,
+            seek_target: None,
             tracks_applied: false,
             subtitle_choice: None,
             resume_after_switch: false,
@@ -700,6 +706,7 @@ impl Controller {
 
     /// Load the stream into mpv; the tracks and added subtitle files of the previous load are gone.
     fn load_stream(&mut self, start: f64) -> Result<(), ControllerError> {
+        self.seek_target = None;
         self.tracks_applied = false;
         self.sidecars.clear();
         self.tapped = None;
@@ -801,6 +808,14 @@ impl Controller {
         self.plan.timeline.source_position(self.state.position)
     }
 
+    /// Where a skip starts from: the place asked for last while mpv is still on its way there, so quick presses add up.
+    pub fn skip_origin(&self) -> f64 {
+        match self.seek_target {
+            Some((target, asked)) if asked.elapsed() < SEEK_PENDING => target,
+            _ => self.source_position(),
+        }
+    }
+
     /// Length of the title. mpv knows best for the original file; of a transcode it may only know the part that is
     /// encoded so far, so there the source's length counts when it is longer.
     pub fn source_duration(&self) -> Option<f64> {
@@ -841,6 +856,12 @@ impl Controller {
                 self.reloads_succeeded();
             }
             MpvEvent::PlaybackRestart => {
+                if self
+                    .seek_target
+                    .is_some_and(|(target, _)| (self.source_position() - target).abs() < 0.5)
+                {
+                    self.seek_target = None;
+                }
                 // The new audio chain is set up by now: the switch no longer needs the open device kept.
                 self.restore_gapless();
                 if std::mem::take(&mut self.resume_after_switch) {
@@ -1495,6 +1516,7 @@ impl Controller {
                 .seek_absolute(target)
                 .map_err(|e| ControllerError::Player(e.to_string()))?;
             self.last_source_position = source_seconds.max(0.0);
+            self.seek_target = Some((self.last_source_position, Instant::now()));
             return Ok(());
         }
         // Outside the seek window (transcodes): ask the server to re-anchor and reload there.
@@ -2094,6 +2116,32 @@ mod tests {
         assert_eq!(r.relay.route_count(), 0);
         assert!(r.backend.calls().last().unwrap() == "cmd stop");
         assert!(matches!(r.notices.all().last(), Some(Notice::Stopped { outcome: Some(o) }) if o == "stopped"));
+    }
+
+    #[tokio::test]
+    async fn quick_skips_add_up_while_mpv_is_still_seeking() {
+        let mut r = rig(args()).await;
+        let c = &mut r.controller;
+        c.on_event(&MpvEvent::FileLoaded).await;
+        c.on_event(&MpvEvent::PlaybackRestart).await;
+        play_to(c, 100.0).await;
+        for expected in [110.0, 120.0, 130.0] {
+            c.seek(c.skip_origin() + 10.0).await.unwrap();
+            assert_eq!(c.skip_origin(), expected);
+            // mpv is still at the first target.
+            c.on_event(&MpvEvent::Seek).await;
+            play_to(c, 110.0).await;
+        }
+        c.on_event(&MpvEvent::PlaybackRestart).await;
+        assert_eq!(c.skip_origin(), 130.0, "the first seek landed, the last one has not");
+        play_to(c, 130.0).await;
+        c.on_event(&MpvEvent::PlaybackRestart).await;
+        play_to(c, 135.0).await;
+        assert_eq!(c.skip_origin(), 135.0, "landed: from where it plays");
+        // A reload at another place (here a transcode re-anchored by the server) replaces the seek in progress.
+        c.seek(145.0).await.unwrap();
+        c.seek_reanchor_for_test(70.0).await.unwrap();
+        assert_eq!(c.skip_origin(), 70.0);
     }
 
     #[tokio::test]

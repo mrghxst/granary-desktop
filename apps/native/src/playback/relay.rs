@@ -108,6 +108,8 @@ impl Relay {
                         continue;
                     }
                 };
+                // Every jump is a new connection; its first small writes must not wait for an acknowledgement.
+                let _ = stream.set_nodelay(true);
                 let routes = Arc::clone(&r);
                 tokio::spawn(async move {
                     let service = hyper::service::service_fn(move |req| handle(Arc::clone(&routes), addr, req));

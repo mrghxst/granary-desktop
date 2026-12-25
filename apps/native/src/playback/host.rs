@@ -577,11 +577,7 @@ impl Runner {
                 reply,
             } => {
                 let r = if let Some(c) = self.controller.as_mut() {
-                    let target = if relative {
-                        c.source_position() + seconds
-                    } else {
-                        seconds
-                    };
+                    let target = if relative { c.skip_origin() + seconds } else { seconds };
                     let target = match c.source_duration() {
                         Some(end) if end > 1.0 => target.clamp(0.0, end - 0.5),
                         _ => target.max(0.0),

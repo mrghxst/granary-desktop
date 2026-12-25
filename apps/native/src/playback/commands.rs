@@ -476,10 +476,16 @@ pub fn player_pause(host: State<'_, PlayerHost>, paused: Option<bool>) {
     host.send(Cmd::Pause(paused));
 }
 
-pub async fn player_seek(host: State<'_, PlayerHost>, seconds: f64, relative: bool) -> CmdResult<()> {
+pub async fn player_seek(
+    host: State<'_, PlayerHost>,
+    previews: State<'_, super::preview::PreviewState>,
+    seconds: f64,
+    relative: bool,
+) -> CmdResult<()> {
     if !seconds.is_finite() {
         return Err(CommandError::invalid("seek target".into()));
     }
+    previews.yield_to_player();
     host.ask(|reply| Cmd::Seek {
         seconds,
         relative,

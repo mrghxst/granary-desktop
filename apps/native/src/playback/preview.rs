@@ -476,6 +476,18 @@ impl Sched {
         }
     }
 
+    /// The viewer jumped: the player gets the connection. Only the keyframe under the pointer goes on, the player
+    /// needs the same part of the file.
+    fn yield_to_player(&mut self, now: Instant) {
+        let wanted = self.wanted.as_ref().and_then(|w| w.key).filter(|_| self.hovering(now));
+        while let Some(i) = self.flights.iter().position(|f| Some(f.key) != wanted) {
+            self.give_up(i);
+        }
+        self.room = Room::Tight;
+        self.room_at = Some(now);
+        self.warm_after = self.warm_after.max(now + ROOM_TTL);
+    }
+
     /// The download to give up for the keyframe under the pointer: one for another keyframe that the server has
     /// not answered or that has been receiving for long; background first, then neighbours, the oldest first.
     fn victim(&self, key: u64, now: Instant) -> Option<usize> {
@@ -901,6 +913,13 @@ impl PreviewState {
         *lock(&self.session) = None;
     }
 
+    /// The viewer jumps now ([`Sched::yield_to_player`]).
+    pub fn yield_to_player(&self) {
+        if let Some(session) = lock(&self.session).clone() {
+            lock(&session.shared.state).yield_to_player(Instant::now());
+        }
+    }
+
     /// Rows for the stats overlay: how previews are made for the playing file and what the last one cost, so a
     /// slow link and a slow decode can be told apart.
     pub fn summary(&self) -> Vec<(&'static str, String)> {
@@ -1216,7 +1235,10 @@ fn fetch_loop(shared: &Shared, fetcher: &granary_player::thumbs::KeyframeFetcher
                     drop(s);
                     let r = (shared.room)();
                     s = lock(&shared.state);
-                    s.room = r;
+                    // Not if a jump came in between (`yield_to_player`).
+                    if s.room_at == Some(now) {
+                        s.room = r;
+                    }
                     continue;
                 }
                 if let Some(job) = s.take_job(now) {
@@ -1817,6 +1839,29 @@ mod tests {
         assert!(!s.hovering(now + HOVER_WAIT));
         s.frames.remember(100_000, b"a".as_slice().into());
         assert!(!s.hovering(now + HOVER_QUIET * 2));
+    }
+
+    #[test]
+    fn a_jump_leaves_the_connection_to_the_player() {
+        let mut s = Sched::new();
+        s.mode = Mode::Seek;
+        let now = Instant::now();
+        s.warm_wanted = true;
+        s.warm_after = now;
+        s.warm.push_back((5.0, 5_000));
+        s.take_job(now).expect("background download");
+        s.yield_to_player(now);
+        assert!(s.flights.is_empty() && s.take_job(now).is_none());
+        assert_eq!(s.warm.front(), Some(&(5.0, 5_000)), "made later");
+        // The keyframe under the pointer goes on, one the pointer has left does not.
+        s.last_hover = Some(now);
+        want(&mut s, 100.0);
+        let left = s.take_job(now).expect("first");
+        want(&mut s, 200.0);
+        let wanted = s.take_job(now + SETTLE).expect("second");
+        assert_ne!(left.key, wanted.key);
+        s.yield_to_player(now);
+        assert_eq!(s.flights.iter().map(|f| f.key).collect::<Vec<_>>(), [wanted.key]);
     }
 
     #[test]

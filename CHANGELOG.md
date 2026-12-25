@@ -7,7 +7,15 @@ follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Reduced the main player's stream reads from 4 MiB to 128 KiB to shorten seeks on network shares. The read-ahead cache is unchanged.
+- Jumps in a film are faster: Granary no longer waits out the first picture before the sound starts.
+- Films start one server round trip sooner.
+- A jump gets the connection to itself: seek-bar previews that are still loading in the background make way for it.
+
+### Fixed
+
+- A short stutter right after most jumps: one picture stayed on screen twice as long.
+- Pressing skip several times quickly moves the full distance (outside watch parties). Presses made while the player was
+  still jumping could be lost.
 
 ## [3.6.0] - 2026-12-23
 
