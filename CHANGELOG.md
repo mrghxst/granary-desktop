@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.7.0] - 2026-12-25
+
 ### Changed
 
 - After a jump the sound starts with the first picture instead of one film picture later.
