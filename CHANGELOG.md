@@ -5,6 +5,14 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.7.1] - 2026-12-25
+
+### Fixed
+
+- With two screens at different refresh rates the sound was about 94 ms off the picture on the slower one, and pictures
+  came at uneven times on both. Sound and picture are now in step, and films resume faster after a jump. The picture
+  quality settings are unchanged.
+
 ## [3.7.0] - 2026-12-25
 
 ### Changed
