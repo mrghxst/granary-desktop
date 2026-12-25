@@ -85,6 +85,52 @@ fn selecting_an_embedded_subtitle_shows_the_current_line() {
     mpv.quit();
 }
 
+/// Mpv skips its wait for the first picture during a seek only: left on, the option would hurt variable frame rates.
+#[test]
+fn the_quick_restart_lasts_only_for_the_seek() {
+    use granary_player::MpvEvent;
+    if !libmpv_available() {
+        return;
+    }
+    let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../test-media/sdr_h264_1080p.mkv");
+    if !file.is_file() {
+        eprintln!("skipped: run scripts/gen-test-media.ps1");
+        return;
+    }
+    // Whoever turns the option on in their own mpv.conf keeps it.
+    for (set, during, after) in [("no", "yes", "no"), ("yes", "yes", "yes")] {
+        let opts = [
+            ("vo", "null"),
+            ("ao", "null"),
+            ("config", "no"),
+            ("terminal", "no"),
+            ("video-latency-hacks", set),
+        ];
+        let mpv = Mpv::new(&opts.map(|(k, v)| (k.to_owned(), v.to_owned()))).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let me = std::sync::Arc::clone(&mpv);
+        // The sink runs right after the switch, on the same thread.
+        mpv.spawn_events(move |e| {
+            let _ = tx.send((e, me.get_property("video-latency-hacks")));
+        })
+        .unwrap();
+        let until = |want: MpvEvent| loop {
+            let (e, option) = rx.recv_timeout(Duration::from_secs(20)).unwrap();
+            if e == want {
+                break option;
+            }
+        };
+        mpv.command(&["loadfile", file.to_str().unwrap()]).unwrap();
+        until(MpvEvent::PlaybackRestart);
+        for at in ["5", "2"] {
+            mpv.command(&["seek", at, "absolute"]).unwrap();
+            assert_eq!(until(MpvEvent::Seek).as_deref(), Some(during));
+            assert_eq!(until(MpvEvent::PlaybackRestart).as_deref(), Some(after));
+        }
+        mpv.quit();
+    }
+}
+
 /// Serves `file` over HTTP with byte ranges at about `rate` bytes per second, like the playback relay on a slow link.
 fn serve(file: PathBuf, rate: usize) -> String {
     use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};

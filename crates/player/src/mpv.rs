@@ -8,11 +8,16 @@ use libmpv2_sys::*;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+const QUICK: &str = "video-latency-hacks";
 
 pub struct Mpv {
     h: *mut mpv_handle,
     /// In-memory file stores registered as custom protocols; mpv holds raw pointers to them until it is destroyed.
     memory: std::sync::Mutex<Vec<Arc<MemoryFiles>>>,
+    /// [`QUICK`] is on for the seek in progress.
+    quick: AtomicBool,
 }
 
 /// Files held in memory that mpv opens as `<protocol>://<name>` (`mpv_stream_cb_add_ro`), so nothing goes to disk.
@@ -164,6 +169,7 @@ impl Mpv {
         let m = Self {
             h,
             memory: std::sync::Mutex::default(),
+            quick: AtomicBool::new(false),
         };
         for (k, v) in options {
             // SAFETY: live handle before initialisation; both C strings outlive the call.
@@ -207,6 +213,14 @@ impl Mpv {
                 let ev = unsafe { &*mpv_wait_event(me.h, -1.0) };
                 // SAFETY: `ev` is the event just returned by mpv_wait_event for this handle.
                 let Some(e) = (unsafe { translate(ev) }) else { continue };
+                match &e {
+                    // A second seek asked for during the first starts after that one's restart.
+                    MpvEvent::Seek => me.quick_restart(),
+                    MpvEvent::PlaybackRestart | MpvEvent::EndFile { .. } if me.quick.swap(false, Ordering::SeqCst) => {
+                        let _ = me.set_property(QUICK, "no");
+                    }
+                    _ => {}
+                }
                 let shutdown = matches!(e, MpvEvent::Shutdown);
                 sink(e);
                 if shutdown {
@@ -214,6 +228,16 @@ impl Mpv {
                 }
             }
         })
+    }
+
+    /// With display-synced video mpv shows the first picture after a seek for its whole time (a film frame) before it
+    /// starts the sound. The clock then ran 40 ms late and the second picture was held to catch up: a hitch after
+    /// almost every jump. [`QUICK`] skips that wait. It also turns off the look-ahead that variable frame rates need,
+    /// so it is only on until the picture is back.
+    fn quick_restart(&self) {
+        if self.get_property(QUICK).as_deref() == Some("no") && self.set_property(QUICK, "yes").is_ok() {
+            self.quick.store(true, Ordering::SeqCst);
+        }
     }
 
     /// Serve `files` to this handle as `<protocol>://…` URIs (`loadfile <protocol>://name`).
@@ -368,6 +392,10 @@ unsafe fn prop_value(format: mpv_format, data: *mut c_void) -> PropValue {
 
 impl PlayerBackend for Mpv {
     fn command(&self, args: &[&str]) -> Result<(), PlayerError> {
+        // Before the seek: from memory it is done before the SEEK event arrives.
+        if args.first() == Some(&"seek") {
+            self.quick_restart();
+        }
         let owned: Vec<CString> = args.iter().map(|a| cs(a)).collect();
         let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
         ptrs.push(std::ptr::null());

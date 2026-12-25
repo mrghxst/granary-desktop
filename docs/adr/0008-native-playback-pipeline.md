@@ -86,6 +86,14 @@ The code and this record disagreed in places; this is what the code does:
   applies at once (review 2026-11-30, 7). A server session created by a start that was cut short is ended. At exit the
   display is restored even when the host task is still busy (5).
 
+## Amendment 2 (seeks, 2026-12-25)
+- After a seek mpv waits until its first picture's time is over before it starts the sound. With display-synced video
+  that is a whole film frame: the clock started about 40 ms late and mpv held the next picture to catch up.
+  `video-latency-hacks` skips the wait, but it also turns off the look-ahead that variable frame rates need, so
+  `Mpv` turns it on before a `seek` command and off at `PLAYBACK_RESTART`. A user `mpv.conf` that sets it keeps it.
+- A relative seek counts from the last seek's target until mpv has reached it (at most 2 s).
+- `player_seek` gives up background preview downloads first.
+
 ## Alternatives considered
 - **`http-header-fields` with the bearer token**: simplest, but leaks tokens into mpv (logs, redirects, crash dumps)
   and breaks ADR-0004. Rejected.
