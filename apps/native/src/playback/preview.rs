@@ -94,6 +94,8 @@ const LOW_CACHE: f64 = 4.0;
 const ROOM_TTL: Duration = Duration::from_millis(500);
 /// A source that failed to open is tried again after this long (a slow or busy link at the start of playback).
 const RETRY: Duration = Duration::from_secs(15);
+/// After a jump the player fills its buffer and the picture must not stutter: no work for later in that time.
+const JUMP_QUIET: Duration = Duration::from_secs(10);
 /// Neighbours of the keyframe under the pointer fetched ahead, in steps of the page's preview spots (negative:
 /// behind the direction of travel).
 const NEAR: [f64; 3] = [1.0, -1.0, 2.0];
@@ -280,6 +282,8 @@ struct Sched {
     warm: VecDeque<(f64, u64)>,
     warm_wanted: bool,
     warm_after: Instant,
+    /// The viewer's last jump ([`JUMP_QUIET`]).
+    jumped: Option<Instant>,
     last_hover: Option<Instant>,
     /// Seconds between the page's preview spots (index mode; 0 until the source is open).
     step: f64,
@@ -317,6 +321,7 @@ impl Sched {
             warm: VecDeque::new(),
             warm_wanted: false,
             warm_after: Instant::now() + WARM_DELAY,
+            jumped: None,
             last_hover: None,
             step: 0.0,
             dir: 1.0,
@@ -354,8 +359,9 @@ impl Sched {
     /// older one that arrives late changes nothing).
     fn want(&mut self, seconds: f64, seq: Option<u64>, now: Instant) -> (Option<u64>, bool) {
         let key = self.key_for(seconds);
-        // Without a number it is the picture for the letterbox bands: never in the pointer's way.
-        if seq.map_or_else(|| self.hovering(now), |q| q < self.seq) {
+        // Without a number it is the picture for the letterbox bands: never in the way of the pointer or of a jump.
+        let busy = |s: &Self| s.hovering(now) || s.jumped.is_some_and(|t| now.duration_since(t) < JUMP_QUIET);
+        if seq.map_or_else(|| busy(self), |q| q < self.seq) {
             return (key, false);
         }
         self.seq = seq.unwrap_or(self.seq);
@@ -485,7 +491,8 @@ impl Sched {
         }
         self.room = Room::Tight;
         self.room_at = Some(now);
-        self.warm_after = self.warm_after.max(now + ROOM_TTL);
+        self.jumped = Some(now);
+        self.warm_after = self.warm_after.max(now + JUMP_QUIET);
     }
 
     /// The download to give up for the keyframe under the pointer: one for another keyframe that the server has
@@ -1679,6 +1686,13 @@ mod tests {
         // The letterbox picture (no number) waits while the pointer is on the bar and counts once it has left.
         assert!(!s.want(40.0, None, now).1);
         assert!(s.want(40.0, None, now + HOVER_WAIT).1);
+        // Right after a jump it is not made either; the pointer still gets its picture.
+        let jump = now + HOVER_WAIT * 3;
+        s.yield_to_player(jump);
+        assert!(!s.want(50.0, None, jump).1);
+        assert!(s.want(50.0, Some(4), jump).1);
+        s.last_hover = None;
+        assert!(s.want(60.0, None, jump + JUMP_QUIET).1);
     }
 
     #[test]
@@ -1853,6 +1867,10 @@ mod tests {
         s.yield_to_player(now);
         assert!(s.flights.is_empty() && s.take_job(now).is_none());
         assert_eq!(s.warm.front(), Some(&(5.0, 5_000)), "made later");
+        assert!(
+            s.take_job(now + JUMP_QUIET / 2).is_none(),
+            "the player's buffer comes first"
+        );
         // The keyframe under the pointer goes on, one the pointer has left does not.
         s.last_hover = Some(now);
         want(&mut s, 100.0);
