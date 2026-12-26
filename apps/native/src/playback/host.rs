@@ -305,6 +305,42 @@ pub struct AudioDevice {
     pub description: String,
 }
 
+/// Skips that waited for the server together become one: on a transcode each would ask for a plan of its own and play
+/// it for a moment. A command that loads something else ends the run.
+fn merge_seeks(mut cmd: Cmd, waiting: &mut VecDeque<Cmd>) -> Cmd {
+    if !matches!(cmd, Cmd::Seek { .. }) {
+        return cmd;
+    }
+    let mut i = 0;
+    while let Some(next) = waiting.get(i) {
+        if !matches!(next, Cmd::Seek { .. }) {
+            if next.gives_way_to_stop() {
+                break;
+            }
+            i += 1;
+            continue;
+        }
+        let Some(mut later) = waiting.remove(i) else { break };
+        if let (
+            Cmd::Seek {
+                seconds: from,
+                relative: was_relative,
+                ..
+            },
+            Cmd::Seek { seconds, relative, .. },
+        ) = (&cmd, &mut later)
+            && *relative
+        {
+            *seconds += from;
+            *relative = *was_relative;
+        }
+        if let Cmd::Seek { reply, .. } = std::mem::replace(&mut cmd, later) {
+            let _ = reply.send(Ok(()));
+        }
+    }
+    cmd
+}
+
 #[derive(Clone)]
 pub struct PlayerHost {
     tx: mpsc::UnboundedSender<Cmd>,
@@ -451,7 +487,7 @@ impl Runner {
                 || self.move_check_at.is_some();
             // `None` is a tick.
             let next = match waiting.pop_front() {
-                Some(cmd) => Some(cmd),
+                Some(cmd) => Some(merge_seeks(cmd, &mut waiting)),
                 None => tokio::select! {
                     cmd = rx.recv() => match cmd {
                         Some(cmd) => Some(cmd),
@@ -1421,6 +1457,43 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         panic!("{what}");
+    }
+
+    #[tokio::test]
+    async fn skips_that_waited_together_are_one_jump() {
+        let seek = |seconds, relative| {
+            let (reply, done) = oneshot::channel();
+            let cmd = Cmd::Seek {
+                seconds,
+                relative,
+                reply,
+            };
+            (cmd, done)
+        };
+        let target = |cmd: &Cmd| match cmd {
+            Cmd::Seek { seconds, relative, .. } => (*seconds, *relative),
+            _ => panic!("not a seek"),
+        };
+        let (first, done) = seek(10.0, true);
+        let mut waiting = VecDeque::from([
+            Cmd::Event(Instant::now(), MpvEvent::Seek),
+            seek(10.0, true).0,
+            seek(-30.0, true).0,
+        ]);
+        let one = merge_seeks(first, &mut waiting);
+        assert_eq!(target(&one), (-10.0, true));
+        assert!(done.await.unwrap().is_ok());
+        assert_eq!(waiting.len(), 1, "the event stays");
+
+        let mut waiting = VecDeque::from([
+            seek(600.0, false).0,
+            seek(10.0, true).0,
+            Cmd::RefreshSubtitles(oneshot::channel().0),
+            seek(5.0, true).0,
+        ]);
+        let one = merge_seeks(one, &mut waiting);
+        assert_eq!(target(&one), (610.0, false), "a place, then a skip from there");
+        assert_eq!(waiting.len(), 2, "what comes after another change is its own jump");
     }
 
     #[derive(Default)]
