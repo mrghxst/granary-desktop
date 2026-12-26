@@ -335,6 +335,15 @@ impl Sched {
         }
     }
 
+    /// Ask for the background fill. Whether the file is open, so that it will come.
+    fn ask_warm(&mut self) -> bool {
+        if !self.warm_wanted {
+            self.warm_wanted = true;
+            self.fill_warm();
+        }
+        !matches!(self.mode, Mode::Opening | Mode::Failed)
+    }
+
     fn fail(&mut self) {
         self.mode = Mode::Failed;
         self.failed_at = Some(Instant::now());
@@ -1023,19 +1032,20 @@ pub async fn player_preview_want(
     }))
 }
 
-/// Start the paced background fill for the playing file.
-pub async fn player_preview_warm(app: AppHandle, host: State<'_, PlayerHost>, settings: State<'_, SettingsStore>) {
+/// Start the paced background fill for the playing file. `false` while the file is not open for previews: ask again,
+/// a failed one is opened anew after [`RETRY`].
+pub async fn player_preview_warm(
+    app: AppHandle,
+    host: State<'_, PlayerHost>,
+    settings: State<'_, SettingsStore>,
+) -> bool {
     let Some(source) = self::source(&app, &host, &settings).await else {
-        return;
+        return true;
     };
     let session = app.state::<PreviewState>().session_for(&app, &source);
-    let mut s = lock(&session.shared.state);
-    if !s.warm_wanted {
-        s.warm_wanted = true;
-        s.fill_warm();
-    }
-    drop(s);
+    let open = lock(&session.shared.state).ask_warm();
     session.shared.wake.notify_all();
+    open
 }
 
 /// How much of the connection the main player can spare: [`Room::Tight`] unless a file is playing or paused (not
@@ -1880,6 +1890,16 @@ mod tests {
         assert_ne!(left.key, wanted.key);
         s.yield_to_player(now);
         assert_eq!(s.flights.iter().map(|f| f.key).collect::<Vec<_>>(), [wanted.key]);
+    }
+
+    #[test]
+    fn the_background_fill_is_asked_for_until_the_file_is_open() {
+        let mut s = Sched::new();
+        assert!(!s.ask_warm(), "still opening");
+        s.fail();
+        assert!(!s.ask_warm(), "the next session has to be asked too");
+        s.mode = Mode::Seek;
+        assert!(s.ask_warm() && s.warm_wanted);
     }
 
     #[test]

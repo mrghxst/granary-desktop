@@ -233,10 +233,16 @@ fn ordered_providers(player: &crate::settings::PlayerSettings) -> Vec<&'static s
 pub fn warm() {
     let mine = crate::player::generation();
     crate::shim::async_runtime::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_secs(4)).await;
-        let store = ctx().state::<crate::settings::SettingsStore>();
-        if crate::player::generation() == mine && ordered_providers(&store.current().player).first() == Some(&"local") {
-            crate::playback::preview::player_preview_warm(ctx().app.clone(), ctx().state(), store).await;
+        // Again while the file does not open: the server may be busy with the film itself.
+        for wait in [4, 16, 16, 30, 60] {
+            tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+            let store = ctx().state::<crate::settings::SettingsStore>();
+            if crate::player::generation() != mine
+                || ordered_providers(&store.current().player).first() != Some(&"local")
+                || crate::playback::preview::player_preview_warm(ctx().app.clone(), ctx().state(), store).await
+            {
+                return;
+            }
         }
     });
 }
