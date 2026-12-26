@@ -67,7 +67,13 @@ struct Route {
     /// The last path segment of `target` (what the local URL ends with).
     name: String,
     source: Arc<dyn MediaSource>,
+    /// The answer to the player's first request, asked for ahead ([`Relay::open_ahead`]).
+    ahead: Arc<Mutex<Option<Ahead>>>,
 }
+
+type Ahead = tokio::task::JoinHandle<Result<MediaResponse, ApiError>>;
+/// What mpv sends for the start of a file.
+const WHOLE: &str = "bytes=0-";
 
 type Routes = Arc<Mutex<HashMap<String, Route>>>;
 
@@ -141,8 +147,31 @@ impl Relay {
             .to_owned();
         let token = uuid::Uuid::new_v4().simple().to_string();
         let local = format!("http://{}/r/{token}/{name}", self.addr);
-        lock(&self.routes).insert(token, Route { target, name, source });
+        lock(&self.routes).insert(
+            token,
+            Route {
+                target,
+                name,
+                source,
+                ahead: Arc::default(),
+            },
+        );
         Ok(local)
+    }
+
+    /// Ask the server for the file at `local` now: the player opens it once the screen is ready, and finds the server
+    /// answering already.
+    pub fn open_ahead(&self, local: &str) {
+        let routes = lock(&self.routes);
+        let Some(route) = local.rsplit('/').nth(1).and_then(|token| routes.get(token)) else {
+            return;
+        };
+        let headers = vec![
+            ("range".to_owned(), WHOLE.to_owned()),
+            ("accept".to_owned(), "*/*".to_owned()),
+        ];
+        let answer = tokio::spawn(route.source.fetch(route.target.to_string(), false, headers));
+        *route.ahead.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(answer);
     }
 
     /// Forget every route (playback stopped): later requests for them answer 404.
@@ -222,7 +251,25 @@ async fn handle(
         .filter(|(k, _)| FORWARDED_REQUEST_HEADERS.contains(&k.as_str()))
         .filter_map(|(k, v)| v.to_str().ok().map(|v| (k.as_str().to_owned(), v.to_owned())))
         .collect();
-    match route.source.fetch(target.to_string(), head, headers).await {
+    let range = headers.iter().find(|(k, _)| k == "range").map(|(_, v)| v.as_str());
+    let ahead = if !head && target == route.target && range == Some(WHOLE) {
+        route
+            .ahead
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+    } else {
+        None
+    };
+    let ahead = match ahead {
+        Some(answer) => answer.await.ok().and_then(Result::ok),
+        None => None,
+    };
+    let answer = match ahead {
+        Some(media) => Ok(media),
+        None => route.source.fetch(target.to_string(), head, headers).await,
+    };
+    match answer {
         Ok(media) => Ok(respond(media)),
         Err(e) => {
             let status = match &e {
@@ -369,6 +416,33 @@ mod tests {
 
     fn get(port: u16, path: &str, extra: &str) -> String {
         format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n{extra}\r\n")
+    }
+
+    #[tokio::test]
+    async fn a_file_opened_ahead_answers_the_first_request_only() {
+        let relay = Relay::start().await.unwrap();
+        let fake = Arc::new(Fake::default());
+        let port = relay.port();
+        let open = |url: &str| {
+            let local = relay.register(Arc::new(fake.clone()), url).unwrap();
+            relay.open_ahead(&local);
+            local.split_once(&port.to_string()).unwrap().1.to_owned()
+        };
+        let asked = || fake.seen.lock().unwrap().len();
+        let path = open("https://media.example.test/api/v2/stream/ps-1");
+        // Another part is asked for as always.
+        raw(port, get(port, &path, "Range: bytes=5-\r\n")).await;
+        assert_eq!(asked(), 2);
+        let out = raw(port, get(port, &path, "Range: bytes=0-\r\n")).await;
+        assert!(out.ends_with("hello relay"), "{out}");
+        assert_eq!(asked(), 2, "the answer was there");
+        raw(port, get(port, &path, "Range: bytes=0-\r\n")).await;
+        assert_eq!(asked(), 3);
+        // One that failed is asked for again.
+        let gone = open("https://media.example.test/gone/x");
+        let out = raw(port, get(port, &gone, "Range: bytes=0-\r\n")).await;
+        assert!(out.starts_with("HTTP/1.1 410"), "{out}");
+        assert_eq!(asked(), 5);
     }
 
     #[tokio::test]

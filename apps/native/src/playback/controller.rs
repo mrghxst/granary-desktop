@@ -702,7 +702,11 @@ impl Controller {
             stream = %url_shape(&server_url),
             "playback plan accepted"
         );
+        let direct = info.direct_play;
         self.sink.notice(Notice::Plan(Box::new(info)));
+        if relayed && direct {
+            self.relay.open_ahead(&self.stream_url);
+        }
         self.apply_output();
         self.load_stream(self.plan.timeline.player_start_seconds)
     }
