@@ -950,7 +950,8 @@ impl Controller {
         self.check_sync(now);
         self.refresh_tapped(now);
         let interval = match self.state.phase {
-            Phase::Playing | Phase::Buffering => PROGRESS_INTERVAL,
+            // A jump can take longer than the 45 s after which the server gives a silent player up.
+            Phase::Playing | Phase::Buffering | Phase::Seeking => PROGRESS_INTERVAL,
             Phase::Paused => PAUSED_HEARTBEAT,
             _ => return,
         };
@@ -1667,7 +1668,12 @@ impl Controller {
         let body = PlaybackProgressBody {
             installation_id: self.installation_id.clone(),
             sequence: self.sequence,
-            position: self.source_position(),
+            // mpv's own position is no place to resume from until the jump has landed.
+            position: if self.state.phase == Phase::Seeking {
+                self.last_source_position
+            } else {
+                self.source_position()
+            },
             is_paused: self.state.paused,
         };
         self.last_progress = Some(Instant::now());
@@ -2149,6 +2155,25 @@ mod tests {
         assert_eq!(r.relay.route_count(), 0);
         assert!(r.backend.calls().last().unwrap() == "cmd stop");
         assert!(matches!(r.notices.all().last(), Some(Notice::Stopped { outcome: Some(o) }) if o == "stopped"));
+    }
+
+    #[tokio::test]
+    async fn a_long_jump_keeps_the_session_alive() {
+        let mut r = rig(args()).await;
+        let c = &mut r.controller;
+        c.on_event(&MpvEvent::FileLoaded).await;
+        c.on_event(&MpvEvent::PlaybackRestart).await;
+        play_to(c, 100.0).await;
+        c.settle().await;
+        let before = r.api.playback_log().progress.len();
+        c.seek(500.0).await.unwrap();
+        c.on_event(&MpvEvent::Seek).await;
+        play_to(c, 101.0).await;
+        c.tick(Instant::now() + PROGRESS_INTERVAL).await;
+        c.settle().await;
+        let progress = r.api.playback_log().progress;
+        assert_eq!(progress.len(), before + 1);
+        assert_eq!(progress[before].2, 500.0, "where it is going");
     }
 
     #[tokio::test]
