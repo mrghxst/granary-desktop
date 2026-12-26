@@ -8,7 +8,6 @@ use libmpv2_sys::*;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 const QUICK: &str = "video-latency-hacks";
 
@@ -16,8 +15,24 @@ pub struct Mpv {
     h: *mut mpv_handle,
     /// In-memory file stores registered as custom protocols; mpv holds raw pointers to them until it is destroyed.
     memory: std::sync::Mutex<Vec<Arc<MemoryFiles>>>,
-    /// [`QUICK`] is on for the seek in progress.
-    quick: AtomicBool,
+    quick: std::sync::Mutex<Quick>,
+}
+
+/// Which seeks [`QUICK`] is on for. A seek asked for while another is in progress keeps it on: mpv may finish that one
+/// from memory before an off and on again would reach it.
+#[derive(Debug, Default)]
+struct Quick {
+    on: bool,
+    /// Seeks asked for, and how many of them mpv had been asked for when it last began one.
+    asked: u64,
+    begun: u64,
+}
+
+impl Quick {
+    /// The seek that ended was the last one, and [`QUICK`] was on for it.
+    fn ended(&mut self) -> bool {
+        self.asked == self.begun && std::mem::take(&mut self.on)
+    }
 }
 
 /// Files held in memory that mpv opens as `<protocol>://<name>` (`mpv_stream_cb_add_ro`), so nothing goes to disk.
@@ -169,7 +184,7 @@ impl Mpv {
         let m = Self {
             h,
             memory: std::sync::Mutex::default(),
-            quick: AtomicBool::new(false),
+            quick: std::sync::Mutex::default(),
         };
         for (k, v) in options {
             // SAFETY: live handle before initialisation; both C strings outlive the call.
@@ -214,10 +229,15 @@ impl Mpv {
                 // SAFETY: `ev` is the event just returned by mpv_wait_event for this handle.
                 let Some(e) = (unsafe { translate(ev) }) else { continue };
                 match &e {
-                    // A second seek asked for during the first starts after that one's restart.
-                    MpvEvent::Seek => me.quick_restart(),
-                    MpvEvent::PlaybackRestart | MpvEvent::EndFile { .. } if me.quick.swap(false, Ordering::SeqCst) => {
-                        let _ = me.set_property(QUICK, "no");
+                    MpvEvent::Seek => me.quick_restart(false),
+                    MpvEvent::PlaybackRestart | MpvEvent::EndFile { .. } => {
+                        let mut q = me.quick();
+                        if matches!(e, MpvEvent::EndFile { .. }) {
+                            q.begun = q.asked;
+                        }
+                        if q.ended() {
+                            let _ = me.set_property(QUICK, "no");
+                        }
                     }
                     _ => {}
                 }
@@ -234,10 +254,21 @@ impl Mpv {
     /// starts the sound. The clock then ran 40 ms late and the second picture was held to catch up: a hitch after
     /// almost every jump. [`QUICK`] skips that wait. It also turns off the look-ahead that variable frame rates need,
     /// so it is only on until the picture is back.
-    fn quick_restart(&self) {
-        if self.get_property(QUICK).as_deref() == Some("no") && self.set_property(QUICK, "yes").is_ok() {
-            self.quick.store(true, Ordering::SeqCst);
+    fn quick_restart(&self, asked: bool) {
+        let mut q = self.quick();
+        if asked {
+            q.asked += 1;
+        } else {
+            q.begun = q.asked;
         }
+        // Not when a user mpv.conf has it on already.
+        if !q.on && self.get_property(QUICK).as_deref() == Some("no") {
+            q.on = self.set_property(QUICK, "yes").is_ok();
+        }
+    }
+
+    fn quick(&self) -> std::sync::MutexGuard<'_, Quick> {
+        self.quick.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Serve `files` to this handle as `<protocol>://…` URIs (`loadfile <protocol>://name`).
@@ -394,16 +425,22 @@ impl PlayerBackend for Mpv {
     fn command(&self, args: &[&str]) -> Result<(), PlayerError> {
         // Before the seek: from memory it is done before the SEEK event arrives.
         if args.first() == Some(&"seek") {
-            self.quick_restart();
+            self.quick_restart(true);
         }
         let owned: Vec<CString> = args.iter().map(|a| cs(a)).collect();
         let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
         ptrs.push(std::ptr::null());
         // SAFETY: NULL-terminated argv of C strings that outlive the call.
-        check(
+        let done = check(
             unsafe { mpv_command(self.h, ptrs.as_mut_ptr()) },
             args.first().copied().unwrap_or("command"),
-        )
+        );
+        if done.is_err() && args.first() == Some(&"seek") {
+            // No SEEK event will come for it.
+            let mut q = self.quick();
+            q.asked = q.asked.saturating_sub(1).max(q.begun);
+        }
+        done
     }
 
     fn set_property(&self, name: &str, value: &str) -> Result<(), PlayerError> {
@@ -432,5 +469,25 @@ impl Drop for Mpv {
     fn drop(&mut self) {
         // SAFETY: last reference (Arc dropped); terminates the core, joins its threads and frees the handle.
         unsafe { mpv_terminate_destroy(self.h) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Quick;
+
+    #[test]
+    fn quick_seeks_stay_quick_until_the_last_one_ended() {
+        let mut q = Quick {
+            on: true,
+            asked: 1,
+            begun: 1,
+        };
+        // A second skip before the first has landed.
+        q.asked += 1;
+        assert!(!q.ended(), "another seek is on its way");
+        q.begun = q.asked;
+        assert!(q.ended());
+        assert!(!q.ended(), "switched off once");
     }
 }
