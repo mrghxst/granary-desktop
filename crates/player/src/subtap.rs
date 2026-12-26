@@ -77,6 +77,8 @@ struct Track {
     coding: Coding,
     events: BTreeSet<Event>,
     text_bytes: usize,
+    /// A line did not fit any more ([`MAX_TRACK_TEXT`]).
+    full: bool,
     generation: u64,
 }
 
@@ -135,10 +137,11 @@ impl SubTap {
     }
 
     /// Generation and read span around `at_ms` of text track `number` (the Matroska `TrackNumber`, mpv's
-    /// `src-id`); `None` when the track is not a collected text track or that part of the stream was not read.
+    /// `src-id`); `None` when the track is not a collected text track, has lost lines for its size, or that part of the
+    /// stream was not read. The player then shows the track itself.
     pub fn coverage(&self, number: u64, at_ms: i64) -> Option<(u64, i64, i64)> {
         let s = self.lock();
-        let t = s.tracks.get(&number)?;
+        let t = s.tracks.get(&number).filter(|t| !t.full)?;
         let &(from, until) = s.spans.iter().find(|(a, b)| *a <= at_ms && at_ms <= *b)?;
         Some((t.generation, from, until))
     }
@@ -195,7 +198,7 @@ impl SubTap {
         let Some(raw) = decode(&t.coding, frame) else { return };
         let line = String::from_utf8_lossy(&raw);
         let line = line.trim_end_matches(['\0', '\r', '\n']);
-        if line.is_empty() || t.text_bytes + line.len() > MAX_TRACK_TEXT {
+        if line.is_empty() {
             return;
         }
         let event = match t.format {
@@ -222,6 +225,10 @@ impl SubTap {
             }
         };
         let len = event.text.len();
+        if t.text_bytes + len > MAX_TRACK_TEXT && !t.events.contains(&event) {
+            t.full = true;
+            return;
+        }
         if t.events.insert(event) {
             t.text_bytes += len;
             t.generation += 1;
@@ -336,6 +343,7 @@ fn text_track(entry: &[u8]) -> Option<(u64, Track)> {
             coding: frames,
             events: BTreeSet::new(),
             text_bytes: 0,
+            full: false,
             generation: 0,
         },
     ))
@@ -745,6 +753,30 @@ mod tests {
             None,
             "more bytes needed"
         );
+    }
+
+    #[test]
+    fn a_track_too_large_to_keep_is_left_to_the_player() {
+        let tap = SubTap::new();
+        let track = Track {
+            format: TextFormat::Srt,
+            header: String::new(),
+            coding: Coding::Plain,
+            events: BTreeSet::new(),
+            text_bytes: 0,
+            full: false,
+            generation: 0,
+        };
+        tap.set_tracks(None, vec![(3, track)]);
+        tap.add_span((0, 60_000));
+        let line = vec![b'a'; MAX_TRACK_TEXT / 2];
+        tap.add_line(3, 0, 1000, &line);
+        tap.add_line(3, 1000, 2000, &line);
+        tap.add_line(3, 1000, 2000, &line);
+        assert!(tap.coverage(3, 500).is_some(), "a line read again needs no room");
+        tap.add_line(3, 2000, 3000, b"lost");
+        assert!(tap.coverage(3, 500).is_none());
+        assert!(tap.file(3, 500).is_none());
     }
 
     fn zlib(b: &[u8]) -> Vec<u8> {
