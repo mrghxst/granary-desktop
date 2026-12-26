@@ -490,7 +490,11 @@ mod tests {
         let mut s = DisplaySession::new(p, timing(400));
         let started = Instant::now();
         let a = s.prepare(&m, GDI, &hdr10(24.0), &Policy::default())?;
-        assert!(started.elapsed() < Duration::from_millis(300), "{:?}", started.elapsed());
+        assert!(
+            started.elapsed() < Duration::from_millis(300),
+            "{:?}",
+            started.elapsed()
+        );
         assert_eq!(opt(&a, "target-peak"), Some("1000"));
         assert_eq!(opt(&a, "hdr-reference-white"), Some("200"));
         let due = s.light_due().ok_or(DisplayError::Api("no check due".into()))?;

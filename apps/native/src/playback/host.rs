@@ -157,6 +157,8 @@ pub trait Ui: Send + Sync {
     /// Overlay/cursor policy and media controls follow playback.
     fn playing_changed(&self, active: bool, playing: bool, item: Option<&MediaItem>);
     fn position_changed(&self, _playing: bool, _position: f64, _duration: f64) {}
+    /// The media controls' previous and next buttons.
+    fn item_changed(&self, _item: &MediaItem) {}
 }
 
 /// What the Windows media flyout shows.
@@ -174,6 +176,14 @@ pub type BackendFactory =
     Box<dyn Fn(mpsc::UnboundedSender<Cmd>) -> Result<Arc<dyn PlayerBackend>, String> + Send + Sync>;
 
 pub enum Cmd {
+    /// A title was clicked: make what every start needs while the server is asked about it.
+    Warm,
+    /// The previous and next title, found after the start.
+    Neighbours {
+        item_id: String,
+        previous: bool,
+        next: bool,
+    },
     Play {
         session: Arc<Session>,
         args: StartArgs,
@@ -569,6 +579,25 @@ impl Runner {
 
     async fn handle(&mut self, cmd: Cmd) {
         match cmd {
+            Cmd::Warm => {
+                if let Err(e) = self.backend() {
+                    tracing::warn!(error = %e, "the player could not be made ahead");
+                }
+                let _ = self.relay().await;
+                // Asks Windows for the hardware decoders once per run.
+                let env = self.env.clone();
+                tokio::task::spawn_blocking(move || env());
+            }
+            Cmd::Neighbours {
+                item_id,
+                previous,
+                next,
+            } => {
+                if self.state.active && self.state.item_id.as_deref() == Some(item_id.as_str()) {
+                    (self.item.has_previous, self.item.has_next) = (previous, next);
+                    self.ui.item_changed(&self.item);
+                }
+            }
             Cmd::Play {
                 session,
                 args,
@@ -1392,6 +1421,57 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         panic!("{what}");
+    }
+
+    #[derive(Default)]
+    struct Buttons(Mutex<Vec<(bool, bool)>>);
+
+    impl Ui for Buttons {
+        fn emit(&self, _: &str, _: serde_json::Value) {}
+        fn playing_changed(&self, _: bool, _: bool, _: Option<&MediaItem>) {}
+        fn item_changed(&self, item: &MediaItem) {
+            self.0.lock().unwrap().push((item.has_previous, item.has_next));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_click_makes_the_player_and_the_neighbours_may_come_later() {
+        let made = Arc::new(Mutex::new(0));
+        let count = made.clone();
+        let ui = Arc::new(Buttons::default());
+        let host = PlayerHost::start(
+            ui.clone(),
+            Box::new(move |_tx| {
+                *count.lock().unwrap() += 1;
+                Ok(Arc::new(MockBackend::default()) as Arc<dyn PlayerBackend>)
+            }),
+            Arc::new(Environment::default),
+            no_output(),
+        );
+        host.send(Cmd::Warm);
+        assert!(!host.ask(Cmd::State).await.unwrap().active);
+        assert_eq!(*made.lock().unwrap(), 1, "made before the start is asked for");
+        let session = Arc::new(demo_session().await);
+        let r = host
+            .ask(|reply| Cmd::Play {
+                session,
+                args: demo_args(),
+                item: MediaItem::default(),
+                reply,
+            })
+            .await
+            .unwrap();
+        assert!(r.is_ok(), "{r:?}");
+        assert_eq!(*made.lock().unwrap(), 1);
+        for item_id in ["another", "m1"] {
+            host.send(Cmd::Neighbours {
+                item_id: item_id.into(),
+                previous: false,
+                next: true,
+            });
+        }
+        host.ask(Cmd::State).await.unwrap();
+        assert_eq!(*ui.0.lock().unwrap(), [(false, true)], "only for the title that plays");
     }
 
     #[tokio::test]

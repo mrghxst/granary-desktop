@@ -436,7 +436,10 @@ impl Controller {
         env: Environment,
         args: StartArgs,
     ) -> Result<Self, ControllerError> {
-        let caps = Self::capabilities(&session).await?;
+        let caps = match session.prepared_capabilities().filter(PlaybackCapabilities::usable) {
+            Some(caps) => caps,
+            None => Self::capabilities(&session).await?,
+        };
         let installation_id = caps.installation_id.clone().unwrap_or_default();
         let mut c = Self {
             session,

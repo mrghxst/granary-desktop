@@ -1496,6 +1496,7 @@ fn start_with_card(id: String, opts: Start, card: Option<&crate::Card>) {
         p.set_skip_kind(SharedString::default());
         p.set_show_next(false);
     });
+    host().send(crate::playback::host::Cmd::Warm);
     crate::shim::async_runtime::spawn(async move {
         let result = prepare_and_play(&server, &id, &opts, mine, previous).await;
         if STARTS.load(Ordering::SeqCst) != mine {
@@ -1540,10 +1541,16 @@ async fn prepare_and_play(
         let server = server.to_owned();
         async move {
             let silo = ctx().state::<SiloState>();
-            tokio::join!(
+            let capabilities = silo.with_session(&server, |s| async move {
+                s.prepare_capabilities().await;
+                Ok(())
+            });
+            let (appearance, quality, _) = tokio::join!(
                 catalog::subtitle_appearance(silo, server.clone()),
-                crate::quality::quality_settings(silo, server),
-            )
+                crate::quality::quality_settings(silo, server.clone()),
+                capabilities,
+            );
+            (appearance, quality)
         }
     });
     let w = catalog::watch_state(silo, server.to_owned(), id.to_owned()).await?;
@@ -1619,32 +1626,32 @@ async fn prepare_and_play(
     let Some(version) = w.versions.iter().find(|v| v.file_id == choice.file_id) else {
         return Ok(false);
     };
-    let episodes = async {
-        if let Some(q) = &queue {
-            [&q.current, &q.next]
-                .map(|item| Episode {
-                    content_id: item.content_id.clone(),
-                    title: item.title.clone(),
-                    ..Episode::default()
-                })
-                .to_vec()
-        } else {
-            match (&w.series_id, w.season_number) {
-                (Some(series), Some(season)) => episodes_around(server, series, season, &w.content_id).await,
-                _ => Vec::new(),
-            }
+    let episodes = queue.as_ref().map_or_else(Vec::new, |q| {
+        [&q.current, &q.next]
+            .map(|item| Episode {
+                content_id: item.content_id.clone(),
+                title: item.title.clone(),
+                ..Episode::default()
+            })
+            .to_vec()
+    });
+    // Up to four answers, needed for the previous and next buttons only: the start does not wait for them.
+    let season = match (&queue, &w.series_id, w.season_number) {
+        (None, Some(series), Some(season)) => {
+            let (server, series, id) = (server.to_owned(), series.clone(), w.content_id.clone());
+            Some(tokio::spawn(async move {
+                episodes_around(&server, &series, season, &id).await
+            }))
         }
+        _ => None,
     };
-    let (episodes, settings) = tokio::join!(episodes, settings);
-    let (appearance, prefs) = settings.map_or((None, None), |(a, p)| (a.ok(), p.ok()));
+    let (appearance, prefs) = settings.await.map_or((None, None), |(a, p)| (a.ok(), p.ok()));
     let appearance = appearance.map(|a| a.effective_value).unwrap_or_default();
     if STARTS.load(Ordering::SeqCst) != mine {
         return Ok(true);
     }
     crate::playback::commands::player_subtitle_style(host(), appearance);
-    let at = episodes.iter().position(|e| e.content_id == w.content_id);
-    let has_previous = at.is_some_and(|i| i > 0);
-    let has_next = at.is_some_and(|i| i + 1 < episodes.len());
+    let (has_previous, has_next, next_title) = neighbours(&episodes, &w.content_id);
     let keep_adjustments =
         previous.is_some_and(|(id, series)| id == w.content_id || (series.is_some() && series == w.series_id));
     let (title, subtitle) = play::media_lines(&w);
@@ -1674,10 +1681,6 @@ async fn prepare_and_play(
         keep_adjustments,
         client_progress: w.kind == "audiobook",
     };
-    let next_title = at
-        .and_then(|i| episodes.get(i + 1))
-        .map(|e| e.title.clone())
-        .unwrap_or_default();
     let now = Now {
         save_target: ctx().state::<SiloState>().save_target(server),
         server: server.to_owned(),
@@ -1694,6 +1697,7 @@ async fn prepare_and_play(
     let (sub_line, has_prev, has_nxt) = (subtitle.unwrap_or_default(), has_previous, has_next);
     let mode = crate::buffering::Mode::parse(prefs.as_ref().and_then(|p| p.buffering_mode.as_deref()));
     let title_id = now.watch.content_id.clone();
+    let playing = title_id.clone();
 
     let book = (now.watch.kind == "audiobook").then(|| {
         let parts = crate::audiobook::parts(&now.watch.versions);
@@ -1752,7 +1756,47 @@ async fn prepare_and_play(
         menus();
     });
     crate::playback::commands::player_play(host(), silo, request, || STARTS.load(Ordering::SeqCst) == mine).await?;
+    if let Some(season) = season {
+        tokio::spawn(async move {
+            if let Ok(episodes) = season.await {
+                let _ = slint::invoke_from_event_loop(move || show_neighbours(mine, playing, episodes));
+            }
+        });
+    }
     Ok(true)
+}
+
+/// Whether there is a title before and after `id`, and the name of the one after.
+fn neighbours(episodes: &[Episode], id: &str) -> (bool, bool, String) {
+    let at = episodes.iter().position(|e| e.content_id == id);
+    let next = at.and_then(|i| episodes.get(i + 1));
+    (
+        at.is_some_and(|i| i > 0),
+        next.is_some(),
+        next.map(|e| e.title.clone()).unwrap_or_default(),
+    )
+}
+
+fn show_neighbours(mine: u64, item_id: String, episodes: Vec<Episode>) {
+    if STARTS.load(Ordering::SeqCst) != mine {
+        return;
+    }
+    let (previous, next, title) = neighbours(&episodes, &item_id);
+    NOW.with(|n| {
+        if let Some(n) = n.borrow_mut().as_mut() {
+            n.episodes = episodes;
+        }
+    });
+    with_global(|p| {
+        p.set_has_previous(previous);
+        p.set_has_next(next);
+        p.set_next_title(title.into());
+    });
+    host().send(crate::playback::host::Cmd::Neighbours {
+        item_id,
+        previous,
+        next,
+    });
 }
 
 /// Episodes around the one playing: its season, plus the neighbouring season's last or first episode at a season
@@ -2608,6 +2652,18 @@ mod tests {
         assert_eq!(up_next_start(&[marker("credits", 800.0, 900.0)], 1000.0), 980.0);
         // Never later than end − 12 s.
         assert_eq!(up_next_start(&[marker("credits", 995.0, 1000.0)], 1000.0), 988.0);
+    }
+
+    #[test]
+    fn neighbours_of_an_episode() {
+        let list = ["a", "b"].map(|id| Episode {
+            content_id: id.into(),
+            title: format!("Title {id}"),
+            ..Episode::default()
+        });
+        assert_eq!(neighbours(&list, "a"), (false, true, "Title b".into()));
+        assert_eq!(neighbours(&list, "b"), (true, false, String::new()));
+        assert_eq!(neighbours(&list, "c"), (false, false, String::new()));
     }
 
     #[test]

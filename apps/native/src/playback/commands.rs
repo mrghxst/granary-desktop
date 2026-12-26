@@ -52,12 +52,7 @@ impl Ui for TauriUi {
                 if !active {
                     m.set_item(None, false, false);
                 } else if let Some(i) = item {
-                    let title = if i.title.is_empty() {
-                        "Granary"
-                    } else {
-                        i.title.as_str()
-                    };
-                    m.set_item(Some((title, &i.subtitle)), i.has_previous, i.has_next);
+                    show_item(m, i);
                 }
             }
         }
@@ -73,6 +68,23 @@ impl Ui for TauriUi {
         #[cfg(not(windows))]
         let _ = (playing, position, duration);
     }
+
+    #[cfg(windows)]
+    fn item_changed(&self, item: &MediaItem) {
+        if let Some(m) = &self.media {
+            show_item(m, item);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn show_item(media: &super::platform::MediaControls, item: &MediaItem) {
+    let title = if item.title.is_empty() {
+        "Granary"
+    } else {
+        item.title.as_str()
+    };
+    media.set_item(Some((title, &item.subtitle)), item.has_previous, item.has_next);
 }
 
 /// Position, size and maximized flag of the window before the mini player.

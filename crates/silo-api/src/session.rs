@@ -52,6 +52,8 @@ pub struct Session {
     refresh_failures: AtomicU64,
     profile: std::sync::RwLock<Option<ProfileAuth>>,
     signed_out: AtomicBool,
+    /// Playback capabilities asked for ahead of a start, by the profile they were answered for.
+    capabilities: std::sync::Mutex<Option<(String, Instant, PlaybackCapabilities)>>,
 }
 
 fn require_profile(auth: &Auth, expected: &str) -> Result<()> {
@@ -87,6 +89,7 @@ impl Session {
             refresh_failures: AtomicU64::new(0),
             profile: std::sync::RwLock::new(None),
             signed_out: AtomicBool::new(false),
+            capabilities: std::sync::Mutex::new(None),
         }
     }
 
@@ -483,6 +486,22 @@ impl Session {
     pub async fn playback_capabilities(&self) -> Result<PlaybackCapabilities> {
         self.call_profile(|auth| async move { self.api.playback_capabilities(&self.origin, &auth).await })
             .await
+    }
+
+    /// Ask for the capabilities a start needs while it still waits for other answers ([`Self::prepared_capabilities`]).
+    pub async fn prepare_capabilities(&self) {
+        let profile = self.profile().map(|p| p.id);
+        if let (Some(id), Ok(caps)) = (profile, self.playback_capabilities().await)
+            && let Ok(mut kept) = self.capabilities.lock()
+        {
+            *kept = Some((id, Instant::now(), caps));
+        }
+    }
+
+    /// The answer of [`Self::prepare_capabilities`], once, and only for the start it was asked for.
+    pub fn prepared_capabilities(&self) -> Option<PlaybackCapabilities> {
+        let (id, at, caps) = self.capabilities.lock().ok()?.take()?;
+        (at.elapsed() < Duration::from_secs(10) && self.profile().is_some_and(|p| p.id == id)).then_some(caps)
     }
 
     pub async fn start_playback(&self, body: &PlaybackStartBody) -> Result<PlaybackDecision> {
@@ -980,6 +999,20 @@ mod tests {
         assert_eq!(user.map(|u| u.username).as_deref(), Some("alice"));
         let Some(s) = s else { panic!("login failed") };
         (api, store, s)
+    }
+
+    #[tokio::test]
+    async fn capabilities_asked_for_ahead_serve_one_start_of_that_profile() {
+        let (_, _, s) = signed_in().await;
+        s.prepare_capabilities().await;
+        assert!(s.prepared_capabilities().is_none(), "no profile, no answer");
+        assert!(s.select_profile("1", None).await.is_ok());
+        s.prepare_capabilities().await;
+        assert!(s.prepared_capabilities().is_some_and(|c| c.usable()));
+        assert!(s.prepared_capabilities().is_none(), "used once");
+        s.prepare_capabilities().await;
+        s.set_profile(None);
+        assert!(s.prepared_capabilities().is_none(), "asked for another profile");
     }
 
     #[tokio::test]
