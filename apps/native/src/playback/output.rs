@@ -345,6 +345,41 @@ impl Output {
         changed
     }
 
+    /// The brightness of the monitor was taken from memory for this playback: check it after this long.
+    pub fn light_due(&self) -> Option<std::time::Duration> {
+        self.lock().session.light_due()
+    }
+
+    /// The remembered brightness against what the monitor reports by now: the options to change, if any.
+    pub fn check_light(&self) -> Vec<(String, String)> {
+        let mut guard = self.lock();
+        let inner = &mut *guard;
+        let (Some(ctrl), Some(active)) = (self.ctrl.as_deref(), inner.active.as_mut().filter(|a| a.hdr_output)) else {
+            return Vec::new();
+        };
+        let mut changed = inner
+            .session
+            .check_light(ctrl, &active.gdi, &active.policy.prefs)
+            .unwrap_or_default();
+        changed.retain(|o| !active.display_options.contains(o));
+        for (name, value) in &changed {
+            for (n, v) in &mut active.display_options {
+                if n == name {
+                    v.clone_from(value);
+                }
+            }
+            for (n, v) in &mut active.summary {
+                if name == "target-peak" && n == "output-target-peak" {
+                    v.clone_from(value);
+                }
+            }
+        }
+        if !changed.is_empty() {
+            tracing::info!(options = ?changed, "the monitor's brightness is not what was remembered");
+        }
+        changed
+    }
+
     /// Something was changed and not restored yet.
     pub fn holding(&self) -> bool {
         !self.lock().session.changed().is_empty()

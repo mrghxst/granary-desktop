@@ -194,3 +194,11 @@ Intel Arc 140V internal panel; modes 30/48/60/75/100/120 Hz.
 - `WM_ENDSESSION` (log-off, shutdown) is still not handled. Windows ends the process; the marker repairs the state at
   the next start. Windows persists the advanced-colour toggle per monitor, so HDR can stay on until Granary starts
   again. This is accepted for 0.1 and recorded in PROGRESS.md.
+
+## Amendment 2 (starts without the settle wait, 2026-12-26)
+- The peak and the SDR white of a monitor are remembered in `display-light.json` next to the restore marker once they
+  were read in settled HDR. A start that switches HDR on uses them and does not wait 1.5 s. Only the first HDR start on a
+  monitor waits, and none does with a peak override.
+- 1.5 s after the switch the monitor is read again. Other values are remembered and set at once while no picture is shown
+  yet, else with the next jump, so that the picture does not change while it is watched.
+- Polling for a stable value was rejected: the wrong values seen after a switch (200, 400) hold for a while too.

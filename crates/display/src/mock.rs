@@ -94,6 +94,13 @@ impl MockDisplayController {
         }
     }
 
+    /// What the first display reports as its peak and SDR white from now on.
+    pub fn set_light(&self, peak: f32, sdr_white: f64) {
+        if let Some(d) = self.lock_state().first_mut() {
+            (d.max_luminance, d.sdr_white_nits) = (peak, sdr_white);
+        }
+    }
+
     fn lock_state(&self) -> std::sync::MutexGuard<'_, Vec<DisplayInfo>> {
         // A poisoned lock only happens after a panic in another test thread; recover the data.
         self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)

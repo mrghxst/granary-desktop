@@ -238,6 +238,11 @@ pub enum Cmd {
         generation: u64,
         options: Vec<(String, String)>,
     },
+    /// The monitor's brightness differs from what the start of this playback assumed.
+    CheckedOutput {
+        generation: u64,
+        options: Vec<(String, String)>,
+    },
     /// `audio-device-list` (name, description) for the settings page.
     AudioDevices(oneshot::Sender<Vec<AudioDevice>>),
     /// App exit: stop playback and restore the display state at once.
@@ -299,6 +304,8 @@ pub struct PlayerHost {
 struct UiSink {
     ui: Arc<dyn Ui>,
     output: Arc<Output>,
+    tx: mpsc::UnboundedSender<Cmd>,
+    generation: u64,
 }
 
 impl Sink for UiSink {
@@ -308,8 +315,23 @@ impl Sink for UiSink {
     }
 
     fn before_load(&self, source: &PlaybackSource) -> Vec<(String, String)> {
-        self.output.prepare(source)
+        let options = self.output.prepare(source);
+        check_light_later(&self.output, &self.tx, self.generation);
+        options
     }
+}
+
+/// Compare the brightness a playback started with to the monitor's own, once that reads right.
+fn check_light_later(output: &Arc<Output>, tx: &mpsc::UnboundedSender<Cmd>, generation: u64) {
+    let Some(due) = output.light_due() else { return };
+    let (output, tx) = (output.clone(), tx.clone());
+    crate::shim::async_runtime::spawn(async move {
+        tokio::time::sleep(due + Duration::from_millis(50)).await;
+        let options = run_blocking(|| output.check_light());
+        if !options.is_empty() {
+            let _ = tx.send(Cmd::CheckedOutput { generation, options });
+        }
+    });
 }
 
 struct DirectPlayback {
@@ -340,6 +362,8 @@ struct Runner {
     idle_since: Option<Instant>,
     /// Re-check the window's monitor at this moment (coalesced move events).
     move_check_at: Option<Instant>,
+    /// Display options that would change the picture while it is watched: set at the next jump.
+    late_options: Vec<(String, String)>,
     /// Bumped by every play request; a monitor-move result for an older playback is dropped.
     generation: u64,
 }
@@ -371,6 +395,7 @@ impl PlayerHost {
             play_started: None,
             idle_since: None,
             move_check_at: None,
+            late_options: Vec::new(),
             generation: 0,
         };
         crate::shim::async_runtime::spawn(runner.run(rx));
@@ -576,6 +601,7 @@ impl Runner {
                 relative,
                 reply,
             } => {
+                self.set_late_options();
                 let r = if let Some(c) = self.controller.as_mut() {
                     let target = if relative { c.skip_origin() + seconds } else { seconds };
                     let target = match c.source_duration() {
@@ -714,6 +740,7 @@ impl Runner {
                     // not only at the next playback.
                     let output = self.output.clone();
                     let display = run_blocking(move || output.settings_changed()).unwrap_or_default();
+                    check_light_later(&self.output, &self.tx, self.generation);
                     for (name, value) in display.into_iter().chain(self.output.audio_now()) {
                         if let Err(e) = b.set_property(&name, &value) {
                             tracing::warn!(option = %name, error = %e, "option not applied live");
@@ -743,6 +770,15 @@ impl Runner {
                         if let Err(e) = b.set_property(&name, &value) {
                             tracing::warn!(option = %name, error = %e, "display option not applied after move");
                         }
+                    }
+                }
+            }
+            Cmd::CheckedOutput { generation, options } => {
+                if generation == self.generation {
+                    self.late_options = options;
+                    // No picture yet: nobody sees it change.
+                    if self.play_started.is_some() {
+                        self.set_late_options();
                     }
                 }
             }
@@ -791,6 +827,7 @@ impl Runner {
                 tokio::task::spawn_blocking(move || {
                     if let Some(options) = output.monitor_moved() {
                         let _ = tx.send(Cmd::MovedOutput { generation, options });
+                        check_light_later(&output, &tx, generation);
                     }
                 });
             }
@@ -804,6 +841,17 @@ impl Runner {
         b.get_property("audio-device-list")
             .and_then(|json| serde_json::from_str::<Vec<AudioDevice>>(&json).ok())
             .unwrap_or_default()
+    }
+
+    fn set_late_options(&mut self) {
+        let options = std::mem::take(&mut self.late_options);
+        if let Some(b) = self.active_backend() {
+            for (name, value) in options {
+                if let Err(e) = b.set_property(&name, &value) {
+                    tracing::warn!(option = %name, error = %e, "display option not applied after the check");
+                }
+            }
+        }
     }
 
     fn handle_pause(&mut self, paused: Option<bool>) {
@@ -821,6 +869,7 @@ impl Runner {
     async fn play(&mut self, session: Arc<Session>, args: StartArgs, item: MediaItem) -> Result<(), (String, String)> {
         self.play_started = Some(Instant::now());
         self.generation = self.generation.wrapping_add(1);
+        self.late_options.clear();
         // Stop the previous attempt but keep its display changes: the new plan reuses them when it has the same needs.
         if let Some(mut c) = self.controller.take() {
             c.stop().await;
@@ -855,6 +904,8 @@ impl Runner {
         let sink = Arc::new(UiSink {
             ui: self.ui.clone(),
             output: self.output.clone(),
+            tx: self.tx.clone(),
+            generation: self.generation,
         });
         match Controller::begin(session, backend, relay, sink, env, args).await {
             Ok(c) => {
@@ -884,6 +935,7 @@ impl Runner {
     ) -> Result<(), (String, String)> {
         self.play_started = Some(Instant::now());
         self.generation = self.generation.wrapping_add(1);
+        self.late_options.clear();
         if let Some(mut c) = self.controller.take() {
             c.stop().await;
         }

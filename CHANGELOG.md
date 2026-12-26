@@ -5,6 +5,11 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- HDR films start about 1.5 seconds sooner when Windows HDR is switched on for them. Only the first one on each screen
+  still waits for the screen to report its brightness.
+
 ## [3.7.1] - 2026-12-25
 
 ### Fixed

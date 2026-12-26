@@ -180,7 +180,7 @@ pub fn wait_for_hdr(
         if start.elapsed() >= timeout {
             return Ok(false);
         }
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(25));
     }
 }
 

@@ -4,8 +4,9 @@
 use crate::marker::{self, MarkerEntry, RestoreMarker, RestoreReport};
 use crate::policy::{self, Content, HdrDecision, HdrMode, MonitorPrefs, RefreshPlan, RefreshStrategy};
 use crate::{DisplayController, DisplayError, DisplayInfo, Rational};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Timing knobs (tests use zero).
 #[derive(Debug, Clone, Copy)]
@@ -14,7 +15,8 @@ pub struct Timing {
     /// well under a second on this machine (evidence/phase-7: 3.2 s for HDR + refresh including the 1.5 s settle);
     /// 5 s leaves margin while bounding how long a refused switch blocks playback (phase-7 review M6).
     pub hdr_timeout: Duration,
-    /// Settle time before re-reading DXGI luminance after an HDR toggle (unstable for ~1.5 s, Phase 2 spike).
+    /// DXGI luminance reads wrong for this long after an HDR toggle (~1.5 s, Phase 2 spike). Waited for only while the
+    /// monitor's real values are not known yet.
     pub settle: Duration,
 }
 
@@ -34,6 +36,16 @@ pub struct Policy {
     pub refresh: RefreshStrategy,
     pub prefs: MonitorPrefs,
 }
+
+/// What a monitor reported in HDR once it had settled, kept so that later starts need not wait for it.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+struct Light {
+    peak: f32,
+    sdr_white: f64,
+}
+
+/// [`Light`] by monitor, next to the restore marker.
+const LIGHT_FILE: &str = "display-light.json";
 
 /// What was decided and applied for one display.
 #[derive(Debug, Clone)]
@@ -65,6 +77,9 @@ pub struct DisplaySession {
     refused: Vec<(String, bool, HdrMode)>,
     on_battery: fn() -> bool,
     timing: Timing,
+    light: BTreeMap<String, Light>,
+    /// When Windows had last switched HDR on for this session.
+    switched_at: Option<Instant>,
 }
 
 fn same_display(a: &MarkerEntry, b: &MarkerEntry) -> bool {
@@ -94,6 +109,10 @@ impl DisplaySession {
                 Vec::new()
             }
         };
+        let light = std::fs::read(marker_path.with_file_name(LIGHT_FILE))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
         Self {
             marker_path,
             marker: RestoreMarker::for_current_process(),
@@ -101,7 +120,67 @@ impl DisplaySession {
             refused: Vec::new(),
             on_battery: crate::power::on_battery,
             timing,
+            light,
+            switched_at: None,
         }
+    }
+
+    /// How long the luminance still reads wrong after the last HDR switch.
+    fn unsettled(&self) -> Option<Duration> {
+        self.timing
+            .settle
+            .checked_sub(self.switched_at?.elapsed())
+            .filter(|d| !d.is_zero())
+    }
+
+    /// Put the settled values into `d`: the remembered ones while the monitor still reads wrong, else its own, which
+    /// are remembered.
+    fn settle_light(&mut self, d: &mut DisplayInfo) {
+        let key = Self::display_key(d);
+        if self.unsettled().is_some() {
+            if let Some(l) = self.light.get(&key) {
+                (d.max_luminance, d.sdr_white_nits) = (l.peak, l.sdr_white);
+            }
+            return;
+        }
+        let now = Light {
+            peak: d.max_luminance,
+            sdr_white: d.sdr_white_nits,
+        };
+        if now.peak < 80.0 || self.light.insert(key, now) == Some(now) {
+            return;
+        }
+        let path = self.marker_path.with_file_name(LIGHT_FILE);
+        if let Err(e) = serde_json::to_vec(&self.light)
+            .map_err(std::io::Error::from)
+            .and_then(|b| std::fs::write(path, b))
+        {
+            tracing::warn!(error = %e, "display brightness not remembered; the next start reads it again");
+        }
+    }
+
+    /// When a start used remembered brightness values: how long until [`Self::check_light`] can read the real ones.
+    pub fn light_due(&self) -> Option<Duration> {
+        self.unsettled()
+    }
+
+    /// The tone-mapping options from what the monitor reports now that it has settled.
+    pub fn check_light(
+        &mut self,
+        ctrl: &dyn DisplayController,
+        gdi_name: &str,
+        prefs: &MonitorPrefs,
+    ) -> Option<Vec<(String, String)>> {
+        let mut d = ctrl
+            .displays()
+            .ok()?
+            .into_iter()
+            .find(|d| d.gdi_name.eq_ignore_ascii_case(gdi_name) && d.hdr_enabled)?;
+        if self.unsettled().is_some() {
+            return None;
+        }
+        self.settle_light(&mut d);
+        Some(policy::tone_options(&d, prefs, true))
     }
 
     /// Replace the power-source probe (tests).
@@ -218,8 +297,11 @@ impl DisplaySession {
                     hdr = HdrDecision::StaySdr(policy::SdrReason::Unsupported);
                 }
             }
-            if hdr_switched && !self.timing.settle.is_zero() {
-                std::thread::sleep(self.timing.settle);
+            if hdr_switched {
+                self.switched_at = Some(Instant::now());
+                if policy.prefs.peak_nits.is_none() && !self.light.contains_key(&Self::display_key(&d)) {
+                    std::thread::sleep(self.timing.settle);
+                }
             }
         }
         // Enabling HDR can change the refresh or the mode list on a bandwidth-limited link (HDMI 2.0 at 4K): plan the
@@ -263,7 +345,7 @@ impl DisplaySession {
                 }
             }
         }
-        let after = ctrl.display(&d.id).unwrap_or(d);
+        let mut after = ctrl.display(&d.id).unwrap_or(d);
         // Windows hands out frames at the rate of one screen only: beside a 280 Hz one a 75 Hz screen took 275 a second,
         // and with display-synced video mpv then showed nearly every picture at the wrong time, 94 ms off the sound.
         let hz = after.refresh.hz();
@@ -274,6 +356,9 @@ impl DisplaySession {
             plan.video_sync = "audio";
         }
         let hdr_output = hdr.hdr_output() && after.hdr_enabled;
+        if hdr_output {
+            self.settle_light(&mut after);
+        }
         let mut options = policy::mpv_options(&after, &policy.prefs, hdr_output, &plan);
         // With `wid` embedding mpv may not notice a mode change; tell it the refresh in use (R4 §8.4).
         options.push(("display-fps-override".into(), format_hz(after.refresh)));
@@ -380,6 +465,44 @@ mod tests {
         assert!(report.all_ok());
         assert!(!m.display(&m.id())?.hdr_enabled);
         assert!(!p.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn the_brightness_read_once_spares_later_starts_the_wait() -> Result<(), DisplayError> {
+        let p = path("light");
+        let _ = std::fs::remove_file(p.with_file_name(LIGHT_FILE));
+        let timing = |ms| Timing {
+            hdr_timeout: Duration::ZERO,
+            settle: Duration::from_millis(ms),
+        };
+        let m = MockDisplayController::single(false, Rational::new(120, 1));
+        let mut s = DisplaySession::new(p.clone(), timing(60));
+        let started = Instant::now();
+        let a = s.prepare(&m, GDI, &hdr10(24.0), &Policy::default())?;
+        assert!(started.elapsed() >= Duration::from_millis(60), "nothing known: waited");
+        assert_eq!(opt(&a, "target-peak"), Some("1000"));
+        assert_eq!(s.light_due(), None);
+        let _ = s.restore(&m);
+
+        // The next run: right after the switch the monitor reads 200 nits.
+        m.set_light(200.0, 80.0);
+        let mut s = DisplaySession::new(p, timing(400));
+        let started = Instant::now();
+        let a = s.prepare(&m, GDI, &hdr10(24.0), &Policy::default())?;
+        assert!(started.elapsed() < Duration::from_millis(300), "{:?}", started.elapsed());
+        assert_eq!(opt(&a, "target-peak"), Some("1000"));
+        assert_eq!(opt(&a, "hdr-reference-white"), Some("200"));
+        let due = s.light_due().ok_or(DisplayError::Api("no check due".into()))?;
+        assert!(s.check_light(&m, GDI, &MonitorPrefs::default()).is_none(), "too early");
+
+        // It was calibrated since: the check finds that, and the start after this one uses it.
+        std::thread::sleep(due + Duration::from_millis(5));
+        m.set_light(1200.0, 240.0);
+        let now = s.check_light(&m, GDI, &MonitorPrefs::default()).unwrap_or_default();
+        assert!(now.contains(&("target-peak".into(), "1200".into())), "{now:?}");
+        assert!(now.contains(&("hdr-reference-white".into(), "240".into())), "{now:?}");
+        assert_eq!(s.light.values().next().map(|l| l.peak), Some(1200.0));
         Ok(())
     }
 

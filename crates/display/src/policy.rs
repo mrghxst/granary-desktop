@@ -275,6 +275,14 @@ pub fn mpv_options(
     hdr_output: bool,
     plan: &RefreshPlan,
 ) -> Vec<(String, String)> {
+    let mut o = tone_options(display, prefs, hdr_output);
+    o.push(("video-sync".into(), plan.video_sync.into()));
+    o.push(("video-sync-max-factor".into(), plan.max_factor.to_string()));
+    o
+}
+
+/// The part of [`mpv_options`] that follows from the monitor's brightness.
+pub fn tone_options(display: &DisplayInfo, prefs: &MonitorPrefs, hdr_output: bool) -> Vec<(String, String)> {
     let mut o: Vec<(String, String)> = Vec::new();
     let peak = prefs
         .peak_nits
@@ -301,8 +309,6 @@ pub fn mpv_options(
             "auto".into()
         },
     ));
-    o.push(("video-sync".into(), plan.video_sync.into()));
-    o.push(("video-sync-max-factor".into(), plan.max_factor.to_string()));
     o
 }
 

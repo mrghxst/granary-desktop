@@ -414,7 +414,7 @@ impl DisplayController for WindowsDisplayController {
                     tracing::debug!(enable, "HDR set via SET_HDR_STATE");
                     return Ok(());
                 }
-                std::thread::sleep(std::time::Duration::from_millis(100));
+                std::thread::sleep(std::time::Duration::from_millis(25));
             }
             tracing::debug!(
                 enable,
