@@ -313,7 +313,7 @@ mod explore_tests {
             let items = ["a", "b"].map(|id| granary_silo_api::catalog::CatalogItem {
                 content_id: id.into(),
                 poster_url: Some(format!("/art/{id}?w=300&exp=1&sig={sig}")),
-                rating_imdb: Some(watched),
+                rating_tmdb: Some(watched),
                 ..Default::default()
             });
             [ApiSection {
