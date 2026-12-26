@@ -805,6 +805,8 @@ impl Runner {
                     // not only at the next playback.
                     let output = self.output.clone();
                     let display = run_blocking(move || output.settings_changed()).unwrap_or_default();
+                    self.late_options
+                        .retain(|(late, _)| !display.iter().any(|(new, _)| new == late));
                     check_light_later(&self.output, &self.tx, self.generation);
                     for (name, value) in display.into_iter().chain(self.output.audio_now()) {
                         if let Err(e) = b.set_property(&name, &value) {
@@ -831,6 +833,7 @@ impl Runner {
             }
             Cmd::MovedOutput { generation, options } => {
                 if let Some(b) = self.active_backend().filter(|_| generation == self.generation) {
+                    self.late_options.clear();
                     for (name, value) in options {
                         if let Err(e) = b.set_property(&name, &value) {
                             tracing::warn!(option = %name, error = %e, "display option not applied after move");

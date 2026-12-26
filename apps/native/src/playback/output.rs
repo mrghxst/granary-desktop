@@ -623,6 +623,36 @@ mod tests {
     }
 
     #[test]
+    fn a_brightness_remembered_wrong_is_corrected_once() {
+        let (m, first, marker) = rig("light", false, Rational::new(60, 1), Settings::default());
+        first.prepare(&source("hdr10", 24.0));
+        first.release();
+        let settle = Duration::from_millis(50);
+        let out = Output::new(
+            Some(m.clone() as Ctrl),
+            marker,
+            Timing {
+                hdr_timeout: Duration::ZERO,
+                settle,
+            },
+            Box::new(|| Some(GDI.to_owned())),
+            Box::new(Settings::default),
+        );
+        m.set_light(600.0, 200.0);
+        let o = out.prepare(&source("hdr10", 24.0));
+        assert_eq!(get(&o, "target-peak"), Some("1000"), "as remembered, without a wait");
+        assert!(out.light_due().is_some());
+        std::thread::sleep(settle * 2);
+        assert_eq!(out.check_light(), [("target-peak".to_owned(), "600".to_owned())]);
+        assert!(
+            out.summary()
+                .iter()
+                .any(|(k, v)| k == "output-target-peak" && v == "600")
+        );
+        assert!(out.check_light().is_empty() && out.light_due().is_none());
+    }
+
+    #[test]
     fn next_episode_with_the_same_needs_reuses_the_output() {
         let (m, out, _) = rig("reuse", false, Rational::new(60, 1), Settings::default());
         out.prepare(&source("hdr10", 24.0));
