@@ -4,9 +4,12 @@
 use crate::shim::{AppHandle, async_runtime};
 use crate::silo::CommandError;
 use slint::{Rgba8Pixel, SharedPixelBuffer};
-use std::collections::{HashMap, VecDeque};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
+use tokio::sync::oneshot;
 
 pub type Pixels = SharedPixelBuffer<Rgba8Pixel>;
 
@@ -60,8 +63,67 @@ pub fn clear_memory() {
 // Duplicate cards share a fetch and decode. Bounded lock stripes avoid retaining URL keys.
 static FLIGHTS: LazyLock<[tokio::sync::Mutex<()>; 128]> =
     LazyLock::new(|| std::array::from_fn(|_| tokio::sync::Mutex::new(())));
-static LOADS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(8);
+static LOADS: Turns = Turns::new(8);
 static DECODES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+
+/// Places for downloads. The pictures asked for last get the next free one: after a scroll they are the ones on screen.
+/// Those asked for within the same moment, like the rows of one page, keep their order.
+struct Turns(Mutex<Queue>);
+
+struct Queue {
+    free: usize,
+    waiting: BTreeMap<(Reverse<u64>, u64), oneshot::Sender<Turn>>,
+    asked: u64,
+}
+
+/// A place taken; dropped, it goes to the next in line.
+struct Turn(&'static Turns);
+
+const MOMENT: Duration = Duration::from_millis(150);
+
+fn moment() -> u64 {
+    static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+    (START.elapsed().as_millis() / MOMENT.as_millis()) as u64
+}
+
+impl Turns {
+    const fn new(free: usize) -> Self {
+        Self(Mutex::new(Queue {
+            free,
+            waiting: BTreeMap::new(),
+            asked: 0,
+        }))
+    }
+
+    async fn take(&'static self, moment: u64) -> Option<Turn> {
+        let turn = {
+            let mut q = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            if q.free > 0 {
+                q.free -= 1;
+                return Some(Turn(self));
+            }
+            let (tx, rx) = oneshot::channel();
+            q.asked += 1;
+            let place = (Reverse(moment), q.asked);
+            q.waiting.insert(place, tx);
+            rx
+        };
+        turn.await.ok()
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        let mut q = self.0.0.lock().unwrap_or_else(|e| e.into_inner());
+        let Some((_, next)) = q.waiting.pop_first() else {
+            q.free += 1;
+            return;
+        };
+        drop(q);
+        // One that no longer waits drops the place at once, which passes it on.
+        let _ = next.send(Turn(self.0));
+    }
+}
 
 fn key(server: &str, reference: &str, w: u32, h: u32) -> String {
     format!("{}|{w}x{h}", crate::artcache::cache_key(server, reference))
@@ -86,14 +148,14 @@ pub fn preview(server: &str, reference: &str) -> Option<Pixels> {
 
 // Reserve capacity for the selected title even when hundreds of cards are queued.
 // Separate flight locks prevent an unrelated queued card from blocking a foreground fetch.
-static FOREGROUND: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+static FOREGROUND: Turns = Turns::new(3);
 static PRIORITY_FLIGHTS: LazyLock<[tokio::sync::Mutex<()>; 128]> =
     LazyLock::new(|| std::array::from_fn(|_| tokio::sync::Mutex::new(())));
 
 pub async fn foreground(app: &AppHandle, server: &str, reference: &str, w: u32, h: u32) -> Option<Pixels> {
     for delay in [0, 350, 1200] {
         if delay > 0 {
-            tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+            tokio::time::sleep(Duration::from_millis(delay)).await;
         }
         match fetch(app, server, reference, w, h, true).await {
             LoadResult::Ready(px) => return Some(px),
@@ -139,19 +201,17 @@ async fn fetch(app: &AppHandle, server_id: &str, reference: &str, w: u32, h: u32
     } else {
         (&FLIGHTS, &LOADS)
     };
-    let _flight = flights[hash.finish() as usize % flights.len()].lock().await;
-    if let Some(hit) = mem_get(&key) {
-        return LoadResult::Ready(hit);
-    }
-    let Ok(_load) = loads.acquire().await else {
+    // The place first: a picture still in line must not hold up a newer one that shares its lock stripe.
+    let Some(_load) = loads.take(moment()).await else {
         return LoadResult::Retryable;
     };
+    let _flight = flights[hash.finish() as usize % flights.len()].lock().await;
     if let Some(hit) = mem_get(&key) {
         return LoadResult::Ready(hit);
     }
     // A stalled poster should not occupy a slot for the API client's full timeout.
     let fetched = tokio::time::timeout(
-        std::time::Duration::from_secs(7),
+        Duration::from_secs(7),
         crate::catalog::artwork(app, server_id, reference),
     )
     .await;
@@ -216,6 +276,31 @@ pub fn decode(bytes: &[u8], w: u32, h: u32) -> Option<Pixels> {
 #[allow(clippy::unwrap_used)] // test code
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn the_pictures_asked_for_last_come_first() {
+        static TURNS: Turns = Turns::new(1);
+        let first = TURNS.take(0).await.unwrap();
+        let (tx, mut done) = tokio::sync::mpsc::unbounded_channel();
+        let mut waiting = Vec::new();
+        for (moment, name) in [(1, "old a"), (1, "old b"), (2, "gone"), (2, "new a"), (2, "new b")] {
+            let tx = tx.clone();
+            waiting.push(tokio::spawn(async move {
+                let _turn = TURNS.take(moment).await;
+                let _ = tx.send(name);
+            }));
+            tokio::task::yield_now().await;
+        }
+        waiting[2].abort();
+        tokio::task::yield_now().await;
+        drop(first);
+        for name in ["new a", "new b", "old a", "old b"] {
+            assert_eq!(done.recv().await, Some(name));
+        }
+        waiting.remove(4).await.unwrap();
+        waiting.remove(1).await.unwrap();
+        assert_eq!(TURNS.0.lock().unwrap().free, 1, "the place is free again");
+    }
 
     #[test]
     fn refreshed_signatures_reuse_pixels_but_sizes_and_servers_are_isolated() {
