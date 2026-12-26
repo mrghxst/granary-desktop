@@ -69,14 +69,64 @@ fn is_wide(section_type: &str) -> bool {
     matches!(section_type, "continue_watching" | "next_up" | "in_progress")
 }
 
+/// Whether two answers show the same: the server signs every picture address anew, so those alone always differ.
+fn same_sections(old: &[ApiSection], new: &[ApiSection]) -> bool {
+    let plain = |sections: &[ApiSection]| {
+        let mut sections = sections.to_vec();
+        for i in sections.iter_mut().flat_map(|s| s.items.iter_mut()) {
+            for url in [
+                &mut i.poster_url,
+                &mut i.backdrop_url,
+                &mut i.logo_url,
+                &mut i.series_poster_url,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                *url = crate::artcache::cache_key("", url);
+            }
+        }
+        sections
+    };
+    old == new || plain(old) == plain(new)
+}
+
+/// The rows of the page with the cards each holds: the title in the banner is not shown again below it.
+fn shelves(sections: &[ApiSection]) -> impl Iterator<Item = (&ApiSection, Vec<(crate::Card, Option<String>)>)> {
+    let shown = || sections.iter().filter(|s| !s.items.is_empty());
+    let featured = shown().find(|s| s.featured).and_then(|s| s.items.first());
+    shown().filter_map(move |s| {
+        let cards: Vec<_> = s
+            .items
+            .iter()
+            .filter(|i| !s.featured || Some(&i.content_id) != featured.map(|f| &f.content_id))
+            .map(|item| cards::card(item, is_wide(&s.section_type), surface(&s.section_type)))
+            .collect();
+        (!cards.is_empty()).then_some((s, cards))
+    })
+}
+
+/// The same rows with addresses signed anew: pictures not asked for yet use those, the old ones expire.
+fn renew_art(sections: &[ApiSection]) {
+    SHELVES.with(|s| {
+        for (shelf, (_, cards)) in s.borrow_mut().iter_mut().zip(shelves(sections)) {
+            for (slot, (_, art)) in shelf.pending.iter_mut().zip(cards) {
+                if slot.is_some() {
+                    *slot = art;
+                }
+            }
+        }
+    });
+}
+
 /// Counts describe pagination, not whether a section can open as a grid.
 pub fn can_explore(s: &ApiSection) -> bool {
     !s.id.trim().is_empty()
 }
 
-fn apply_sections(w: &AppWindow, server: &str, sections: &[ApiSection]) {
+fn apply_sections(w: &AppWindow, server: &str, all: &[ApiSection]) {
     let p = w.global::<HomePage>();
-    let sections: Vec<_> = sections.iter().filter(|s| !s.items.is_empty()).collect();
+    let sections: Vec<_> = all.iter().filter(|s| !s.items.is_empty()).collect();
     // Artwork of what is being watched stays in the artwork cache longest (ADR-0010).
     let keep: Vec<String> = sections
         .iter()
@@ -127,31 +177,20 @@ fn apply_sections(w: &AppWindow, server: &str, sections: &[ApiSection]) {
         }
         None => p.set_has_hero(false),
     }
-    let mut shelves = Vec::new();
-    let rows: Vec<Section> = sections
-        .iter()
-        .filter_map(|s| {
-            // The title in the banner is not shown again below it.
-            let wide = is_wide(&s.section_type);
-            let (models, pending): (Vec<_>, Vec<_>) = s
-                .items
-                .iter()
-                .filter(|i| !s.featured || Some(&i.content_id) != featured.as_ref().map(|f| &f.content_id))
-                .map(|item| cards::card(item, wide, surface(&s.section_type)))
-                .unzip();
-            if models.is_empty() {
-                return None;
-            }
+    let mut kept = Vec::new();
+    let rows: Vec<Section> = shelves(all)
+        .map(|(s, cards)| {
+            let (models, pending): (Vec<_>, Vec<_>) = cards.into_iter().unzip();
             let m = Rc::new(VecModel::from(models));
             cards::register(&m);
-            shelves.push(Shelf {
+            kept.push(Shelf {
                 cards: m.clone(),
                 pending,
             });
-            Some(cards::section(&s.id, &s.title, wide, can_explore(s), &m))
+            cards::section(&s.id, &s.title, is_wide(&s.section_type), can_explore(s), &m)
         })
         .collect();
-    SHELVES.with(|s| s.replace(shelves));
+    SHELVES.with(|s| s.replace(kept));
     p.set_sections(ModelRc::new(VecModel::from(rows)));
 }
 
@@ -222,8 +261,10 @@ pub fn load(w: &AppWindow) {
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .as_ref()
-                    .is_some_and(|(id, old)| id == &server && old == &sections);
-            if !unchanged {
+                    .is_some_and(|(id, old)| id == &server && same_sections(old, &sections));
+            if unchanged {
+                renew_art(&sections);
+            } else {
                 apply_sections(w, &server, &sections);
                 remember(server, sections);
             }
@@ -264,6 +305,40 @@ mod explore_tests {
         });
         order_by_settings(&mut sections, &rows);
         assert_eq!(sections.map(|s| s.id), ["new", "old", "extra"]);
+    }
+
+    #[test]
+    fn signatures_alone_do_not_rebuild_the_page() {
+        let home = |sig: &str, watched: f64| {
+            let items = ["a", "b"].map(|id| granary_silo_api::catalog::CatalogItem {
+                content_id: id.into(),
+                poster_url: Some(format!("/art/{id}?w=300&exp=1&sig={sig}")),
+                rating_imdb: Some(watched),
+                ..Default::default()
+            });
+            [ApiSection {
+                id: "row".into(),
+                items: items.to_vec(),
+                ..Default::default()
+            }]
+        };
+        let old = home("one", 1.0);
+        assert!(same_sections(&old, &home("two", 1.0)));
+        assert!(!same_sections(&old, &home("two", 2.0)), "something shown changed");
+        // The first picture was asked for already, the second gets the address that still works.
+        SHELVES.with(|s| {
+            s.replace(vec![Shelf {
+                cards: Rc::default(),
+                pending: vec![None, Some("/art/b?w=300&exp=1&sig=one".into())],
+            }])
+        });
+        renew_art(&home("two", 1.0));
+        SHELVES.with(|s| {
+            assert_eq!(
+                s.borrow()[0].pending,
+                [None, Some("/art/b?w=300&exp=1&sig=two".to_owned())]
+            );
+        });
     }
 
     #[test]
