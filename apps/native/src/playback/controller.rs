@@ -276,6 +276,8 @@ pub struct Controller {
     subtitle_choice: Option<SubtitleChoice>,
     /// Sidecar subtitles already handed to mpv for this load (server URL, mpv track id).
     sidecars: Vec<(String, String)>,
+    /// The start's separate subtitle file (server URL), added once it is downloaded.
+    sidecar_due: Option<String>,
     /// Text subtitle lines of the playing file, collected from the relayed stream as mpv reads it.
     sub_tap: Arc<SubTap>,
     /// The server stream URL `sub_tap` belongs to (a reload of the same file keeps what was collected).
@@ -466,6 +468,7 @@ impl Controller {
             resume_after_switch: false,
             sync_check: None,
             sidecars: Vec::new(),
+            sidecar_due: None,
             sub_tap: SubTap::new(),
             sub_tap_for: String::new(),
             tapped: None,
@@ -716,6 +719,7 @@ impl Controller {
         self.seek_target = None;
         self.tracks_applied = false;
         self.sidecars.clear();
+        self.sidecar_due = None;
         self.tapped = None;
         self.sync_check = None;
         // Held for an audio switch, or paused by `keep-open` at an early end: not the viewer's pause.
@@ -849,6 +853,7 @@ impl Controller {
         if self.stopped {
             return;
         }
+        self.add_due_sidecar().await;
         let before = self.state.clone();
         self.state.apply(ev);
         // Only positions mpv reported after the first frame of this load count (phase-6 review M1): right after a
@@ -933,6 +938,7 @@ impl Controller {
         if self.stopped {
             return;
         }
+        self.add_due_sidecar().await;
         if let Some(at) = self.retry_at
             && now >= at
         {
@@ -1058,7 +1064,9 @@ impl Controller {
 
     /// Show the sidecar subtitle at `raw` (a server URL): from memory when it was downloaded ahead, so mpv only parses
     /// it; a track added before is selected again instead of stacking another copy.
-    /// Waits up to `wait` for a download still running; zero at startup, so the first frame never waits for it.
+    /// Waits up to `wait` for a download still running. Zero at startup: the file is added when it is there
+    /// ([`Self::add_due_sidecar`]), because mpv returns from `sub-add` only once it has opened the file, and the first
+    /// frame and every command would wait for that.
     async fn add_sidecar(&mut self, raw: &str, wait: Duration) -> Result<(), ControllerError> {
         if let Some((_, sid)) = self.sidecars.iter().find(|(r, _)| r == raw) {
             let sid = sid.clone();
@@ -1071,7 +1079,14 @@ impl Controller {
         // Normally done long before; a download still running is waited for briefly, then mpv reads the URL itself.
         let file = match cell.get() {
             Some(done) => done.clone(),
-            None if wait.is_zero() => None,
+            None if wait.is_zero() => {
+                self.set("sid", "no");
+                self.sidecar_due = Some(raw.to_owned());
+                tokio::spawn(async move {
+                    cell.get_or_init(|| download_subtitle(fetch)).await;
+                });
+                return Ok(());
+            }
             None => tokio::time::timeout(wait, cell.get_or_init(|| download_subtitle(fetch)))
                 .await
                 .ok()
@@ -1089,6 +1104,16 @@ impl Controller {
             self.sidecars.push((raw.to_owned(), sid));
         }
         Ok(())
+    }
+
+    async fn add_due_sidecar(&mut self) {
+        let ready = |raw: &String| self.sub_files.cell(raw).initialized();
+        if self.sidecar_due.as_ref().is_some_and(ready)
+            && let Some(raw) = self.sidecar_due.take()
+            && let Err(e) = self.add_sidecar(&raw, Duration::ZERO).await
+        {
+            tracing::warn!(error = %e, "subtitle sidecar could not be added");
+        }
     }
 
     /// UI subtitle menu. Direct play switches in mpv; a remux/transcode only carries the negotiated tracks, so the
@@ -1111,6 +1136,7 @@ impl Controller {
 
     /// Select `choice` in mpv (direct play).
     async fn show_subtitle(&mut self, choice: &SubtitleChoice, wait: Duration) -> Result<(), ControllerError> {
+        self.sidecar_due = None;
         match choice {
             SubtitleChoice::Off => {
                 self.set("sid", "no");
@@ -3162,15 +3188,16 @@ mod tests {
                 ..SubtitleInventoryItem::default()
             },
         ];
+        // The start asks for it: nothing waits, and it is added as soon as it is there.
+        let raw = format!("http://127.0.0.1:{port}/sub.srt");
+        c.add_sidecar(&raw, Duration::ZERO).await.unwrap();
+        c.tick(Instant::now()).await;
+        assert!(!r.backend.calls().iter().any(|c| c.starts_with("cmd sub-add")));
+        let c = &mut r.controller;
         c.prefetch_sidecars();
         tokio::time::sleep(Duration::from_millis(200)).await;
         r.backend.set_property("sid", "3").unwrap();
-        let c = &mut r.controller;
-        c.select_subtitle(&SubtitleChoice::External {
-            track_id: "ext-1".into(),
-        })
-        .await
-        .unwrap();
+        c.tick(Instant::now()).await;
         let calls = r.backend.calls();
         let add = calls.iter().find(|c| c.starts_with("cmd sub-add")).unwrap();
         assert!(add.starts_with("cmd sub-add hex://310d0a"), "{add}");
