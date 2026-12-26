@@ -74,6 +74,8 @@ struct Route {
 type Ahead = tokio::task::JoinHandle<Result<MediaResponse, ApiError>>;
 /// What mpv sends for the start of a file.
 const WHOLE: &str = "bytes=0-";
+/// An answer nobody fetched is dropped after this long, as it holds a connection to the server.
+const AHEAD_FOR: std::time::Duration = std::time::Duration::from_secs(30);
 
 type Routes = Arc<Mutex<HashMap<String, Route>>>;
 
@@ -172,6 +174,11 @@ impl Relay {
         ];
         let answer = tokio::spawn(route.source.fetch(route.target.to_string(), false, headers));
         *route.ahead.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(answer);
+        let ahead = Arc::clone(&route.ahead);
+        tokio::spawn(async move {
+            tokio::time::sleep(AHEAD_FOR).await;
+            ahead.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+        });
     }
 
     /// Forget every route (playback stopped): later requests for them answer 404.

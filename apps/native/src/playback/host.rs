@@ -306,8 +306,9 @@ pub struct AudioDevice {
 }
 
 /// Skips that waited for the server together become one: on a transcode each would ask for a plan of its own and play
-/// it for a moment. A command that loads something else ends the run.
-fn merge_seeks(mut cmd: Cmd, waiting: &mut VecDeque<Cmd>) -> Cmd {
+/// it for a moment. A command that loads something else ends the run. `target` gives the place in the film a skip leads
+/// to, so one that stops at the start or the end counts only as far as it went.
+fn merge_seeks(mut cmd: Cmd, waiting: &mut VecDeque<Cmd>, target: impl Fn(f64, bool) -> f64) -> Cmd {
     if !matches!(cmd, Cmd::Seek { .. }) {
         return cmd;
     }
@@ -331,8 +332,8 @@ fn merge_seeks(mut cmd: Cmd, waiting: &mut VecDeque<Cmd>) -> Cmd {
         ) = (&cmd, &mut later)
             && *relative
         {
-            *seconds += from;
-            *relative = *was_relative;
+            *seconds = target(target(*from, *was_relative) + *seconds, false);
+            *relative = false;
         }
         if let Cmd::Seek { reply, .. } = std::mem::replace(&mut cmd, later) {
             let _ = reply.send(Ok(()));
@@ -487,7 +488,7 @@ impl Runner {
                 || self.move_check_at.is_some();
             // `None` is a tick.
             let next = match waiting.pop_front() {
-                Some(cmd) => Some(merge_seeks(cmd, &mut waiting)),
+                Some(cmd) => Some(merge_seeks(cmd, &mut waiting, |s, relative| self.seek_target(s, relative))),
                 None => tokio::select! {
                     cmd = rx.recv() => match cmd {
                         Some(cmd) => Some(cmd),
@@ -667,19 +668,10 @@ impl Runner {
                 reply,
             } => {
                 self.set_late_options();
+                let target = self.seek_target(seconds, relative);
                 let r = if let Some(c) = self.controller.as_mut() {
-                    let target = if relative { c.skip_origin() + seconds } else { seconds };
-                    let target = match c.source_duration() {
-                        Some(end) if end > 1.0 => target.clamp(0.0, end - 0.5),
-                        _ => target.max(0.0),
-                    };
                     c.seek(target).await.map_err(|e| e.to_string())
-                } else if let (Some(d), Some(b)) = (self.direct.as_ref(), self.backend.as_ref()) {
-                    let target = if relative { d.state.position + seconds } else { seconds };
-                    let target = match d.state.duration {
-                        Some(end) if end > 1.0 => target.clamp(0.0, end - 0.5),
-                        _ => target.max(0.0),
-                    };
+                } else if let (Some(_), Some(b)) = (self.direct.as_ref(), self.backend.as_ref()) {
                     b.seek_absolute(target).map_err(|e| e.to_string())
                 } else {
                     Err("nothing is playing".into())
@@ -842,7 +834,8 @@ impl Runner {
                 }
             }
             Cmd::CheckedOutput { generation, options } => {
-                if generation == self.generation {
+                // The check for the playback before may have found it out for this one.
+                if generation == self.generation || self.output.uses(&options) {
                     self.late_options = options;
                     // No picture yet: nobody sees it change.
                     if self.play_started.is_some() {
@@ -909,6 +902,20 @@ impl Runner {
         b.get_property("audio-device-list")
             .and_then(|json| serde_json::from_str::<Vec<AudioDevice>>(&json).ok())
             .unwrap_or_default()
+    }
+
+    /// Where in the film a skip leads: never before the start or past the end.
+    fn seek_target(&self, seconds: f64, relative: bool) -> f64 {
+        let (at, end) = match (&self.controller, &self.direct) {
+            (Some(c), _) => (c.skip_origin(), c.source_duration()),
+            (None, Some(d)) => (d.state.position, d.state.duration),
+            (None, None) => (0.0, None),
+        };
+        let target = if relative { at + seconds } else { seconds };
+        match end {
+            Some(end) if end > 1.0 => target.clamp(0.0, end - 0.5),
+            _ => target.max(0.0),
+        }
     }
 
     fn set_late_options(&mut self) {
@@ -1477,14 +1484,16 @@ mod tests {
             Cmd::Seek { seconds, relative, .. } => (*seconds, *relative),
             _ => panic!("not a seek"),
         };
+        // At 100 s of a film of 700 s.
+        let place = |s: f64, relative| (if relative { 100.0 + s } else { s }).clamp(0.0, 700.0);
         let (first, done) = seek(10.0, true);
         let mut waiting = VecDeque::from([
             Cmd::Event(Instant::now(), MpvEvent::Seek),
             seek(10.0, true).0,
             seek(-30.0, true).0,
         ]);
-        let one = merge_seeks(first, &mut waiting);
-        assert_eq!(target(&one), (-10.0, true));
+        let one = merge_seeks(first, &mut waiting, place);
+        assert_eq!(target(&one), (90.0, false));
         assert!(done.await.unwrap().is_ok());
         assert_eq!(waiting.len(), 1, "the event stays");
 
@@ -1494,9 +1503,13 @@ mod tests {
             Cmd::RefreshSubtitles(oneshot::channel().0),
             seek(5.0, true).0,
         ]);
-        let one = merge_seeks(one, &mut waiting);
+        let one = merge_seeks(one, &mut waiting, place);
         assert_eq!(target(&one), (610.0, false), "a place, then a skip from there");
         assert_eq!(waiting.len(), 2, "what comes after another change is its own jump");
+
+        let mut waiting = VecDeque::from([seek(10.0, true).0]);
+        let one = merge_seeks(seek(-130.0, true).0, &mut waiting, place);
+        assert_eq!(target(&one), (10.0, false), "back to the start, then on from there");
     }
 
     #[derive(Default)]

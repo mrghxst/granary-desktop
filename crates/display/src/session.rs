@@ -136,6 +136,10 @@ impl DisplaySession {
     /// Put the settled values into `d`: the remembered ones while the monitor still reads wrong, else its own, which
     /// are remembered.
     fn settle_light(&mut self, d: &mut DisplayInfo) {
+        // Without a path only `DISPLAY1` is left, and that may be another monitor next time.
+        if d.monitor_path.is_empty() {
+            return;
+        }
         let key = Self::display_key(d);
         if self.unsettled().is_some() {
             if let Some(l) = self.light.get(&key) {

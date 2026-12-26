@@ -380,6 +380,13 @@ impl Output {
         changed
     }
 
+    /// Whether the playback prepared last is meant to have these options.
+    pub fn uses(&self, options: &[(String, String)]) -> bool {
+        let inner = self.lock();
+        let Some(active) = &inner.active else { return false };
+        options.iter().all(|o| active.display_options.contains(o))
+    }
+
     /// Something was changed and not restored yet.
     pub fn holding(&self) -> bool {
         !self.lock().session.changed().is_empty()
@@ -650,6 +657,11 @@ mod tests {
                 .any(|(k, v)| k == "output-target-peak" && v == "600")
         );
         assert!(out.check_light().is_empty() && out.light_due().is_none());
+        // A film started since has the same screen to correct, one without HDR does not.
+        let found = [("target-peak".to_owned(), "600".to_owned())];
+        assert!(out.uses(&found));
+        out.prepare(&source("sdr", 24.0));
+        assert!(!out.uses(&found));
     }
 
     #[test]

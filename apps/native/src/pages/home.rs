@@ -124,6 +124,27 @@ pub fn can_explore(s: &ApiSection) -> bool {
     !s.id.trim().is_empty()
 }
 
+fn hero_picture(server: &str, item: &granary_silo_api::catalog::CatalogItem) {
+    let Some(url) = item.backdrop_url.clone() else { return };
+    let scale = ctx().scale();
+    let (bw, bh) = ((1600.0 * scale) as u32, (900.0 * scale) as u32);
+    let app = ctx().app.clone();
+    let srv = server.to_owned();
+    let hero_id = item.content_id.clone();
+    let owner = server.to_owned();
+    crate::app::spawn(
+        async move { crate::art::foreground(&app, &srv, &url, bw, bh).await },
+        move |w, px| {
+            if ctx().server() == owner
+                && w.global::<HomePage>().get_hero().id.as_str() == hero_id
+                && let Some(px) = px
+            {
+                w.global::<HomePage>().set_hero_backdrop(slint::Image::from_rgba8(px));
+            }
+        },
+    );
+}
+
 fn apply_sections(w: &AppWindow, server: &str, all: &[ApiSection]) {
     let p = w.global::<HomePage>();
     let sections: Vec<_> = all.iter().filter(|s| !s.items.is_empty()).collect();
@@ -155,25 +176,7 @@ fn apply_sections(w: &AppWindow, server: &str, all: &[ApiSection]) {
             p.set_hero(card);
             p.set_hero_overview(f.overview.clone().unwrap_or_default().into());
             p.set_has_hero(true);
-            if let Some(b) = f.backdrop_url.clone() {
-                let scale = ctx().scale();
-                let (bw, bh) = ((1600.0 * scale) as u32, (900.0 * scale) as u32);
-                let app = ctx().app.clone();
-                let srv = server.to_owned();
-                let hero_id = f.content_id.clone();
-                let owner = server.to_owned();
-                crate::app::spawn(
-                    async move { crate::art::foreground(&app, &srv, &b, bw, bh).await },
-                    move |w, px| {
-                        if ctx().server() == owner
-                            && w.global::<HomePage>().get_hero().id.as_str() == hero_id
-                            && let Some(px) = px
-                        {
-                            w.global::<HomePage>().set_hero_backdrop(slint::Image::from_rgba8(px));
-                        }
-                    },
-                );
-            }
+            hero_picture(server, f);
         }
         None => p.set_has_hero(false),
     }
@@ -264,6 +267,13 @@ pub fn load(w: &AppWindow) {
                     .is_some_and(|(id, old)| id == &server && same_sections(old, &sections));
             if unchanged {
                 renew_art(&sections);
+                let featured = sections.iter().find(|s| s.featured && !s.items.is_empty());
+                // A banner picture that failed before gets another try.
+                if let Some(s) = featured
+                    && p.get_hero_backdrop().size().width == 0
+                {
+                    hero_picture(&server, &s.items[0]);
+                }
             } else {
                 apply_sections(w, &server, &sections);
                 remember(server, sections);
