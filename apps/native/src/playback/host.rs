@@ -488,7 +488,9 @@ impl Runner {
                 || self.move_check_at.is_some();
             // `None` is a tick.
             let next = match waiting.pop_front() {
-                Some(cmd) => Some(merge_seeks(cmd, &mut waiting, |s, relative| self.seek_target(s, relative))),
+                Some(cmd) => Some(merge_seeks(cmd, &mut waiting, |s, relative| {
+                    self.seek_target(s, relative)
+                })),
                 None => tokio::select! {
                     cmd = rx.recv() => match cmd {
                         Some(cmd) => Some(cmd),
