@@ -7,21 +7,21 @@ pin bump (ADR-0005) and every change of bundled components.
 
 ## libmpv (bundled as `libmpv-2.dll`)
 
-- Build: shinchiro/mpv-winbuild-cmake release `20261106`, asset `mpv-dev-x86_64-20261106-git-9028187538.7z`,
-  SHA-256 `b5a3cc91b5dabf88ad5bb21d000834da4fd0bbda30f4584d39c082127bd62414`
-  (https://github.com/shinchiro/mpv-winbuild-cmake/releases/tag/20261106). Built with `--enable-gpl --enable-version3`:
+- Build: shinchiro/mpv-winbuild-cmake release `20261210`, asset `mpv-dev-x86_64-20261210-git-afd386480c.7z`,
+  SHA-256 `9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5`
+  (https://github.com/shinchiro/mpv-winbuild-cmake/releases/tag/20261210). Built with `--enable-gpl --enable-version3`:
   the DLL as a whole is **GPL-3.0-or-later**, which combines with Granary's AGPL-3.0-or-later (GPLv3/AGPLv3 §13).
-- mpv `v0.42.0-3-g902818753` — source: https://github.com/mpv-player/mpv/commit/9028187538 (GPL-2.0-or-later /
+- mpv `v0.42.0-269-gafd386480` — source: https://github.com/mpv-player/mpv/commit/afd386480c (GPL-2.0-or-later /
   LGPL-2.1-or-later parts; GPL in this build).
-- FFmpeg `N-128504-g9f690c6a4` — source: https://github.com/FFmpeg/FFmpeg/commit/9f690c6a4 (GPL in this build).
+- FFmpeg `N-129782-ga08586ab6` — source: https://github.com/FFmpeg/FFmpeg/commit/a08586ab6 (GPL in this build).
   This software uses code of FFmpeg (https://ffmpeg.org) licensed under the GPLv3 and its source can be obtained
   from the link above.
-- libplacebo `v7.387.0-13-g9fabf6d-dirty` (commit 9fabf6d plus the build recipe's patches) — source:
-  https://code.videolan.org/videolan/libplacebo/-/commit/9fabf6d (LGPL-2.1-or-later); patches in the recipe commit below.
-- Build recipe: https://github.com/shinchiro/mpv-winbuild-cmake/commit/bda10a2816ce9908d419b3f4b564227330457e76,
-  workflow run 42133553972 (`mpv_clang.yml`).
+- libplacebo `v7.387.0-254-gbd81996-dirty` (commit bd81996 plus the build recipe's patches) — source:
+  https://code.videolan.org/videolan/libplacebo/-/commit/bd81996 (LGPL-2.1-or-later); patches in the recipe commit below.
+- Build recipe: https://github.com/shinchiro/mpv-winbuild-cmake/commit/75033c1e5b207aee88d0c44a5839331ba64dfb5d,
+  workflow run 48435676886 (`mpv_clang.yml`).
 - **Complete corresponding source** of this build: the release
-  [`libmpv-source-20261106`](https://github.com/mrghxst/granary-desktop/releases/tag/libmpv-source-20261106) holds every
+  [`libmpv-source-20261210`](https://github.com/mrghxst/granary-desktop/releases/tag/libmpv-source-20261210) holds every
   statically linked library (libass, freetype, harfbuzz, dav1d, zlib-ng, openssl, x264, x265 and about 80 more) at the
   commit the build used, the downloaded release tarballs, the recipe with its patches and `libmpv-sources.json`, which
   records how each commit was determined (`scripts/libmpv-sources.json`). One exception: the recipe never updates

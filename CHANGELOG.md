@@ -13,6 +13,7 @@ follow [Semantic Versioning](https://semver.org/).
   same time instead of one after another.
 - After a jump, seek-bar previews and the letterbox glow leave the connection and the graphics card to the film for ten
   seconds, and several quick skips land as fast as a single one.
+- The player library is the build of 10 December 2026, with a month of fixes to how pictures are timed to the screen.
 - Posters on screen load before those already scrolled past, and Home no longer redraws when nothing on it changed.
 
 ### Fixed

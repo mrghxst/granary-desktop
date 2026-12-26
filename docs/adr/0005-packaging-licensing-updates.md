@@ -120,3 +120,11 @@
   would build Skia from source. `release-build.ps1` copies Microsoft's redistributable DLLs into the installer and stops
   when `granary.exe` needs a runtime file that is not shipped.
 - The installer no longer looks for WebView2.
+
+## Amendment 4 (2026-12-26): libmpv of 10 December
+
+- `mpv-dev-x86_64-20261210-git-afd386480c.7z`, mpv `v0.42.0-269-gafd386480`: 266 commits after the last pin, among them
+  the new timing of pictures on screens with a fixed rate. Client API 2.7. No option or property Granary uses was
+  removed or renamed.
+- Its sources are on the public release `libmpv-source-20261210`. How each commit was found is in
+  `scripts/libmpv-sources.json`; six packages follow their main branch since this recipe instead of a fixed commit.
