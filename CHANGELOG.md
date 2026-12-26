@@ -9,6 +9,19 @@ follow [Semantic Versioning](https://semver.org/).
 
 - HDR films start about 1.5 seconds sooner when Windows HDR is switched on for them. Only the first one on each screen
   still waits for the screen to report its brightness.
+- Films start sooner after a click: the player, the server's answers and the first part of the film are prepared at the
+  same time instead of one after another.
+- After a jump, seek-bar previews and the letterbox glow leave the connection and the graphics card to the film for ten
+  seconds, and several quick skips land as fast as a single one.
+- Posters on screen load before those already scrolled past, and Home no longer redraws when nothing on it changed.
+
+### Fixed
+
+- Seek-bar previews are made in the background again when the film could not be opened for them at first.
+- A long jump no longer lets the server end the session.
+- Several skips on a converted stream ask the server for one new stream instead of one each.
+- Subtitles of very large text tracks no longer stop part way through.
+- A slow separate subtitle file no longer holds up the start of a film.
 
 ## [3.7.1] - 2026-12-25
 

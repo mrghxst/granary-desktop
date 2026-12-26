@@ -113,3 +113,15 @@ The code and this record disagreed in places; this is what the code does:
   Same film, 16 jumps per screen: offset 0.0 ms, no mistimed picture, back after 94 instead of 125 ms (median), and no
   film time lost after a jump (39 ms on the 280 Hz screen before).
 - `d3d11-exclusive-fs=yes` cures it too, but only in full screen, and the overlay needs a composed window.
+
+## Amendment 4 (starts and jumps, 2026-12-26)
+- A click sends `Cmd::Warm`: core, relay and decoder check are made while the title's details, settings and the playback
+  capabilities are asked for together. The episode list only sets the previous and next buttons and comes later
+  (`Cmd::Neighbours`).
+- `Relay::open_ahead` asks for the original file as soon as the plan is known, while the screen is being switched. Only
+  the player's first request for `bytes=0-` gets that answer.
+- A separate subtitle file is downloaded beside the film; `sub-add` with an address would block the host task until the
+  server delivers.
+- For 10 s after a jump there is no background preview and no letterbox picture that is not in memory.
+- `video-latency-hacks` stays on until the last seek asked for has landed.
+- Seeks that queued up behind a plan request are merged into one.
