@@ -3,6 +3,29 @@
 All notable changes to Granary. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [3.9.0] - 2026-12-28
+
+### Changed
+
+- When the connection to the server drops, Granary reconnects at once and keeps trying for up to five minutes, at the
+  same place in the film. Until now it gave up after three attempts.
+- Another title starts at once: Granary no longer waits up to four seconds for the server to confirm that the last one
+  stopped.
+- The next episode starts sooner: what it needs from the server is fetched during the countdown.
+- Jumps outside the buffer start sooner, because a second connection to the server is kept ready.
+- The first screen is asked for earlier when Granary starts.
+
+### Fixed
+
+- The chosen audio track plays from the first moment of a film, and one title's choice no longer carries over to the
+  next.
+- A jump made while a film is still loading or reconnecting is no longer lost.
+- Stopping a film while it reconnects saves the position.
+- Turning a second screen on or off, or changing its refresh rate, during a film now adapts the timing of the picture
+  right away. HDR is not switched for it.
+- Posters that stayed blank after a short network outage appear by themselves.
+- Home is sharp again after moving Granary to a screen with a higher scale.
+
 ## [3.8.0] - 2026-12-27
 
 ### Changed
