@@ -1014,7 +1014,7 @@ Useful for a viewer client:
 
 | Operation | Rust (`SiloApi`) | Auth |
 | --- | --- | --- |
-| `getSystemInfo` | `system_info` | none |
+| `getSystemInfo` | `system_info`; `keep_media_connection` (a spare connection for the next media request) | none |
 | `getServerIdentity` | `server_identity` | none |
 | `login` | `login` | none |
 | `refreshSession` | `refresh` | none |

@@ -20,6 +20,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::net::TcpListener;
 
@@ -69,6 +70,8 @@ struct Route {
     source: Arc<dyn MediaSource>,
     /// The answer to the player's first request, asked for ahead ([`Relay::open_ahead`]).
     ahead: Arc<Mutex<Option<Ahead>>>,
+    /// The server did not answer the last request (as opposed to refusing it).
+    unreachable: Arc<AtomicBool>,
 }
 
 type Ahead = tokio::task::JoinHandle<Result<MediaResponse, ApiError>>;
@@ -156,9 +159,26 @@ impl Relay {
                 name,
                 source,
                 ahead: Arc::default(),
+                unreachable: Arc::default(),
             },
         );
         Ok(local)
+    }
+
+    /// Whether the server gave no answer to the last request for `local`.
+    pub fn unreachable(&self, local: &str) -> bool {
+        let routes = lock(&self.routes);
+        let route = local.rsplit('/').nth(1).and_then(|token| routes.get(token));
+        route.is_some_and(|r| r.unreachable.load(Ordering::Relaxed))
+    }
+
+    /// Tests: as if the last request for `local` had got no answer.
+    #[cfg(test)]
+    pub fn set_unreachable(&self, local: &str) {
+        let token = local.rsplit('/').nth(1).unwrap_or_default();
+        if let Some(route) = lock(&self.routes).get(token) {
+            route.unreachable.store(true, Ordering::Relaxed);
+        }
     }
 
     /// Ask the server for the file at `local` now: the player opens it once the screen is ready, and finds the server
@@ -276,6 +296,8 @@ async fn handle(
         Some(media) => Ok(media),
         None => route.source.fetch(target.to_string(), head, headers).await,
     };
+    let down = answer.as_ref().is_err_and(super::controller::unreachable);
+    route.unreachable.store(down, Ordering::Relaxed);
     match answer {
         Ok(media) => Ok(respond(media)),
         Err(e) => {
@@ -391,6 +413,9 @@ mod tests {
         fn fetch(&self, url: String, head: bool, headers: Vec<(String, String)>) -> FetchFuture {
             self.seen.lock().unwrap().push((url.clone(), head, headers));
             Box::pin(async move {
+                if url.contains("silent") {
+                    return Err(ApiError::Timeout);
+                }
                 if url.contains("gone") {
                     return Err(ApiError::Http {
                         status: 410,
@@ -450,6 +475,29 @@ mod tests {
         let out = raw(port, get(port, &gone, "Range: bytes=0-\r\n")).await;
         assert!(out.starts_with("HTTP/1.1 410"), "{out}");
         assert_eq!(asked(), 5);
+    }
+
+    #[tokio::test]
+    async fn a_silent_server_is_told_from_one_that_refuses() {
+        let relay = Relay::start().await.unwrap();
+        let fake = Arc::new(Fake::default());
+        let port = relay.port();
+        let mut stream = String::new();
+        for (name, silent) in [("gone", false), ("film", false), ("silent", true)] {
+            let url = format!("https://media.example.test/{name}/x");
+            let local = relay.register(Arc::new(fake.clone()), &url).unwrap();
+            let path = local.split_once(&port.to_string()).unwrap().1;
+            raw(port, get(port, path, "")).await;
+            assert_eq!(relay.unreachable(&local), silent, "{name}");
+            stream = local;
+        }
+        // A subtitle that is answered says nothing about the stream.
+        let sub = relay.register(Arc::new(fake.clone()), "https://media.example.test/s.srt");
+        let sub = sub.unwrap();
+        raw(port, get(port, sub.split_once(&port.to_string()).unwrap().1, "")).await;
+        assert!(relay.unreachable(&stream) && !relay.unreachable(&sub));
+        relay.clear();
+        assert!(!relay.unreachable(&stream));
     }
 
     #[tokio::test]

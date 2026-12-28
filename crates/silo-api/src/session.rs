@@ -501,7 +501,7 @@ impl Session {
     /// The answer of [`Self::prepare_capabilities`], once, and only for the start it was asked for.
     pub fn prepared_capabilities(&self) -> Option<PlaybackCapabilities> {
         let (id, at, caps) = self.capabilities.lock().ok()?.take()?;
-        (at.elapsed() < Duration::from_secs(10) && self.profile().is_some_and(|p| p.id == id)).then_some(caps)
+        (at.elapsed() < Duration::from_secs(30) && self.profile().is_some_and(|p| p.id == id)).then_some(caps)
     }
 
     pub async fn start_playback(&self, body: &PlaybackStartBody) -> Result<PlaybackDecision> {
@@ -953,6 +953,11 @@ impl Session {
     pub async fn open_events(&self) -> Result<crate::events::EventsSocket> {
         let ticket = self.events_ticket().await?;
         crate::events::EventsSocket::connect(&self.origin, &ticket.ticket).await
+    }
+
+    /// Keep a connection for the next media request open ([`SiloApi::keep_media_connection`]).
+    pub async fn keep_media_connection(&self) {
+        self.api.keep_media_connection(&self.origin).await;
     }
 
     /// Fetch a media URL the server handed out (`stream.url`, subtitle and font URLs). Only URLs on the saved

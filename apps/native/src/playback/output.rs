@@ -12,9 +12,9 @@
 //! async executor (see `run_blocking`).
 use super::rendering;
 use crate::settings::{AudioSettings, DisplaySettings, Settings};
-use granary_display::DisplayController;
 use granary_display::policy::{Content, DynamicRange, HdrDecision, HdrMode, MonitorPrefs, RefreshStrategy};
 use granary_display::session::{DisplaySession, Policy, Timing};
+use granary_display::{DisplayController, DisplayInfo, Rational};
 use granary_silo_api::playback::PlaybackSource;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -30,6 +30,8 @@ pub type SettingsOf = Box<dyn Fn() -> Settings + Send + Sync>;
 #[derive(Debug, Clone)]
 struct Active {
     gdi: String,
+    /// Refresh rates of the other screens: they decide how the picture is timed on this one.
+    other_rates: Vec<Rational>,
     content: Content,
     /// Settings-derived policy this was decided with: a change re-decides (phase-7 review M5).
     policy: Policy,
@@ -90,6 +92,11 @@ pub fn content_of(source: &PlaybackSource, audio: &AudioSettings) -> Content {
         fps: source.frame_rate.filter(|f| f.is_finite() && *f > 1.0 && *f < 500.0),
         passthrough,
     }
+}
+
+fn other_rates(displays: &[DisplayInfo], gdi: &str) -> Vec<Rational> {
+    let others = displays.iter().filter(|d| !d.gdi_name.eq_ignore_ascii_case(gdi));
+    others.map(|d| d.refresh).collect()
 }
 
 /// Display policy from the settings for the monitor at `monitor_path`.
@@ -206,7 +213,8 @@ impl Output {
             .collect()
     }
 
-    /// The window moved: if it is on another monitor now, restore the old one and apply the policy to the new one.
+    /// The window moved, or a screen was switched on, off or to another rate: on another monitor, restore the old one
+    /// and apply the policy to the new one; beside other screens than before, decide again without switching.
     /// Returns the options to set, or `None` when nothing changed.
     pub fn monitor_moved(&self) -> Option<Vec<(String, String)>> {
         let mut inner = self.lock();
@@ -216,9 +224,14 @@ impl Output {
         let active = inner.active.clone()?;
         let now = (self.monitor)()?;
         if now.eq_ignore_ascii_case(&active.gdi) {
-            return None;
+            let displays = self.ctrl.as_deref()?.displays().ok()?;
+            if other_rates(&displays, &now) == active.other_rates {
+                return None;
+            }
+            tracing::info!("the other screens changed");
+        } else {
+            tracing::info!(from = %active.gdi, to = %now, "player window moved to another monitor");
         }
-        tracing::info!(from = %active.gdi, to = %now, "player window moved to another monitor");
         let settings = (self.settings)();
         let mut options = self.apply(&mut inner, &settings, active.content, Some(now));
         options.extend(self.rendering(&mut inner, &settings, false));
@@ -419,22 +432,25 @@ impl Output {
             inner.active = None;
             return neutral_display_options();
         };
-        let monitor_path = ctrl
-            .displays()
-            .ok()
-            .and_then(|ds| ds.into_iter().find(|d| d.gdi_name.eq_ignore_ascii_case(&gdi)))
+        let displays = ctrl.displays().unwrap_or_default();
+        let other_rates = other_rates(&displays, &gdi);
+        let monitor_path = displays
+            .into_iter()
+            .find(|d| d.gdi_name.eq_ignore_ascii_case(&gdi))
             .map(|d| d.monitor_path);
         let policy = policy_of(&settings.display, monitor_path.as_deref());
         let same_needs = inner
             .active
             .as_ref()
             .is_some_and(|a| a.gdi.eq_ignore_ascii_case(&gdi) && a.content == content);
-        if same_needs && let Some(a) = inner.active.as_ref().filter(|a| a.policy == policy) {
+        let unchanged = |a: &&Active| a.policy == policy && a.other_rates == other_rates;
+        if same_needs && let Some(a) = inner.active.as_ref().filter(unchanged) {
             tracing::debug!("display output reused from the previous playback");
             return a.display_options.clone();
         }
-        // Same monitor and content, only the tone-mapping overrides changed: re-decide on the display as it is now
-        // (still switched), without a restore/re-switch flicker. The session keeps the original state recorded.
+        // Same monitor and content, only the tone-mapping overrides or the other screens changed: re-decide on the
+        // display as it is now (still switched), without a restore/re-switch flicker. The session keeps the original
+        // state recorded.
         let retune = same_needs
             && inner.active.as_ref().is_some_and(|a| {
                 a.policy.hdr == policy.hdr
@@ -497,6 +513,7 @@ impl Output {
                 ];
                 inner.active = Some(Active {
                     gdi,
+                    other_rates,
                     content,
                     policy,
                     hdr_switched,
@@ -842,6 +859,49 @@ mod tests {
         let o = out2.monitor_moved().unwrap();
         assert_eq!(get(&o, "target-peak"), Some("auto"));
         assert!(!m.display(&m.id()).unwrap().hdr_enabled, "first monitor restored");
+    }
+
+    #[test]
+    fn a_second_screen_switched_on_or_off_changes_the_timing_and_leaves_hdr_alone() {
+        let slow = Rational::new(60, 1);
+        let mut screens = MockDisplayController::single(false, slow).displays().unwrap();
+        let mut second = screens[0].clone();
+        second.id.target_id = 2;
+        second.gdi_name = r"\\.\DISPLAY2".into();
+        second.monitor_path = r"\\?\DISPLAY#MOCK0002#1".into();
+        let second_id = second.id.clone();
+        screens.push(second);
+        let m = Arc::new(MockDisplayController::with(screens));
+        let dir = std::env::temp_dir().join(format!("granary-output-{}-second", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = Output::new(
+            Some(m.clone() as Ctrl),
+            dir.join(granary_display::marker::FILE_NAME),
+            Timing {
+                hdr_timeout: Duration::ZERO,
+                settle: Duration::ZERO,
+            },
+            Box::new(|| Some(GDI.to_owned())),
+            Box::new(Settings::default),
+        );
+        let film = source("hdr10", 24.0);
+        assert_eq!(get(&out.prepare(&film), "video-sync"), Some("display-resample"));
+        assert!(out.monitor_moved().is_none(), "nothing changed");
+        // Switching HDR again would fail and show.
+        m.fail_set_hdr(true);
+        m.set_refresh(&second_id, "", Rational::new(280, 1)).unwrap();
+        let o = out.monitor_moved().unwrap();
+        assert_eq!(get(&o, "video-sync"), Some("audio"));
+        assert!(m.display(&m.id()).unwrap().hdr_enabled);
+        assert!(out.monitor_moved().is_none());
+        // Back while nobody asked: the next title does not reuse the old answer.
+        m.set_refresh(&second_id, "", slow).unwrap();
+        assert_eq!(get(&out.prepare(&film), "video-sync"), Some("display-resample"));
+        assert!(m.display(&m.id()).unwrap().hdr_enabled);
+        m.fail_set_hdr(false);
+        out.release();
+        assert!(!m.display(&m.id()).unwrap().hdr_enabled, "restored at the end");
     }
 
     #[test]

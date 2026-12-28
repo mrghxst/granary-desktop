@@ -34,11 +34,15 @@ const RELOADS_PER_SESSION: u32 = 2;
 const EARLY_EOF_SECONDS: f64 = 60.0;
 /// New attempts after the reloads are exhausted.
 const RENEGOTIATIONS: u32 = 1;
+/// How long playback keeps trying while the server cannot be reached; the limits above are for one that answers.
+const OUTAGE_MAX: Duration = Duration::from_secs(5 * 60);
 /// After playing this long without a break, earlier drops no longer count against the limits above.
 const STEADY: Duration = Duration::from_secs(60);
 /// How long `stop` waits for the server stop before the UI moves on; delivery continues in the background with the
 /// same stop id (phase-6 review M2).
 const STOP_WAIT: Duration = Duration::from_secs(4);
+/// How often a spare connection to the server is used while playing, so a jump finds one open.
+const SPARE_EVERY: Duration = Duration::from_secs(30);
 /// What the viewer can change on the running player that mpv would carry into every later file, and its normal value.
 pub(super) const ADJUSTMENTS: &[(&str, &str)] = &[
     ("speed", "1"),
@@ -49,6 +53,28 @@ pub(super) const ADJUSTMENTS: &[(&str, &str)] = &[
 
 /// A progress sample in flight and its result (sent from a spawned task so a slow server never blocks the host).
 type ProgressResult = (PlaybackProgressBody, Result<String, ApiError>);
+
+/// The stop of the title before ([`Controller::leave`]) on its way: closes once it is delivered. Nobody waits for it
+/// beyond [`STOP_WAIT`] after it was sent.
+#[derive(Clone)]
+pub struct Delivered {
+    closes: tokio::sync::watch::Receiver<()>,
+    until: tokio::time::Instant,
+}
+
+impl Delivered {
+    fn new(closes: tokio::sync::watch::Receiver<()>) -> Self {
+        let until = tokio::time::Instant::now() + STOP_WAIT;
+        Self { closes, until }
+    }
+}
+
+/// Wait for `before`, so a title's last position cannot reach the server after a newer one.
+async fn after_stop(before: Option<Delivered>) {
+    if let Some(mut stopped) = before {
+        let _ = tokio::time::timeout_at(stopped.until, stopped.closes.changed()).await;
+    }
+}
 
 /// What to play (from the UI's `PlayRequest`).
 #[derive(Debug, Clone, PartialEq)]
@@ -251,6 +277,8 @@ pub struct Controller {
     /// The newest seek and when it was asked for, until it lands. mpv finishes the seek it is in first (up to 0.3 s) and
     /// reports the old position meanwhile.
     seek_target: Option<(f64, Instant)>,
+    /// A place asked for while the file was still loading.
+    seek_when_loaded: Option<f64>,
     /// Tracks applied for the current load.
     tracks_applied: bool,
     stop_id: Option<String>,
@@ -258,10 +286,20 @@ pub struct Controller {
     server_ended: bool,
     reloads: u32,
     renegotiations: u32,
+    /// The server could not be reached: when to give up, and the attempts so far.
+    outage: Option<(Instant, u32)>,
+    /// The next attempt is one of those, which the limits do not count.
+    waits: bool,
     /// Playing without a break since this moment, while drops are counted ([`STEADY`]).
     steady_since: Option<Instant>,
     retry_at: Option<Instant>,
     started_reported: bool,
+    /// This server session has played: `last_source_position` belongs in its stop, also while the stream reloads.
+    has_played: bool,
+    /// When the spare connection was last used ([`SPARE_EVERY`]).
+    spare_used: Option<Instant>,
+    /// The newest stop on its way to the server: the title before this one, then this one's own.
+    pub(super) before: Option<Delivered>,
     /// At most one progress sample in flight (sequence order is kept).
     progress_inflight: Option<tokio::task::JoinHandle<ProgressResult>>,
     /// A sample was asked for while one was in flight; send it when that one finishes.
@@ -421,6 +459,11 @@ fn is_transient(e: &ApiError) -> bool {
     }
 }
 
+/// No answer from the server itself: the line is down, or the proxy before it says so.
+pub(super) fn unreachable(e: &ApiError) -> bool {
+    matches!(e, ApiError::Unreachable(_) | ApiError::Timeout) || status_of(e).is_some_and(|s| (502..=504).contains(&s))
+}
+
 fn status_of(e: &ApiError) -> Option<u16> {
     match e {
         ApiError::Http { status, .. } => Some(*status),
@@ -437,6 +480,7 @@ impl Controller {
         sink: Arc<dyn Sink>,
         env: Environment,
         args: StartArgs,
+        before: Option<Delivered>,
     ) -> Result<Self, ControllerError> {
         let caps = match session.prepared_capabilities().filter(PlaybackCapabilities::usable) {
             Some(caps) => caps,
@@ -463,6 +507,7 @@ impl Controller {
             last_progress: None,
             last_source_position: 0.0,
             seek_target: None,
+            seek_when_loaded: None,
             tracks_applied: false,
             subtitle_choice: None,
             resume_after_switch: false,
@@ -483,9 +528,14 @@ impl Controller {
             server_ended: false,
             reloads: 0,
             renegotiations: 0,
+            outage: None,
+            waits: false,
             steady_since: None,
             retry_at: None,
             started_reported: false,
+            has_played: false,
+            spare_used: None,
+            before,
             progress_inflight: None,
             progress_due: false,
         };
@@ -623,6 +673,7 @@ impl Controller {
         self.sequence = 0;
         self.stop_id = None;
         self.started_reported = false;
+        self.has_played = false;
         self.last_progress = None;
         self.progress_due = false;
         self.stopped = false;
@@ -717,6 +768,7 @@ impl Controller {
     /// Load the stream into mpv; the tracks and added subtitle files of the previous load are gone.
     fn load_stream(&mut self, start: f64) -> Result<(), ControllerError> {
         self.seek_target = None;
+        self.seek_when_loaded = None;
         self.tracks_applied = false;
         self.sidecars.clear();
         self.sidecar_due = None;
@@ -733,8 +785,10 @@ impl Controller {
         }
         self.state.load_requested();
         self.loaded_at = Instant::now();
+        // mpv numbers audio tracks 1.. in demux order, the server's `audio_tracks` order. Other plans carry one track.
+        let aid = self.args.audio_index.filter(|_| self.plan.is_direct()).map(|i| i + 1);
         self.backend
-            .load(&self.stream_url, Some(start))
+            .load(&self.stream_url, Some(start), aid)
             .map_err(|e| ControllerError::Player(e.to_string()))
     }
 
@@ -859,19 +913,24 @@ impl Controller {
         // Only positions mpv reported after the first frame of this load count (phase-6 review M1): right after a
         // (re)load the position is 0 until the seek to the start lands.
         if self.started_reported && matches!(self.state.phase, Phase::Playing | Phase::Paused) {
-            self.last_source_position = self.source_position();
+            // A jump on its way counts already: mpv may show the old place first.
+            self.last_source_position = self.skip_origin();
         }
         match ev {
             MpvEvent::FileLoaded => {
                 self.restore_gapless();
                 self.apply_tracks().await;
                 self.reloads_succeeded();
+                if let Some(target) = self.seek_when_loaded.take()
+                    && let Err(e) = self.seek(target).await
+                {
+                    tracing::warn!(error = %e, "the jump asked for while loading failed");
+                }
             }
             MpvEvent::PlaybackRestart => {
-                if self
-                    .seek_target
-                    .is_some_and(|(target, _)| (self.source_position() - target).abs() < 0.5)
-                {
+                // Where mpv is; `source_position` answers with the target itself until the first frame.
+                let here = self.plan.timeline.source_position(self.state.position);
+                if self.seek_target.is_some_and(|(target, _)| (here - target).abs() < 0.5) {
                     self.seek_target = None;
                 }
                 // The new audio chain is set up by now: the switch no longer needs the open device kept.
@@ -892,8 +951,11 @@ impl Controller {
                 // First frame of the load, or a seek finished.
                 if !self.started_reported || before.phase == Phase::Seeking {
                     self.started_reported = true;
-                    self.last_source_position = self.source_position();
+                    self.has_played = true;
+                    self.last_source_position = self.skip_origin();
                     self.request_progress();
+                    // The jump may have taken the spare connection.
+                    self.spare_used = None;
                 }
             }
             MpvEvent::Property { name, .. } if name == "pause" => {
@@ -905,7 +967,7 @@ impl Controller {
                 reason: EndReason::Error(e),
             } => {
                 tracing::warn!(error = %e, "stream ended with an error");
-                self.schedule_recovery(e);
+                self.schedule_recovery(e, self.stream_unreachable());
             }
             MpvEvent::EndFile { reason: EndReason::Eof } => self.finish_eof().await,
             MpvEvent::Shutdown => {
@@ -921,6 +983,11 @@ impl Controller {
         if before.phase != Phase::Ended && self.state.phase == Phase::Ended {
             self.finish_eof().await;
         }
+    }
+
+    /// Whether the stream broke off because the server did not answer the relay's last request.
+    fn stream_unreachable(&self) -> bool {
+        self.relayed && self.relay.unreachable(&self.stream_url)
     }
 
     fn reloads_succeeded(&mut self) {
@@ -949,6 +1016,7 @@ impl Controller {
         self.forgive_drops(now);
         self.check_sync(now);
         self.refresh_tapped(now);
+        self.keep_spare(now);
         let interval = match self.state.phase {
             // A jump can take longer than the 45 s after which the server gives a silent player up.
             Phase::Playing | Phase::Buffering | Phase::Seeking => PROGRESS_INTERVAL,
@@ -960,30 +1028,38 @@ impl Controller {
         }
     }
 
+    /// Keep a connection open beside the playing one: a jump outside the buffer then starts without a new handshake.
+    fn keep_spare(&mut self, now: Instant) {
+        if self.relayed
+            && self.started_reported
+            && self.state.phase == Phase::Playing
+            && self.spare_used.is_none_or(|t| now.duration_since(t) >= SPARE_EVERY)
+        {
+            self.spare_used = Some(now);
+            let session = Arc::clone(&self.session);
+            tokio::spawn(async move { session.keep_media_connection().await });
+        }
+    }
+
     fn forgive_drops(&mut self, now: Instant) {
         let playing = matches!(self.state.phase, Phase::Playing | Phase::Paused) && self.retry_at.is_none();
-        if !playing || (self.reloads == 0 && self.renegotiations == 0) {
+        if !playing || (self.reloads == 0 && self.renegotiations == 0 && self.outage.is_none()) {
             self.steady_since = None;
         } else if now.duration_since(*self.steady_since.get_or_insert(now)) >= STEADY {
             tracing::info!("the stream is steady again; reconnect limits reset");
             self.reloads = 0;
             self.renegotiations = 0;
+            self.outage = None;
             self.steady_since = None;
         }
     }
 
-    /// Select the plan's audio and subtitle tracks once mpv has the track list.
+    /// Select the plan's subtitle track once mpv has the track list (the audio track is an option of the load).
     async fn apply_tracks(&mut self) {
         if self.tracks_applied {
             return;
         }
         self.tracks_applied = true;
-        if let Some(i) = self.args.audio_index
-            && self.plan.is_direct()
-        {
-            // mpv numbers audio tracks 1.. in demux order, the server's `audio_tracks` order.
-            self.set("aid", &(i + 1).to_string());
-        }
         // The same stream again after a drop: what the viewer picked since it was planned.
         if let Some(choice) = self.subtitle_choice.clone() {
             if let Err(e) = self.show_subtitle(&choice, Duration::ZERO).await {
@@ -1343,9 +1419,13 @@ impl Controller {
                 index: Some(i64::from(index)),
             });
             let subtitle = self.plan.selected_tracks.subtitle.clone();
-            self.track_change(SelectedTracks { audio, subtitle }).await?;
-            self.args.audio_index = Some(index);
-            return Ok(());
+            // Before the load: the new plan may be direct play.
+            let (old, plan) = (self.args.audio_index.replace(index), self.plan.plan_id.clone());
+            let changed = self.track_change(SelectedTracks { audio, subtitle }).await;
+            if changed.is_err() && self.plan.plan_id == plan {
+                self.args.audio_index = old;
+            }
+            return changed;
         }
         let aid = (index + 1).to_string();
         if self.args.audio_index == Some(index) && self.backend.get_property("aid").as_deref() == Some(aid.as_str()) {
@@ -1546,18 +1626,39 @@ impl Controller {
         let t = &self.plan.timeline;
         if t.can_seek_to(source_seconds) {
             let target = t.player_position(source_seconds);
-            self.backend
-                .seek_absolute(target)
-                .map_err(|e| ControllerError::Player(e.to_string()))?;
+            if self.retry_at.is_some() {
+                // Nothing is loaded to seek in; the coming reload starts there.
+                self.started_reported = false;
+            } else if self.state.phase == Phase::Loading {
+                self.seek_when_loaded = Some(source_seconds);
+            } else {
+                self.backend
+                    .seek_absolute(target)
+                    .map_err(|e| ControllerError::Player(e.to_string()))?;
+            }
             self.last_source_position = source_seconds.max(0.0);
             self.seek_target = Some((self.last_source_position, Instant::now()));
             return Ok(());
         }
         // Outside the seek window (transcodes): ask the server to re-anchor and reload there.
-        let decision = self
-            .session
-            .replan_playback(&self.session_id, &self.replan_body("seek_reanchor", source_seconds))
-            .await?;
+        let body = self.replan_body("seek_reanchor", source_seconds);
+        let answer = match self.retry_at {
+            Some(_) => None,
+            None => Some(self.session.replan_playback(&self.session_id, &body).await),
+        };
+        let decision = match answer {
+            Some(Err(e)) if self.state.phase != Phase::Loading || !unreachable(&e) => return Err(e.into()),
+            Some(Ok(decision)) => decision,
+            // Reconnecting, and this plan cannot start there: the coming retry asks for a new one that does. A load on
+            // its way that works out after all asks again.
+            _ => {
+                self.seek_when_loaded = Some(source_seconds);
+                self.started_reported = false;
+                self.last_source_position = source_seconds.max(0.0);
+                self.reloads = self.reloads.max(RELOADS_PER_SESSION);
+                return Ok(());
+            }
+        };
         let Some((_, plan)) = decision.playable() else {
             return Err(ControllerError::NotPlayable(decision.outcome));
         };
@@ -1672,14 +1773,16 @@ impl Controller {
             position: if self.state.phase == Phase::Seeking {
                 self.last_source_position
             } else {
-                self.source_position()
+                self.skip_origin()
             },
             is_paused: self.state.paused,
         };
         self.last_progress = Some(Instant::now());
         let session = Arc::clone(&self.session);
         let session_id = self.session_id.clone();
+        let before = self.before.clone();
         self.progress_inflight = Some(tokio::spawn(async move {
+            after_stop(before).await;
             let r = session.playback_progress(&session_id, &body).await.map(|m| m.outcome);
             (body, r)
         }));
@@ -1727,7 +1830,7 @@ impl Controller {
                 self.server_ended = true;
                 self.reloads = RELOADS_PER_SESSION;
                 // The server answers, so there is nothing to wait for; when the attempts are used up, this says so.
-                self.schedule_recovery("the playback session expired");
+                self.schedule_recovery("the playback session expired", false);
                 self.retry_at = Some(Instant::now());
             }
             Err(e) if status_of(&e) == Some(410) => {
@@ -1783,12 +1886,23 @@ impl Controller {
         }
     }
 
-    fn schedule_recovery(&mut self, error: &str) {
+    /// Load again, at once the first time. `unreachable`: the server gave no answer, so it is asked for up to
+    /// [`OUTAGE_MAX`]; one that answers with errors gets a few attempts.
+    fn schedule_recovery(&mut self, error: &str, unreachable: bool) {
         if self.stopped || self.retry_at.is_some() {
             return;
         }
-        let attempt = self.reloads + self.renegotiations;
-        if self.reloads >= RELOADS_PER_SESSION && self.renegotiations >= RENEGOTIATIONS {
+        let mut attempt = self.reloads + self.renegotiations;
+        let mut spent = self.reloads >= RELOADS_PER_SESSION && self.renegotiations >= RENEGOTIATIONS;
+        self.waits = false;
+        if unreachable {
+            let (until, tries) = self.outage.get_or_insert((Instant::now() + OUTAGE_MAX, 0));
+            spent = Instant::now() >= *until;
+            attempt = *tries;
+            *tries += 1;
+            self.waits = !spent;
+        }
+        if spent {
             self.sink.notice(Notice::Error {
                 code: "stream_failed".into(),
                 message: format!("Playback failed: {error}"),
@@ -1798,10 +1912,14 @@ impl Controller {
             self.reloads = u32::MAX;
             return;
         }
-        let delay = Duration::from_secs(2u64 << attempt.min(4));
+        let delay = Duration::from_secs(if attempt == 0 { 0 } else { 1 << attempt.min(4) });
         self.sink.notice(Notice::Error {
             code: "reconnecting".into(),
-            message: format!("Connection lost; retrying in {} s.", delay.as_secs()),
+            message: if delay.is_zero() {
+                "Connection lost; reconnecting.".into()
+            } else {
+                format!("Connection lost; retrying in {} s.", delay.as_secs())
+            },
             fatal: false,
         });
         self.retry_at = Some(Instant::now() + delay);
@@ -1813,8 +1931,9 @@ impl Controller {
             return;
         }
         let resume = self.last_source_position;
+        let counted = u32::from(!self.waits);
         if self.reloads < RELOADS_PER_SESSION {
-            self.reloads += 1;
+            self.reloads += counted;
             tracing::info!(
                 attempt = self.reloads,
                 resume = format!("{resume:.1}"),
@@ -1823,11 +1942,11 @@ impl Controller {
             self.started_reported = false;
             let at = self.plan.timeline.player_position(resume);
             if let Err(e) = self.load_stream(at) {
-                self.schedule_recovery(&e.to_string());
+                self.schedule_recovery(&e.to_string(), false);
             }
             return;
         }
-        self.renegotiations += 1;
+        self.renegotiations += counted;
         tracing::info!(resume = format!("{resume:.1}"), "negotiating a new playback attempt");
         self.stop_server_session(STOP_WAIT).await;
         self.relay.clear();
@@ -1837,7 +1956,7 @@ impl Controller {
             Err(ControllerError::Api(e)) if needs_sign_in(&e) => self.end_signed_out(&e).await,
             Err(e) => {
                 self.reloads = RELOADS_PER_SESSION;
-                self.schedule_recovery(&e.to_string());
+                self.schedule_recovery(&e.to_string(), matches!(&e, ControllerError::Api(e) if unreachable(e)));
             }
             Ok(_) => {}
         }
@@ -1860,7 +1979,7 @@ impl Controller {
             );
             // `keep-open` paused mpv here; the reload goes on playing.
             self.resume_after_switch = true;
-            self.schedule_recovery("the stream ended early");
+            self.schedule_recovery("the stream ended early", self.stream_unreachable());
             return;
         }
         tracing::info!("played to the end");
@@ -1874,39 +1993,38 @@ impl Controller {
         if self.stopped {
             return;
         }
-        self.stopped = true;
-        self.retry_at = None;
-        if let Err(e) = self.backend.stop() {
-            tracing::warn!(error = %e, "mpv stop failed");
-        }
+        self.unload();
         let outcome = self.stop_server_session(STOP_WAIT).await;
         self.relay.clear();
         self.sink.notice(Notice::Stopped { outcome });
     }
 
+    /// [`Self::stop`] when another title starts: nothing waits for the server. The next playback gets what this
+    /// returns and reports nothing before the stop has arrived.
+    pub fn leave(mut self) -> Option<Delivered> {
+        if !self.stopped {
+            self.unload();
+            self.send_stop();
+            self.relay.clear();
+            self.sink.notice(Notice::Stopped { outcome: None });
+        }
+        self.before
+    }
+
+    fn unload(&mut self) {
+        self.stopped = true;
+        self.retry_at = None;
+        if let Err(e) = self.backend.stop() {
+            tracing::warn!(error = %e, "mpv stop failed");
+        }
+        // An audio switch that never landed: the next title must not keep this one's audio device.
+        self.restore_gapless();
+    }
+
     /// Send the stop for the current server session, waiting at most `wait`. Returns the outcome, `None` if it was
     /// not delivered (yet). A delivery still running after `wait` keeps going with the same stop id.
     async fn stop_server_session(&mut self, wait: Duration) -> Option<String> {
-        if self.server_ended || self.session_id.is_empty() {
-            return None;
-        }
-        let stop_id = self.stop_id.get_or_insert_with(mint_id).clone();
-        let (sequence, position) = if self.started_reported || self.state.position > 0.0 {
-            self.sequence += 1;
-            (Some(self.sequence), Some(self.last_source_position.max(0.0)))
-        } else {
-            (None, None)
-        };
-        let body = PlaybackStopBody {
-            installation_id: self.installation_id.clone(),
-            stop_id,
-            sequence,
-            position,
-            is_paused: sequence.map(|_| self.state.paused),
-        };
-        let mut task = tokio::spawn(deliver_stop(Arc::clone(&self.session), self.session_id.clone(), body));
-        // This attempt's server session is over from the client's side either way.
-        self.server_ended = true;
+        let mut task = self.send_stop()?;
         match tokio::time::timeout(wait, &mut task).await {
             Ok(Ok(StopDelivery::Stopped(outcome))) => Some(outcome),
             Ok(Ok(StopDelivery::Gone | StopDelivery::Failed)) => None,
@@ -1919,6 +2037,38 @@ impl Controller {
                 None
             }
         }
+    }
+
+    /// Start delivering the stop for the current server session; `None` when there is none to stop.
+    fn send_stop(&mut self) -> Option<tokio::task::JoinHandle<StopDelivery>> {
+        if self.server_ended || self.session_id.is_empty() {
+            return None;
+        }
+        let stop_id = self.stop_id.get_or_insert_with(mint_id).clone();
+        let (sequence, position) = if self.has_played || self.state.position > 0.0 {
+            self.sequence += 1;
+            (Some(self.sequence), Some(self.last_source_position.max(0.0)))
+        } else {
+            (None, None)
+        };
+        let body = PlaybackStopBody {
+            installation_id: self.installation_id.clone(),
+            stop_id,
+            sequence,
+            position,
+            is_paused: sequence.map(|_| self.state.paused),
+        };
+        // This attempt's server session is over from the client's side either way.
+        self.server_ended = true;
+        let (session, session_id) = (Arc::clone(&self.session), self.session_id.clone());
+        let (arrived, delivered) = tokio::sync::watch::channel(());
+        let before = self.before.replace(Delivered::new(delivered));
+        Some(tokio::spawn(async move {
+            after_stop(before).await;
+            let delivery = deliver_stop(session, session_id, body).await;
+            drop(arrived);
+            delivery
+        }))
     }
 }
 
@@ -2044,6 +2194,7 @@ mod tests {
                 ..Environment::default()
             },
             args,
+            None,
         )
         .await
         .unwrap();
@@ -2099,7 +2250,10 @@ mod tests {
             load.contains(&format!("http://127.0.0.1:{}/r/", r.relay.port())),
             "{load}"
         );
-        assert!(load.ends_with("start=30.000"), "{load}");
+        assert!(
+            load.ends_with(" aid=2,start=30.000"),
+            "audio ordinal 1 is aid 2, before the first frame: {load}"
+        );
         assert!(!load.contains("api/v2"), "server path never reaches mpv: {load}");
         let Notice::Plan(plan) = &r.notices.all()[0] else {
             panic!("no plan notice")
@@ -2114,10 +2268,6 @@ mod tests {
         let c = &mut r.controller;
         c.on_event(&MpvEvent::StartFile).await;
         c.on_event(&MpvEvent::FileLoaded).await;
-        assert!(
-            r.backend.calls().contains(&"set aid=2".to_owned()),
-            "audio ordinal 1 → aid 2"
-        );
         assert!(r.backend.calls().contains(&"set sid=no".to_owned()));
         play_to(c, 30.0).await;
         c.on_event(&MpvEvent::PlaybackRestart).await;
@@ -2328,7 +2478,7 @@ mod tests {
         let mut r = rig(args()).await;
         let c = &mut r.controller;
         (c.reloads, c.renegotiations) = (RELOADS_PER_SESSION, RENEGOTIATIONS);
-        c.schedule_recovery("gone");
+        c.schedule_recovery("gone", false);
         let _ = c.change_quality(QualityRequest::default()).await;
         c.tick(Instant::now()).await;
         assert!(c.stopped);
@@ -2599,6 +2749,225 @@ mod tests {
                 .iter()
                 .any(|n| matches!(n, Notice::Error { code, fatal: true, .. } if code == "stream_failed"))
         );
+    }
+
+    fn loads(r: &Rig) -> Vec<String> {
+        let calls = r.backend.calls().into_iter();
+        calls.filter(|c| c.starts_with("cmd loadfile")).collect()
+    }
+
+    fn network_error() -> MpvEvent {
+        MpvEvent::EndFile {
+            reason: EndReason::Error("network".into()),
+        }
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_server_is_retried_for_minutes_at_the_same_place() {
+        let mut r = rig(args()).await;
+        let c = &mut r.controller;
+        c.on_event(&MpvEvent::FileLoaded).await;
+        c.on_event(&MpvEvent::PlaybackRestart).await;
+        play_to(c, 42.0).await;
+        c.settle().await;
+        r.relay.set_unreachable(&c.stream_url);
+        c.on_event(&network_error()).await;
+        c.tick(Instant::now()).await;
+        assert_eq!(loads(&r).len(), 2, "the first reload does not wait");
+        let c = &mut r.controller;
+        for _ in 0..10 {
+            c.on_event(&network_error()).await;
+            c.tick(Instant::now()).await;
+            assert!(c.retry_at.is_some(), "later ones do");
+            c.tick(Instant::now() + Duration::from_secs(17)).await;
+        }
+        assert!(!c.is_finished());
+        assert_eq!((c.reloads, c.renegotiations), (0, 0));
+        // A place picked while waiting is where it goes on.
+        c.on_event(&network_error()).await;
+        c.seek(600.0).await.unwrap();
+        assert_eq!(c.skip_origin(), 600.0);
+        c.tick(Instant::now() + Duration::from_secs(17)).await;
+        let all = loads(&r);
+        assert_eq!(all.len(), 13);
+        assert!(all[1..12].iter().all(|l| l.ends_with("start=42.000")), "{all:?}");
+        assert!(all[12].ends_with("start=600.000"), "{}", all[12]);
+        // Still nothing after the longest wait, whether it is silent or answers 5xx.
+        let c = &mut r.controller;
+        c.outage = Some((Instant::now(), 12));
+        c.on_event(&network_error()).await;
+        c.tick(Instant::now()).await;
+        assert!(c.is_finished());
+        let failed = |n: &Notice| matches!(n, Notice::Error { code, fatal: true, .. } if code == "stream_failed");
+        assert!(r.notices.all().iter().any(failed));
+    }
+
+    #[tokio::test]
+    async fn an_outage_is_over_once_playback_is_steady() {
+        let mut r = rig(args()).await;
+        let c = &mut r.controller;
+        r.relay.set_unreachable(&c.stream_url);
+        c.on_event(&network_error()).await;
+        c.tick(Instant::now()).await;
+        c.on_event(&MpvEvent::FileLoaded).await;
+        c.on_event(&MpvEvent::PlaybackRestart).await;
+        let now = Instant::now();
+        c.tick(now).await;
+        assert!(c.outage.is_some(), "one frame proves nothing");
+        c.tick(now + STEADY).await;
+        assert!(c.outage.is_none());
+    }
+
+    #[test]
+    fn only_a_missing_answer_counts_as_unreachable() {
+        let http = |status| ApiError::Http {
+            status,
+            problem: None,
+            retry_after: None,
+        };
+        assert!(unreachable(&ApiError::Timeout) && unreachable(&http(503)));
+        assert!(!unreachable(&http(404)) && !unreachable(&http(410)) && !unreachable(&ApiError::SignedOut));
+    }
+
+    #[tokio::test]
+    async fn a_jump_while_the_file_loads_is_made_once_it_is_loaded() {
+        let mut r = rig(args()).await;
+        let c = &mut r.controller;
+        c.on_event(&MpvEvent::StartFile).await;
+        c.seek(100.0).await.unwrap();
+        c.seek(c.skip_origin() + 10.0).await.unwrap();
+        let seeks = |r: &Rig| -> Vec<String> {
+            let calls = r.backend.calls().into_iter();
+            calls.filter(|c| c.starts_with("cmd seek")).collect()
+        };
+        assert!(seeks(&r).is_empty(), "mpv has nothing to seek in yet");
+        r.controller.on_event(&MpvEvent::FileLoaded).await;
+        assert_eq!(seeks(&r), ["cmd seek 110.000 absolute"]);
+        // mpv shows the start first and jumps after that; a drop on the way goes on at the place asked for.
+        let c = &mut r.controller;
+        c.on_event(&MpvEvent::PlaybackRestart).await;
+        play_to(c, 30.1).await;
+        c.settle().await;
+        assert_eq!(r.api.playback_log().progress[0].2, 110.0);
+        c.on_event(&MpvEvent::Seek).await;
+        c.on_event(&network_error()).await;
+        c.tick(Instant::now()).await;
+        assert!(loads(&r)[1].ends_with("start=110.000"));
+        // A load that fails instead starts again at the place asked for.
+        let mut r = rig(args()).await;
+        r.controller.seek(100.0).await.unwrap();
+        r.controller.on_event(&network_error()).await;
+        r.controller.tick(Instant::now()).await;
+        assert!(loads(&r)[1].ends_with("start=100.000"));
+        r.controller.on_event(&MpvEvent::FileLoaded).await;
+        assert!(seeks(&r).is_empty(), "it is there already");
+    }
+
+    #[tokio::test]
+    async fn stopping_while_reconnecting_keeps_the_position() {
+        let mut r = rig(args()).await;
+        let c = &mut r.controller;
+        c.on_event(&MpvEvent::FileLoaded).await;
+        c.on_event(&MpvEvent::PlaybackRestart).await;
+        play_to(c, 42.0).await;
+        c.on_event(&network_error()).await;
+        c.tick(Instant::now()).await;
+        c.stop().await;
+        assert_eq!(r.api.playback_log().stops[0].1.position, Some(42.0));
+        // One that never showed a picture has no position to save.
+        let mut r = rig(args()).await;
+        r.controller.stop().await;
+        assert_eq!(r.api.playback_log().stops[0].1.position, None);
+    }
+
+    #[tokio::test]
+    async fn a_title_without_a_stop_of_its_own_passes_the_older_one_on() {
+        let mut r = rig(args()).await;
+        let (older, pending) = tokio::sync::watch::channel(());
+        r.controller.before = Some(Delivered::new(pending));
+        r.controller.server_ended = true;
+        let passed = r.controller.leave().unwrap();
+        assert!(passed.closes.has_changed().is_ok(), "still on its way");
+        drop(older);
+        assert!(passed.closes.has_changed().is_err());
+    }
+
+    #[tokio::test]
+    async fn leaving_during_an_audio_switch_puts_the_gapless_setting_back() {
+        let mut r = rig(args()).await;
+        r.controller.gapless_restore = Some("weak".into());
+        r.controller.leave();
+        assert_eq!(r.backend.calls().last().unwrap(), "set gapless-audio=weak");
+    }
+
+    #[tokio::test]
+    async fn a_reload_keeps_the_picked_audio_track_and_other_plans_leave_it_to_mpv() {
+        let mut r = rig(args()).await;
+        let c = &mut r.controller;
+        c.on_event(&MpvEvent::FileLoaded).await;
+        c.select_audio(0).await.unwrap();
+        c.on_event(&network_error()).await;
+        c.tick(Instant::now()).await;
+        c.plan.delivery = "server_transcode_hls".into();
+        c.on_event(&network_error()).await;
+        c.tick(Instant::now() + Duration::from_secs(17)).await;
+        let all = loads(&r);
+        assert!(all[1].contains(" aid=1,") && all[2].contains(" aid=auto,"), "{all:?}");
+    }
+
+    #[tokio::test]
+    async fn leaving_for_the_same_title_starts_at_once_and_reports_after_the_old_stop() {
+        let mut r = rig(args()).await;
+        let c = &mut r.controller;
+        c.on_event(&MpvEvent::FileLoaded).await;
+        c.on_event(&MpvEvent::PlaybackRestart).await;
+        play_to(c, 500.0).await;
+        c.settle().await;
+        let session = Arc::clone(&c.session);
+        let old = c.session_id().to_owned();
+        let before = r.controller.leave();
+        assert_eq!(r.backend.calls().last().unwrap(), "cmd stop");
+        assert!(r.api.playback_log().stops.is_empty(), "nobody waited for the server");
+
+        let again = StartArgs {
+            start_seconds: 0.0,
+            ..args()
+        };
+        let env = Environment::default();
+        let mut c = Controller::begin(
+            session,
+            r.backend.clone(),
+            r.relay.clone(),
+            r.notices.clone(),
+            env,
+            again,
+            before,
+        )
+        .await
+        .unwrap();
+        c.on_event(&MpvEvent::FileLoaded).await;
+        c.on_event(&MpvEvent::PlaybackRestart).await;
+        play_to(&mut c, 3.0).await;
+        c.settle().await;
+        let log = r.api.playback_log();
+        assert_eq!(log.starts[1].start_position, Some(0.0));
+        assert_eq!(
+            (log.stops[0].0.as_str(), log.stops[0].1.position),
+            (old.as_str(), Some(500.0))
+        );
+
+        // The old stop hangs: neither a sample nor this title's own stop overtakes it.
+        let samples = log.progress.len();
+        let (old, pending) = tokio::sync::watch::channel(());
+        c.before = Some(Delivered::new(pending));
+        c.request_progress();
+        let own = c.send_stop().unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let log = r.api.playback_log();
+        assert_eq!((log.progress.len(), log.stops.len()), (samples, 1));
+        drop(old);
+        assert!(own.await.is_ok());
+        assert_eq!(r.api.playback_log().stops.len(), 2);
     }
 
     #[tokio::test]
@@ -2996,6 +3365,11 @@ mod tests {
         assert_eq!(body.selected_tracks.audio.as_ref().and_then(|t| t.index), Some(1));
         assert!((body.position_seconds - 50.0).abs() < 1e-9);
         assert_eq!(loads(&r), before + 1, "the new plan is loaded");
+        let load = r.backend.calls().into_iter().rfind(|c| c.starts_with("cmd loadfile"));
+        assert!(
+            load.is_some_and(|l| l.contains(" aid=2,")),
+            "the new plan is direct play and starts with the picked track"
+        );
         assert!(
             !r.backend.calls().contains(&"set aid=2".to_owned()),
             "no local aid switch"

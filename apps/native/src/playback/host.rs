@@ -1,7 +1,7 @@
 //! The player host: one long-lived task owns the mpv instance, the media relay and the current [`Controller`]. UI
 //! commands, mpv events (from the mpv event thread), media keys and a 2 Hz tick all arrive on one channel, so
 //! playback state is never shared between threads.
-use super::controller::{Controller, Environment, Notice, Sink, StartArgs, SubtitleChoice};
+use super::controller::{Controller, Delivered, Environment, Notice, Sink, StartArgs, SubtitleChoice};
 use super::output::{Output, run_blocking};
 use super::relay::Relay;
 use granary_player::{MpvEvent, Phase, PlayerBackend, PropValue};
@@ -413,6 +413,8 @@ struct Runner {
     late_options: Vec<(String, String)>,
     /// Bumped by every play request; a monitor-move result for an older playback is dropped.
     generation: u64,
+    /// The newest stop sent: no later playback reports before it has arrived, whatever was started in between.
+    last_stop: Option<Delivered>,
 }
 
 impl PlayerHost {
@@ -444,6 +446,7 @@ impl PlayerHost {
             move_check_at: None,
             late_options: Vec::new(),
             generation: 0,
+            last_stop: None,
         };
         crate::shim::async_runtime::spawn(runner.run(rx));
         Self { tx, output }
@@ -948,9 +951,10 @@ impl Runner {
         self.generation = self.generation.wrapping_add(1);
         self.late_options.clear();
         // Stop the previous attempt but keep its display changes: the new plan reuses them when it has the same needs.
-        if let Some(mut c) = self.controller.take() {
-            c.stop().await;
+        if let Some(c) = self.controller.take() {
+            self.last_stop = c.leave();
         }
+        let before = self.last_stop.clone();
         if self.direct.take().is_some() {
             if let Some(b) = &self.backend {
                 let _ = b.stop();
@@ -984,7 +988,7 @@ impl Runner {
             tx: self.tx.clone(),
             generation: self.generation,
         });
-        match Controller::begin(session, backend, relay, sink, env, args).await {
+        match Controller::begin(session, backend, relay, sink, env, args, before).await {
             Ok(c) => {
                 self.controller = Some(c);
                 self.hwdec_logged = None;
@@ -1013,8 +1017,8 @@ impl Runner {
         self.play_started = Some(Instant::now());
         self.generation = self.generation.wrapping_add(1);
         self.late_options.clear();
-        if let Some(mut c) = self.controller.take() {
-            c.stop().await;
+        if let Some(c) = self.controller.take() {
+            self.last_stop = c.leave();
         }
         if self.direct.take().is_some()
             && let Some(b) = &self.backend
@@ -1116,6 +1120,7 @@ impl Runner {
     async fn stop(&mut self) {
         if let Some(mut c) = self.controller.take() {
             c.stop().await;
+            self.last_stop = c.before;
         }
         if self.direct.take().is_some() {
             if let Some(b) = &self.backend {
@@ -1131,7 +1136,7 @@ impl Runner {
     /// Clean up once the controller or direct stream finished (stop, EOF, fatal error).
     fn after_controller(&mut self) {
         if self.controller.as_ref().is_some_and(Controller::is_finished) {
-            self.controller = None;
+            self.last_stop = self.controller.take().and_then(|c| c.before);
         }
         if self.controller.is_none() && self.direct.is_none() && self.state.active {
             self.state.active = false;

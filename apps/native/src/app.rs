@@ -534,7 +534,6 @@ pub fn run(version: String, libmpv: crate::commands::LibmpvStatus) -> Result<(),
 
     crate::pages::wire(&win);
     win.show()?;
-    crate::commands::app_ready();
 
     // Closing the main window ends the app; the hidden player controls window must not keep it running.
     win.window().on_close_requested(|| {
@@ -683,9 +682,11 @@ fn attach(
                         crate::player::sync_theme(&w);
                     }
                     crate::tv::fit(w.window());
-                    ctx()
-                        .scale
-                        .store(w.window().scale_factor().to_bits(), Ordering::Relaxed);
+                    let scale = w.window().scale_factor().to_bits();
+                    // Home stays as drawn otherwise: its pictures are too small on a screen with a higher scale.
+                    if ctx().scale.swap(scale, Ordering::Relaxed) != scale && current() == Some(Route::Home) {
+                        reload();
+                    }
                     crate::pages::title_zones(&w);
                 }
             });
@@ -701,13 +702,14 @@ fn attach(
         });
     }
 
+    // Asks the server for the first screen while the player's window is made; the answers are shown after this.
+    crate::pages::start(win);
     *player.borrow_mut() = Some(crate::player::create(win)?);
     if let Err(e) = crate::playback::commands::install(app, version, hwdec, libmpv_ok) {
         // The library still works; playback reports the error when requested.
         tracing::error!(error = %e, "player host could not be installed");
     }
     crate::update::spawn_automatic(app.clone());
-    crate::pages::start(win);
     let setting = async_runtime::block_on(app.state::<crate::settings::SettingsStore>().get()).tv_mode;
     crate::tv::set(win, crate::tv::wanted(setting));
     crate::pad::start();

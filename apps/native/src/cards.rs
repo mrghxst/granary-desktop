@@ -4,7 +4,7 @@ use crate::{Card, Section};
 use granary_silo_api::catalog::{CatalogItem, CatalogItemOverlay, HomeDismissal, HomeSurface};
 use slint::{Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
 
 /// Card artwork widths in logical px (poster 160, wide 288), as drawn in cards.slint.
@@ -27,6 +27,8 @@ thread_local! {
     /// The newer and the older generation.
     static ITEMS: RefCell<[HashMap<String, CatalogItem>; 2]> = RefCell::default();
     static MODELS: RefCell<Models> = RefCell::default();
+    /// Cards (model id and row) whose picture is asked for again soon.
+    static RETRIES: RefCell<HashSet<(u64, usize)>> = RefCell::default();
 }
 
 /// The item behind a card (UI thread).
@@ -364,10 +366,11 @@ pub fn fill_range(model: &Rc<VecModel<Card>>, start: usize, refs: Vec<Option<Str
                     crate::art::LoadResult::Missing => break None,
                     crate::art::LoadResult::Retryable => {
                         if backoff_ms > 3000 {
+                            let card_id = card_id.clone();
                             on_ui(move |_| {
-                                if let Some(m) = registered(id) {
-                                    crate::pages::home::retry_art(&m, i, reference);
-                                }
+                                let Some(m) = registered(id) else { return };
+                                crate::pages::home::retry_art(&m, i, reference.clone());
+                                retry_later(id, i, card_id, reference);
                             });
                             break None;
                         }
@@ -391,6 +394,25 @@ pub fn fill_range(model: &Rc<VecModel<Card>>, start: usize, refs: Vec<Option<Str
             });
         });
     }
+}
+
+/// Ask again for a picture that failed for a while, if its card is still there without one (UI thread). One retry a
+/// card, also when Home asked for it a second time meanwhile.
+// shortcut: a picture the server always fails on is asked for twice a minute while its row exists, count tries if that
+// shows up in a server's log.
+fn retry_later(model: u64, index: usize, card_id: String, reference: String) {
+    if !RETRIES.with(|r| r.borrow_mut().insert((model, index))) {
+        return;
+    }
+    slint::Timer::single_shot(std::time::Duration::from_secs(30), move || {
+        RETRIES.with(|r| r.borrow_mut().remove(&(model, index)));
+        if let Some(m) = registered(model)
+            && m.row_data(index)
+                .is_some_and(|c| c.id == card_id.as_str() && !c.has_image)
+        {
+            fill_range(&m, index, vec![Some(reference)]);
+        }
+    });
 }
 
 /// Cards for `items` in a new model, artwork loading.

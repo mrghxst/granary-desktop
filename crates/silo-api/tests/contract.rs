@@ -1056,6 +1056,39 @@ async fn http_client_speaks_the_playback_contract() {
 }
 
 #[tokio::test]
+async fn a_kept_connection_serves_the_next_media_request() {
+    use std::io::{Read, Write};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let opened = std::sync::Arc::new(AtomicUsize::new(0));
+    let count = opened.clone();
+    std::thread::spawn(move || {
+        while let Ok((mut sock, _)) = listener.accept() {
+            count.fetch_add(1, Ordering::SeqCst);
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 4096];
+                while sock.read(&mut buf).is_ok_and(|n| n > 0) {
+                    let _ = sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}");
+                }
+            });
+        }
+    });
+    let api = HttpSiloApi::new(device()).unwrap();
+    api.keep_media_connection(&origin).await;
+    // The connection goes back to the pool just after its answer was read.
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    let request = MediaRequest {
+        url: format!("{origin}/api/v2/stream/{SESSION}"),
+        auth: None,
+        head: false,
+        headers: vec![],
+    };
+    assert_eq!(api.fetch_media(request).await.unwrap().status, 200);
+    assert_eq!(opened.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
 async fn media_requests_forward_ranges_and_never_follow_redirects() {
     use futures_util::TryStreamExt;
     let server = MockServer::start().await;

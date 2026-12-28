@@ -114,6 +114,7 @@ pub fn load_login(w: &AppWindow, server: &str, revoked: bool) {
         if let Some(s) = r.ok().and_then(|l| l.into_iter().find(|s| s.server_id == id)) {
             w.global::<Connect>().set_login_server(s.origin.into());
         }
+        crate::commands::app_ready();
     });
 }
 

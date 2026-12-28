@@ -161,6 +161,90 @@ pub(crate) fn is_playing_atomic() -> bool {
     ACTIVE.load(Ordering::SeqCst)
 }
 static STARTS: AtomicU64 = AtomicU64::new(0);
+
+type Waiting<T> = tokio::task::JoinHandle<T>;
+/// The subtitle look and the quality settings a start needs.
+type StartSettings = Waiting<(
+    Result<granary_silo_api::catalog::SubtitleAppearanceSetting, CommandError>,
+    Result<crate::quality::QualitySettings, CommandError>,
+)>;
+
+/// What starting the next title needs from the server, asked for while its countdown runs.
+struct Ahead {
+    server: String,
+    id: String,
+    session: u64,
+    at: Instant,
+    watch: Waiting<Result<WatchDetail, CommandError>>,
+    settings: StartSettings,
+}
+
+static AHEAD: std::sync::Mutex<Option<Ahead>> = std::sync::Mutex::new(None);
+/// Answers older than this are asked for again (a countdown held by a pause).
+const AHEAD_FOR: Duration = Duration::from_secs(30);
+
+impl Ahead {
+    fn fits(&self, server: &str, id: &str, session: u64) -> bool {
+        self.server == server && self.id == id && self.session == session && self.at.elapsed() < AHEAD_FOR
+    }
+}
+
+fn start_settings(server: String) -> StartSettings {
+    crate::shim::async_runtime::spawn(async move {
+        let silo = ctx().state::<SiloState>();
+        let capabilities = silo.with_session(&server, |s| async move {
+            s.prepare_capabilities().await;
+            Ok(())
+        });
+        let (appearance, quality, _) = tokio::join!(
+            catalog::subtitle_appearance(silo, server.clone()),
+            crate::quality::quality_settings(silo, server.clone()),
+            capabilities,
+        );
+        (appearance, quality)
+    })
+}
+
+/// Ask for everything `id` needs to start, once per countdown. UI thread.
+fn prepare_ahead(id: &str) {
+    let (server, session) = (ctx().server(), crate::app::session_id());
+    let mut ahead = AHEAD.lock().unwrap_or_else(|e| e.into_inner());
+    if ahead.as_ref().is_some_and(|a| a.fits(&server, id, session)) {
+        return;
+    }
+    let (from, title, scale) = (server.clone(), id.to_owned(), ctx().scale());
+    let watch = crate::shim::async_runtime::spawn(async move {
+        let w = catalog::watch_state(ctx().state::<SiloState>(), from.clone(), title).await?;
+        if let Some(reference) = w.backdrop_url.clone() {
+            // The start finds the picture in memory.
+            tokio::spawn(async move {
+                let (w, h) = ((1600. * scale) as u32, (900. * scale) as u32);
+                crate::art::foreground(&ctx().app, &from, &reference, w, h).await;
+            });
+        }
+        Ok(w)
+    });
+    *ahead = Some(Ahead {
+        settings: start_settings(server.clone()),
+        server,
+        id: id.to_owned(),
+        session,
+        at: Instant::now(),
+        watch,
+    });
+}
+
+/// The countdown was cancelled, or the viewer started something: what was asked for ahead may be out of date.
+fn forget_ahead() {
+    *AHEAD.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+/// The answers of [`prepare_ahead`], if they are for this title and all right.
+async fn prepared(server: &str, id: &str) -> Option<(WatchDetail, StartSettings)> {
+    let ahead = AHEAD.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let ahead = ahead.filter(|a| a.fits(server, id, crate::app::session_id()))?;
+    Some((ahead.watch.await.ok()?.ok()?, ahead.settings))
+}
 static ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn with_window(f: impl FnOnce(&PlayerWindow)) {
@@ -385,6 +469,7 @@ fn wire(w: &PlayerWindow) {
     });
     p.on_cancel_up_next(|| {
         LIVE.with(|l| l.borrow_mut().cancelled = true);
+        forget_ahead();
         tick();
     });
     p.on_book_seek(|s| book_seek(f64::from(s)));
@@ -1469,6 +1554,9 @@ fn start_with_card(id: String, opts: Start, card: Option<&crate::Card>) {
             .filter(|n| n.server == server && (opts.automatic || is_active()))
             .map(|n| (n.watch.content_id.clone(), n.watch.series_id.clone()))
     });
+    if !opts.automatic {
+        forget_ahead();
+    }
     let mine = STARTS.fetch_add(1, Ordering::SeqCst) + 1;
     LIVE.with(|l| {
         let mut l = l.borrow_mut();
@@ -1536,24 +1624,17 @@ async fn prepare_and_play(
         None
     };
     let id = queue.as_ref().map_or(id, |q| q.current.content_id.as_str());
-    // These do not depend on the title: asked for along with it, so the start does not wait for one more answer.
-    let settings = tokio::spawn({
-        let server = server.to_owned();
-        async move {
-            let silo = ctx().state::<SiloState>();
-            let capabilities = silo.with_session(&server, |s| async move {
-                s.prepare_capabilities().await;
-                Ok(())
-            });
-            let (appearance, quality, _) = tokio::join!(
-                catalog::subtitle_appearance(silo, server.clone()),
-                crate::quality::quality_settings(silo, server.clone()),
-                capabilities,
-            );
-            (appearance, quality)
+    let (w, settings) = match prepared(server, id).await {
+        Some(ready) => ready,
+        None => {
+            // These do not depend on the title: asked for along with it, so the start waits for one answer less.
+            let settings = start_settings(server.to_owned());
+            (
+                catalog::watch_state(silo, server.to_owned(), id.to_owned()).await?,
+                settings,
+            )
         }
-    });
-    let w = catalog::watch_state(silo, server.to_owned(), id.to_owned()).await?;
+    };
     let (heading, sub) = play::media_lines(&w);
     crate::app::on_ui(move |main| {
         if generation() == mine {
@@ -2474,6 +2555,12 @@ fn tick() {
         p.set_up_next(if counting { remaining } else { -1 });
         p.set_asking(asking);
     });
+    if counting
+        && !start_next
+        && let Some(id) = &next
+    {
+        prepare_ahead(id);
+    }
     if start_next && let Some(id) = next {
         start(id, next_options(true));
     }
@@ -2652,6 +2739,25 @@ mod tests {
         assert_eq!(up_next_start(&[marker("credits", 800.0, 900.0)], 1000.0), 980.0);
         // Never later than end − 12 s.
         assert_eq!(up_next_start(&[marker("credits", 995.0, 1000.0)], 1000.0), 988.0);
+    }
+
+    #[test]
+    fn answers_fetched_ahead_are_for_one_title_and_profile_and_soon_too_old() {
+        let spawn = |code: &'static str| CommandError::plain(code, String::new());
+        let mut ahead = Ahead {
+            server: "srv".into(),
+            id: "e2".into(),
+            session: 3,
+            at: Instant::now(),
+            watch: crate::shim::async_runtime::spawn(async move { Err(spawn("a")) }),
+            settings: crate::shim::async_runtime::spawn(async move { (Err(spawn("b")), Err(spawn("c"))) }),
+        };
+        assert!(ahead.fits("srv", "e2", 3));
+        assert!(!ahead.fits("srv", "e3", 3) && !ahead.fits("other", "e2", 3) && !ahead.fits("srv", "e2", 4));
+        if let Some(old) = Instant::now().checked_sub(AHEAD_FOR) {
+            ahead.at = old;
+            assert!(!ahead.fits("srv", "e2", 3));
+        }
     }
 
     #[test]

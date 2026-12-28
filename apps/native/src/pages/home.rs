@@ -19,15 +19,16 @@ thread_local! {
     static SHELVES: RefCell<Vec<Shelf>> = const { RefCell::new(Vec::new()) };
 }
 
-// The HomePage global already owns the rendered models. Keep only the last response for comparison.
-static CACHE: Mutex<Option<(String, Vec<ApiSection>)>> = Mutex::new(None);
+// The HomePage global already owns the rendered models. Keep only the last response for comparison, and the scale its
+// pictures were made for.
+static CACHE: Mutex<Option<(String, f32, Vec<ApiSection>)>> = Mutex::new(None);
 
 pub fn forget_cache() {
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
 fn remember(server: String, sections: Vec<ApiSection>) {
-    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((server, sections));
+    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((server, ctx().scale(), sections));
 }
 
 /// Restore failed requests only to the original shelf, for retry when it comes back into view.
@@ -223,7 +224,7 @@ pub fn load(w: &AppWindow) {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .as_ref()
-        .is_some_and(|(id, _)| id == &server);
+        .is_some_and(|(id, ..)| id == &server);
     p.set_loading(!had_cache);
     if !had_cache {
         p.set_sections(ModelRc::default());
@@ -256,6 +257,7 @@ pub fn load(w: &AppWindow) {
                                 .invoke_message(e.code.clone().into(), crate::app::error_detail(&e).into()),
                         );
                     }
+                    crate::commands::app_ready();
                     return;
                 }
             };
@@ -264,7 +266,9 @@ pub fn load(w: &AppWindow) {
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .as_ref()
-                    .is_some_and(|(id, old)| id == &server && same_sections(old, &sections));
+                    .is_some_and(|(id, scale, old)| {
+                        id == &server && *scale == ctx().scale() && same_sections(old, &sections)
+                    });
             if unchanged {
                 renew_art(&sections);
                 let featured = sections.iter().find(|s| s.featured && !s.items.is_empty());

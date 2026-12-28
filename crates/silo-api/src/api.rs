@@ -153,6 +153,8 @@ pub trait SiloApi: Send + Sync {
     async fn events_ticket(&self, origin: &str, auth: &Auth) -> Result<EventsSocketTicket>;
     /// Stream a media URL from a playback plan (`getPlaybackMedia`/`Manifest`/`Segment`/`Subtitle`).
     async fn fetch_media(&self, request: MediaRequest) -> Result<MediaResponse>;
+    /// Leave an idle connection for the next [`Self::fetch_media`] (`getSystemInfo` over the media client).
+    async fn keep_media_connection(&self, _origin: &str) {}
     /// `addFavorite`/`deleteFavorite`, `addToWatchlist`/`deleteWatchlistEntry`, `markWatched`/`unmarkWatched`,
     /// `markNotInterested`/`unmarkNotInterested` (all `204`).
     async fn set_flag(&self, origin: &str, auth: &Auth, flag: UserFlag, id: &str, on: bool) -> Result<()>;
@@ -1200,6 +1202,13 @@ impl SiloApi for HttpSiloApi {
                 .query(&[("library_id", library_id), ("skip_technical", "true")]),
         )
         .await
+    }
+
+    async fn keep_media_connection(&self, origin: &str) {
+        // Read to the end, or the connection is closed instead of kept.
+        if let Ok(resp) = self.media.get(format!("{origin}/api/v2/system/info")).send().await {
+            let _ = read_capped(resp, MAX_JSON_BYTES, || ApiError::Decode("response too large".into())).await;
+        }
     }
 
     async fn fetch_media(&self, request: MediaRequest) -> Result<MediaResponse> {

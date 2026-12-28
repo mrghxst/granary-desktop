@@ -8,16 +8,18 @@ pub trait PlayerBackend: Send + Sync {
     fn set_property(&self, name: &str, value: &str) -> Result<(), PlayerError>;
     fn get_property(&self, name: &str) -> Option<String>;
 
-    /// Load a URL or path, optionally starting at `start` seconds.
-    fn load(&self, url: &str, start: Option<f64>) -> Result<(), PlayerError> {
+    /// Load a URL or path, optionally starting at `start` seconds, with audio track `aid` (`None`: mpv's own pick).
+    /// Both hold for this file only; mpv puts its own values back when the file ends.
+    fn load(&self, url: &str, start: Option<f64>, aid: Option<u32>) -> Result<(), PlayerError> {
         if url.is_empty() {
             return Err(PlayerError::InvalidArgument("empty url".into()));
         }
-        match start.filter(|s| s.is_finite() && *s > 0.0) {
-            // loadfile <url> <flags> <index> <options> (mpv >= 0.38 argument order)
-            Some(s) => self.command(&["loadfile", url, "replace", "-1", &format!("start={s:.3}")]),
-            None => self.command(&["loadfile", url, "replace"]),
+        let mut options = aid.map_or_else(|| "aid=auto".to_owned(), |n| format!("aid={n}"));
+        if let Some(s) = start.filter(|s| s.is_finite() && *s > 0.0) {
+            options.push_str(&format!(",start={s:.3}"));
         }
+        // loadfile <url> <flags> <index> <options> (mpv >= 0.38 argument order)
+        self.command(&["loadfile", url, "replace", "-1", &options])
     }
 
     fn set_pause(&self, paused: bool) -> Result<(), PlayerError> {
@@ -89,18 +91,18 @@ mod tests {
     #[test]
     fn load_with_and_without_start() -> Result<(), PlayerError> {
         let m = MockBackend::default();
-        m.load("https://h/v.mkv", None)?;
-        m.load("https://h/v.mkv", Some(61.25))?;
-        m.load("https://h/v.mkv", Some(f64::NAN))?;
+        m.load("https://h/v.mkv", None, None)?;
+        m.load("https://h/v.mkv", Some(61.25), Some(2))?;
+        m.load("https://h/v.mkv", Some(f64::NAN), None)?;
         assert_eq!(
             m.calls(),
             [
-                "cmd loadfile https://h/v.mkv replace",
-                "cmd loadfile https://h/v.mkv replace -1 start=61.250",
-                "cmd loadfile https://h/v.mkv replace",
+                "cmd loadfile https://h/v.mkv replace -1 aid=auto",
+                "cmd loadfile https://h/v.mkv replace -1 aid=2,start=61.250",
+                "cmd loadfile https://h/v.mkv replace -1 aid=auto",
             ]
         );
-        assert!(m.load("", None).is_err());
+        assert!(m.load("", None, None).is_err());
         Ok(())
     }
 

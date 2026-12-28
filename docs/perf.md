@@ -19,7 +19,7 @@ Captured on 2026-12-20 against the release build of `granary-player` and the liv
 | Live native process footprint (active session, ~45 min uptime) | **498 MiB** working set / **1075.3 MiB** private, 1 process (70 threads) | `Get-Process granary-native` (PID 14692) |
 
 ### Measurement notes and limits
-- **Cold-start hook restored:** `apps/native/src/app.rs` now calls `commands::app_ready()` immediately after the main window is shown, logging `ready cold_start_ms=…` so `scripts/measure-perf.ps1` works directly with `target/release/granary-native.exe`.
+- **Cold-start hook:** the first screen calls `commands::app_ready()` once it shows its answer (Home, the profile picker, the sign-in form or the server list, also when the answer is an error; 3.8.0 and earlier logged it as soon as the empty window was shown, so their figures are not comparable), logging `ready cold_start_ms=…` so `scripts/measure-perf.ps1` works directly with `target/release/granary-native.exe`.
 - **Fresh cold-start run deferred:** `scripts/measure-perf.ps1` requires Granary not to be running (single instance); it was not run during the 2.8.0 pass to leave the active desktop session (PID 14692) undisturbed. Run `./scripts/measure-perf.ps1 -Exe target/release/granary-native.exe -Runs 5` after closing Granary to record fresh idle startup and memory numbers.
 - **UHD HDR presentation drops:** the short 2.5.0 SiloServer comparison is recorded in `docs/impeccable-2.5.md` (Automatic Fast profile: 0 presentation drops over 32.5 s). Longer 2–5 min live-server release playback and cross-monitor HDR transitions remain open in `MANUAL_TEST_CHECKLIST.md`.
 
