@@ -7,6 +7,9 @@ description: Requirements, the per-user installer, updates and uninstalling.
 
 - Windows 11 x64.
 - A GPU with Direct3D 11 video decoding and its current driver.
+- An account on a Silo server with API v2. Granary is a player and has no films of its own.
+
+Windows 10 and Windows on ARM are not supported.
 
 ## Install
 
@@ -24,8 +27,9 @@ description: Requirements, the per-user installer, updates and uninstalling.
 5. Start Granary from the Start menu and [connect to your server](/docs/connecting).
 
 <Callout type="warn" title="Smart App Control">
-  If Windows Smart App Control is on, it blocks unsigned apps like this one. Leave it on; Granary will run there once
-  it is signed.
+  If Windows Smart App Control is on, it may block Granary, because the installer is unsigned and there are no plans to
+  sign it. Smart App Control has no exception for a single app. We recommend leaving it on, because turning it off lowers
+  the protection of the whole PC.
 </Callout>
 
 ## Updates

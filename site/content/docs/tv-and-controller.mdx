@@ -3,7 +3,15 @@ title: TV and controller
 description: Use Granary from the sofa with an Xbox-style controller or a remote.
 ---
 
-Turn on **TV mode** in Settings → General. Granary fills the screen, and text and controls get larger. To always start this way without changing the setting, add `--tv` to the shortcut.
+import { asset } from "@/lib/site";
+
+Granary works from the sofa: choose a film, change the subtitles and search your library without a mouse or keyboard.
+
+<a href={asset("/screens/tv.webp")}><img className="rounded-xl border" src={asset("/screens/tv.webp")} alt="TV mode with large posters and one selected by the controller" loading="lazy" /></a>
+
+## TV mode
+
+Turn on **TV mode** in Settings → General. Granary fills the screen, and text and controls get larger. While browsing, press **View** on the controller to switch it on or off. To always start this way without changing the setting, add `--tv` to the shortcut.
 
 A controller also works without TV mode. Moving the mouse switches back to mouse control.
 
@@ -15,7 +23,7 @@ A controller also works without TV mode. Moving the mouse switches back to mouse
 | A | Select | Play / pause, or skip the intro when offered |
 | B | Back | Leave the controls, then stop |
 | X | Search | Play / pause |
-| Y | Menu of a poster | Subtitles |
+| Y | Poster menu | Subtitles |
 | LB / RB | Page up / down | Back / forward 1 minute |
 | LT / RT | Page up / down | Previous / next chapter |
 | Menu | Go to the sidebar | More options |

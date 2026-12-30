@@ -2,7 +2,7 @@
 // py scripts/gen-mock-art.py target/site-art
 // node scripts/site-screens.mjs
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readdirSync } from "node:fs";
 
 const output = "site/public/screens";
 mkdirSync(output, { recursive: true });
@@ -46,8 +46,13 @@ for (const name of [
   "audiobook",
   "book",
   "settings",
+  "tv",
 ]) {
   encode(name, "-i", "target/site-shots/" + name + ".png");
+}
+for (const file of readdirSync("target/site-shots")) {
+  if (file.startsWith("theme-"))
+    encode(file.replace(".png", ""), "-i", "target/site-shots/" + file);
 }
 // Slint draws the transparent controls. The illustration stands in for the separate mpv video surface.
 for (const name of ["player", "subtitles"]) {

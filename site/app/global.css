@@ -429,6 +429,134 @@ body:has(.landing dialog[open]) {
   color: var(--focus-accent);
   border-color: currentColor;
 }
+.highlights {
+  grid-template-columns: 1fr 1fr;
+  gap: 52px 64px;
+}
+.highlights h3 {
+  font-size: 25px;
+}
+.landing .highlights p {
+  font-size: 17px;
+}
+.sofa {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  align-items: center;
+  gap: 64px;
+}
+.landing .sofa h2,
+.landing .rest h2 {
+  font-size: clamp(32px, 3.5vw, 50px);
+}
+.sofa p {
+  margin-top: 20px;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+.sofa img {
+  width: 100%;
+  height: auto;
+  border-radius: 14px;
+  border: 1px solid var(--edge);
+}
+.sofa dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 24px;
+  margin-block: 28px;
+  font-size: 14px;
+}
+.sofa dl div {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.sofa dt {
+  flex: 0 0 52px;
+  font-weight: 700;
+}
+.sofa dd {
+  color: var(--muted);
+}
+.landing .more {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 650;
+}
+.landing .more:hover {
+  color: var(--focus-accent);
+}
+.speed {
+  padding-top: 125px;
+  scroll-margin-top: 10px;
+}
+.landing .speed p {
+  margin-top: 22px;
+  max-width: 720px;
+  color: var(--muted);
+  font-size: 19px;
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+.landing .speed .note {
+  max-width: 820px;
+  font-size: 14px;
+}
+.speed .note a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.charts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px 44px;
+  margin-block: 50px 34px;
+}
+@media (max-width: 640px) {
+  .charts {
+    grid-template-columns: 1fr;
+  }
+}
+.bars figcaption {
+  font-size: 17px;
+  font-weight: 650;
+  margin-bottom: 18px;
+}
+.bars dl > div {
+  margin-bottom: 14px;
+}
+.bars dt {
+  font-size: 14px;
+  color: var(--color-fd-muted-foreground);
+}
+/* The figures have a column of their own, so every bar is drawn to the same scale. */
+.bars dd {
+  display: grid;
+  grid-template-columns: 1fr 64px;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 0;
+}
+.bars dd span {
+  font-size: 14px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.bars i {
+  display: block;
+  height: 14px;
+  border-radius: 0 4px 4px 0;
+  background: #71717e;
+}
+.bars i[data-own="true"] {
+  background: var(--docs-focus);
+}
 .start {
   border-block: 1px solid var(--edge);
   display: grid;
@@ -461,6 +589,10 @@ body:has(.landing dialog[open]) {
 @media (max-width: 980px) {
   .guides {
     grid-template-columns: 1fr 1fr;
+  }
+  .sofa {
+    grid-template-columns: 1fr;
+    gap: 40px;
   }
   .choices button {
     padding-inline: 10px;
@@ -574,9 +706,16 @@ body:has(.landing dialog[open]) {
     font-size: 16px;
   }
   .guides,
-  .start {
+  .start,
+  .sofa {
     grid-template-columns: 1fr;
     gap: 28px;
+  }
+  .speed {
+    padding-top: 76px;
+  }
+  .landing .speed p {
+    font-size: 16px;
   }
   .guides {
     margin-top: 34px;
@@ -612,7 +751,7 @@ body:has(.landing dialog[open]) {
   .choices button {
     font-size: 12px;
   }
-  .landing nav a[href="#features"] {
+  .landing nav a:is([href="#features"], [href="#performance"]) {
     display: none;
   }
   .actions {

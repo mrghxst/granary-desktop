@@ -4,12 +4,14 @@ description: A native Windows 11 player for your Silo library.
 ---
 
 Granary is a Windows 11 desktop app compatible with [Silo](https://github.com/Silo-Server/silo-server) media servers.
-Browse films, series and books in a native Slint interface. Granary uses libmpv for video and audio. Bring your own Silo account and server address.
+Browse films, series and books at your desk or on the TV, with a mouse, a keyboard or an Xbox controller. Video and audio play through libmpv. You need a Silo account and the address of your server.
 
 <Cards>
   <Card title="Install" href="/docs/installation" description="Download, verify and run the per-user installer." />
   <Card title="Connect" href="/docs/connecting" description="Add your server, sign in and pick a profile." />
   <Card title="HDR and displays" href="/docs/hdr-and-displays" description="How Granary handles HDR, refresh rate and VRR." />
+  <Card title="TV and controller" href="/docs/tv-and-controller" description="TV mode, Xbox-style controllers and remotes." />
+  <Card title="Performance" href="/docs/performance" description="Start time, memory and processor use, measured." />
   <Card title="Shortcuts" href="/docs/shortcuts" description="mpv-like keys that follow your keyboard layout." />
 </Cards>
 
@@ -26,14 +28,16 @@ In a browser, video is limited to the codecs and HDR support the browser has. Gr
 
 ## What else it does
 
+- [Seek previews](/docs/playback#seek-previews): see a scene before you jump to it. Granary can make the pictures itself during Direct Play.
+- [Your own mpv options](/docs/playback#advanced-your-own-mpv-options): your own `mpv.conf` takes over any picture, sound or buffering option.
 - [Audiobooks and books](/docs/audiobooks-and-reading): an audiobook player and a reader for EPUB, PDF and CBZ.
-- [Watch Together](/docs/watch-together): play in sync with friends, whichever app they use.
+- [Watch Together](/docs/watch-together): play in sync with friends, from any app that supports Watch Parties on your server.
 - [Streaming quality](/docs/streaming-quality): see whether a title plays directly or is transcoded, and why.
 - Requests, calendar, recommendations, lists and collections from your server.
 
 <Callout title="Status">
-  The Windows installer is unsigned. Granary has been tested with a live server, but OLED desktop monitors, VRR,
-  Dolby Vision remuxes and receivers still need more hands-on testing. The
+  Granary has been in regular use with a live server for over a month. The Windows installer is unsigned. OLED desktop
+  monitors, VRR, Dolby Vision remuxes and receivers still need more hands-on testing. The
   [manual test checklist](https://github.com/mrghxst/granary-desktop/blob/main/MANUAL_TEST_CHECKLIST.md) lists what is
   open; please [open an issue](https://github.com/mrghxst/granary-desktop/issues) with what you find.
 </Callout>

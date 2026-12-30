@@ -14,7 +14,7 @@ const sans = localFont({
 
 const title = "Granary · Native Silo player for Windows 11";
 const description =
-  "Browse your Silo library, watch 4K HDR films, listen to audiobooks and read books in a free, open-source Windows 11 app built with Rust, Slint and libmpv.";
+  "Watch your Silo library in 4K HDR at your desk or on the TV, with a mouse, keyboard or Xbox controller. A free, open-source Windows 11 app built with Rust and libmpv.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://mrghxst.github.io"),

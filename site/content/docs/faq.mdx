@@ -21,18 +21,28 @@ audio to a receiver. Granary does those things through mpv and puts the display 
 
 Granary has no telemetry and requires no separate Granary account. You sign in to your own Silo server. Granary connects to:
 
-- the servers you add, and the artwork hosts those servers point to;
+- the servers you add, and the artwork and media hosts those servers point to;
 - GitHub (`mrghxst.github.io` and the release downloads) to look for updates. You can turn the automatic check off
   under **Settings → General**;
 - YouTube for the pictures of a title's trailers when you open its page, and its media servers when you play one;
 - `image.tmdb.org` for the posters on the Requests page;
-- [Seekr.tv](/docs/playback#seek-previews), but only after you save your own API key and keep Seekr as a preview source. It receives a title's TMDB or
+- [Seekr.tv](/docs/playback#seek-previews), but only if you enter your own API key. Granary checks the key there once. While Seekr is on as a preview source, it receives a title's TMDB or
   IMDb ID and runtime, plus season and episode numbers for TV.
 
 ## Why does Windows warn about the installer?
 
 It is not code-signed, so SmartScreen does not know it. Compare the SHA-256 with the file on the releases page,
 then choose **More info** and **Run anyway**. Updates after that are checked against Granary's own signing key.
+
+## Can I use a controller or a TV remote?
+
+Yes. You can browse, search your library and control playback with an Xbox-style controller, and TV mode makes everything larger. See
+[TV and controller](/docs/tv-and-controller).
+
+## How heavy is it?
+
+There are figures for start time, memory and processor use, next to other desktop apps, on the
+[Performance](/docs/performance) page.
 
 ## Can it play a lower quality on a slow connection?
 
@@ -45,5 +55,4 @@ build) and FFmpeg; their versions and source links are in the third-party notice
 
 ## Was it written by AI?
 
-Mostly, yes. Claude Code wrote almost all of the code from a written specification, and every change had to pass a
-strict local check suite. See [How it was built](/docs/how-it-was-built).
+Mostly, yes. Claude Code wrote almost all of the code. A person decides what gets built, uses it with a real server and sends it back when something is wrong. See [How it was built](/docs/how-it-was-built).

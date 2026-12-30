@@ -1224,6 +1224,8 @@ fn render_site() {
     n.set_section("home".into());
     h.set_has_hero(true);
     h.set_hero(Card {
+        id: "m4".into(),
+        can_play: true,
         title: titles[3].into(),
         ..Default::default()
     });
@@ -1234,6 +1236,19 @@ fn render_site() {
         shelf("Hidden Gems", &[5, 11, 4, 9, 10, 8, 2], false),
     ])));
     save(ui.window(), "home");
+    // The themes page shows these at full width, so they are drawn at twice the size.
+    let scale = |factor: f32| {
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: factor });
+        ui.window().set_size(slint::LogicalSize::new(1440., 900.));
+    };
+    scale(2.);
+    for id in crate::themes::IDS {
+        crate::themes::apply(&ui.global::<Theme>(), id);
+        save(ui.window(), &format!("theme-{id}"));
+    }
+    crate::themes::apply(&ui.global::<Theme>(), crate::themes::IDS[0]);
+    scale(1.);
     ui.global::<CardActions>().set_edge_artwork(true);
     save(ui.window(), "home-edge");
     h.set_hero_backdrop(white());
@@ -1347,6 +1362,33 @@ fn render_site() {
             .collect::<Vec<_>>(),
     )));
     save(ui.window(), "book");
+    // TV mode as every TV shows it, with a poster selected by the controller.
+    n.set_tv(true);
+    n.set_can_back(false);
+    n.set_page("home".into());
+    n.set_section("home".into());
+    let weak = ui.as_weak();
+    ui.on_key(move |e| tv::main_key(&weak.unwrap(), &e.text));
+    {
+        use slint::platform::{Key, WindowEvent};
+        let window = ui.window();
+        window.set_size(slint::PhysicalSize::new(1440, 810));
+        window.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 1.125 });
+        window.dispatch_event(WindowEvent::Resized {
+            size: slint::LogicalSize::new(1280., 720.),
+        });
+        window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+        let _ = window.take_snapshot().unwrap();
+        spatial::first(window, ui.get_sidebar_width(), true);
+        for key in [Key::DownArrow, Key::RightArrow] {
+            let text = slint::SharedString::from(key);
+            window.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+            window.dispatch_event(WindowEvent::KeyReleased { text });
+            slint::platform::update_timers_and_animations();
+            let _ = window.take_snapshot().unwrap();
+        }
+        save(window, "tv");
+    }
     ui.hide().unwrap();
     let video = PlayerWindow::new().unwrap();
     video.show().unwrap();

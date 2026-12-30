@@ -10,8 +10,8 @@ The build is not code-signed. Check the SHA-256 against the `.sha256` file from 
 
 ## Windows says Smart App Control blocked it
 
-Smart App Control blocks unsigned apps and has no exception for single apps. Leave it on; Granary will run there once
-it is signed.
+Smart App Control blocks unsigned apps it does not know, and it has no exception for a single app. There are no plans to
+sign the installer. We recommend leaving Smart App Control on, because turning it off lowers the protection of the whole PC.
 
 ## An update does not work
 
@@ -42,6 +42,12 @@ buffering, clear it with **Settings → Streaming quality → This connection �
 - Statistics show dropped and delayed frames.
 - On a VRR monitor, tick **Uses VRR** so Granary never switches the refresh rate.
 - Try **Hardware decoding → Automatic (copy-back)** to rule out a driver problem.
+
+## The controller does nothing
+
+- Granary reads Xbox-style controllers (XInput). Check that the controller works in another game or in Steam.
+- A PlayStation controller works when Steam presents it as an Xbox controller.
+- Granary only listens while its window is in front.
 
 ## The display stayed in HDR or another refresh rate
 

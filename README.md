@@ -6,7 +6,7 @@
 
 **A native Windows 11 player for your [Silo](https://github.com/Silo-Server/silo-server) library.**
 
-Watch films in 4K HDR, listen to audiobooks and read books from your own server.
+Watch films in 4K HDR at your desk or on the TV, with a mouse, a keyboard or an Xbox controller.
 
 Built with Rust, Slint and libmpv. Free and open source, with no telemetry.
 
@@ -15,6 +15,16 @@ Built with Rust, Slint and libmpv. Free and open source, with no telemetry.
 [![Granary Home showing a featured film, Continue Watching and a link to explore the full row](site/public/screens/home.webp)](site/public/screens/home.webp)
 
 </div>
+
+## What it does best
+
+- **HDR that fits your monitor.** Granary adapts HDR films to the peak brightness of the monitor you are watching on. It can switch Windows HDR and the refresh rate for a film and restores both afterwards.
+- **Controller and TV mode.** Browse, search your library and control a film with an Xbox-style controller. TV mode fills the screen and makes text and controls larger.
+- **Quick to open.** One native program with no browser inside. On the test laptop it was ready 0.4 seconds after launch and used about 2% of the processor for a 4K HDR film. It needs more memory than other players during a film because it loads far ahead. [All figures and how they were measured](https://mrghxst.github.io/granary-desktop/docs/performance/)
+- **Previews on the timeline.** If your server has no pictures, Granary makes them from the film during Direct Play, or gets them from Seekr.tv with your own API key.
+- **Your own mpv.conf.** Granary picks the settings for you. If you know mpv, your own file takes over any picture, sound or buffering option.
+
+Watch Together, audiobooks, an EPUB, PDF and CBZ reader, requests and a release calendar are built in too.
 
 ## Install
 
@@ -26,7 +36,7 @@ You need **Windows 11 x64**, a GPU with Direct3D 11 video decoding and access to
    Get-FileHash -Algorithm SHA256 .\Granary_3.11.0_x64-setup.exe
    ```
 
-2. Run the per-user installer. No administrator rights are needed. The installer is **unsigned**. Windows may warn or block installation. See [installation and signing](https://mrghxst.github.io/granary-desktop/docs/installation/).
+2. Run the per-user installer. No administrator rights are needed. The installer is **unsigned**. Windows may warn about it, and Smart App Control may block it. See [installation and signing](https://mrghxst.github.io/granary-desktop/docs/installation/).
 3. Choose **Connect to a server**, enter its address, sign in and select your profile. Use HTTPS when available. Sessions are stored in Windows Credential Manager.
 
 **Updates** download in the background and are verified with Granary’s signing key. Select **Restart to update** when ready. Choose **Stable** or **Beta** in Settings → General, or disable automatic downloads. Local Settings and About are available before sign-in.
@@ -42,6 +52,12 @@ To uninstall, open Windows Settings → Apps → Installed apps → Granary. Cho
 **Edit home rows** saves changes to your Silo profile. **Reload from Silo** discards unsaved edits and previews library rows in sidebar order. Custom rows keep their slots. Choose **Save** to apply the order to your Silo profile. Continue Watching resumes directly. Right-click for details and other actions.
 
 Find recommendations, requests, upcoming releases, notifications, favorites, watchlists and history in the sidebar. Availability follows your server and profile permissions.
+
+### On the TV
+
+[![TV mode with large posters and one selected by the controller](site/public/screens/tv.webp)](site/public/screens/tv.webp)
+
+Turn on **TV mode** in Settings → General, or press **View** on the controller. **A** selects, **B** goes back, **X** searches and **Y** opens a poster's menu. While a film plays, the shoulder buttons jump a minute and the triggers a chapter. Remotes that send arrow keys work too. [All buttons](https://mrghxst.github.io/granary-desktop/docs/tv-and-controller/)
 
 ### Find a scene with [Seekr.tv](https://seekr.tv)
 
@@ -62,7 +78,7 @@ In **Settings → Player**, turn on seek-bar previews, save your **Seekr API key
 
 | [![Filtering subtitle tracks during playback](site/public/screens/subtitles.webp)](site/public/screens/subtitles.webp) | [![General settings including automatic downloads and the update channel](site/public/screens/settings.webp)](site/public/screens/settings.webp) |
 | --- | --- |
-| **Subtitles** · Search long track lists, style captions and use server-provided downloads or translation when available. | **Preferences** · Search settings, choose English or German and pick from 11 themes, including True Black, Nord and Catppuccin Latte. |
+| **Subtitles** · Search long track lists, style captions and use server-provided downloads or translation when available. | **Preferences** · Search settings, choose English or German and pick from [11 themes](https://mrghxst.github.io/granary-desktop/docs/themes/), including True Black, Nord and Catppuccin Latte. |
 
 ### Audiobooks and reading
 
@@ -84,8 +100,6 @@ The defaults are close to mpv's. Press `?` or F1 while a video plays to see them
 | a / v             | Audio track / subtitles | i               | Statistics                     |
 | N / P             | Next / previous episode | T               | Mini player                    |
 | q                 | Stop                    | Esc             | Leave fullscreen / close menus |
-
-On a TV, turn on **TV mode** in Settings and use an Xbox-style controller or a remote.
 
 The [docs](https://mrghxst.github.io/granary-desktop/docs/shortcuts/) list every shortcut, including the ones for
 audiobooks and the reader.
@@ -150,7 +164,7 @@ from a written specification under a human's supervision. The working files are 
 - [`docs/reviews/`](docs/reviews), a review of each phase and how every finding was resolved.
 - [`docs/evidence/`](docs/evidence), the measurements and test runs behind each phase.
 
-Each step had to pass `scripts/verify.ps1` before it was committed. The
+The full check suite runs on GitHub after every push, and a version is only released when every check passes. The
 [website](https://mrghxst.github.io/granary-desktop/docs/how-it-was-built/) has more about the process.
 
 ## Troubleshooting
@@ -161,7 +175,7 @@ Start with the [troubleshooting guide](https://mrghxst.github.io/granary-desktop
 
 - [`MANUAL_TEST_CHECKLIST.md`](MANUAL_TEST_CHECKLIST.md): checks that need a person, real displays or a real server.
 - [`docs/security.md`](docs/security.md): the security review, remaining risks and dependency audits.
-- [`docs/perf.md`](docs/perf.md): start time, memory use and time to the first frame.
+- [`docs/perf.md`](docs/perf.md): start time, memory and processor use, also next to other desktop apps.
 - [`docs/signing.md`](docs/signing.md): why the installer is unsigned, and notes on signing options.
 
 ## License

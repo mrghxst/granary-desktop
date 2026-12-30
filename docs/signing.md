@@ -15,7 +15,7 @@ Smart App Control look at.
   resets with every unsigned version. With the in-app updater (ADR-0015) testers see this only for the first install.
 - **Smart App Control** (Windows 11, on by default on some clean installs) blocks unsigned executables with no
   reputation outright. On some Windows versions it cannot be turned back on without resetting Windows, so do not ask
-  testers to turn it off; tell them the app will run once it is signed.
+  testers to turn it off; tell them Granary cannot run on that PC.
 - Integrity holds without a signature: every installer ships with a `.sha256` file, and updates are verified against
   the updater key.
 - A signature does not make SmartScreen silent at once: since 2024 every certificate (OV and EV) builds reputation

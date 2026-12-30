@@ -1,0 +1,72 @@
+---
+title: Themes
+description: The eleven color themes of Granary, each shown on the same Home page.
+---
+
+import { asset } from "@/lib/site";
+
+export const Shot = ({ id, name }) => (
+  <a href={asset(`/screens/theme-${id}.webp`)}>
+    <img
+      className="rounded-xl border"
+      src={asset(`/screens/theme-${id}.webp`)}
+      alt={`Home in the ${name} theme`}
+      width={2880}
+      height={1800}
+      loading="lazy"
+    />
+  </a>
+);
+
+Choose a theme in Settings → General → **Theme**. It applies at once and only changes colors. Click a picture to see it in
+full size.
+
+## Midnight cinema
+
+The default.
+
+<Shot id="midnight-cinema" name="Midnight cinema" />
+
+## True black (OLED)
+
+The background is pure black, so an OLED screen turns those pixels off.
+
+<Shot id="true-black" name="True black (OLED)" />
+
+## Catppuccin Latte
+
+The only light theme.
+
+<Shot id="catppuccin-latte" name="Catppuccin Latte" />
+
+## Catppuccin Frappé
+
+<Shot id="catppuccin-frappe" name="Catppuccin Frappé" />
+
+## Catppuccin Macchiato
+
+<Shot id="catppuccin-macchiato" name="Catppuccin Macchiato" />
+
+## Catppuccin Mocha
+
+<Shot id="catppuccin-mocha" name="Catppuccin Mocha" />
+
+## Rosé Pine
+
+<Shot id="rose-pine" name="Rosé Pine" />
+
+## Tokyo Night
+
+<Shot id="tokyo-night" name="Tokyo Night" />
+
+## Nord
+
+<Shot id="nord" name="Nord" />
+
+## Dracula
+
+<Shot id="dracula" name="Dracula" />
+
+## Gruvbox
+
+<Shot id="gruvbox" name="Gruvbox" />
