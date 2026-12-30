@@ -4,7 +4,7 @@ import { GithubIcon } from "@/components/github-icon";
 import { Tour } from "@/components/tour";
 import { Scene } from "@/components/scene";
 import { Bars } from "@/components/bars";
-import { charts } from "@/lib/perf";
+import { openCharts } from "@/lib/perf";
 import { asset, releases, repo } from "@/lib/site";
 
 const highlights = [
@@ -183,11 +183,11 @@ export default function Home() {
           <h2>Quick to open, easy on the processor</h2>
           <p>
             Granary is a single native program with no browser inside. On the
-            test laptop it was ready 0.4 seconds after launch, and playing a 4K
-            HDR film took about 2% of the processor.
+            test laptop it was ready 0.4 seconds after launch. With the Home
+            page open it used 409 MB of memory and 0.2% of the processor.
           </p>
           <div className="charts">
-            {charts.map((chart) => (
+            {openCharts.map((chart) => (
               <Bars key={chart.title} {...chart} />
             ))}
           </div>
@@ -195,7 +195,7 @@ export default function Home() {
             Median of several runs on an Intel Core Ultra 7 laptop with 32 GB of
             memory, 30 December 2026. Granary showed its built-in demo library,
             so a real server adds its own response time. Emby Theater showed a
-            larger, real library. Granary needs the most memory during a film
+            larger, real library. During a film Granary needs more memory
             because it loads far ahead.{" "}
             <Link href="/docs/performance">How it was measured</Link>
           </p>

@@ -4,10 +4,10 @@ description: How Granary compares with other desktop apps in start time, memory 
 ---
 
 import { Bars } from "@/components/bars";
-import { charts } from "@/lib/perf";
+import { filmCharts, openCharts } from "@/lib/perf";
 
 <div className="charts not-prose">
-  {charts.map((chart) => (
+  {[...openCharts, ...filmCharts].map((chart) => (
     <Bars key={chart.title} {...chart} />
   ))}
 </div>
@@ -17,15 +17,15 @@ All figures come from one PC on 30 December 2026: an Intel Core Ultra 7 258V lap
 
 ## Results
 
-| | Granary 3.11 | Nuvio 1.1.41 | Emby Theater 2.330.2 | mpv 0.40-dev | Edge 159 |
-| --- | --- | --- | --- | --- | --- |
-| Launch to profile picker | 0.4 s | 3.1 s | | | |
-| Memory, profile picker | 258 MB | 567 MB | | | |
-| Processor, profile picker | 0.1% | 1.8% | | | |
-| Memory, Home page | 409 MB | | 619 MB | | |
-| Processor, Home page | 0.2% | | 0.5% | | |
-| Processor, 4K HDR film | 1.9% | | | 1.6% | 3.4% |
-| Memory, 4K HDR film | 1.9 GB | | | 0.5 GB | 0.7 GB |
+|                           | Granary 3.11 | Nuvio 1.1.41 | Emby Theater 2.330.2 | mpv 0.40-dev | Edge 159 |
+| ------------------------- | ------------ | ------------ | -------------------- | ------------ | -------- |
+| Launch to profile picker  | 0.4 s        | 3.1 s        |                      |              |          |
+| Memory, profile picker    | 258 MB       | 567 MB       |                      |              |          |
+| Processor, profile picker | 0.1%         | 1.8%         |                      |              |          |
+| Memory, Home page         | 409 MB       |              | 619 MB               |              |          |
+| Processor, Home page      | 0.2%         |              | 0.5%                 |              |          |
+| Processor, 4K HDR film    | 1.9%         |              |                      | 1.6%         | 3.4%     |
+| Memory, 4K HDR film       | 1.9 GB       |              |                      | 0.5 GB       | 0.7 GB   |
 
 An empty cell was not measured, or the two apps did not show comparable screens.
 
