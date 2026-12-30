@@ -103,70 +103,91 @@ pub struct WindowState {
     pub mini: bool,
 }
 
+/// What Granary sets before the user's `mpv.conf` (ADR-0002 L2). The bundled `mpv.conf` ships next to the executable.
 #[cfg(windows)]
-fn mpv_factory(app_version: String, hwdec: String) -> BackendFactory {
+fn mpv_presets(app_version: &str, hwdec: &str) -> Vec<(String, String)> {
+    use granary_player::options;
+    let settings = [
+        ("hwdec", hwdec),
+        // FFmpeg reconnects dropped HTTP connections itself before mpv reports an error (ADR-0008), and retries
+        // transient statuses (timeout, rate limit, gateway errors from a reverse proxy) in place, keeping the
+        // demuxer cache, before the controller's heavier reload takes over. `%23%` quotes the 23-character list.
+        (
+            "stream-lavf-o",
+            "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,\
+             reconnect_on_http_error=%23%408,429,500,502,503,504,reconnect_delay_max=8",
+        ),
+        ("network-timeout", "30"),
+        ("idle", "yes"),
+        ("gpu-shader-cache", "yes"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+    .chain({
+        let (ahead, back) = options::demuxer_cache_mib(super::platform::total_memory().unwrap_or(8 << 30));
+        [
+            ("demuxer-max-bytes".to_owned(), format!("{ahead}MiB")),
+            ("demuxer-max-back-bytes".to_owned(), format!("{back}MiB")),
+        ]
+    })
+    .chain([
+        ("user-agent".to_owned(), format!("Granary/{app_version}")),
+        // `config=no` leaves mpv without a cache directory, so libplacebo compiled every D3D11 shader again on
+        // each playback (about 1.4 s before the first frame, docs/perf.md). Keep the compiled shaders per user.
+        (
+            "gpu-shader-cache-dir".to_owned(),
+            crate::paths::local_dir()
+                .join("shader-cache")
+                .to_string_lossy()
+                .into_owned(),
+        ),
+    ])
+    .collect();
+    let bundled = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|d| d.join("mpv.conf")))
+        .filter(|p| p.is_file());
+    options::presets(settings, bundled.as_deref())
+}
+
+/// The power user's own mpv options.
+pub fn user_conf_path() -> std::path::PathBuf {
+    crate::paths::config_dir().join("mpv.conf")
+}
+
+#[cfg(windows)]
+fn mpv_factory(presets: Vec<(String, String)>, output: Arc<super::output::Output>) -> BackendFactory {
     use granary_player::mpv::Mpv;
     use granary_player::options;
+    use granary_player::user_conf::UserConf;
     Box::new(move |tx| {
         let wid = super::video::video_hwnd().0 as isize;
         if wid == 0 {
             return Err("the video window does not exist".into());
         }
-        let extra: Vec<(String, String)> = [
-            ("hwdec", hwdec.as_str()),
-            // FFmpeg reconnects dropped HTTP connections itself before mpv reports an error (ADR-0008), and retries
-            // transient statuses (timeout, rate limit, gateway errors from a reverse proxy) in place, keeping the
-            // demuxer cache, before the controller's heavier reload takes over. `%23%` quotes the 23-character list.
-            (
-                "stream-lavf-o",
-                "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,\
-                 reconnect_on_http_error=%23%408,429,500,502,503,504,reconnect_delay_max=8",
-            ),
-            ("network-timeout", "30"),
-            ("idle", "yes"),
-            ("gpu-shader-cache", "yes"),
-        ]
-        .into_iter()
-        .map(|(k, v)| (k.to_owned(), v.to_owned()))
-        .chain({
-            let (ahead, back) = options::demuxer_cache_mib(super::platform::total_memory().unwrap_or(8 << 30));
-            [
-                ("demuxer-max-bytes".to_owned(), format!("{ahead}MiB")),
-                ("demuxer-max-back-bytes".to_owned(), format!("{back}MiB")),
-            ]
-        })
-        .chain([
-            ("user-agent".to_owned(), format!("Granary/{app_version}")),
-            // `config=no` leaves mpv without a cache directory, so libplacebo compiled every D3D11 shader again on
-            // each playback (about 1.4 s before the first frame, docs/perf.md). Keep the compiled shaders per user.
-            (
-                "gpu-shader-cache-dir".to_owned(),
-                crate::paths::local_dir()
-                    .join("shader-cache")
-                    .to_string_lossy()
-                    .into_owned(),
-            ),
-        ])
-        .collect();
-        // ADR-0002 L2: the bundled mpv.conf ships next to the executable (installer and `tauri dev` alike); the
-        // optional power-user file is mpv.conf in the config directory (%APPDATA%, folder Granary).
-        let bundled = std::env::current_exe()
-            .ok()
-            .and_then(|exe| exe.parent().map(|d| d.join("mpv.conf")))
-            .filter(|p| p.is_file());
-        let user = Some(crate::paths::config_dir().join("mpv.conf")).filter(|p| p.is_file());
-        tracing::info!(bundled = bundled.is_some(), user = user.is_some(), "mpv config files");
-        let opts = options::layered(wid, extra.clone(), bundled.as_deref(), user.as_deref());
-        let mpv = match Mpv::new(&opts) {
-            Ok(mpv) => mpv,
-            // A broken power-user file must not stop playback: start again without it and say so in the log.
-            Err(e) if user.is_some() => {
+        let read = output.read_user_conf();
+        let mut used = read.clone();
+        let start = |conf: &UserConf| Mpv::new(&options::with_user_conf(wid, presets.clone(), conf.file.as_deref()));
+        let mpv = match start(&used) {
+            // A file mpv does not start with must not stop playback: start again without it and say so in the log.
+            Err(e) if used.file.is_some() => {
                 tracing::warn!(error = %e, "mpv did not start with the user mpv.conf; ignoring that file");
-                let opts = options::layered(wid, extra, bundled.as_deref(), None);
-                Mpv::new(&opts).map_err(|e| e.to_string())?
+                used = UserConf {
+                    problems: vec![e.to_string()],
+                    ..UserConf::default()
+                };
+                start(&used).map_err(|e| e.to_string())?
             }
-            Err(e) => return Err(e.to_string()),
+            r => r.map_err(|e| e.to_string())?,
         };
+        if used.file.is_some() {
+            // Names only: a value may be a password.
+            tracing::info!(options = ?used.changes.keys(), refused = used.problems.len(), "user mpv.conf in use");
+        }
+        if used.owned.contains_key("video-latency-hacks") {
+            mpv.keep_quick_option();
+        }
+        output.set_user_conf(read, used);
         for (name, format) in granary_player::state::OBSERVED.iter().chain(super::host::UI_PROPERTIES) {
             mpv.observe(name, *format).map_err(|e| e.to_string())?;
         }
@@ -175,7 +196,7 @@ fn mpv_factory(app_version: String, hwdec: String) -> BackendFactory {
             let shutdown = matches!(e, granary_player::MpvEvent::Shutdown);
             let _ = tx.send(Cmd::Event(std::time::Instant::now(), e));
             if shutdown {
-                let _ = gone.send(Cmd::BackendGone);
+                let _ = gone.send(Cmd::BackendGone(std::time::Instant::now()));
             }
         })
         .map_err(|e| e.to_string())?;
@@ -189,7 +210,7 @@ fn mpv_factory(app_version: String, hwdec: String) -> BackendFactory {
 }
 
 #[cfg(not(windows))]
-fn mpv_factory(_app_version: String, _hwdec: String) -> BackendFactory {
+fn mpv_factory(_presets: Vec<(String, String)>, _output: Arc<super::output::Output>) -> BackendFactory {
     Box::new(|_| Err("libmpv playback is only supported on Windows".into()))
 }
 
@@ -235,8 +256,11 @@ pub fn install(app: &crate::shim::App, app_version: String, hwdec: String, libmp
         #[cfg(windows)]
         awake: Mutex::new(None),
     });
-    let factory: BackendFactory = if libmpv_ok {
-        mpv_factory(app_version.clone(), hwdec)
+    // mpv itself reads the user's file, so there is none without it.
+    let presets = libmpv_ok.then(|| mpv_presets(&app_version, &hwdec));
+    let output = Arc::new(display_output(app, presets.clone()));
+    let factory: BackendFactory = if let Some(presets) = presets {
+        mpv_factory(presets, output.clone())
     } else {
         Box::new(|_| Err("libmpv is not available".into()))
     };
@@ -267,7 +291,6 @@ pub fn install(app: &crate::shim::App, app_version: String, hwdec: String, libmp
             }
         }
     });
-    let output = Arc::new(display_output(app));
     #[cfg(windows)]
     crate::window::watch_display(&output);
     let host = crate::shim::async_runtime::block_on(async move { PlayerHost::start(ui, factory, env, output) });
@@ -278,7 +301,7 @@ pub fn install(app: &crate::shim::App, app_version: String, hwdec: String, libmp
 
 /// The display/audio output of the player (Phase 7): the Windows display controller, the monitor of the main window
 /// and the current settings; the restore marker is the one startup repair reads.
-fn display_output(app: &crate::shim::App) -> super::output::Output {
+fn display_output(app: &crate::shim::App, presets: Option<Vec<(String, String)>>) -> super::output::Output {
     use granary_display::session::Timing;
     let marker = crate::paths::local_dir().join(granary_display::marker::FILE_NAME);
     let handle = app.handle().clone();
@@ -310,8 +333,13 @@ fn display_output(app: &crate::shim::App) -> super::output::Output {
         )
         .with_render_env(super::rendering::Env {
             gpu: super::rendering::known_gpu(super::platform::probe_gpu),
-            user_conf: crate::paths::config_dir().join("mpv.conf").is_file(),
         })
+        .with_user_conf(Box::new(move || {
+            presets
+                .as_ref()
+                .map(|p| granary_player::user_conf::UserConf::read(&user_conf_path(), p))
+                .unwrap_or_default()
+        }))
     }
     #[cfg(not(windows))]
     {
@@ -388,6 +416,11 @@ pub fn player_gpu() -> super::rendering::Gpu {
     #[cfg(not(windows))]
     let probe = super::rendering::Gpu::default;
     super::rendering::known_gpu(probe)
+}
+
+/// The user's `mpv.conf` as it is now, for Settings.
+pub async fn player_user_conf(host: State<'_, PlayerHost>) -> granary_player::user_conf::UserConf {
+    super::output::run_blocking(|| host.output().shown_user_conf())
 }
 
 pub async fn player_audio_devices(host: State<'_, PlayerHost>) -> CmdResult<Vec<super::host::AudioDevice>> {

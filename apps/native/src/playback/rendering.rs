@@ -3,7 +3,8 @@
 //!
 //! Every load sets every key this module owns, so a change in the settings (or a lighter level for one title) never
 //! leaks into the next one. The "high" level is mpv as configured (baseline, bundled and user `mpv.conf`): its values
-//! are read back from mpv once after start-up ([`remember_configured`]), so a power user's `mpv.conf` keeps working.
+//! are read back from mpv once after start-up ([`remember_configured`]), so the filters of a
+//! user's `mpv.conf` stay in front of these. The other options of that file replace the values here ([`super::output`]).
 use crate::settings::PlayerSettings;
 use granary_silo_api::playback::PlaybackSource;
 use serde::Serialize;
@@ -89,8 +90,6 @@ impl Gpu {
 #[derive(Debug, Clone, Default)]
 pub struct Env {
     pub gpu: Gpu,
-    /// A user `mpv.conf` exists: "auto" then leaves the rendering to it.
-    pub user_conf: bool,
 }
 
 /// One playback's inputs besides the settings.
@@ -153,15 +152,14 @@ impl Level {
     }
 }
 
-/// The level for a setting: "auto" is "balanced" on an integrated GPU and "high" elsewhere, or whenever a user
-/// `mpv.conf` decides.
+/// The level for a setting: "auto" is "balanced" on an integrated GPU and "high" elsewhere.
 pub fn level(setting: &str, env: &Env) -> Level {
     match setting {
         "fast" => Level::Fast,
         "balanced" => Level::Balanced,
         "high" => Level::High,
         "max" => Level::Max,
-        _ if env.gpu.uma && !env.user_conf => Level::Balanced,
+        _ if env.gpu.uma => Level::Balanced,
         _ => Level::High,
     }
 }
@@ -182,7 +180,6 @@ pub fn remember_configured(get: impl Fn(&str) -> Option<String>) {
         .chain(&["vf"])
         .filter_map(|k| get(k).map(|v| ((*k).to_owned(), v)))
         .collect();
-    tracing::debug!(?values, "configured rendering options");
     *CONFIGURED.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = values;
 }
 
@@ -209,7 +206,7 @@ pub fn decide(
     configured: &[(String, String)],
 ) -> Decision {
     // Live UHD HDR playback on integrated graphics missed presentation
-    // deadlines even on AC. Leave manual profiles and user mpv.conf intact.
+    // deadlines even on AC. Leave manual profiles intact.
     let hdr = source.dolby_vision_profile.is_some()
         || source
             .dynamic_range
@@ -218,7 +215,6 @@ pub fn decide(
     let fast_uhd = (target.on_battery || (hdr && target.hdr_output))
         && player.render_quality == "auto"
         && env.gpu.uma
-        && !env.user_conf
         && (source.height.unwrap_or_default() >= 2160 || source.width.unwrap_or_default() >= 3840);
     let level = if fast_uhd {
         Level::Fast
@@ -365,7 +361,6 @@ mod tests {
                 rtx_vsr: vendor == Vendor::Nvidia,
                 rtx_hdr: vendor == Vendor::Nvidia,
             },
-            user_conf: false,
         }
     }
 
@@ -393,13 +388,10 @@ mod tests {
         let fast = |p: &PlayerSettings, e: &Env, height| {
             get(&decide(p, e, &sdr(height), battery, &configured()).options, "scale") == Some("bilinear")
         };
-        let mut gpu = env(Vendor::Intel, true);
+        let gpu = env(Vendor::Intel, true);
         assert!(fast(&p, &gpu, 2160));
         assert!(!fast(&p, &gpu, 1080));
         assert!(!fast(&p, &env(Vendor::Nvidia, false), 2160));
-        gpu.user_conf = true;
-        assert!(!fast(&p, &gpu, 2160));
-        gpu.user_conf = false;
         p.render_quality = "balanced".into();
         assert!(!fast(&p, &gpu, 2160));
     }
@@ -410,16 +402,13 @@ mod tests {
             dynamic_range: Some("DOVI".into()),
             ..sdr(2160)
         };
-        let mut gpu = env(Vendor::Intel, true);
+        let gpu = env(Vendor::Intel, true);
         let mut p = PlayerSettings::default();
         let fast = |p: &PlayerSettings, gpu: &Env| {
             get(&decide(p, gpu, &source, SCREEN_1440, &configured()).options, "scale") == Some("bilinear")
         };
         assert!(fast(&p, &gpu));
         assert!(!fast(&p, &env(Vendor::Nvidia, false)));
-        gpu.user_conf = true;
-        assert!(!fast(&p, &gpu));
-        gpu.user_conf = false;
         p.render_quality = "balanced".into();
         assert!(!fast(&p, &gpu));
     }
@@ -436,10 +425,6 @@ mod tests {
         let dgpu = decide(&p, &env(Vendor::Nvidia, false), &sdr(2160), SCREEN_1440, &configured());
         assert_eq!(get(&dgpu.options, "deband"), Some("yes"));
         assert_eq!(dgpu.summary[0].1, "high (auto)");
-        // A user mpv.conf decides on its own.
-        let mut e = env(Vendor::Intel, true);
-        e.user_conf = true;
-        assert_eq!(level("auto", &e), Level::High);
     }
 
     #[test]

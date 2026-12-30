@@ -60,6 +60,8 @@ pub struct PlayerSettings {
     pub rtx_hdr: bool,
     /// Dolby Vision metadata is used; off plays the HDR10/HLG base layer of profiles 7 and 8.
     pub dolby_vision: bool,
+    /// The user's own `mpv.conf` is used when there is one (ADR-0002, amendment 3).
+    pub user_conf: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -183,6 +185,7 @@ impl Default for PlayerSettings {
             super_resolution: false,
             rtx_hdr: false,
             dolby_vision: true,
+            user_conf: true,
         }
     }
 }

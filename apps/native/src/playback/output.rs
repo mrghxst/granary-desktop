@@ -15,6 +15,7 @@ use crate::settings::{AudioSettings, DisplaySettings, Settings};
 use granary_display::policy::{Content, DynamicRange, HdrDecision, HdrMode, MonitorPrefs, RefreshStrategy};
 use granary_display::session::{DisplaySession, Policy, Timing};
 use granary_display::{DisplayController, DisplayInfo, Rational};
+use granary_player::user_conf::UserConf;
 use granary_silo_api::playback::PlaybackSource;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -35,6 +36,8 @@ struct Active {
     content: Content,
     /// Settings-derived policy this was decided with: a change re-decides (phase-7 review M5).
     policy: Policy,
+    /// The user's `mpv.conf` it was decided with.
+    conf: Arc<UserConf>,
     /// Granary switched HDR on for this (held) output.
     hdr_switched: bool,
     /// Display-side mpv options of this monitor (audio options are added on every call).
@@ -51,7 +54,18 @@ pub struct Output {
     monitor: MonitorOf,
     settings: SettingsOf,
     render: rendering::Env,
+    read_conf: Box<dyn Fn() -> UserConf + Send + Sync>,
+    conf: Mutex<Conf>,
     inner: Mutex<Inner>,
+}
+
+/// The user's `mpv.conf`, whose options replace Granary's one by one.
+#[derive(Default)]
+struct Conf {
+    /// What the player runs with.
+    used: Arc<UserConf>,
+    /// What was read when it started: the same, unless mpv did not start with it.
+    read: UserConf,
 }
 
 struct Inner {
@@ -176,6 +190,8 @@ impl Output {
             monitor,
             settings,
             render: rendering::Env::default(),
+            read_conf: Box::new(UserConf::default),
+            conf: Mutex::default(),
             inner: Mutex::new(Inner {
                 session: DisplaySession::new(marker, timing),
                 active: None,
@@ -189,6 +205,63 @@ impl Output {
         }
     }
 
+    /// Where the user's `mpv.conf` is read from.
+    #[must_use]
+    pub fn with_user_conf(mut self, read: Box<dyn Fn() -> UserConf + Send + Sync>) -> Self {
+        self.read_conf = read;
+        self
+    }
+
+    fn conf(&self) -> MutexGuard<'_, Conf> {
+        self.conf.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// The `mpv.conf` the player runs with.
+    pub fn user_conf(&self) -> Arc<UserConf> {
+        self.conf().used.clone()
+    }
+
+    /// The `mpv.conf` as it is now; the default when there is none or it is switched off.
+    pub fn read_user_conf(&self) -> UserConf {
+        if (self.settings)().player.user_conf {
+            (self.read_conf)()
+        } else {
+            UserConf::default()
+        }
+    }
+
+    pub fn user_conf_changed(&self) -> bool {
+        let now = self.read_user_conf();
+        self.conf().read != now
+    }
+
+    /// What Settings shows: the file as it is now, or why the player runs without it.
+    pub fn shown_user_conf(&self) -> UserConf {
+        let now = self.read_user_conf();
+        let conf = self.conf();
+        if conf.read == now { (*conf.used).clone() } else { now }
+    }
+
+    /// A player was started after reading `read`; it runs with `used`.
+    pub fn set_user_conf(&self, read: UserConf, used: UserConf) {
+        let used = Arc::new(used);
+        *self.conf() = Conf { used, read };
+    }
+
+    /// The settings, with what the user's `mpv.conf` decides instead: the choices made from them have to fit it.
+    fn settings(&self) -> Settings {
+        let mut s = (self.settings)();
+        let conf = self.user_conf();
+        if let Some(v) = conf.owned.get("hwdec") {
+            s.player.hwdec.clone_from(v);
+        }
+        if let Some(v) = conf.owned.get("audio-spdif") {
+            s.audio.passthrough = !v.is_empty();
+            s.audio.passthrough_codecs = v.split(',').map(str::to_owned).collect();
+        }
+        s
+    }
+
     fn lock(&self) -> MutexGuard<'_, Inner> {
         match self.inner.lock() {
             Ok(g) => g,
@@ -198,19 +271,16 @@ impl Output {
 
     /// Decide and apply the display policy for this plan; returns every mpv option to set before loading.
     pub fn prepare(&self, source: &PlaybackSource) -> Vec<(String, String)> {
-        let settings = (self.settings)();
+        let settings = self.settings();
         let content = content_of(source, &settings.audio);
         let mut inner = self.lock();
         let display = self.apply(&mut inner, &settings, content, None);
         inner.video = Some(source.clone());
         let rendering = self.rendering(&mut inner, &settings, true);
         let subtitles = super::subtitle_style::mpv_options(&inner.subtitle, settings.subtitles.scale);
-        display
-            .into_iter()
-            .chain(audio_options(&settings.audio))
-            .chain(rendering)
-            .chain(subtitles)
-            .collect()
+        let options = display.into_iter().chain(audio_options(&settings.audio));
+        self.user_conf()
+            .over(options.chain(rendering).chain(subtitles).collect())
     }
 
     /// The window moved, or a screen was switched on, off or to another rate: on another monitor, restore the old one
@@ -232,10 +302,10 @@ impl Output {
         } else {
             tracing::info!(from = %active.gdi, to = %now, "player window moved to another monitor");
         }
-        let settings = (self.settings)();
+        let settings = self.settings();
         let mut options = self.apply(&mut inner, &settings, active.content, Some(now));
         options.extend(self.rendering(&mut inner, &settings, false));
-        Some(options)
+        Some(self.user_conf().over(options))
     }
 
     /// Keep the content metadata across sleep, but force a fresh policy check on wake.
@@ -275,12 +345,13 @@ impl Output {
         let scale = (self.settings)().subtitles.scale;
         let mut inner = self.lock();
         inner.subtitle = appearance;
-        super::subtitle_style::mpv_options(&inner.subtitle, scale)
+        self.user_conf()
+            .over(super::subtitle_style::mpv_options(&inner.subtitle, scale))
     }
 
     /// Audio options from the current settings (applied live when settings change during playback).
     pub fn audio_now(&self) -> Vec<(String, String)> {
-        audio_options(&(self.settings)().audio)
+        self.user_conf().over(audio_options(&self.settings().audio))
     }
 
     /// Settings were saved during playback: re-decide for the active monitor and return the display options to set
@@ -292,7 +363,7 @@ impl Output {
             return None;
         }
         let active = inner.active.clone()?;
-        let settings = (self.settings)();
+        let settings = self.settings();
         // Passthrough is part of the content facts, and it is an audio setting.
         let content = inner
             .video
@@ -302,7 +373,7 @@ impl Output {
         let gdi = Some(active.gdi).filter(|g| !g.is_empty());
         let mut options = self.apply(&mut inner, &settings, content, gdi);
         options.extend(self.rendering(&mut inner, &settings, false));
-        Some(options)
+        Some(self.user_conf().over(options))
     }
 
     /// Lines for the stats overlay.
@@ -310,6 +381,11 @@ impl Output {
         let inner = self.lock();
         let mut lines = inner.active.as_ref().map(|a| a.summary.clone()).unwrap_or_default();
         lines.extend(inner.render_summary.iter().cloned());
+        let conf = self.user_conf();
+        if conf.file.is_some() {
+            let names: Vec<&str> = conf.changes.keys().map(String::as_str).collect();
+            lines.push(("mpv.conf".to_owned(), format!("{} · {}", names.len(), names.join(", "))));
+        }
         lines
     }
 
@@ -333,16 +409,7 @@ impl Output {
         };
         let mut d = rendering::decide_now(&settings.player, &self.render, source, target);
         if all {
-            let override_value = std::fs::read_to_string(crate::paths::config_dir().join("mpv.conf"))
-                .ok()
-                .and_then(|s| {
-                    granary_player::options::parse_conf(&s)
-                        .into_iter()
-                        .rev()
-                        .find(|(k, _)| k == "hwdec")
-                });
-            d.options
-                .push(override_value.unwrap_or_else(|| ("hwdec".into(), settings.player.hwdec.clone())));
+            d.options.push(("hwdec".into(), settings.player.hwdec.clone()));
         } else if let Some(setting) = inner.render_options.iter().find(|(k, _)| k == "hwdec") {
             d.options.push(setting.clone());
         }
@@ -374,7 +441,8 @@ impl Output {
             .session
             .check_light(ctrl, &active.gdi, &active.policy.prefs)
             .unwrap_or_default();
-        changed.retain(|o| !active.display_options.contains(o));
+        let conf = self.user_conf();
+        changed.retain(|o| !conf.owned.contains_key(&o.0) && !active.display_options.contains(o));
         for (name, value) in &changed {
             for (n, v) in &mut active.display_options {
                 if n == name {
@@ -438,12 +506,17 @@ impl Output {
             .into_iter()
             .find(|d| d.gdi_name.eq_ignore_ascii_case(&gdi))
             .map(|d| d.monitor_path);
-        let policy = policy_of(&settings.display, monitor_path.as_deref());
+        let mut policy = policy_of(&settings.display, monitor_path.as_deref());
+        let conf = self.user_conf();
+        if let Some(v) = conf.owned.get("target-peak") {
+            // The contrast follows from it; "auto" is the monitor's own.
+            policy.prefs.peak_nits = v.parse().ok();
+        }
         let same_needs = inner
             .active
             .as_ref()
             .is_some_and(|a| a.gdi.eq_ignore_ascii_case(&gdi) && a.content == content);
-        let unchanged = |a: &&Active| a.policy == policy && a.other_rates == other_rates;
+        let unchanged = |a: &&Active| a.policy == policy && a.other_rates == other_rates && a.conf.owned == conf.owned;
         if same_needs && let Some(a) = inner.active.as_ref().filter(unchanged) {
             tracing::debug!("display output reused from the previous playback");
             return a.display_options.clone();
@@ -466,7 +539,7 @@ impl Output {
         }
         let held = inner.active.take();
         match inner.session.prepare(ctrl, &gdi, &content, &policy) {
-            Ok(a) => {
+            Ok(mut a) => {
                 tracing::info!(
                     monitor = %a.display.friendly_name,
                     gdi = %gdi,
@@ -490,16 +563,18 @@ impl Output {
                     HdrDecision::Enable => "HDR (switched on)".to_owned(),
                     HdrDecision::StaySdr(r) => format!("SDR ({r:?})"),
                 };
-                let peak = a
-                    .options
-                    .iter()
-                    .find(|(k, _)| k == "target-peak")
-                    .map(|(_, v)| v.clone())
-                    .unwrap_or_default();
+                a.options = conf.over(a.options);
+                let option = |name: &str| {
+                    a.options
+                        .iter()
+                        .find(|(k, _)| k == name)
+                        .map(|(_, v)| v.clone())
+                        .unwrap_or_default()
+                };
                 let summary = vec![
                     ("output-monitor".into(), format!("{} ({gdi})", a.display.friendly_name)),
                     ("output-dynamic-range".into(), hdr),
-                    ("output-target-peak".into(), peak),
+                    ("output-target-peak".into(), option("target-peak")),
                     (
                         "output-refresh".into(),
                         format!(
@@ -507,7 +582,7 @@ impl Output {
                             a.display.refresh.hz(),
                             if a.refresh_switched { " (switched)" } else { "" },
                             a.plan.reason,
-                            a.plan.video_sync
+                            option("video-sync")
                         ),
                     ),
                 ];
@@ -516,6 +591,7 @@ impl Output {
                     other_rates,
                     content,
                     policy,
+                    conf,
                     hdr_switched,
                     hdr_output: a.hdr_output,
                     monitor_height: Some(a.display.desktop_rect.3 - a.display.desktop_rect.1).filter(|h| *h > 0),
@@ -693,6 +769,58 @@ mod tests {
         m.fail_set_hdr(false);
         out.release();
         assert!(!m.display(&m.id()).unwrap().hdr_enabled);
+    }
+
+    /// Also the check that [`MANAGED`] has every option set for a title: one that is missing keeps Granary's value.
+    #[test]
+    fn what_the_user_conf_sets_is_never_replaced() {
+        use granary_player::user_conf::MANAGED;
+        let (_, out, _, settings) = rig_shared("user-conf", true, Rational::new(60, 1), Settings::default());
+        let own = |names: &[&str]| UserConf {
+            owned: names.iter().map(|k| ((*k).to_owned(), "mine".to_owned())).collect(),
+            ..UserConf::default()
+        };
+        let all: Vec<&str> = MANAGED.iter().map(|(k, _)| *k).collect();
+        out.set_user_conf(UserConf::default(), own(&all));
+        let mut set = out.prepare(&source("hdr10", 24.0));
+        settings.lock().unwrap().audio.passthrough = true;
+        settings.lock().unwrap().player.render_quality = "fast".into();
+        set.extend(out.settings_changed().unwrap());
+        set.extend(out.set_subtitle(super::super::subtitle_style::SubtitleAppearance::default()));
+        set.extend(out.audio_now());
+        let other: Vec<_> = set.iter().filter(|(k, v)| k != "vf" && v != "mine").collect();
+        assert!(set.len() > 40 && other.is_empty(), "{other:?}");
+        // One line of the file leaves the rest to Granary.
+        out.set_user_conf(UserConf::default(), own(&["video-sync"]));
+        let o = out.prepare(&source("hdr10", 24.0));
+        assert_eq!(
+            (get(&o, "video-sync"), get(&o, "target-peak")),
+            (Some("mine"), Some("1000"))
+        );
+    }
+
+    /// Choices that follow from an option of the file: the contrast from the peak, the refresh rate from passthrough.
+    #[test]
+    fn the_choices_around_a_user_option_fit_it() {
+        let mut s = Settings::default();
+        let black = MonitorSettings {
+            black_nits: Some(0.05),
+            ..MonitorSettings::default()
+        };
+        s.display.monitors.insert(MOCK_PATH.into(), black);
+        let (_, out, _) = rig("user-conf-fit", true, Rational::new(60, 1), s);
+        let owned = [("target-peak", "600"), ("audio-spdif", "ac3")];
+        let conf = UserConf {
+            owned: owned.map(|(k, v)| (k.to_owned(), v.to_owned())).into(),
+            ..UserConf::default()
+        };
+        out.set_user_conf(UserConf::default(), conf);
+        let o = out.prepare(&source("hdr10", 24.0));
+        assert_eq!(
+            (get(&o, "target-peak"), get(&o, "target-contrast")),
+            (Some("600"), Some("12000"))
+        );
+        assert!(out.settings().audio.passthrough);
     }
 
     #[test]

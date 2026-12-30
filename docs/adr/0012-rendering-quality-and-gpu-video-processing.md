@@ -33,7 +33,7 @@
   - `max` is mpv's built-in `high-quality` profile plus debanding: `ewa_lanczossharp`, anti-ringing 0.6, peak
     percentile 99.995, contrast recovery 0.30.
   - `auto` is `balanced` on a unified-memory GPU (`D3D11_FEATURE_D3D11_OPTIONS2.UnifiedMemoryArchitecture`) and
-    `high` elsewhere. It is always `high` when a user `mpv.conf` exists.
+    `high` elsewhere. (A user `mpv.conf` changed this until ADR-0002, amendment 3.)
 - **GPU video processing** (settings `superResolution` and `rtxHdr`, both off by default). Probed once on the default
   adapter:
   - RTX VSR when the driver accepts the NVIDIA extension (GUID `d43ce1b3-…`) on a test video processor.
@@ -49,8 +49,8 @@
 
 ## Consequences
 
-- A non-`high` level overrides scaler keys from a user `mpv.conf`. That is the point of choosing it, and `auto`
-  never does it when a user file exists.
+- A rendering key set in a user `mpv.conf` keeps its value at every level; the level decides the others (ADR-0002,
+  amendment 3).
 - A live debanding toggle (the `deband` key in the player) is reset at the next title. Earlier it lasted for the
   session.
 - An NVIDIA probe failure only hides the RTX options. The level and Dolby Vision settings work everywhere.

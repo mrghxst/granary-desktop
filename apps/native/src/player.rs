@@ -271,6 +271,13 @@ fn host() -> crate::shim::State<'static, PlayerHost> {
     ctx().state::<PlayerHost>()
 }
 
+/// What an adjustment goes back to: the value of the user's `mpv.conf`, or Granary's.
+fn preset(name: &str, value: f64, (min, max): (f64, f64)) -> String {
+    let conf = host().output().user_conf();
+    let own = conf.owned.get(name).and_then(|v| v.parse().ok());
+    format!("{}", own.unwrap_or(value).clamp(min, max))
+}
+
 fn settings() -> crate::settings::Settings {
     ctx().state::<crate::settings::SettingsStore>().current()
 }
@@ -488,6 +495,10 @@ fn run(fut: impl std::future::Future<Output = Result<(), CommandError>> + Send +
 fn set(name: &str, value: String) {
     let name = name.to_owned();
     run(async move { crate::playback::commands::player_set(host(), name, value).await });
+}
+
+pub(crate) fn normal_speed() {
+    set("speed", "1".into());
 }
 
 fn seek_to(seconds: f64) {
@@ -771,10 +782,11 @@ pub(crate) fn action(a: &str) {
             };
             set("speed", format!("{}", next.clamp(0.25, 4.0)));
         }
-        "speed-reset" => set("speed", "1".into()),
+        "speed-reset" if party::active() => normal_speed(),
+        "speed-reset" => set("speed", preset("speed", 1.0, (0.25, 4.0))),
         "sub-delay-down" => set("sub-delay", format!("{}", round1(sub_delay - 0.1))),
         "sub-delay-up" => set("sub-delay", format!("{}", round1(sub_delay + 0.1))),
-        "sub-scale-reset" => set("sub-scale", format!("{}", settings().subtitles.scale.clamp(0.3, 3.0))),
+        "sub-scale-reset" => set("sub-scale", preset("sub-scale", settings().subtitles.scale, (0.3, 3.0))),
         "sub-toggle" => set("sub-visibility", if sub_visible { "no" } else { "yes" }.into()),
         "sub-cycle" => {
             let next = with_global_ret(|p| cycle(&p.get_subtitles()));

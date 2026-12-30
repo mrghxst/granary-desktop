@@ -15,6 +15,7 @@
 use super::mint_id;
 use super::relay::{MediaSource, Relay, Tapped};
 use granary_player::subtap::SubTap;
+use granary_player::user_conf::UserConf;
 use granary_player::{EndReason, MpvEvent, Phase, PlayerBackend, PlayerState};
 use granary_silo_api::caps::{HardwareDecoders, OutputFacts, client_capabilities, client_features, playback_context};
 use granary_silo_api::media::{MediaTarget, resolve_media_url};
@@ -206,6 +207,10 @@ pub trait Sink: Send + Sync {
     /// this source and return the mpv options to set first. Blocking; the default sets nothing.
     fn before_load(&self, _source: &PlaybackSource) -> Vec<(String, String)> {
         Vec::new()
+    }
+    /// The user's `mpv.conf`; the default has none.
+    fn user_conf(&self) -> Arc<UserConf> {
+        Arc::default()
     }
 }
 
@@ -551,12 +556,15 @@ impl Controller {
         }
         c.state.muted = c.backend.get_property("mute").as_deref() == Some("yes");
         // The viewer's adjustments are global in mpv as well: an unrelated title starts without them.
-        if !c.args.keep_adjustments {
-            for (name, value) in ADJUSTMENTS {
-                c.set(name, value);
-            }
+        let kept = if c.args.keep_adjustments { &[] } else { ADJUSTMENTS };
+        let reset = kept.iter().chain(&[("sub-delay", "0")]);
+        for (name, value) in c
+            .sink
+            .user_conf()
+            .over(reset.map(|(k, v)| ((*k).into(), (*v).into())).collect())
+        {
+            c.set(&name, &value);
         }
-        c.set("sub-delay", "0");
         let start = c.args.start_seconds;
         c.negotiate(start).await?;
         Ok(c)
@@ -710,7 +718,7 @@ impl Controller {
                 continue;
             }
             if let Err(e) = self.backend.set_property(&name, &value) {
-                tracing::warn!(option = %name, value = %value, error = %e, "output option not applied");
+                tracing::warn!(option = %name, error = %e, "output option not applied");
             }
         }
     }
@@ -1439,7 +1447,8 @@ impl Controller {
         self.sync_check = None;
         if self.keep_audio_output(&aid) {
             let current = self.backend.get_property("gapless-audio");
-            if current.as_deref() != Some("yes") {
+            let owned = self.sink.user_conf().owned.contains_key("gapless-audio");
+            if !owned && current.as_deref() != Some("yes") {
                 self.set("gapless-audio", "yes");
                 self.gapless_restore = Some(current.unwrap_or_else(|| "weak".into()));
             }

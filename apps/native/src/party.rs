@@ -424,6 +424,8 @@ fn sync() {
         })
     });
     if let Some(session) = attach {
+        // The room moves on at 1x, whatever the viewer or an mpv.conf chose.
+        crate::player::normal_speed();
         send(serde_json::json!({ "type": "attach_session", "session_id": session }));
     }
     with(|s| {

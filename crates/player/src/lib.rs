@@ -16,6 +16,8 @@ pub mod mpv;
 pub mod probe;
 #[cfg(windows)]
 pub mod thumbs;
+#[cfg(windows)]
+pub mod user_conf;
 
 pub use backend::{MockBackend, PlayerBackend};
 pub use events::{EndReason, MpvEvent, PropValue};

@@ -19,6 +19,19 @@ pub fn forced(wid: isize) -> Vec<(String, String)> {
         // host decides what happens next (up next, back to details). A user mpv.conf cannot change this (phase-9 L1).
         ("idle", "yes".into()),
         ("keep-open", "yes".into()),
+        // A title that starts over never ends: no next episode, no trailer end.
+        ("loop-file", "no".into()),
+        ("loop-playlist", "no".into()),
+        // Where a title starts and ends is Granary's: resume, "from the beginning", the next episode.
+        ("start", "none".into()),
+        ("end", "none".into()),
+        ("length", "none".into()),
+        // The host picks the tracks and plays or pauses.
+        ("pause", "no".into()),
+        ("aid", "auto".into()),
+        ("sid", "auto".into()),
+        ("alang", "".into()),
+        ("slang", "".into()),
         // Keep the video output (black) between titles and while one loads. The main window is transparent for the
         // overlay, so without it the desktop showed through while the next episode or a slow start loaded.
         ("force-window", "yes".into()),
@@ -72,6 +85,9 @@ pub fn demuxer_cache_mib(total_ram: u64) -> (u64, u64) {
 /// [`desktop_baseline`] holds the same options (a test keeps them equal), so a missing file changes nothing.
 pub const BUNDLED_CONF: &str = include_str!("../mpv.conf");
 
+/// What a new user `mpv.conf` starts with: examples only, each behind a `#` without a space.
+pub const USER_CONF: &str = include_str!("../user.conf");
+
 /// Parse the `key=value` lines of an mpv config file; blank lines and `#` comment lines are skipped.
 pub fn parse_conf(text: &str) -> Vec<(String, String)> {
     text.lines()
@@ -97,15 +113,32 @@ pub fn layered(
     bundled_conf: Option<&std::path::Path>,
     user_conf: Option<&std::path::Path>,
 ) -> Vec<(String, String)> {
-    let include = |p: &std::path::Path| ("include".to_owned(), p.to_string_lossy().into_owned());
+    with_user_conf(wid, presets(settings, bundled_conf), user_conf)
+}
+
+/// Steps 4 and 5 of [`layered`] on top of its [`presets`].
+pub fn with_user_conf(
+    wid: isize,
+    mut presets: Vec<(String, String)>,
+    user_conf: Option<&std::path::Path>,
+) -> Vec<(String, String)> {
+    presets.extend(user_conf.map(include));
+    presets.extend(forced(wid));
+    presets
+}
+
+pub(crate) fn include(p: &std::path::Path) -> (String, String) {
+    ("include".to_owned(), p.to_string_lossy().into_owned())
+}
+
+/// Steps 1 to 3 of [`layered`]: everything the user's file can change.
+pub fn presets(settings: Vec<(String, String)>, bundled_conf: Option<&std::path::Path>) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = desktop_baseline()
         .into_iter()
         .filter(|(k, _)| !settings.iter().any(|(s, _)| s == k))
         .collect();
     out.extend(bundled_conf.map(include));
     out.extend(settings);
-    out.extend(user_conf.map(include));
-    out.extend(forced(wid));
     out
 }
 

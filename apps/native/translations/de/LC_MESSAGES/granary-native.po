@@ -3126,3 +3126,59 @@ msgstr "Löschen"
 
 msgid "Done"
 msgstr "Fertig"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Advanced"
+msgstr "Erweitert"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Granary already picks the best picture and sound for this PC. This is for people who know mpv, the player inside Granary."
+msgstr "Granary wählt bereits das beste Bild und den besten Ton für diesen PC. Dieser Bereich ist für alle, die mpv kennen, den Player in Granary."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Use my own mpv.conf"
+msgstr "Eigene mpv.conf verwenden"
+
+#: apps/native/ui/pages/settings.slint
+msgid "An option in your file wins over Granary's own choice; everything else stays as it is. Applies from the next title."
+msgstr "Eine Option in deiner Datei hat Vorrang vor der Wahl von Granary; alles andere bleibt, wie es ist. Gilt ab dem nächsten Titel."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Your file"
+msgstr "Deine Datei"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Create"
+msgstr "Erstellen"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Open folder"
+msgstr "Ordner öffnen"
+
+#: apps/native/ui/pages/settings.slint
+msgid "What your file sets"
+msgstr "Was deine Datei festlegt"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Your file does not change anything yet."
+msgstr "Deine Datei ändert noch nichts."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Lines mpv could not use"
+msgstr "Zeilen, die mpv nicht verwenden konnte"
+
+#: apps/native/ui/pages/settings.slint
+msgid "mpv does not start with this file, so Granary plays without it"
+msgstr "mpv startet nicht mit dieser Datei, deshalb spielt Granary ohne sie"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Set by {} in your mpv.conf."
+msgstr "Durch {} in deiner mpv.conf festgelegt."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Set by {0} in your mpv.conf: {1}"
+msgstr "Durch {0} in deiner mpv.conf festgelegt: {1}"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Granary keeps these for its own window and controls: {}"
+msgstr "Diese behält Granary für das eigene Fenster und die Bedienung: {}"

@@ -16,6 +16,8 @@ pub struct Mpv {
     /// In-memory file stores registered as custom protocols; mpv holds raw pointers to them until it is destroyed.
     memory: std::sync::Mutex<Vec<Arc<MemoryFiles>>>,
     quick: std::sync::Mutex<Quick>,
+    /// The event thread.
+    events: std::sync::Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
 /// Which seeks [`QUICK`] is on for. A seek asked for while another is in progress keeps it on: mpv may finish that one
@@ -23,6 +25,8 @@ pub struct Mpv {
 #[derive(Debug, Default)]
 struct Quick {
     on: bool,
+    /// Never touched ([`Mpv::keep_quick_option`]).
+    kept: bool,
     /// Seeks asked for, and how many of them mpv had been asked for when it last began one.
     asked: u64,
     begun: u64,
@@ -175,6 +179,34 @@ fn check(code: c_int, context: &str) -> Result<(), PlayerError> {
 impl Mpv {
     /// Create, configure (options in order) and initialise a handle.
     pub fn new(options: &[(String, String)]) -> Result<Arc<Self>, PlayerError> {
+        let m = Self::create(options, false)?;
+        // SAFETY: initialised handle; the level string outlives the call.
+        check(
+            unsafe { mpv_request_log_messages(m.h, cs("info").as_ptr()) },
+            "request_log_messages",
+        )?;
+        Ok(Arc::new(m))
+    }
+
+    /// As [`Self::new`], with what mpv warned about while it read the options. For handles without an event thread.
+    pub fn checked(options: &[(String, String)]) -> Result<(Self, Vec<String>), PlayerError> {
+        let m = Self::create(options, true)?;
+        let mut warnings = Vec::new();
+        loop {
+            // SAFETY: nothing else waits for this handle's events; the event is read before the next call.
+            let ev = unsafe { &*mpv_wait_event(m.h, 0.0) };
+            if ev.event_id == mpv_event_id_MPV_EVENT_NONE {
+                break;
+            }
+            // SAFETY: `ev` is the event just returned by mpv_wait_event for this handle.
+            if let Some(MpvEvent::Log { text, .. }) = unsafe { translate(ev) } {
+                warnings.push(text.trim_end().to_owned());
+            }
+        }
+        Ok((m, warnings))
+    }
+
+    fn create(options: &[(String, String)], warnings: bool) -> Result<Self, PlayerError> {
         // SAFETY: returns null on failure, checked below.
         let h = unsafe { mpv_create() };
         if h.is_null() {
@@ -185,7 +217,15 @@ impl Mpv {
             h,
             memory: std::sync::Mutex::default(),
             quick: std::sync::Mutex::default(),
+            events: std::sync::Mutex::default(),
         };
+        if warnings {
+            // SAFETY: live handle; allowed before initialisation; the level string outlives the call.
+            check(
+                unsafe { mpv_request_log_messages(m.h, cs("warn").as_ptr()) },
+                "request_log_messages",
+            )?;
+        }
         for (k, v) in options {
             // SAFETY: live handle before initialisation; both C strings outlive the call.
             let r = unsafe { mpv_set_option_string(m.h, cs(k).as_ptr(), cs(v).as_ptr()) };
@@ -193,12 +233,12 @@ impl Mpv {
         }
         // SAFETY: live, not yet initialised handle.
         check(unsafe { mpv_initialize(m.h) }, "mpv_initialize")?;
-        // SAFETY: initialised handle; the level string outlives the call.
-        check(
-            unsafe { mpv_request_log_messages(m.h, cs("info").as_ptr()) },
-            "request_log_messages",
-        )?;
-        Ok(Arc::new(m))
+        Ok(m)
+    }
+
+    /// Leave [`QUICK`] alone: the user's `mpv.conf` sets it.
+    pub fn keep_quick_option(&self) {
+        self.quick().kept = true;
     }
 
     /// Observe a property; changes arrive as [`MpvEvent::Property`].
@@ -217,12 +257,9 @@ impl Mpv {
     }
 
     /// Run the event loop on a dedicated thread until SHUTDOWN; `sink` receives every translated event.
-    pub fn spawn_events(
-        self: &Arc<Self>,
-        mut sink: impl FnMut(MpvEvent) + Send + 'static,
-    ) -> std::io::Result<std::thread::JoinHandle<()>> {
+    pub fn spawn_events(self: &Arc<Self>, mut sink: impl FnMut(MpvEvent) + Send + 'static) -> std::io::Result<()> {
         let me = Arc::clone(self);
-        std::thread::Builder::new().name("mpv-events".into()).spawn(move || {
+        let thread = std::thread::Builder::new().name("mpv-events".into()).spawn(move || {
             loop {
                 // SAFETY: only this thread calls mpv_wait_event; the returned event stays valid until the next call.
                 let ev = unsafe { &*mpv_wait_event(me.h, -1.0) };
@@ -247,7 +284,9 @@ impl Mpv {
                     break;
                 }
             }
-        })
+        })?;
+        *self.events.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(thread);
+        Ok(())
     }
 
     /// With display-synced video mpv shows the first picture after a seek for its whole time (a film frame) before it
@@ -261,8 +300,7 @@ impl Mpv {
         } else {
             q.begun = q.asked;
         }
-        // Not when a user mpv.conf has it on already.
-        if !q.on && self.get_property(QUICK).as_deref() == Some("no") {
+        if !q.on && !q.kept && self.get_property(QUICK).as_deref() == Some("no") {
             q.on = self.set_property(QUICK, "yes").is_ok();
         }
     }
@@ -422,6 +460,18 @@ unsafe fn prop_value(format: mpv_format, data: *mut c_void) -> PropValue {
 }
 
 impl PlayerBackend for Mpv {
+    fn retire(&self) {
+        self.quit();
+        let thread = self
+            .events
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let Some(thread) = thread {
+            let _ = thread.join();
+        }
+    }
+
     fn command(&self, args: &[&str]) -> Result<(), PlayerError> {
         // Before the seek: from memory it is done before the SEEK event arrives.
         if args.first() == Some(&"seek") {
@@ -482,6 +532,7 @@ mod tests {
             on: true,
             asked: 1,
             begun: 1,
+            ..Quick::default()
         };
         // A second skip before the first has landed.
         q.asked += 1;

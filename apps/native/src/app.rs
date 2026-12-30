@@ -636,6 +636,9 @@ fn attach(
         {
             w.global::<crate::CardActions>().set_menu_open(false);
         }
+        if matches!(event, WindowEvent::Focused(true)) {
+            crate::pages::settings::read_conf();
+        }
         if let Some(w) = menu_window.upgrade()
             && crate::tv::window_event(w.window(), event, crate::app::back)
         {

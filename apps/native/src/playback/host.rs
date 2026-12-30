@@ -235,8 +235,8 @@ pub enum Cmd {
     State(oneshot::Sender<UiState>),
     MediaKey(&'static str),
     Event(Instant, MpvEvent),
-    /// mpv's event thread ended (the core shut down).
-    BackendGone,
+    /// mpv's event thread ended (the core shut down) at this moment.
+    BackendGone(Instant),
     /// Settings were saved: apply the audio and display options live.
     SettingsChanged,
     /// The profile's subtitle appearance (a stored JSON value): for this file and the next ones.
@@ -366,6 +366,10 @@ impl Sink for UiSink {
         check_light_later(&self.output, &self.tx, self.generation);
         options
     }
+
+    fn user_conf(&self) -> Arc<granary_player::user_conf::UserConf> {
+        self.output.user_conf()
+    }
 }
 
 /// Compare the brightness a playback started with to the monitor's own, once that reads right.
@@ -381,6 +385,13 @@ fn check_light_later(output: &Arc<Output>, tx: &mpsc::UnboundedSender<Cmd>, gene
     });
 }
 
+/// Wait until a player is gone, its window included.
+fn retire(old: Option<Arc<dyn PlayerBackend>>) {
+    if let Some(old) = old {
+        old.retire();
+    }
+}
+
 struct DirectPlayback {
     state: granary_player::PlayerState,
     loaded_at: Instant,
@@ -393,6 +404,8 @@ struct Runner {
     factory: BackendFactory,
     tx: mpsc::UnboundedSender<Cmd>,
     backend: Option<Arc<dyn PlayerBackend>>,
+    /// Events from before belong to the player it replaced.
+    backend_since: Instant,
     relay: Option<Arc<Relay>>,
     env: Arc<dyn Fn() -> Environment + Send + Sync>,
     controller: Option<Controller>,
@@ -418,6 +431,10 @@ struct Runner {
 }
 
 impl PlayerHost {
+    pub fn output(&self) -> &Arc<Output> {
+        &self.output
+    }
+
     /// Start the host task on the current tokio runtime.
     pub fn start(
         ui: Arc<dyn Ui>,
@@ -431,6 +448,7 @@ impl PlayerHost {
             factory,
             tx: tx.clone(),
             backend: None,
+            backend_since: Instant::now(),
             relay: None,
             env,
             controller: None,
@@ -602,10 +620,25 @@ impl Runner {
     }
 
     fn backend(&mut self) -> Result<Arc<dyn PlayerBackend>, String> {
-        if let Some(b) = &self.backend {
+        // An edited mpv.conf takes a new player, never under a running title.
+        let idle = self.controller.is_none() && self.direct.is_none();
+        if let Some(b) = &self.backend
+            && !(idle && run_blocking(|| self.output.user_conf_changed()))
+        {
             return Ok(b.clone());
         }
-        let b = (self.factory)(self.tx.clone())?;
+        let old = self.backend.take();
+        let sound = ["volume", "mute"].map(|k| (k, old.as_ref().and_then(|b| b.get_property(k))));
+        // One player at a time in the window.
+        run_blocking(|| retire(old));
+        self.backend_since = Instant::now();
+        let b = run_blocking(|| (self.factory)(self.tx.clone()))?;
+        let conf = self.output.user_conf();
+        for (name, value) in sound {
+            if let Some(v) = value.filter(|_| !conf.owned.contains_key(name)) {
+                let _ = b.set_property(name, &v);
+            }
+        }
         self.backend = Some(b.clone());
         Ok(b)
     }
@@ -772,6 +805,7 @@ impl Runner {
                 }
                 other => self.ui.emit(EVENT_MEDIA_KEY, serde_json::json!(other)),
             },
+            Cmd::Event(received, _) | Cmd::BackendGone(received) if received < self.backend_since => {}
             Cmd::Event(received, ev) => {
                 // A replan may have loaded a replacement while these events waited in the queue.
                 let fresh = self.controller.as_ref().is_none_or(|c| received >= c.loaded_at)
@@ -783,7 +817,7 @@ impl Runner {
                     self.note_property(name, value);
                 }
             }
-            Cmd::BackendGone => {
+            Cmd::BackendGone(_) => {
                 tracing::error!("the player core shut down; it will be restarted for the next playback");
                 if let Some(c) = self.controller.as_mut() {
                     c.on_event(&MpvEvent::Shutdown).await;
@@ -792,8 +826,9 @@ impl Runner {
                 if let Some(relay) = &self.relay {
                     relay.clear();
                 }
-                self.backend = None;
                 self.after_controller();
+                let old = self.backend.take();
+                run_blocking(|| retire(old));
                 self.emit_state(true);
             }
             Cmd::SettingsChanged => {
@@ -924,7 +959,8 @@ impl Runner {
     }
 
     fn set_late_options(&mut self) {
-        let options = std::mem::take(&mut self.late_options);
+        // The user's mpv.conf may have changed since the check.
+        let options = self.output.user_conf().over(std::mem::take(&mut self.late_options));
         if let Some(b) = self.active_backend() {
             for (name, value) in options {
                 if let Err(e) = b.set_property(&name, &value) {
@@ -1055,8 +1091,10 @@ impl Runner {
             let _ = backend.set_property(&name, &value);
         }
         // As in `Controller::begin`: these are global in mpv, and only changes are reported.
-        for (name, value) in super::controller::ADJUSTMENTS {
-            let _ = backend.set_property(name, value);
+        let reset = super::controller::ADJUSTMENTS.iter();
+        let reset = reset.map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+        for (name, value) in self.output.user_conf().over(reset) {
+            let _ = backend.set_property(&name, &value);
         }
         if let Some(v) = backend.get_property("volume").and_then(|v| v.parse().ok()) {
             self.state.volume = v;
@@ -1080,9 +1118,20 @@ impl Runner {
         // seek. Let mpv release both trailer tracks and use END_FILE for completion.
         // The shared core is tuned for large remuxes. A trailer has a separate
         // audio demuxer and its own range cache, so limit read-ahead on both.
-        let mut options = String::from(
-            "keep-open=no,hr-seek=yes,cache-pause-wait=1,cache-secs=12,demuxer-max-bytes=32MiB,demuxer-max-back-bytes=12MiB,stream-buffer-size=512KiB",
-        );
+        let mut options = String::from("keep-open=no");
+        let conf = self.output.user_conf();
+        for (name, value) in [
+            ("hr-seek", "yes"),
+            ("cache-pause-wait", "1"),
+            ("cache-secs", "12"),
+            ("demuxer-max-bytes", "32MiB"),
+            ("demuxer-max-back-bytes", "12MiB"),
+            ("stream-buffer-size", "512KiB"),
+        ] {
+            if !conf.owned.contains_key(name) {
+                options.push_str(&format!(",{name}={value}"));
+            }
+        }
         if let Some(audio) = audio_local {
             options.push_str(",audio-file=");
             options.push_str(&audio);
@@ -1568,6 +1617,63 @@ mod tests {
         }
         host.ask(Cmd::State).await.unwrap();
         assert_eq!(*ui.0.lock().unwrap(), [(false, true)], "only for the title that plays");
+    }
+
+    #[tokio::test]
+    async fn an_edited_mpv_conf_takes_a_new_player_between_titles() {
+        use granary_player::user_conf::UserConf;
+        let file: Arc<Mutex<UserConf>> = Arc::default();
+        let (read, edit) = (file.clone(), move |name: &str| {
+            file.lock().unwrap().owned.insert(name.into(), "50".into());
+        });
+        let output = Arc::into_inner(no_output()).unwrap();
+        let output = Arc::new(output.with_user_conf(Box::new(move || read.lock().unwrap().clone())));
+        let made: Arc<Mutex<Vec<Arc<MockBackend>>>> = Arc::default();
+        let (all, conf) = (made.clone(), output.clone());
+        let host = PlayerHost::start(
+            Arc::new(Recorder::default()),
+            Box::new(move |_tx| {
+                let read = conf.read_user_conf();
+                conf.set_user_conf(read.clone(), read);
+                let b = Arc::new(MockBackend::default());
+                all.lock().unwrap().push(b.clone());
+                Ok(b as Arc<dyn PlayerBackend>)
+            }),
+            Arc::new(Environment::default),
+            output,
+        );
+        let players = async || {
+            host.send(Cmd::Warm);
+            host.ask(Cmd::State).await.unwrap();
+            made.lock().unwrap().clone()
+        };
+        let before = Instant::now();
+        players().await[0].set_property("volume", "40").unwrap();
+        assert_eq!(players().await.len(), 1, "the file is as it was");
+
+        edit("scale");
+        let two = players().await;
+        assert_eq!(two.len(), 2);
+        assert!(two[0].calls().contains(&"retire".into()));
+        assert_eq!(two[1].get_property("volume").as_deref(), Some("40"), "carried over");
+        host.send(Cmd::BackendGone(before));
+        assert_eq!(players().await.len(), 2, "the end of the first player");
+
+        edit("volume");
+        assert_eq!(players().await[2].get_property("volume"), None, "the file's own");
+        host.send(Cmd::BackendGone(Instant::now()));
+        assert_eq!(players().await.len(), 4, "the core ended by itself");
+
+        let session = Arc::new(demo_session().await);
+        let play = |reply| Cmd::Play {
+            session,
+            args: demo_args(),
+            item: MediaItem::default(),
+            reply,
+        };
+        assert!(host.ask(play).await.unwrap().is_ok());
+        edit("dscale");
+        assert_eq!(players().await.len(), 4, "not under a running title");
     }
 
     #[tokio::test]

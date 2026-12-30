@@ -45,7 +45,11 @@ run code, read files or reach other hosts with credentials; display changes are 
 - mpv opens only the loopback relay (ADR-0008). The relay binds `127.0.0.1`, checks `Host`, answers GET and HEAD for
   unguessable 128-bit routes, forwards a fixed set of headers and drops its routes when playback stops.
 - libmpv runs with `config`, `ytdl`, `load-scripts`, `osc` and default key bindings off. These options are applied after
-  the user's own `mpv.conf`, which is trusted because it belongs to the person running the app.
+  the user's own `mpv.conf`, which is trusted because it belongs to the person running the app. Such a file can load a
+  script it names itself (`script=`); Granary never writes one, and the file can be switched off in Settings.
+- Settings shows what that file sets by loading it into mpv handles without a window, scripts, pipes, log or
+  statistics files. The log has the names of its options, never their values, and hides user names and passwords in
+  addresses.
 - **Trailers** use YouTube directly and `yt-dlp` from `PATH` only if the user installed it. Video IDs are validated.
 - **Seekr** is asked only when the user added a key. It receives a title's public database ID and its length.
 

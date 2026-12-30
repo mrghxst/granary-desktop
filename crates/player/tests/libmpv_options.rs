@@ -307,3 +307,119 @@ fn video_output_stays_between_titles() {
         }
     }
 }
+
+fn read_conf(name: &str, text: &str) -> granary_player::user_conf::UserConf {
+    let file = std::env::temp_dir().join(format!("granary-user-conf-{}-{name}.conf", std::process::id()));
+    std::fs::write(&file, text).unwrap();
+    let conf = granary_player::user_conf::UserConf::read(&file, &granary_player::options::presets(Vec::new(), None));
+    let _ = std::fs::remove_file(&file);
+    conf
+}
+
+/// Every probe value has to be accepted and to differ from Granary's own, or an option of the file goes unnoticed.
+#[test]
+fn an_empty_user_conf_owns_nothing_and_a_full_one_everything() {
+    use granary_player::user_conf::MANAGED;
+    if !libmpv_available() {
+        return;
+    }
+    let empty = read_conf("empty", "# nothing\n");
+    assert!(empty.owned.is_empty(), "{:?}", empty.owned);
+    assert_eq!(
+        (empty.changes.len(), empty.kept.len(), &empty.problems),
+        (0, 0, &Vec::new())
+    );
+    let all: String = MANAGED.iter().map(|(k, v)| format!("{k}=\"{v}\"\n")).collect();
+    let full = read_conf("full", &all);
+    let missing: Vec<_> = MANAGED.iter().filter(|(k, _)| !full.owned.contains_key(*k)).collect();
+    assert!(
+        missing.is_empty() && full.problems.is_empty(),
+        "{missing:?} {:?}",
+        full.problems
+    );
+}
+
+#[test]
+fn the_user_conf_is_read_as_mpv_reads_it() {
+    if !libmpv_available() {
+        return;
+    }
+    let conf = read_conf(
+        "forms",
+        "profile=high-quality\n# a value equal to the preset still counts\ntarget-peak=auto\nsub-border-size=2\n\
+         no-audio-exclusive\nhwdec-append=d3d11va-copy\nsub-scale=\"1.4\" # larger\nsub-color=#112233\nnosuch=1\nosc=yes\nloop-file=inf\n\
+         glsl-shaders-append=C:/x.glsl\nscript=\"C:/no #ne.lua\" # mine\nscript-typo=1\nvolume=100\npause=yes\ndump-stats=granary-test\ninput-ipc-server=granary-test\n[later]\nsub-pos=50\n",
+    );
+    let owned = |k: &str| conf.owned.get(k).map(String::as_str);
+    assert_eq!(owned("target-peak"), Some("auto"));
+    assert_eq!(
+        owned("sub-outline-size"),
+        Some("2.000000"),
+        "another name of the option"
+    );
+    assert_eq!(owned("audio-exclusive"), Some("no"));
+    assert_eq!(owned("sub-scale"), Some("1.400000"));
+    assert_eq!(owned("scale"), Some("ewa_lanczossharp"), "from the profile");
+    assert_eq!(owned("sub-pos"), None, "a profile nobody uses");
+    assert_eq!(owned("video-sync"), None);
+    assert_eq!(owned("volume"), Some("100.000000"), "mpv's own default, but asked for");
+    assert_eq!(owned("hwdec"), Some("d3d11va,d3d11va-copy"), "added to, not replaced");
+    assert!(conf.changes.contains_key("target-peak") && conf.changes.contains_key("glsl-shaders"));
+    assert_eq!(conf.changes.get("script").map(String::as_str), Some("C:/no #ne.lua"));
+    assert!(!conf.changes.contains_key("script-typo"), "mpv refused it");
+    assert_eq!(conf.kept, ["osc", "loop-file", "pause"]);
+    assert!(!conf.changes.contains_key("osc") && !conf.changes.contains_key("loop-file"));
+    assert_eq!(conf.problems.len(), 3, "{:?}", conf.problems);
+    assert!(
+        conf.problems[0].ends_with("forms.conf:8  sub-color (option requires parameter)"),
+        "a bare # is a comment"
+    );
+    assert!(conf.problems[1].ends_with("forms.conf:9  nosuch (option not found)"));
+    let over = conf.over(vec![
+        ("target-peak".into(), "800".into()),
+        ("video-sync".into(), "audio".into()),
+    ]);
+    assert_eq!(
+        over,
+        [
+            ("target-peak".into(), "auto".into()),
+            ("video-sync".into(), "audio".into())
+        ]
+    );
+}
+
+#[test]
+fn a_retired_player_has_said_everything() {
+    if !libmpv_available() {
+        return;
+    }
+    use granary_player::{MpvEvent, PlayerBackend};
+    let mpv = Mpv::new(&[("idle".into(), "yes".into()), ("vo".into(), "null".into())]).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    mpv.spawn_events(move |e| {
+        let _ = tx.send(e);
+    })
+    .unwrap();
+    mpv.retire();
+    // The sender went with the thread, so this ends.
+    assert!(matches!(rx.try_iter().last(), Some(MpvEvent::Shutdown)));
+    assert_eq!(rx.try_recv().err(), Some(std::sync::mpsc::TryRecvError::Disconnected));
+}
+
+#[test]
+fn the_new_user_conf_changes_nothing_and_its_examples_work() {
+    if !libmpv_available() {
+        return;
+    }
+    let text = granary_player::options::USER_CONF;
+    let new = read_conf("template", text);
+    assert_eq!((new.changes.len(), &new.problems), (0, &Vec::new()));
+    let examples: Vec<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix('#'))
+        .filter(|l| !l.is_empty() && !l.starts_with(' '))
+        .collect();
+    let used = read_conf("examples", &examples.join("\n"));
+    assert!(used.problems.is_empty() && examples.len() > 8, "{:?}", used.problems);
+    assert_eq!(used.owned.get("sub-color").map(String::as_str), Some("#FFFFE680"));
+}

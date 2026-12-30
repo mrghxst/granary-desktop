@@ -38,6 +38,9 @@ pub trait PlayerBackend: Send + Sync {
     fn stop(&self) -> Result<(), PlayerError> {
         self.command(&["stop"])
     }
+
+    /// Quit for a replacement and wait for the last event.
+    fn retire(&self) {}
 }
 
 /// Records every call; `get_property` answers from a preset table.
@@ -72,6 +75,10 @@ impl PlayerBackend for MockBackend {
             p.push((name.into(), value.into()));
         }
         Ok(())
+    }
+
+    fn retire(&self) {
+        self.record("retire".into());
     }
 
     fn get_property(&self, name: &str) -> Option<String> {

@@ -235,6 +235,18 @@ export global Prefs {
         if (key == "update.releaseNotes") { return @tr("Release notes"); }
         if (key == "update.hint") { return @tr("New versions download in the background and are checked against Granary's signing key. Nothing is installed until you choose Restart to update; playback stops first and Granary reopens by itself."); }
         if (key == "status.loading") { return @tr("Loading…"); }
+        if (key == "advanced") { return @tr("Advanced"); }
+        if (key == "advancedIntro") { return @tr("Granary already picks the best picture and sound for this PC. This is for people who know mpv, the player inside Granary."); }
+        if (key == "userConf") { return @tr("Use my own mpv.conf"); }
+        if (key == "userConfHint") { return @tr("An option in your file wins over Granary's own choice; everything else stays as it is. Applies from the next title."); }
+        if (key == "userConfFile") { return @tr("Your file"); }
+        if (key == "userConfOpen") { return @tr("Open"); }
+        if (key == "userConfCreate") { return @tr("Create"); }
+        if (key == "userConfFolder") { return @tr("Open folder"); }
+        if (key == "userConfChanges") { return @tr("What your file sets"); }
+        if (key == "userConfNothing") { return @tr("Your file does not change anything yet."); }
+        if (key == "userConfProblems") { return @tr("Lines mpv could not use"); }
+        if (key == "userConfUnused") { return @tr("mpv does not start with this file, so Granary plays without it"); }
         if (key == "settings.title") { return @tr("Settings"); }
         return "";
     }
@@ -248,6 +260,12 @@ export global Prefs {
         return @tr("{0} Hz · peak {1} nits · SDR white {2} nits · {3}", refresh, peak, white, hdr);
     }
     public pure function automatic(value: string) -> string { return @tr("Empty = automatic ({}).", value); }
+    public pure function user-conf-sets(option: string, value: string) -> string {
+        return value == "" ? @tr("Set by {} in your mpv.conf.", option) : @tr("Set by {0} in your mpv.conf: {1}", option, value);
+    }
+    public pure function user-conf-kept(options: string) -> string {
+        return @tr("Granary keeps these for its own window and controls: {}", options);
+    }
     public pure function cache-hint(limit: string) -> string {
         return @tr("Posters and backgrounds are kept on this PC for faster browsing and offline use. Never grows past {}; artwork of titles you are still watching is kept longest.", limit);
     }

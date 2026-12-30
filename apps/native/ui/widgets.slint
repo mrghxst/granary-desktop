@@ -329,6 +329,7 @@ export component Field inherits Rectangle {
     callback navigate(int) -> bool;
     public function focus-input() { input.focus(); }
     public function select-all() { input.select-all(); }
+    opacity: root.enabled ? 1 : 0.45;
     height: 38px;
     border-radius: Theme.radius-sm;
     background: Theme.background;

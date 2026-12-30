@@ -81,3 +81,27 @@ that we control threading, the property-observer model and the event loop precis
   accepted, and that a broken user `mpv.conf` (unknown options, bad values, garbage) never stops mpv. libmpv only
   warns about errors inside an included file, so the host's retry without the user file covers only a failing
   `mpv_initialize`.
+
+## Amendment 3 (2026-12-30): the user's `mpv.conf` wins, option by option
+
+- Until now about 45 options were set again for every title (display, audio, rendering, subtitles, adjustments) and
+  replaced what the user's file said; only `hwdec` was exempt, by parsing the file. The file also switched off the
+  presets for integrated GPUs as a whole.
+- Now an option the file sets keeps the file's value, and every other option keeps Granary's preset. Choices that follow
+  from such an option use its value: the contrast from `target-peak`, the refresh policy from `audio-spdif`, GPU video
+  processing from `hwdec`. A viewer's own action (speed, subtitle size) still applies until the next title.
+- **mpv reads the file, Granary does not parse it** (`crates/player/src/user_conf.rs`). Three short-lived handles without
+  a window load the presets, the presets with the file, and other values (`MANAGED`) with the file. An option belongs to
+  the file when the last two agree or the first two differ. Aliases, quotes, `no-` forms, profiles and nested files count
+  as in the player. Without a file, or with the switch off, nothing of this runs. Rejected: a parser of our own (it
+  gets exactly those cases wrong) and `option-info/<name>/set-from-commandline` (does not report included files).
+- The file is read again before each title. When its result differs, the idle player is replaced: the old one is
+  quit, events sent before the change are ignored and its thread is joined before a new one uses the window. Volume and
+  mute carry over unless the file sets them.
+- More options are forced because the host cannot work without them: `loop-file`, `loop-playlist`, `start`, `end`, `length`.
+  So are `pause`, `aid`, `sid`, `alang` and `slang`, which the host sets for each title. Settings names those a file
+  tries to set. A watch party sets speed 1, which its clock assumes.
+- Not detected: profiles that mpv applies by itself during playback (`profile-cond`, `protocol.*`, `extension.*`). They
+  work, but Settings does not list them, and they can reach even a forced option. Accepted: the user wrote them.
+- Settings has an "Advanced" card: a switch, a button that creates (from `crates/player/user.conf`) or opens the file,
+  the options it sets, and the lines mpv refused.

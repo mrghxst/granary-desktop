@@ -68,6 +68,7 @@ pub enum Link {
     Releases,
     License,
     LogFolder,
+    ConfigFolder,
 }
 
 impl Link {
@@ -77,17 +78,34 @@ impl Link {
             Self::Releases => RELEASES_URL.into(),
             Self::License => LICENSE_URL.into(),
             Self::LogFolder => paths::log_dir().display().to_string(),
+            Self::ConfigFolder => paths::config_dir().display().to_string(),
         }
     }
 }
 
 pub fn open_link(link: Link) -> CmdResult<()> {
     let target = link.target();
-    if link == Link::LogFolder {
+    if matches!(link, Link::LogFolder | Link::ConfigFolder) {
         let _ = std::fs::create_dir_all(&target);
     }
     tracing::info!(?link, "opening external link");
     shell_open(&target).map_err(CommandError::internal)
+}
+
+/// The user's `mpv.conf` in Notepad: `.conf` files rarely have a program of their own. A new one has examples only.
+pub fn open_user_conf() -> CmdResult<()> {
+    use std::io::Write;
+    let file = crate::playback::commands::user_conf_path();
+    let open = || {
+        std::fs::create_dir_all(paths::config_dir())?;
+        match std::fs::File::create_new(&file) {
+            Ok(mut f) => f.write_all(granary_player::options::USER_CONF.as_bytes())?,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+        std::process::Command::new("notepad.exe").arg(&file).spawn().map(drop)
+    };
+    open().map_err(|e| CommandError::internal(e.to_string()))
 }
 
 /// Opens a trailer on YouTube in the default browser. The UI passes only the video key; the URL is built here.

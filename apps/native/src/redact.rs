@@ -180,6 +180,7 @@ fn value_end(b: &[u8], mut j: usize, quote: Quote, encoded: bool) -> usize {
 /// - `key=value`, `key: value`, `"key":"value"`, `\"key\":\"value\"`, `key: Some("value")`, `key%3Dvalue` where the
 ///   key names a secret (`Authorization: Bearer x` included);
 /// - bare JWTs (`eyJ…` with two dots) and `silo.ticket.<ticket>` WebSocket subprotocols anywhere;
+/// - the user name and password in a URL (`https://name:password@host`);
 /// - loopback relay route tokens (`/r/<32 hex>/`, playback/relay.rs), which stand in for a signed stream URL.
 pub fn redact(input: &str) -> Cow<'_, str> {
     let stripped = strip_ansi(input);
@@ -195,6 +196,21 @@ pub fn redact(input: &str) -> Cow<'_, str> {
     };
     let mut i = 0;
     while i < b.len() {
+        if b[i..].starts_with(b"://") {
+            i += 3;
+            let host = b[i..]
+                .iter()
+                .take_while(|c| !c.is_ascii_whitespace() && !b"/?#\"\\".contains(c));
+            if let Some(at) = b[i..i + host.count()]
+                .iter()
+                .rposition(|&c| c == b'@')
+                .filter(|&n| n > 0)
+            {
+                mask(&mut out, &mut copied, i, i + at);
+                i += at;
+            }
+            continue;
+        }
         let at_word_start = i == 0 || !(is_ident(b[i - 1]) || b[i - 1] == b'.');
         if !(at_word_start && is_ident(b[i])) {
             i += 1;
@@ -324,6 +340,11 @@ mod tests {
             r#"Login { username: "me", password: "[REDACTED]" }"#
         );
         assert_eq!(r("pin=1234 ok"), "pin=[REDACTED] ok");
+        assert_eq!(
+            r("Can not open 'https://me:p'4ss@nas.example/a@b.srt'."),
+            "Can not open 'https://[REDACTED]@nas.example/a@b.srt'."
+        );
+        assert_eq!(r("http://127.0.0.1:80/a@b é://@"), "http://127.0.0.1:80/a@b é://@");
     }
 
     #[test]

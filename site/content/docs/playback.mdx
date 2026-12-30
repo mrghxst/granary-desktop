@@ -77,6 +77,28 @@ watching match your other devices.
 
 ## Advanced: your own mpv options
 
-Granary comes with tuned defaults. If you want to change mpv options yourself, create
-`%APPDATA%\Granary\mpv.conf`; it is applied on top of the defaults. Options that would break the integration (the
-window, scripts, config loading) are always set back.
+Granary picks the best picture and sound for your PC by itself, so most people never need this. If you know mpv, the
+player inside Granary, you can take over any part of it with a file of your own.
+
+Open **Settings → Advanced** and choose **Create**. Granary makes `%APPDATA%\Granary\mpv.conf`, with examples to start
+from, and opens it.
+
+- **Your file always wins.** An option you set is never replaced by Granary, not even for a single title. That includes
+  hardware decoding, HDR brightness, picture timing, scaling, audio and subtitles.
+- **Everything you leave out stays on Granary's presets**, which still adapt to each title and monitor.
+- Changes apply from the next title. You do not have to restart Granary.
+- Settings → Advanced lists what your file sets and any line mpv could not use. Settings that your file takes over are
+  marked there. The statistics in the player (`I`) name the options too.
+- A switch in the same place turns the file off without deleting it.
+
+Granary keeps the few options that connect mpv to its window and controls, such as `wid`, `osc`,
+`input-default-bindings`, `idle`, `keep-open`, `loop-file`, `start` and `end`. It also picks the audio and subtitle track of
+each title and decides when to play or pause, so `aid`, `sid`, `alang`, `slang` and `pause` have no effect. A watch party
+always starts at normal speed.
+
+Good to know:
+
+- A colour needs quotes: `sub-color="#FFE680"`. Without them mpv reads the `#` as the start of a comment.
+- mpv's own profiles work. A `[profile]` that mpv switches on by itself (`profile-cond`, `protocol.…`) is not in the
+  list, because it can change with every title.
+- If the picture or sound is wrong, turn the switch off first and play the title again.

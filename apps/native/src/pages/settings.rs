@@ -10,6 +10,7 @@ use crate::settings::{MonitorSettings, Settings};
 use crate::shim::Manager;
 use crate::update::UpdateStatus;
 use crate::{AppWindow, CardActions, Choice, Prefs, Setting, SettingGroup, Theme};
+use granary_player::user_conf::UserConf;
 use granary_silo_api::playback::PlaybackConnection;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
@@ -35,6 +36,8 @@ struct Page {
     conn: Option<PlaybackConnection>,
     cache: Option<(u64, u64)>,
     seekr: Option<bool>,
+    /// The user's mpv.conf, once read.
+    conf: Option<UserConf>,
     update: UpdateStatus,
     logs: Option<Vec<String>>,
     busy: bool,
@@ -219,6 +222,27 @@ impl Rows<'_> {
         r.shown = shown;
         r
     }
+    /// The last row belongs to the user's mpv.conf when that sets `option`: shown with its value, not changeable.
+    fn owned(&mut self, page: &Page, option: &str) -> bool {
+        let conf = page.conf.as_ref();
+        let conf = conf.filter(|_| page.s.as_ref().is_some_and(|s| s.player.user_conf));
+        let Some(value) = conf.and_then(|c| c.owned.get(option)).map(|v| short(v)) else {
+            return false;
+        };
+        let hint = self.p.invoke_user_conf_sets(option.into(), value.into());
+        if let Some(row) = self.rows.last_mut() {
+            row.hint = hint;
+            row.enabled = false;
+            row.on = !matches!(value, "" | "no");
+            row.shown = value.into();
+            // A ratio does not belong in the field for the black level.
+            row.value = if option == "target-contrast" { "" } else { value }.into();
+        }
+        true
+    }
+    fn code(&mut self, label: SharedString, text: String) {
+        self.push("code", "", label, SharedString::default()).value = text.into();
+    }
     fn note(&mut self, text: SharedString) {
         self.push("note", "", text, SharedString::default());
     }
@@ -235,6 +259,15 @@ impl Rows<'_> {
             intro,
             rows: ModelRc::new(VecModel::from(std::mem::take(&mut self.rows))),
         });
+    }
+}
+
+/// mpv writes 1.3 as 1.300000.
+fn short(value: &str) -> &str {
+    if value.contains('.') && value.parse::<f64>().is_ok() {
+        value.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        value
     }
 }
 
@@ -459,11 +492,49 @@ fn settings_groups(w: &AppWindow, p: &Prefs, page: &Page) -> Vec<SettingGroup> {
         &format!("{:.1}", s.subtitles.scale),
         opts,
     );
+    r.owned(page, "sub-scale");
     r.toggle("subtitles.preferSdh", "preferSdh", None, s.subtitles.prefer_sdh);
     r.group(&mut out, "subtitles", r.word("subtitles"), SharedString::default());
     update_rows(&mut r, p, page);
     r.group(&mut out, "updates", r.word("update.title"), r.word("update.hint"));
+    advanced(&mut r, page, s);
+    r.group(&mut out, "advanced", r.word("advanced"), r.word("advancedIntro"));
     out
+}
+
+/// The user's own mpv.conf (ADR-0002, amendment 3).
+fn advanced(r: &mut Rows, page: &Page, s: &Settings) {
+    r.toggle("player.userConf", "userConf", Some("userConfHint"), s.player.user_conf);
+    let path = crate::playback::commands::user_conf_path();
+    let (l, open) = (r.word("userConfFile"), path.is_file());
+    let b = r.word(if open { "userConfOpen" } else { "userConfCreate" });
+    let x = r.word("userConfFolder");
+    r.button("userConf", l, path.display().to_string().into(), b).extra = x;
+    let Some(conf) = page.conf.as_ref().filter(|_| s.player.user_conf && open) else {
+        return;
+    };
+    if !conf.changes.is_empty() {
+        r.heading(r.word("userConfChanges"), SharedString::default());
+        let lines: Vec<String> = conf
+            .changes
+            .iter()
+            .map(|(k, v)| format!("{k} = {}", short(v)))
+            .collect();
+        r.code(r.word("userConfChanges"), lines.join("\n"));
+    } else if conf.file.is_some() {
+        r.note(r.word("userConfNothing"));
+    }
+    if !conf.problems.is_empty() {
+        let unused = conf.file.is_none();
+        r.heading(
+            r.word(if unused { "userConfUnused" } else { "userConfProblems" }),
+            SharedString::default(),
+        );
+        r.code(r.word("userConfProblems"), conf.problems.join("\n"));
+    }
+    if !conf.kept.is_empty() {
+        r.note(r.p.invoke_user_conf_kept(conf.kept.join(", ").into()));
+    }
 }
 
 fn general(r: &mut Rows, s: &Settings) {
@@ -600,6 +671,7 @@ fn player(r: &mut Rows, p: &Prefs, page: &Page, s: &Settings) {
             ("no", "hwdecOff"),
         ],
     );
+    r.owned(page, "hwdec");
     r.pick(
         "player.renderQuality",
         "renderQuality",
@@ -784,10 +856,12 @@ fn display(r: &mut Rows, p: &Prefs, page: &Page, s: &Settings) {
             let l = r.word("peakNits");
             r.push("number", &format!("mon:{k}:peak"), l, hint).value =
                 prefs.peak_nits.map(|n| n.to_string()).unwrap_or_default().into();
+            r.owned(page, "target-peak");
             let hint = p.invoke_automatic(format!("{:.4}", m.black_nits).into());
             let l = r.word("blackNits");
             r.push("number", &format!("mon:{k}:black"), l, hint).value =
                 prefs.black_nits.map(|n| n.to_string()).unwrap_or_default().into();
+            r.owned(page, "target-contrast");
         }
     }
 }
@@ -808,6 +882,7 @@ fn audio(r: &mut Rows, page: &Page, s: &Settings) {
     }
     let l = r.word("audioDevice");
     r.choice("audio.device", l, SharedString::default(), &a.device, opts);
+    r.owned(page, "audio-device");
     let opts = vec![
         ("auto".to_owned(), r.word("channelsAuto")),
         ("stereo".to_owned(), r.word("channelsStereo")),
@@ -816,19 +891,21 @@ fn audio(r: &mut Rows, page: &Page, s: &Settings) {
     ];
     let l = r.word("channels");
     r.choice("audio.channels", l, SharedString::default(), &a.channels, opts);
+    r.owned(page, "audio-channels");
     r.toggle(
         "audio.normalizeDownmix",
         "normalizeDownmix",
         Some("normalizeDownmixHint"),
         a.normalize_downmix,
     );
+    r.owned(page, "audio-normalize-downmix");
     r.toggle(
         "audio.passthrough",
         "passthrough",
         Some("passthroughHint"),
         a.passthrough,
     );
-    if a.passthrough {
+    if !r.owned(page, "audio-spdif") && a.passthrough {
         let l = r.word("passthroughCodecs");
         r.heading(l, SharedString::default());
         for c in CODECS {
@@ -842,6 +919,7 @@ fn audio(r: &mut Rows, page: &Page, s: &Settings) {
         }
     }
     r.toggle("audio.exclusive", "exclusive", Some("exclusiveHint"), a.exclusive);
+    r.owned(page, "audio-exclusive");
 }
 
 fn default_monitor() -> MonitorSettings {
@@ -967,6 +1045,8 @@ pub fn load(w: &AppWindow, about: bool) {
         spawn_page(crate::playback::commands::player_audio_devices(host), |w, r| {
             PAGE.with(|x| x.borrow_mut().devices = r.unwrap_or_default());
             render(w);
+            // Asking started the player if there was none, so it is known whether mpv takes the file.
+            read_conf();
         });
     }
     spawn_page(crate::catalog::artwork_cache_info(ctx().app.clone()), |w, r| {
@@ -993,6 +1073,20 @@ pub fn load(w: &AppWindow, about: bool) {
     );
     spawn_page(crate::quality::playback_connection(ctx().state(), server), |w, r| {
         PAGE.with(|x| x.borrow_mut().conn = r.ok().flatten());
+        render(w);
+    });
+}
+
+/// Read the user's mpv.conf again when Settings is open: also when the window is back in front, perhaps from the editor.
+pub fn read_conf() {
+    if PAGE.with(|x| x.borrow().s.is_none() || x.borrow().about)
+        || !crate::app::current().is_some_and(|r| matches!(r, Route::Settings))
+    {
+        return;
+    }
+    let Some(host) = ctx().app.try_state() else { return };
+    spawn_page(crate::playback::commands::player_user_conf(host), |w, conf| {
+        PAGE.with(|x| x.borrow_mut().conf = Some(conf));
         render(w);
     });
 }
@@ -1035,7 +1129,7 @@ fn change(f: impl FnOnce(&mut Settings)) {
     }
     crate::app::save(crate::app::Save::Settings, async move {
         let previous = ctx().state::<crate::settings::SettingsStore>().current();
-        let previous = (previous.update_beta, previous.auto_update);
+        let previous = (previous.update_beta, previous.auto_update, previous.player.user_conf);
         let r = crate::settings::settings_set(ctx().state(), ctx().app.try_state(), s.clone()).await;
         crate::app::on_ui(move |w| match r {
             Ok(saved) => {
@@ -1045,6 +1139,9 @@ fn change(f: impl FnOnce(&mut Settings)) {
                         previous.0 != saved.update_beta,
                         saved.auto_update,
                     );
+                }
+                if previous.2 != saved.player.user_conf {
+                    read_conf();
                 }
                 if PAGE.with(|x| x.borrow().s.as_ref() != Some(&s)) {
                     return;
@@ -1127,6 +1224,7 @@ pub(crate) fn toggled(key: &str, on: bool) {
         "player.superResolution" => s.player.super_resolution = on,
         "player.rtxHdr" => s.player.rtx_hdr = on,
         "player.dolbyVision" => s.player.dolby_vision = on,
+        "player.userConf" => s.player.user_conf = on,
         "player.autoplayNext" => s.player.autoplay_next = on,
         "player.seekPreviews" => s.player.seek_previews = on,
         "player.ambientLetterbox" => s.player.ambient_letterbox = on,
@@ -1327,6 +1425,12 @@ fn pressed(key: &str) {
             },
         ),
         "updateCheck#extra" | "updateInstall#extra" => open(crate::about::Link::Releases),
+        "userConf" => match crate::about::open_user_conf() {
+            // "Create" is "Open" from now on.
+            Ok(()) => read_conf(),
+            Err(e) => crate::app::toast_error(&e),
+        },
+        "userConf#extra" => open(crate::about::Link::ConfigFolder),
         "source" => open(crate::about::Link::Source),
         "source#extra" => open(crate::about::Link::License),
         "logsShow#extra" => open(crate::about::Link::LogFolder),
