@@ -3,6 +3,24 @@
 All notable changes to Granary. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [3.10.0] - 2026-12-30
+
+### Added
+
+- Settings has an "Advanced" part for people who know mpv, the player inside Granary. It creates and opens your own
+  `mpv.conf`, lists what that file sets and any line mpv could not use, and has a switch to turn the file off. The
+  statistics in the player name the options too.
+
+### Changed
+
+- Your own `mpv.conf` always wins. Until now Granary replaced many of its options when a title started, such as HDR
+  brightness, picture timing, scaling, audio and subtitles. Now it leaves alone every option your file sets, and
+  everything you do not mention stays on Granary's presets. Changes to the file apply from the next title.
+- `loop-file`, `loop-playlist`, `start`, `end` and `length` in that file no longer have an effect: they stopped the next
+  episode and resuming from working. Granary also keeps choosing the tracks (`aid`, `sid`, `alang`, `slang`) and `pause`.
+- Playback speed goes back to normal when you join a watch party.
+- A user name and password inside an address no longer appear in the log.
+
 ## [3.9.0] - 2026-12-28
 
 ### Changed
