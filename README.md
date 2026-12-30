@@ -169,7 +169,7 @@ The full check suite runs on GitHub after every push, and a version is only rele
 
 ## Troubleshooting
 
-Start with the [troubleshooting guide](https://mrghxst.github.io/granary-desktop/docs/troubleshooting/). For playback issues, press **i** to inspect decoding and dropped frames. Include your GPU, display, playback mode and Granary version when [reporting a bug](https://github.com/mrghxst/granary-desktop/issues). Review exported logs for private information before sharing them. Real-world testing on OLED, VRR, Dolby Vision and receiver setups is especially helpful.
+Start with the [troubleshooting guide](https://mrghxst.github.io/granary-desktop/docs/troubleshooting/). For playback issues, press **i** to inspect decoding and dropped frames. Include your GPU, display, playback mode and Granary version when [reporting a bug](https://github.com/mrghxst/granary-desktop/issues). Review exported logs for private information before sharing them. Reports from Dolby Vision and receiver setups are especially helpful.
 
 ## More docs
 
