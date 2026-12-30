@@ -3,6 +3,20 @@
 All notable changes to Granary. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Seek-bar previews can come from your server again: pictures the server has already made for a file. "Server previews" is
+  back in Settings > Player, where you can turn each of the three sources on or off and put them in your order. It comes
+  first by default and loads nothing when the server has no pictures for the file. Unlike local previews, it also works
+  while the server converts the video.
+
+### Changed
+
+- "Use my own mpv.conf" is off until you create such a file; creating it in Settings turns the switch on. A file you
+  already had stays in use.
+
 ## [3.10.0] - 2026-12-30
 
 ### Added

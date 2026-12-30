@@ -192,7 +192,7 @@ so you can confirm they are back afterwards. Run on AC power: Windows will not e
       Run anyway; no administrator prompt; Granary starts from the Start menu entry.
 - [ ] On a PC (or VM) that never had developer tools or the Visual C++ runtime: Granary starts after installing.
 - [ ] On a VM without a graphics driver: Granary starts with the software renderer (log: "software").
-- [ ] Power-user mpv.conf: Settings > Advanced > Create, add `deband=no`, play a title; the statistics (`I`) show
+- [ ] Power-user mpv.conf: Settings > Advanced > Create (the switch turns on by itself), add `deband=no`, play a title; the statistics (`I`) show
       `mpv.conf: 1 · deband`. Change the file and play another title: it applies. Delete the file again.
 - [ ] Uninstall from Settings → Apps with "Also delete settings and local app data" ticked: `%APPDATA%\Granary`,
       `%LOCALAPPDATA%\Granary\logs`, `artwork` and `shader-cache` are gone; unticked (or `uninstall.exe /S`): they stay.

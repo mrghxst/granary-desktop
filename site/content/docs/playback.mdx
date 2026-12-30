@@ -52,7 +52,11 @@ For ten or more tracks, type a language or track label into the search field. Th
 
 ## Seek previews
 
-Hover over the timeline to check a scene while the film keeps playing. With [Seekr.tv](https://seekr.tv), Granary can show ready-made thumbnails even when your server has none. You can also use local previews without a Seekr account.
+Hover over the timeline to check a scene while the film keeps playing. The thumbnails come from three sources. In **Settings → Player** you can turn each one on or off and change their order; Granary uses the first one that has previews for the file.
+
+- **Server previews** are pictures your Silo server has already made for the file. They load quickly and also work while the server converts the video. Granary never asks the server to make them; an administrator turns that on per library.
+- **Seekr** has ready-made thumbnails from [Seekr.tv](https://seekr.tv) for films and episodes it knows. It needs your own API key.
+- **Generate locally** reads frames from the file itself. It needs Direct Play and some extra bandwidth, but no account.
 
 ### Set up Seekr.tv
 
@@ -61,7 +65,7 @@ Hover over the timeline to check a scene while the film keeps playing. With [See
 3. Enable **Seekr** and move it above **Generate locally**. Leave local previews on for Direct Play files when Seekr has no match.
 4. Play a film or episode and move the pointer along the bar. The first lookup can take a moment.
 
-**No thumbnail?** Check the source order. If the first source has no match, Granary tries the other enabled source. Seekr needs a matching title ID, and local decoding needs Direct Play.
+**No thumbnail?** Check the source order. If the first source has no match, Granary tries the next enabled one. Seekr needs a matching title ID, and local decoding needs Direct Play.
 
 **Privacy.** Granary stores your key in Windows Credential Manager. It sends Seekr a TMDB or IMDb ID and runtime. Episodes also include season and episode numbers. Your video stays on your server or PC. Disable Seekr to stop lookups or choose **Remove** to delete the saved key.
 
@@ -89,7 +93,8 @@ from, and opens it.
 - Changes apply from the next title. You do not have to restart Granary.
 - Settings → Advanced lists what your file sets and any line mpv could not use. Settings that your file takes over are
   marked there. The statistics in the player (`I`) name the options too.
-- A switch in the same place turns the file off without deleting it.
+- A switch in the same place turns the file off without deleting it. It is off until you create the file here; if you add
+  the file yourself later, turn the switch on.
 
 Granary keeps the few options that connect mpv to its window and controls, such as `wid`, `osc`,
 `input-default-bindings`, `idle`, `keep-open`, `loop-file`, `start` and `end`. It also picks the audio and subtitle track of

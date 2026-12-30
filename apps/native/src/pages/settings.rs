@@ -738,6 +738,7 @@ fn player(r: &mut Rows, p: &Prefs, page: &Page, s: &Settings) {
         let total = pl.preview_sources.len();
         for (i, src) in pl.preview_sources.iter().enumerate() {
             let (word, hint) = match src.id.as_str() {
+                "server" => ("previewSourceServer", "previewSourceServerHint"),
                 "seekr" => ("previewSourceSeekr", "previewSourceSeekrHint"),
                 _ => ("previewSourceLocal", "previewSourceLocalHint"),
             };
@@ -1425,11 +1426,20 @@ fn pressed(key: &str) {
             },
         ),
         "updateCheck#extra" | "updateInstall#extra" => open(crate::about::Link::Releases),
-        "userConf" => match crate::about::open_user_conf() {
-            // "Create" is "Open" from now on.
-            Ok(()) => read_conf(),
-            Err(e) => crate::app::toast_error(&e),
-        },
+        "userConf" => {
+            let new = !crate::playback::commands::user_conf_path().is_file();
+            match crate::about::open_user_conf() {
+                Ok(()) => {
+                    // Whoever creates the file wants it used.
+                    if new {
+                        change(|s| s.player.user_conf = true);
+                    }
+                    // "Create" is "Open" from now on.
+                    read_conf();
+                }
+                Err(e) => crate::app::toast_error(&e),
+            }
+        }
         "userConf#extra" => open(crate::about::Link::ConfigFolder),
         "source" => open(crate::about::Link::Source),
         "source#extra" => open(crate::about::Link::License),

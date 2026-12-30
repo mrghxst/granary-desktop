@@ -3140,8 +3140,16 @@ msgid "Use my own mpv.conf"
 msgstr "Eigene mpv.conf verwenden"
 
 #: apps/native/ui/pages/settings.slint
-msgid "An option in your file wins over Granary's own choice; everything else stays as it is. Applies from the next title."
-msgstr "Eine Option in deiner Datei hat Vorrang vor der Wahl von Granary; alles andere bleibt, wie es ist. Gilt ab dem nächsten Titel."
+msgid "An option in your file wins over Granary's own choice; everything else stays as it is. Creating the file turns this on. Applies from the next title."
+msgstr "Eine Option in deiner Datei hat Vorrang vor der Wahl von Granary; alles andere bleibt, wie es ist. Das Erstellen der Datei schaltet dies ein. Gilt ab dem nächsten Titel."
+
+#: apps/native/ui/pages/settings.slint
+msgid "Server previews"
+msgstr "Vorschaubilder vom Server"
+
+#: apps/native/ui/pages/settings.slint
+msgid "Pictures your server has already made for the file. Nothing is loaded when it has none."
+msgstr "Bilder, die dein Server für die Datei schon erstellt hat. Hat er keine, wird nichts geladen."
 
 #: apps/native/ui/pages/settings.slint
 msgid "Your file"

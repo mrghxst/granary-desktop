@@ -74,12 +74,13 @@ pub fn tmdb(id: Option<&str>) -> Option<i64> {
     id?.trim().parse().ok().filter(|n| *n > 0)
 }
 
+/// One tile of a sheet. The server's own previews use the same shape (`crate::seek_preview`).
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct SeekrCue {
     /// Seconds in the source (multiply by `scale` for the playing file).
     pub start: f64,
     pub end: f64,
-    /// Sheet URL without the fragment (https, *.seekr.tv).
+    /// Sheet URL without the fragment (Seekr: https, *.seekr.tv).
     pub url: String,
     pub x: u32,
     pub y: u32,
@@ -268,7 +269,7 @@ impl SeekrState {
                 self.lock().limited_until = Some(now + pause);
                 tracing::info!(
                     pause_s = pause.as_secs(),
-                    "Seekr limit reached; local previews until then"
+                    "Seekr limit reached; the other sources until then"
                 );
                 return Err(SeekrError::Limited);
             }
@@ -431,7 +432,7 @@ async fn identify(silo: &SiloState, server_id: &str, item_id: &str) -> Result<Op
 }
 
 /// Seekr previews for an item, or `null` when Seekr is off, has no key, has nothing for this title or its limit is
-/// reached (the caller then falls back to local previews).
+/// reached (the caller then tries the next source).
 pub async fn preview_seekr(
     silo: State<'_, SiloState>,
     seekr: State<'_, SeekrState>,

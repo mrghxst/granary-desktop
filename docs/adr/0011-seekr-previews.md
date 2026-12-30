@@ -72,3 +72,14 @@
   until the limit resets.
 - **Network dependency:** Seekr is a third-party online service. If it changes or disappears, the chain falls
   through to local previews.
+
+## Amendment 1 (2026-12-30): the server's previews are back
+
+- The native app offered `server` in Settings but never read it, so 3.1.0 took the entry out. The owner asked for it again:
+  some people prefer the pictures their server has made.
+- The order and the switches are as decided above: server, Seekr, local, all on. Settings saved without `server` get it
+  first, not last: it costs nothing when the server has no previews, and behind `local` it would never be used.
+- Granary asks only when the playing version says `trickplay_available`. Otherwise the server is left out of the chain, so
+  the background work for local previews still starts when `local` is next.
+- The server's sheets become the same cue list as Seekr's and share its code (`apps/native/src/seek_preview.rs`).
+- Granary never asks a server to generate previews.

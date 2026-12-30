@@ -45,9 +45,9 @@ pub struct PlayerSettings {
     pub still_watching_after: u32,
     /// Seconds per arrow-key seek (1..=120).
     pub seek_step: u32,
-    /// Seek-bar previews decoded locally when the server has no trickplay sheets (ADR-0009).
+    /// Thumbnails over the seek bar, from the sources below.
     pub seek_previews: bool,
-    /// Where previews come from, tried in this order (ADR-0011): `seekr` (needs a key),
+    /// Where previews come from, tried in this order (ADR-0011): the `server`'s own, `seekr` (needs a key),
     /// `local` decoding. Every id appears exactly once.
     pub preview_sources: Vec<PreviewSource>,
     /// The picture's colours glow into the black bars of wide films while the controls show (opt-in).
@@ -60,7 +60,7 @@ pub struct PlayerSettings {
     pub rtx_hdr: bool,
     /// Dolby Vision metadata is used; off plays the HDR10/HLG base layer of profiles 7 and 8.
     pub dolby_vision: bool,
-    /// The user's own `mpv.conf` is used when there is one (ADR-0002, amendment 3).
+    /// The user's own `mpv.conf` is used (ADR-0002, amendment 3). Off until there is one ([`SettingsStore::load`]).
     pub user_conf: bool,
 }
 
@@ -80,7 +80,7 @@ impl Default for PreviewSource {
     }
 }
 
-pub const PREVIEW_SOURCE_IDS: [&str; 2] = ["seekr", "local"];
+pub const PREVIEW_SOURCE_IDS: [&str; 3] = ["server", "seekr", "local"];
 
 fn default_preview_sources() -> Vec<PreviewSource> {
     PREVIEW_SOURCE_IDS
@@ -185,7 +185,7 @@ impl Default for PlayerSettings {
             super_resolution: false,
             rtx_hdr: false,
             dolby_vision: true,
-            user_conf: true,
+            user_conf: false,
         }
     }
 }
@@ -248,16 +248,16 @@ impl Settings {
             &["auto", "fast", "balanced", "high", "max"],
             "auto",
         );
-        // Keep the known sources in the saved order, once each; missing ones are appended enabled.
+        // Keep the known sources in the saved order, once each; missing ones come in at their usual place, enabled.
         let mut sources: Vec<PreviewSource> = Vec::new();
         for s in std::mem::take(&mut self.player.preview_sources) {
             if PREVIEW_SOURCE_IDS.contains(&s.id.as_str()) && !sources.iter().any(|x| x.id == s.id) {
                 sources.push(s);
             }
         }
-        for d in default_preview_sources() {
+        for (i, d) in default_preview_sources().into_iter().enumerate() {
             if !sources.iter().any(|x| x.id == d.id) {
-                sources.push(d);
+                sources.insert(i.min(sources.len()), d);
             }
         }
         self.player.preview_sources = sources;
@@ -317,9 +317,13 @@ impl SettingsStore {
     /// cannot be read (locked by a virus scanner) also gives defaults, and nothing is saved until the next start.
     pub fn load(path: PathBuf) -> Self {
         let mut unreadable = false;
-        let current = match read_retrying(&path) {
+        let mut conf_chosen = false;
+        let mut current = match read_retrying(&path) {
             Ok(Some(text)) => match serde_json::from_str::<Settings>(&text) {
-                Ok(s) => s.normalized(),
+                Ok(s) => {
+                    conf_chosen = text.contains("\"userConf\"");
+                    s.normalized()
+                }
                 Err(e) => {
                     tracing::warn!(error = %e, "settings.json unreadable; using defaults");
                     let _ = std::fs::rename(&path, path.with_extension("json.bad"));
@@ -333,6 +337,10 @@ impl SettingsStore {
                 Settings::default()
             }
         };
+        // Without a file the switch is off (3.10.0 saved it as on for everyone). A file from before there was a
+        // switch stays in use.
+        let conf = path.with_file_name("mpv.conf").is_file();
+        current.player.user_conf = conf && (current.player.user_conf || !conf_chosen);
         Self {
             path,
             current: Mutex::new(current),
@@ -428,10 +436,32 @@ mod tests {
             .iter()
             .map(|p| (p.id.as_str(), p.enabled))
             .collect();
-        assert_eq!(ids, vec![("local", true), ("seekr", false)]);
+        assert_eq!(ids, vec![("server", true), ("local", true), ("seekr", false)]);
         assert!(s.player.preview_source_on("local") && !s.player.preview_source_on("seekr"));
         let d = Settings::default().normalized();
-        assert_eq!(d.player.preview_sources[0].id, "seekr");
+        let ids: Vec<&str> = d.player.preview_sources.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, ["server", "seekr", "local"]);
+    }
+
+    #[test]
+    fn the_own_mpv_conf_is_off_until_there_is_one() {
+        let dir = std::env::temp_dir().join(format!("granary-userconf-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (file, conf) = (dir.join("settings.json"), dir.join("mpv.conf"));
+        let on = |saved: Option<&str>| {
+            let _ = std::fs::remove_file(&file);
+            if let Some(text) = saved {
+                std::fs::write(&file, text).unwrap();
+            }
+            SettingsStore::load(file.clone()).current().player.user_conf
+        };
+        let (yes, no) = (r#"{"player":{"userConf":true}}"#, r#"{"player":{"userConf":false}}"#);
+        assert!(!on(None) && !on(Some("{}")) && !on(Some(no)));
+        assert!(!on(Some(yes)), "3.10.0 saved it as on without a file");
+        std::fs::write(&conf, "").unwrap();
+        assert!(on(Some("{}")) && on(None), "a file from before the switch stays in use");
+        assert!(on(Some(yes)) && !on(Some(no)), "a choice is kept");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

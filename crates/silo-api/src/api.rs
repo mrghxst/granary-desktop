@@ -149,6 +149,8 @@ pub trait SiloApi: Send + Sync {
         session_id: &str,
         body: &PlaybackReplanBody,
     ) -> Result<PlaybackDecision>;
+    /// `getWatchTrickplay`.
+    async fn watch_trickplay(&self, origin: &str, auth: &Auth, id: &str, file_id: &str) -> Result<WatchTrickplay>;
     /// `createEventsSocketTicket`.
     async fn events_ticket(&self, origin: &str, auth: &Auth) -> Result<EventsSocketTicket>;
     /// Stream a media URL from a playback plan (`getPlaybackMedia`/`Manifest`/`Segment`/`Subtitle`).
@@ -685,6 +687,15 @@ impl SiloApi for HttpSiloApi {
     ) -> Result<PlaybackDecision> {
         let path = format!("/api/v2/playback/{}/replan", url_segment(session_id));
         send_json(self.authed(Method::POST, origin, &path, auth).json(body)).await
+    }
+
+    async fn watch_trickplay(&self, origin: &str, auth: &Auth, id: &str, file_id: &str) -> Result<WatchTrickplay> {
+        let path = format!("/api/v2/watch/{}/trickplay", url_segment(id));
+        send_json(
+            self.authed(Method::GET, origin, &path, auth)
+                .query(&[("file_id", file_id)]),
+        )
+        .await
     }
 
     async fn events_ticket(&self, origin: &str, auth: &Auth) -> Result<EventsSocketTicket> {

@@ -1420,7 +1420,11 @@ mod tests {
             std::env::temp_dir().join(format!("granary-host-none-{}.json", std::process::id())),
             granary_display::session::Timing::default(),
             Box::new(|| None),
-            Box::new(crate::settings::Settings::default),
+            Box::new(|| {
+                let mut s = crate::settings::Settings::default();
+                s.player.user_conf = true;
+                s
+            }),
         ))
     }
 

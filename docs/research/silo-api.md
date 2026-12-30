@@ -972,7 +972,7 @@ Useful for a viewer client:
   - `{file_id*, interval_ms*, thumbnail_width*, thumbnail_height*, tile_columns*, tile_rows*, thumbnail_count*, expires_at*, sheets*: [{index*, url*}]}`;
   - each sheet URL is a JPEG that "carries its own authorization" (OAS:L57928);
   - refetch after `expires_at`.
-  - Thumbnail `n` is on sheet `floor(n / (cols*rows))`, at the tile position within that sheet. That arithmetic is derived from the field names and is **UNVERIFIED** against server code.
+  - Thumbnail `n` covers `n*interval_ms` to `(n+1)*interval_ms` and is on sheet `floor(n / (cols*rows))`, left to right and top to bottom; every sheet has the full grid (`internal/apiv2/watch_trickplay.go@db2ac8d8`, `web/src/player/trickplay.ts@db2ac8d8`). An expired sheet URL answers 404 (`internal/apiv2/artwork.go@db2ac8d8`).
 
 ## 11. Next-up and continue watching
 
@@ -1084,9 +1084,8 @@ Facts confirmed while implementing (all `@6791aac`):
     cross (Gate 8, `episodesAround`).
   - Events socket in use (§9): every event frame triggers a debounced in-place refetch of the visible page (the payload
     is not interpreted); the `access_changed` frame sends the user back to profile selection.
-  - Trickplay: previews are drawn from `WatchTrickplay` sheets with the tile arithmetic of §10 (UNVERIFIED); sheet
-    URLs are loaded without credentials through the `granary-img` scheme, as the OAS says they carry their own
-    authorization.
+  - Trickplay: previews are drawn from `WatchTrickplay` sheets with the tile arithmetic of §10; sheet URLs are loaded
+    without credentials, as the OAS says they carry their own authorization, and kept in memory only.
   - The relay forwards only `Range`, `If-Range`, `If-None-Match`, `If-Modified-Since`, `If-Match`, `If-Unmodified-Since` and `Accept` (the OAS media parameters), and passes back only `Content-Type`, `Content-Length`, `Content-Range`, `Accept-Ranges`, `ETag`, `Last-Modified` and `Cache-Control`; cookies are never forwarded either way.
 
 *Granary note:* headers actually sent on every request: `X-Silo-Device-Id` (UUID v4 from `%APPDATA%\Granary\device.json`), `X-Silo-Device-Name` (computer name, ≤120 chars), `X-Silo-Device-Platform: windows`, `X-Silo-Client: Granary for Windows`, `X-Silo-Client-Version`, `X-Silo-Client-Family: desktop`. Bearer and profile headers go only on secured operations, and redirects are never followed (a 3xx is an error), so credentials cannot leak to another origin.
@@ -1183,7 +1182,7 @@ Facts confirmed while implementing (all `@6791aac`):
 7. **Value vocabularies** of `VideoTrack.video_range_type` and `dolby_vision`, and the delivery `features` strings expected per class (for example `native_hls_playback_v1`): **UNVERIFIED**.
 8. **Shapes not dumped**: `Season`, `Episode`, `CatalogItemDetail` (full), library section items, `HistoryCard`, `getCatalogFilters`, `getServerConnections`, `FailureV3`, `TerminalV3.reason` values. All are **UNVERIFIED** in detail.
 9. **Post-play "next episode" endpoint**: none found. Candidates are the `next_in_series` section or `listSeasonEpisodes` (**UNVERIFIED**).
-10. **Trickplay tile indexing arithmetic**: **UNVERIFIED**.
+10. **Trickplay tile indexing arithmetic**: verified against server code (§10).
 11. **The `user_state.changed` `change` list** may be incomplete. For example, a favourite toggle may pass the change string through a variable (**UNVERIFIED**).
 12. **The Apple client (`@77def09`)** was not cross-checked.
 

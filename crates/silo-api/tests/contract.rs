@@ -145,6 +145,7 @@ const RESPONSES: &[(&str, &str, &str)] = &[
     ("stopPlayback", "200", "upstream_playback_stop_completed.json"),
     ("stopPlayback", "200", "upstream_playback_stop_replayed.json"),
     ("replanPlayback", "200", "upstream_playback_replan_reanchored.json"),
+    ("getWatchTrickplay", "200", "upstream_get_watch_trickplay_ok.json"),
     ("createEventsSocketTicket", "200", "upstream_events_socket_ticket.json"),
     // 0.2: people, library tabs, similar titles, filters
     ("getPerson", "200", "person.json"),
@@ -174,6 +175,7 @@ const PLAYBACK_OPS: &[&str] = &[
     "updatePlaybackProgress",
     "stopPlayback",
     "replanPlayback",
+    "getWatchTrickplay",
     "createEventsSocketTicket",
 ];
 
@@ -693,6 +695,8 @@ fn upstream_playback_fixtures_decode_with_granary_types() {
         assert_eq!(m.outcome, outcome);
         assert_eq!(m.accepted.map(|a| a.sequence), Some(42));
     }
+    let t: WatchTrickplay = serde_json::from_value(load("upstream_get_watch_trickplay_ok.json")).unwrap();
+    assert_eq!((t.tile_columns, t.thumbnail_count, t.sheets.len()), (10, 1020, 11));
     let e: EventsSocketTicket = serde_json::from_value(load("upstream_events_socket_ticket.json")).unwrap();
     assert_eq!(e.protocol, "silo.events.v2");
 }
@@ -1025,11 +1029,12 @@ async fn http_client_speaks_the_playback_contract() {
             .playable()
             .is_some()
     );
+    assert_eq!(api.watch_trickplay(&o, &a, "42", "42").await.unwrap().file_id, "42");
     assert_eq!(api.events_ticket(&o, &a).await.unwrap().protocol, "silo.events.v2");
 
     // Every request carried the profile header and a body that matches the upstream request schema.
     let reqs = server.received_requests().await.unwrap();
-    assert_eq!(reqs.len(), 6);
+    assert_eq!(reqs.len(), 7);
     for req in &reqs {
         assert_eq!(req.headers.get("x-profile-id").unwrap(), "p-primary");
         assert_eq!(req.headers.get("authorization").unwrap(), "Bearer fixture-access-1");
@@ -1051,6 +1056,9 @@ async fn http_client_speaks_the_playback_contract() {
             assert_valid(&body, &o["requestBody"], &format!("{id} request body"));
         } else {
             assert!(req.body.is_empty(), "{id} sends no body");
+        }
+        if *id == "getWatchTrickplay" {
+            assert_eq!(req.url.query(), Some("file_id=42"));
         }
     }
 }

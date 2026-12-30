@@ -1300,6 +1300,15 @@ pub fn playing_id() -> Option<String> {
     NOW.with(|n| n.borrow().as_ref().map(|n| n.watch.content_id.clone()))
 }
 
+/// The playing file, when the server has seek-bar previews of it.
+pub fn server_previews() -> Option<String> {
+    NOW.with(|n| {
+        let n = n.borrow();
+        let v = n.as_ref()?.version()?;
+        v.trickplay_available.then(|| v.file_id.clone())
+    })
+}
+
 /// The playing file for subtitle search and translation: server, file id, the subtitle track on now (the one a
 /// translation starts from) and the position.
 pub(crate) fn subtitle_context() -> Option<(String, String, Option<SubtitleInventoryItem>, f64)> {

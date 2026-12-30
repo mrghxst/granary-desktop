@@ -103,5 +103,7 @@ that we control threading, the property-observer model and the event loop precis
   tries to set. A watch party sets speed 1, which its clock assumes.
 - Not detected: profiles that mpv applies by itself during playback (`profile-cond`, `protocol.*`, `extension.*`). They
   work, but Settings does not list them, and they can reach even a forced option. Accepted: the user wrote them.
+- The switch is off until there is a file (changed after 3.10.0, which had it on for everyone and confused people without
+  one). Creating the file in Settings turns it on, and a file from before the switch stays in use.
 - Settings has an "Advanced" card: a switch, a button that creates (from `crates/player/user.conf`) or opens the file,
   the options it sets, and the lines mpv refused.

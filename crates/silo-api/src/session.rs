@@ -832,6 +832,11 @@ impl Session {
             .await
     }
 
+    pub async fn watch_trickplay(&self, id: &str, file_id: &str) -> Result<WatchTrickplay> {
+        self.call_profile(|auth| async move { self.api.watch_trickplay(&self.origin, &auth, id, file_id).await })
+            .await
+    }
+
     pub async fn events_ticket(&self) -> Result<EventsSocketTicket> {
         self.call_profile(|auth| async move { self.api.events_ticket(&self.origin, &auth).await })
             .await

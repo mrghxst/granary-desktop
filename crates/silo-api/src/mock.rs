@@ -1169,6 +1169,7 @@ mod demo {
                     end_seconds: 10.0,
                 },
             ],
+            trickplay_available: id == "m1",
             ..FileVersion::default()
         };
         if id == "m1" {
@@ -1420,6 +1421,24 @@ mod demo {
             versions: versions(id, e.runtime * 60),
             ..CatalogItemDetail::default()
         })
+    }
+
+    /// Columns and rows of the demo preview sheet, and a thumbnail's size: small, as `encode_rgb` takes 64 KB at most.
+    pub const SHEET_GRID: (u32, u32) = (5, 2);
+    pub const SHEET_TILE: (u32, u32) = (60, 34);
+
+    /// One sheet of seek-bar previews: every thumbnail has its own shade, brighter towards the end of the film.
+    pub fn sheet() -> Vec<u8> {
+        let ((columns, rows), (w, h)) = (SHEET_GRID, SHEET_TILE);
+        let mut raw = Vec::new();
+        for y in 0..rows * h {
+            raw.push(0); // filter: none
+            for x in 0..columns * w {
+                let n = (y / h * columns + x / w) as u8;
+                raw.extend_from_slice(&[25 * n, 60, 250 - 25 * n]);
+            }
+        }
+        super::png::encode_rgb(columns * w, rows * h, &raw)
     }
 
     /// Placeholder poster: a 2×3 PNG (scaled up by the UI) whose colour depends on the key, with a lighter top row.
@@ -1776,7 +1795,13 @@ impl SiloApi for MockSiloApi {
             .and_then(|dir| std::fs::read(PathBuf::from(dir).join(format!("{key}.png"))).ok());
         Ok(ImageData {
             content_type: "image/png".into(),
-            bytes: drawn.unwrap_or_else(|| demo::png(key)),
+            bytes: drawn.unwrap_or_else(|| {
+                if key.starts_with("trickplay/") {
+                    demo::sheet()
+                } else {
+                    demo::png(key)
+                }
+            }),
         })
     }
 
@@ -2116,6 +2141,29 @@ impl SiloApi for MockSiloApi {
         self.check(auth)?;
         // The mock server has no room socket.
         Err(problem(503, "service_unavailable"))
+    }
+
+    async fn watch_trickplay(&self, _origin: &str, auth: &Auth, id: &str, file_id: &str) -> Result<WatchTrickplay> {
+        self.check(auth)?;
+        self.check_profile(auth)?;
+        if id != "m1" {
+            return Err(problem(404, "not_found"));
+        }
+        let (columns, rows) = demo::SHEET_GRID;
+        let (width, height) = demo::SHEET_TILE;
+        Ok(WatchTrickplay {
+            file_id: file_id.into(),
+            interval_ms: 6000,
+            thumbnail_width: width.into(),
+            thumbnail_height: height.into(),
+            tile_columns: columns.into(),
+            tile_rows: rows.into(),
+            thumbnail_count: (columns * rows).into(),
+            sheets: vec![TrickplaySheet {
+                index: 0,
+                url: "/api/v2/artwork/trickplay/1/1/0.1.jpg?exp=1&sig=a".into(),
+            }],
+        })
     }
 
     async fn events_ticket(&self, _origin: &str, auth: &Auth) -> Result<EventsSocketTicket> {

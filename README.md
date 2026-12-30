@@ -45,7 +45,7 @@ Find recommendations, requests, upcoming releases, notifications, favorites, wat
 
 ### Find a scene with [Seekr.tv](https://seekr.tv)
 
-Hover over the timeline to see a scene before you jump. Granary can fetch ready-made thumbnails for matching films and episodes, even if your Silo server has never generated previews.
+Hover over the timeline to see a scene before you jump. Granary shows the previews your Silo server has made. If it has none, Granary can fetch ready-made thumbnails for matching films and episodes.
 
 In **Settings → Player**, turn on seek-bar previews, save your **Seekr API key** and put **Seekr** above **Generate locally**. Leave local previews enabled for Direct Play files without a match. Granary stores the key in Windows Credential Manager. [Setup and what gets shared](https://mrghxst.github.io/granary-desktop/docs/playback/#seek-previews)
 

@@ -1,8 +1,10 @@
 //! Seek-bar previews in the player (the WebView build's `previews.ts` and `useLocalPreview.ts`): tries the
-//! enabled preview sources (`seekr` tiles, `local` frame decoding) in the order saved in Settings (ADR-0009,
-//! ADR-0011). Server trickplay is not offered: the owner does not generate it (2026-11-16).
+//! enabled preview sources (`server` and `seekr` tiles, `local` frame decoding) in the order saved in Settings
+//! (ADR-0009, ADR-0011).
 use crate::app::ctx;
-use crate::seekr::SeekrTrack;
+use crate::seekr::{SeekrCue, SeekrError, SeekrTrack};
+use granary_silo_api::api::ImageData;
+use granary_silo_api::playback::WatchTrickplay;
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -23,18 +25,40 @@ struct Live {
     generation: Option<u64>,
     /// The time of the picture on screen.
     shown: Option<f64>,
+    /// Tiles the server made for the file, and those from Seekr.
+    server: Arc<Previews>,
     seekr: Arc<Previews>,
+}
+
+impl Live {
+    /// The tiles of a provider; local frames have none.
+    fn tiles(&self, provider: &Provider) -> Option<Arc<Previews>> {
+        match provider {
+            Provider::Server(_) => Some(self.server.clone()),
+            Provider::Seekr => Some(self.seekr.clone()),
+            Provider::Local => None,
+        }
+    }
+}
+
+/// A preview source that is on and can have something for the playing file.
+#[derive(Debug, Clone, PartialEq)]
+enum Provider {
+    /// The server's own previews of this file id.
+    Server(String),
+    Seekr,
+    Local,
 }
 
 thread_local! {
     static LIVE: RefCell<Live> = RefCell::new(Live::default());
 }
 
-/// Cap on decoded Seekr sprite sheets kept in RAM for the current title.
+/// Cap on decoded sprite sheets kept in RAM for the current title.
 const MAX_SHEETS: usize = 8;
 static SEQ: AtomicU64 = AtomicU64::new(0);
 
-type Sheet = tokio::sync::OnceCell<Result<image::RgbaImage, crate::seekr::SeekrError>>;
+type Sheet = tokio::sync::OnceCell<Result<image::RgbImage, SeekrError>>;
 #[derive(Default)]
 struct Previews {
     track: tokio::sync::Mutex<Option<Option<Arc<SeekrTrack>>>>,
@@ -55,32 +79,34 @@ impl Previews {
         cell
     }
 
-    async fn tile(&self, server: &str, item: &str, duration: f64, seconds: f64, seq: u64) -> Option<image::RgbaImage> {
+    /// The tile for `seconds`; `wanted` turns false once the pointer has moved on.
+    async fn tile(
+        &self,
+        provider: &Provider,
+        server: &str,
+        item: &str,
+        duration: f64,
+        seconds: f64,
+        wanted: impl Fn() -> bool,
+    ) -> Option<image::RgbaImage> {
+        // Seekr needs the length, which is not known in the first moments: ask again then.
+        if *provider == Provider::Seekr && duration < 1.0 {
+            return None;
+        }
         for attempt in 0..2 {
             let track = {
                 let mut active = self.track.lock().await;
                 if active.is_none() {
-                    let t = crate::seekr::preview_seekr(
-                        ctx().state(),
-                        ctx().state(),
-                        ctx().state(),
-                        server.to_owned(),
-                        item.to_owned(),
-                        (duration * 1000.0) as u64,
-                    )
-                    .await
-                    .ok()
-                    .flatten();
-                    *active = Some(t.map(Arc::new));
+                    *active = Some(load(provider, server, item, duration).await.map(Arc::new));
                 }
                 active.clone().flatten()?
             };
-            if SEQ.load(Ordering::Relaxed) != seq {
+            if !wanted() {
                 return None;
             }
-            match self.crop(&track, seconds).await {
+            match self.crop(provider, server, &track, seconds).await {
                 Ok(tile) => return tile,
-                Err(crate::seekr::SeekrError::Unauthorized) => {
+                Err(SeekrError::Unauthorized) => {
                     let mut active = self.track.lock().await;
                     if active
                         .as_ref()
@@ -95,6 +121,87 @@ impl Previews {
         }
         None
     }
+}
+
+/// Where the tiles of a title are, from the provider that made them.
+async fn load(provider: &Provider, server: &str, item: &str, duration: f64) -> Option<SeekrTrack> {
+    match provider {
+        Provider::Server(file) => {
+            let (item, file) = (item.to_owned(), file.clone());
+            let found = ctx()
+                .state::<crate::silo::SiloState>()
+                .with_session(server, |s| async move { s.watch_trickplay(&item, &file).await })
+                .await;
+            match found {
+                Ok(t) => Some(server_track(&t)).filter(|t| !t.cues.is_empty()),
+                Err(e) => {
+                    tracing::debug!(error = %e.message, "server previews unavailable");
+                    None
+                }
+            }
+        }
+        Provider::Seekr => crate::seekr::preview_seekr(
+            ctx().state(),
+            ctx().state(),
+            ctx().state(),
+            server.to_owned(),
+            item.to_owned(),
+            (duration * 1000.0) as u64,
+        )
+        .await
+        .ok()
+        .flatten(),
+        Provider::Local => None,
+    }
+}
+
+/// The server's sheets as cues: thumbnail `n` covers `n*interval_ms` onward and sits on sheet
+/// `n / (columns*rows)`, left to right and top to bottom (`docs/research/silo-api.md` §10).
+fn server_track(t: &WatchTrickplay) -> SeekrTrack {
+    let size = |v: i64| u32::try_from(v).ok().filter(|v| *v > 0);
+    let cues = || -> Option<Vec<SeekrCue>> {
+        let (columns, rows) = (size(t.tile_columns)?, size(t.tile_rows)?);
+        let (w, h) = (size(t.thumbnail_width)?, size(t.thumbnail_height)?);
+        let per_sheet = columns.checked_mul(rows)?;
+        let interval = f64::from(size(t.interval_ms)?) / 1000.0;
+        let mut sheets: Vec<_> = t.sheets.iter().collect();
+        sheets.sort_by_key(|s| s.index);
+        // Far more than the longest film has, so a broken answer cannot fill the memory.
+        (0..size(t.thumbnail_count)?.min(100_000))
+            .map_while(|n| sheets.get((n / per_sheet) as usize).map(|s| (n, s)))
+            .map(|(n, sheet)| {
+                let cell = n % per_sheet;
+                Some(SeekrCue {
+                    start: f64::from(n) * interval,
+                    end: f64::from(n + 1) * interval,
+                    url: sheet.url.clone(),
+                    x: (cell % columns).checked_mul(w)?,
+                    y: (cell / columns).checked_mul(h)?,
+                    w,
+                    h,
+                })
+            })
+            .collect()
+    };
+    SeekrTrack {
+        scale: 1.0,
+        cues: cues().unwrap_or_default(),
+    }
+}
+
+/// One sprite sheet, from the provider that made it. An expired link is `Unauthorized`: the caller asks for new ones.
+async fn fetch_sheet(provider: &Provider, server: &str, url: &str) -> Result<Arc<ImageData>, SeekrError> {
+    if !matches!(provider, Provider::Server(_)) {
+        return ctx().state::<crate::seekr::SeekrState>().sheet(url).await;
+    }
+    let silo = ctx().state::<crate::silo::SiloState>();
+    silo.artwork(server, url)
+        .await
+        .map(Arc::new)
+        .map_err(|e| match e.status {
+            Some(401 | 403 | 404 | 410) => SeekrError::Unauthorized,
+            _ => SeekrError::Other(e.message),
+        })
 }
 
 /// Whether a picture of `at` belongs on screen: it is at least as close to the pointer as the one there. The pointer
@@ -138,30 +245,31 @@ async fn decode(jpeg: crate::playback::preview::Jpeg) -> Option<image::RgbaImage
     .flatten()
 }
 
-/// The Seekr cue for a playing position (`source = client / scale`): the last one starting at or before it.
-fn seekr_cue(track: &SeekrTrack, seconds: f64) -> Option<&crate::seekr::SeekrCue> {
+/// The cue for a playing position (`source = client / scale`): the last one starting at or before it.
+fn seekr_cue(track: &SeekrTrack, seconds: f64) -> Option<&SeekrCue> {
     let scale = if track.scale > 0.0 { track.scale } else { 1.0 };
     let s = (seconds / scale).max(0.0);
     let i = track.cues.partition_point(|c| c.start <= s);
     track.cues.get(i.saturating_sub(1))
 }
 
-/// The Seekr tile for `seconds`, its sheet fetched once per title.
+/// The tile for `seconds`, its sheet fetched once per title.
 impl Previews {
     async fn crop(
         &self,
+        provider: &Provider,
+        server: &str,
         track: &SeekrTrack,
         seconds: f64,
-    ) -> Result<Option<image::RgbaImage>, crate::seekr::SeekrError> {
-        use crate::seekr::SeekrError;
+    ) -> Result<Option<image::RgbaImage>, SeekrError> {
         let Some(cue) = seekr_cue(track, seconds) else {
             return Ok(None);
         };
         let cell = self.sheet(&cue.url);
         let result = cell
             .get_or_init(|| async {
-                let data = ctx().state::<crate::seekr::SeekrState>().sheet(&cue.url).await?;
-                tokio::task::spawn_blocking(move || image::load_from_memory(&data.bytes).map(|img| img.to_rgba8()))
+                let data = fetch_sheet(provider, server, &cue.url).await?;
+                tokio::task::spawn_blocking(move || image::load_from_memory(&data.bytes).map(|img| img.into_rgb8()))
                     .await
                     .ok()
                     .and_then(Result::ok)
@@ -181,7 +289,10 @@ impl Previews {
             && cue.h > 0
             && cue.x.checked_add(cue.w).is_some_and(|x| x <= sheet.width())
             && cue.y.checked_add(cue.h).is_some_and(|y| y <= sheet.height());
-        Ok(fits.then(|| image::imageops::crop_imm(sheet, cue.x, cue.y, cue.w, cue.h).to_image()))
+        Ok(fits.then(|| {
+            let tile = image::imageops::crop_imm(sheet, cue.x, cue.y, cue.w, cue.h).to_image();
+            image::DynamicImage::ImageRgb8(tile).into_rgba8()
+        }))
     }
 }
 
@@ -211,8 +322,9 @@ fn bands(img: &image::RgbaImage) -> Option<(Pixels, Pixels)> {
     Some((band(0), band(h - strip)))
 }
 
-/// Active client-side preview providers (`seekr` and/or `local`) in the order configured in Settings.
-fn ordered_providers(player: &crate::settings::PlayerSettings) -> Vec<&'static str> {
+/// The preview sources that are on, in the order configured in Settings. `server_file` is the playing file when the
+/// server has previews of it; without one the server is left out, so what comes next counts as first.
+fn ordered_providers(player: &crate::settings::PlayerSettings, server_file: Option<&str>) -> Vec<Provider> {
     if !player.seek_previews {
         return Vec::new();
     }
@@ -221,8 +333,9 @@ fn ordered_providers(player: &crate::settings::PlayerSettings) -> Vec<&'static s
         .iter()
         .filter(|s| s.enabled)
         .filter_map(|s| match s.id.as_str() {
-            "seekr" => Some("seekr"),
-            "local" => Some("local"),
+            "server" => server_file.map(|f| Provider::Server(f.to_owned())),
+            "seekr" => Some(Provider::Seekr),
+            "local" => Some(Provider::Local),
             _ => None,
         })
         .collect()
@@ -232,13 +345,14 @@ fn ordered_providers(player: &crate::settings::PlayerSettings) -> Vec<&'static s
 /// first: with another provider in front they are a fallback, not worth the extra traffic.
 pub fn warm() {
     let mine = crate::player::generation();
+    let server_file = crate::player::server_previews();
     crate::shim::async_runtime::spawn(async move {
         // Again while the file does not open: the server may be busy with the film itself.
         for wait in [4, 16, 16, 30, 60] {
             tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
             let store = ctx().state::<crate::settings::SettingsStore>();
             if crate::player::generation() != mine
-                || ordered_providers(&store.current().player).first() != Some(&"local")
+                || ordered_providers(&store.current().player, server_file.as_deref()).first() != Some(&Provider::Local)
                 || crate::playback::preview::player_preview_warm(ctx().app.clone(), ctx().state(), store).await
             {
                 return;
@@ -260,19 +374,32 @@ pub fn ambient(position: f64, on: bool) {
     if AMBIENT.with(|a| a.replace(Some(spot))) == Some(spot) {
         return;
     }
-    let providers = ordered_providers(&ctx().state::<crate::settings::SettingsStore>().current().player);
-    let seekr_first = providers.first() == Some(&"seekr");
-    let local_on = providers.contains(&"local");
-    let previews = LIVE.with(|l| l.borrow().seekr.clone());
+    let Some(item) = crate::player::playing_id() else {
+        return;
+    };
+    let file = crate::player::server_previews();
+    let player = ctx().state::<crate::settings::SettingsStore>().current().player;
+    let providers = ordered_providers(&player, file.as_deref());
+    let first = providers.first().cloned();
+    let local_on = providers.contains(&Provider::Local);
+    let (own, previews) = LIVE.with_borrow(|l| (l.server.clone(), l.seekr.clone()));
+    let server = ctx().server();
     let at = spot as f64 * AMBIENT_STEP;
     crate::shim::async_runtime::spawn(async move {
-        let track = if seekr_first {
-            previews.track.lock().await.clone().flatten()
-        } else {
-            None
+        let tile = match &first {
+            Some(p @ Provider::Server(_)) => own.tile(p, &server, &item, 0.0, at, || true).await,
+            // A lookup counts against the user's daily limit: the glow only uses one the seek bar has made.
+            Some(p @ Provider::Seekr) => {
+                let track = previews.track.lock().await.clone().flatten();
+                match track {
+                    Some(t) => previews.crop(p, &server, &t, at).await.ok().flatten(),
+                    None => None,
+                }
+            }
+            _ => None,
         };
-        let frame = match track {
-            Some(t) => previews.crop(&t, at).await.ok().flatten(),
+        let frame = match tile {
+            Some(t) => Some(t),
             None if local_on => {
                 let reply = crate::playback::preview::player_preview_want(
                     ctx().app.clone(),
@@ -322,13 +449,15 @@ pub fn want(seconds: f64, duration: f64) {
     let Some(item) = crate::player::playing_id() else {
         return;
     };
-    let providers = ordered_providers(&ctx().state::<crate::settings::SettingsStore>().current().player);
+    let file = crate::player::server_previews();
+    let player = ctx().state::<crate::settings::SettingsStore>().current().player;
+    let providers = ordered_providers(&player, file.as_deref());
     if providers.is_empty() {
         return;
     }
     let server = ctx().server();
     let seq = SEQ.fetch_add(1, Ordering::Relaxed) + 1;
-    let previews = LIVE.with_borrow_mut(|l| {
+    let providers: Vec<_> = LIVE.with_borrow_mut(|l| {
         if l.item != item {
             *l = Live {
                 item: item.clone(),
@@ -337,17 +466,16 @@ pub fn want(seconds: f64, duration: f64) {
         }
         l.seq = seq;
         l.target = seconds;
-        l.seekr.clone()
+        providers.into_iter().map(|p| (l.tiles(&p), p)).collect()
     });
     crate::shim::async_runtime::spawn(async move {
-        for provider in providers {
-            if SEQ.load(Ordering::Relaxed) != seq {
+        let wanted = || SEQ.load(Ordering::Relaxed) == seq;
+        for (tiles, provider) in providers {
+            if !wanted() {
                 return;
             }
-            if provider == "seekr" {
-                if duration >= 1.0
-                    && let Some(tile) = previews.tile(&server, &item, duration, seconds, seq).await
-                {
+            if let Some(tiles) = tiles {
+                if let Some(tile) = tiles.tile(&provider, &server, &item, duration, seconds, wanted).await {
                     show(item, seconds, pixels(&tile));
                     return;
                 }
@@ -426,7 +554,7 @@ pub fn pushed(generation: u64, at: f64, jpeg: crate::playback::preview::Jpeg) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::seekr::SeekrCue;
+    use granary_silo_api::playback::TrickplaySheet;
 
     #[test]
     fn a_picture_only_replaces_one_farther_from_the_pointer() {
@@ -464,6 +592,39 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn server_sheets_are_cut_as_the_server_lays_them_out() {
+        let sheet = |index, url: &str| TrickplaySheet { index, url: url.into() };
+        let t = WatchTrickplay {
+            interval_ms: 10_000,
+            thumbnail_width: 300,
+            thumbnail_height: 126,
+            tile_columns: 10,
+            tile_rows: 8,
+            thumbnail_count: 100,
+            sheets: vec![sheet(1, "b"), sheet(0, "a")],
+            ..WatchTrickplay::default()
+        };
+        let track = server_track(&t);
+        assert_eq!(track.cues.len(), 100);
+        let at = |s: f64| seekr_cue(&track, s).map(|c| (c.url.as_str(), c.x, c.y));
+        assert_eq!(at(0.0), Some(("a", 0, 0)));
+        assert_eq!(
+            at(129.0),
+            Some(("a", 600, 126)),
+            "thumbnail 12: third in the second row"
+        );
+        assert_eq!(at(805.0), Some(("b", 0, 0)));
+        assert_eq!(at(9999.0), Some(("b", 2700, 126)), "past the end: the last one");
+        let short = WatchTrickplay {
+            sheets: vec![sheet(0, "a")],
+            ..t.clone()
+        };
+        assert_eq!(server_track(&short).cues.len(), 80, "only what the sheets hold");
+        let broken = WatchTrickplay { tile_columns: 0, ..t };
+        assert!(server_track(&broken).cues.is_empty());
     }
 
     #[test]
@@ -514,11 +675,16 @@ mod tests {
             ],
             ..PlayerSettings::default()
         };
-        assert_eq!(ordered_providers(&p), vec!["local", "seekr"]);
+        let server = || Provider::Server("f1".into());
+        assert_eq!(
+            ordered_providers(&p, Some("f1")),
+            vec![Provider::Local, Provider::Seekr, server()]
+        );
+        assert_eq!(ordered_providers(&p, None), vec![Provider::Local, Provider::Seekr]);
         p.preview_sources[0].enabled = false;
-        assert_eq!(ordered_providers(&p), vec!["seekr"]);
+        assert_eq!(ordered_providers(&p, Some("f1")), vec![Provider::Seekr, server()]);
         p.seek_previews = false;
-        assert!(ordered_providers(&p).is_empty());
+        assert!(ordered_providers(&p, Some("f1")).is_empty());
     }
 
     #[tokio::test]

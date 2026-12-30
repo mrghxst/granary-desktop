@@ -154,6 +154,8 @@ export global Prefs {
     pure function word-2(key: string) -> string {
         if (key == "seekPreviewsHint") { return @tr("Thumbnails while you hover the seek bar. Sources are tried in the order below; the first one that has previews for the file is used."); }
         if (key == "previewSources") { return @tr("Preview sources"); }
+        if (key == "previewSourceServer") { return @tr("Server previews"); }
+        if (key == "previewSourceServerHint") { return @tr("Pictures your server has already made for the file. Nothing is loaded when it has none."); }
         if (key == "previewSourceSeekr") { return @tr("Seekr"); }
         if (key == "previewSourceSeekrHint") { return @tr("Ready-made previews from seekr.tv for movies and episodes it knows, with your own API key. Sends the title’s TMDB/IMDb id and runtime to Seekr."); }
         if (key == "previewSourceLocal") { return @tr("Generate locally"); }
@@ -238,7 +240,7 @@ export global Prefs {
         if (key == "advanced") { return @tr("Advanced"); }
         if (key == "advancedIntro") { return @tr("Granary already picks the best picture and sound for this PC. This is for people who know mpv, the player inside Granary."); }
         if (key == "userConf") { return @tr("Use my own mpv.conf"); }
-        if (key == "userConfHint") { return @tr("An option in your file wins over Granary's own choice; everything else stays as it is. Applies from the next title."); }
+        if (key == "userConfHint") { return @tr("An option in your file wins over Granary's own choice; everything else stays as it is. Creating the file turns this on. Applies from the next title."); }
         if (key == "userConfFile") { return @tr("Your file"); }
         if (key == "userConfOpen") { return @tr("Open"); }
         if (key == "userConfCreate") { return @tr("Create"); }
