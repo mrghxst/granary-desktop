@@ -56,8 +56,8 @@ monitors, high refresh/VRR, Windows HDR often permanently on. Secondary: HTPC + 
   starts, the plan changes or something slow begins.
 - Write replies in plain words for someone who did not follow the work: the result first, full sentences, technical terms
   explained or left out. Leave out commands, exit codes and commit ids unless the owner needs them.
-- When a task changes how a screen, page or graphic looks, make it polished, not just functional, within `DESIGN.md`.
-  Show the owner options before a large redesign.
+- When a task changes how a screen, page or graphic looks, use the `design` skill and make it polished, not just functional,
+  within `DESIGN.md`. Show the owner options before a large redesign.
 
 ## Conventions
 - Rust 2024 edition, `tracing` for logs (tokens redacted), `thiserror` for errors.

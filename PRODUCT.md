@@ -46,7 +46,7 @@ Unlike watching Silo in a browser (or a heavy WebView wrapper), Granary is a sin
 ## Evidence on Hand
 
 - Product overview, feature list, and mock screenshots: `README.md`, `site/public/screens/`.
-- Architecture decisions and native UI rationale: `docs/adr/0001-ui-strategy.md` through `docs/adr/0017-native-slint-ui.md`, `docs/research/native-ui.md`, `PROGRESS.md`.
+- Architecture decisions and native UI rationale: `docs/adr/`, `docs/research/native-ui.md`, `PROGRESS.md`.
 - Note: Mock screenshots use generated artwork and fictional titles; do not fabricate user testimonials, ratings, or real-world performance claims beyond documented measurements in `docs/perf.md` and `docs/research/native-ui.md`.
 
 ## Product Principles

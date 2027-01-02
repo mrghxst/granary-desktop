@@ -7,6 +7,8 @@
 - **Mode**: Operate (media browsing, settings, management) transitioning to Experience (title detail, video/audiobook playback, reading).
 - **Principle**: Media artwork carries the color; the interface is calibrated neutral obsidian, razor-sharp 1px hairlines, and crisp high-contrast typography. Color appears only for semantic meaning (Direct Play green, Direct Stream cyan, Transcoding/warning amber, Destructive red, Favorite rose, Rating gold).
 
+The icon, the website and the README follow the same direction. The `design` skill (`.claude/skills/design/`) says how.
+
 ## Color Tokens (`apps/native/ui/theme.slint`)
 
 **Midnight Cinema** is the default and **True Black (OLED)** its OLED variant; both are listed below. The other themes, dark and light, fill the same tokens and live in `apps/native/src/themes.rs`.
