@@ -66,22 +66,5 @@ for (const name of ["player", "subtitles"]) {
     "[0]scale=2880:1620[frame];[frame][1]overlay=format=rgb",
   );
 }
-[6, 4, 3].forEach((id, index) =>
-  encode("scene-" + index, "-i", "target/site-art/backdrop-m" + id + ".png"),
-);
-execFileSync(
-  "ffmpeg",
-  [
-    "-v",
-    "error",
-    "-y",
-    "-i",
-    "target/site-art/backdrop-m6.png",
-    "-vf",
-    "scale=1200:675,crop=1200:630,drawtext=fontfile=apps/native/ui/fonts/PlusJakartaSans-latin.ttf:text=nuaro:fontsize=128:fontcolor=white:x=68:y=206,drawtext=fontfile=apps/native/ui/fonts/PlusJakartaSans-latin.ttf:text=Native Silo player for Windows:fontsize=32:fontcolor=white:x=74:y=373",
-    "-q:v",
-    "2",
-    "site/public/og.jpg",
-  ],
-  { stdio: "inherit" },
-);
+// The still behind the timeline previews on the front page.
+encode("film", "-i", "target/site-art/backdrop-m4.png", "-vf", "scale=1600:-2");

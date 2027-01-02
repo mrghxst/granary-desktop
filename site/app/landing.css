@@ -1,0 +1,984 @@
+/* The front page: one line, as wide as the download button, with the icon's dot at its end.
+   Scrolling moves the dot and the dot draws the line. one-line.tsx works out the path. */
+@property --t {
+  syntax: "<integer>";
+  inherits: true;
+  initial-value: 0;
+}
+html:has(.landing) {
+  background: #141417;
+  color-scheme: dark;
+  scrollbar-color: #3a3a44 #141417;
+}
+.landing {
+  --bg: #141417;
+  --side: #0f0f12;
+  --card: #1c1c20;
+  --band: #26262d;
+  --edge: #3a3a44;
+  --line: #6a6a77;
+  --sub: #a4a4ae;
+  --fg: #ededf0;
+  --u: clamp(44px, 4.4vw, 80px);
+  --m: calc(var(--u) * 2);
+  position: relative;
+  overflow-x: clip;
+  background: var(--bg);
+  color: var(--sub);
+  font-size: 18px;
+  line-height: 1.55;
+}
+.landing :is(h1, h2) {
+  color: var(--fg);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.landing h1 {
+  font-size: clamp(34px, 4vw, 72px);
+}
+.landing h2 {
+  font-size: clamp(30px, 3vw, 48px);
+}
+.landing p {
+  text-wrap: pretty;
+}
+.landing a {
+  color: var(--fg);
+  text-decoration: underline 1px var(--line);
+  text-underline-offset: 0.28em;
+}
+.landing a:hover {
+  text-decoration-color: var(--fg);
+}
+.landing :focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.landing .top {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  padding: 12px 32px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.top .name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: auto;
+  color: var(--fg);
+}
+.top nav {
+  display: flex;
+  gap: 32px;
+}
+.landing .top :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--fg);
+  text-decoration: none;
+}
+.landing .top a:hover {
+  text-decoration: underline;
+}
+/* The app's switch: an outline with a lamp, hollow when off and filled when on. */
+.motion {
+  cursor: pointer;
+}
+.motion i {
+  width: 44px;
+  height: 24px;
+  padding: 3px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+.motion i::before {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #91919d;
+  border-radius: 50%;
+  transition: translate 0.15s;
+}
+[data-motion="on"] .motion i {
+  border-color: var(--line);
+  background: var(--band);
+}
+[data-motion="on"] .motion i::before {
+  translate: 20px;
+  border-color: var(--fg);
+  background: var(--fg);
+}
+
+/* The line. The timeline of a section runs while its top and bottom edge cross 55% of the window. */
+.landing section {
+  position: relative;
+  view-timeline: --s block;
+  view-timeline-inset: 55% 45%;
+}
+.landing .band {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke-width: var(--u);
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.landing .line {
+  stroke: var(--band);
+  stroke-dasharray: 1 1;
+}
+.landing .dot {
+  stroke: var(--fg);
+  stroke-linecap: round;
+  stroke-dasharray: 0 2;
+  opacity: 0;
+}
+.landing .track {
+  stroke: var(--card);
+}
+.landing :is(.screen, .text, .controller) {
+  position: relative;
+  z-index: 1;
+}
+.landing .text :is(p, a) {
+  margin-top: 18px;
+}
+.landing .text p {
+  max-width: 38ch;
+}
+.landing .text a {
+  display: inline-block;
+  font-weight: 600;
+}
+.landing .screen {
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: var(--side);
+}
+.landing .screen img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.landing .pill {
+  display: inline-flex;
+  align-items: center;
+  height: var(--u);
+  padding: 0 calc(var(--u) * 0.6) 0 calc(var(--u) * 2);
+  border-radius: var(--u);
+  background: var(--fg);
+  color: var(--bg);
+  font-size: clamp(16px, 1.25vw, 20px);
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.landing .cta {
+  position: absolute;
+}
+
+/* The icon at full size. Its dot is the left end of the download button. */
+.landing .hero {
+  height: 88svh;
+  min-height: 600px;
+}
+.landing .mark {
+  position: absolute;
+  left: var(--m);
+  top: calc(52% - var(--u) * 2);
+  width: calc(var(--u) * 4);
+  height: calc(var(--u) * 4);
+}
+.landing .mark svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke-width: 100;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.landing .mark .line {
+  stroke: var(--line);
+}
+.landing h1,
+.landing .note {
+  position: absolute;
+  left: calc(var(--m) + var(--u) * 5);
+}
+.landing h1 {
+  top: calc(52% - var(--u) * 2.1);
+  max-width: 13em;
+}
+.landing .hero .cta {
+  left: calc(var(--m) + var(--u) * 3);
+  top: calc(52% + var(--u));
+}
+.landing .note {
+  top: calc(52% + var(--u) * 2.5);
+  max-width: 50ch;
+  font-size: 16px;
+}
+
+/* The line runs behind the TV and comes out below it as the stand. */
+.landing .tv {
+  padding: 6vh var(--m) 0;
+  height: calc(33.75vw + 40vh);
+}
+.tv .screen,
+.lib .screen {
+  width: 60vw;
+}
+.tv .screen {
+  margin-left: auto;
+  border-radius: 8px;
+}
+.landing :is(.tv, .lib) .text {
+  position: absolute;
+  width: calc(40vw - var(--m) * 2 - 32px);
+}
+.landing .tv .text {
+  left: var(--m);
+  top: calc(6vh + 16.9vw + var(--u) * 1.1);
+}
+
+/* Then it is the cable of the controller. */
+.landing .pad {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 48px;
+  padding: 0 var(--m) calc(var(--u) * 2 + 12vh);
+}
+.landing .controller {
+  width: calc(var(--u) * 11.58);
+  margin-right: calc(30vw - var(--u) * 5.79);
+}
+.buttons {
+  display: block;
+  width: 100%;
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.buttons .body {
+  fill: var(--card);
+}
+.buttons text {
+  fill: var(--sub);
+  stroke: none;
+  font-size: 34px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+.buttons text.a {
+  fill: var(--bg);
+  font-weight: 700;
+}
+.buttons .lit {
+  fill: var(--fg);
+  stroke: none;
+}
+.pad dl {
+  margin-top: 24px;
+}
+.pad dl div {
+  display: grid;
+  grid-template-columns: 4.5em 1fr;
+  padding: 7px 0;
+}
+.pad dt {
+  color: var(--fg);
+  font-weight: 600;
+}
+.pad dl div:hover {
+  color: var(--fg);
+}
+.pad:has([data-row="b"]:hover) [data-key="b"],
+.pad:has([data-row="x"]:hover) [data-key="x"],
+.pad:has([data-row="y"]:hover) [data-key="y"],
+.pad:has([data-row="bumper"]:hover) [data-key="bumper"],
+.pad:has([data-row="trigger"]:hover) [data-key="trigger"],
+.pad:has([data-row="view"]:hover) [data-key="view"] {
+  stroke: var(--fg);
+  stroke-width: 5;
+}
+
+/* Then the axis between labels and bars. */
+.landing .spine {
+  --c: calc(var(--m) + 30vw);
+}
+.landing .speed {
+  padding: 6vh var(--m) 20vh calc(var(--c) + var(--u) * 1.5);
+}
+.landing .speed .text {
+  margin-bottom: 64px;
+}
+.speed :is(dl, small) {
+  position: relative;
+  z-index: 1;
+}
+.speed dl > div {
+  position: relative;
+  margin-bottom: 32px;
+}
+.speed dt {
+  position: absolute;
+  right: calc(100% + var(--u) * 2.4);
+  width: calc(30vw - var(--u));
+  text-align: right;
+  line-height: 28px;
+  color: var(--fg);
+}
+.speed dd {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 8px;
+  font-size: 16px;
+  line-height: 28px;
+  white-space: nowrap;
+}
+.speed dd i {
+  flex: none;
+  width: calc(var(--v) * 46%);
+  height: 12px;
+  border-radius: 12px;
+  background: var(--edge);
+  transform-origin: left;
+}
+.speed dd b {
+  color: var(--fg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.speed dt + dd i {
+  background: var(--fg);
+}
+.speed small {
+  display: block;
+  max-width: 64ch;
+  font-size: 15px;
+}
+
+/* The film fills the page from edge to edge. */
+.landing .film {
+  height: calc(56.25vw + 34vh);
+}
+.landing .film .screen {
+  border: 0;
+  border-radius: 0;
+}
+.landing .film .text {
+  margin: 72px var(--m) 0 calc(var(--m) + var(--u) * 2.5);
+}
+.landing :is(.film, .seek) .text {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 48px;
+}
+.landing :is(.film, .seek) .text p {
+  margin-top: 2px;
+  max-width: 44ch;
+}
+
+/* The line becomes the timeline of that film. */
+.landing .seek {
+  height: 280vh;
+}
+.landing .stage {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+.landing .thumb {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  bottom: calc(45% + var(--u) * 0.5 + 26px);
+  width: min(30vw, 400px);
+  aspect-ratio: 16/9;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  transform: translateX(var(--x0));
+}
+.landing .thumb b {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  translate: -50%;
+  padding: 2px 12px;
+  border-radius: 99px;
+  background: rgb(20 20 23 / 0.82);
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.landing .thumb b::before {
+  counter-reset: h round(down, var(--t) / 3600)
+    m round(down, mod(var(--t), 3600) / 60) s mod(var(--t), 60);
+  content: counter(h) ":" counter(m, decimal-leading-zero) ":"
+    counter(s, decimal-leading-zero);
+}
+/* Four parts of one still stand in for four moments of the film. */
+.landing .thumb i {
+  position: absolute;
+  inset: 0;
+  background-position: 0 100%;
+  background-size: 330%;
+}
+.landing .thumb i:nth-child(2) {
+  background-position: 22% 18%;
+  background-size: 260%;
+}
+.landing .thumb i:nth-child(3) {
+  background-position: 78% 24%;
+  background-size: 280%;
+}
+.landing .thumb i:nth-child(4) {
+  background-position: center;
+  background-size: cover;
+}
+.landing .seek .text {
+  position: absolute;
+  left: var(--m);
+  top: calc(55% + var(--u) * 0.5 + 48px);
+  width: calc(100% - var(--m) * 2 - var(--u) * 2.5);
+}
+
+.landing .lib {
+  padding: 18vh var(--m) 0;
+  height: calc(37.5vw + 18vh + 34vh);
+}
+.landing .lib .text {
+  right: var(--m);
+  top: calc(18vh + 18.75vw + var(--u) * 1.1);
+}
+
+.landing .more {
+  padding: 0 var(--m) 20vh;
+}
+.more ul {
+  position: relative;
+  z-index: 1;
+}
+.landing .more a {
+  display: grid;
+  grid-template-columns: calc(30vw - var(--u)) 1fr;
+  align-items: baseline;
+  gap: calc(var(--u) * 2.5);
+  padding: 20px 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-align: right;
+  text-decoration: none;
+}
+.more span {
+  max-width: 52ch;
+  color: var(--sub);
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-align: left;
+}
+.more a:hover span {
+  color: var(--fg);
+}
+
+.landing .end {
+  height: 96vh;
+  min-height: 720px;
+}
+.landing .end :is(.cta, .text) {
+  position: absolute;
+  left: calc(var(--c) + var(--u) * 4);
+  top: calc(36vh - var(--u) / 2);
+}
+.landing .end .text {
+  right: var(--m);
+  top: calc(36vh + var(--u) * 0.5 + 14px);
+  font-size: 16px;
+}
+.landing .end .text p {
+  max-width: 50ch;
+}
+
+.landing footer {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+  padding: 32px;
+  border-top: 1px solid #222229;
+  background: var(--bg);
+  font-size: 15px;
+}
+.landing footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.landing footer p {
+  flex-basis: 100%;
+  max-width: 76ch;
+}
+
+/* Without motion the line is drawn, the screens are lit and the timeline stands still. */
+html:not([data-motion="on"]) .landing {
+  & .seek {
+    height: 100vh;
+    min-height: 720px;
+  }
+  & .stage {
+    height: 100%;
+  }
+  & .thumb {
+    --t: 2940;
+    transform: translateX(calc((var(--x0) + var(--x1)) / 2));
+  }
+}
+
+@media (max-width: 900px) {
+  .landing {
+    --m: max(20px, 5vw);
+    font-size: 17px;
+  }
+  .landing .top,
+  .top nav {
+    gap: 20px;
+  }
+  .landing .top {
+    padding-inline: var(--m);
+  }
+  .landing h1 {
+    left: var(--m);
+    top: 13vh;
+    max-width: 10em;
+  }
+  .landing .note {
+    left: var(--m);
+    right: var(--m);
+    top: calc(13vh + 92px);
+  }
+  .landing .mark {
+    top: calc(13vh + 224px);
+  }
+  .landing .hero .cta {
+    top: calc(13vh + 224px + var(--u) * 3);
+  }
+  .landing .hero {
+    height: 96svh;
+    min-height: 620px;
+  }
+  .landing .pill {
+    padding: 0 18px;
+    font-size: 15px;
+  }
+  .landing :is(.tv, .pad, .film, .lib) {
+    display: block;
+    height: auto;
+    padding: 10vh var(--m) 12vh;
+  }
+  .landing .film {
+    padding-inline: 0;
+  }
+  .landing :is(.tv, .lib) .screen {
+    width: 100%;
+  }
+  .landing :is(.tv, .pad, .film, .lib, .seek) .text {
+    position: relative;
+    inset: auto;
+    display: block;
+    width: auto;
+    margin: 36px 0 0;
+    padding-left: calc(var(--u) * 1.6);
+  }
+  .landing :is(.film, .seek) .text p {
+    margin-top: 16px;
+  }
+  .landing .film .text {
+    margin-inline: var(--m);
+  }
+  .landing .lib {
+    padding-bottom: calc(var(--u) * 4);
+  }
+  .landing .lib .text {
+    padding: 0 calc(var(--u) * 1.6) 0 0;
+  }
+  .landing .pad {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: calc(var(--u) * 2);
+  }
+  .landing .controller {
+    width: 100%;
+    max-width: 560px;
+    margin: 0 auto;
+  }
+  .landing .seek .text {
+    position: absolute;
+    left: var(--m);
+    right: calc(var(--m) + var(--u) * 1.6);
+    top: calc(55% + var(--u) * 0.5);
+    padding: 0;
+  }
+  .landing .thumb {
+    width: 58vw;
+  }
+  .landing .spine {
+    --c: calc(var(--m) + var(--u) * 0.5);
+  }
+  .landing :is(.speed, .more) {
+    padding-left: calc(var(--m) + var(--u) * 1.7);
+  }
+  .speed dt {
+    position: static;
+    width: auto;
+    text-align: left;
+  }
+  .speed dd {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 10px;
+    margin: 10px 0 0;
+    line-height: 24px;
+    white-space: normal;
+  }
+  .speed dd i {
+    grid-area: 2 / 1 / auto / span 2;
+    width: calc(var(--v) * 100%);
+  }
+  .landing .more a {
+    display: block;
+    font-size: 19px;
+    text-align: left;
+  }
+  .more span {
+    display: block;
+    margin-top: 4px;
+  }
+  .landing .end :is(.cta, .text) {
+    left: calc(var(--m) + var(--u) * 1.5);
+  }
+}
+
+@media (max-width: 380px) {
+  .landing .top,
+  .top nav {
+    gap: 14px;
+  }
+  .landing .pill {
+    padding: 0 12px;
+  }
+}
+@media (max-width: 340px) {
+  .landing .pill {
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  .top nav a:last-child {
+    display: none;
+  }
+}
+
+@keyframes one-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes one-run {
+  from {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: -1;
+    opacity: 1;
+  }
+}
+@keyframes one-light {
+  from {
+    clip-path: circle(0 at var(--from));
+  }
+  to {
+    clip-path: circle(150% at var(--from));
+  }
+}
+/* 1px keeps the calculation a length. As a bare number it would jump instead of glide. */
+@keyframes one-draw-seek {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  19.64% {
+    stroke-dashoffset: calc((1 - var(--a)) * 1px);
+  }
+  83.93% {
+    stroke-dashoffset: calc((1 - var(--b)) * 1px);
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes one-run-seek {
+  0% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  19.64% {
+    stroke-dashoffset: calc(var(--a) * -1px);
+    opacity: 1;
+  }
+  83.93% {
+    stroke-dashoffset: calc(var(--b) * -1px);
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -1;
+    opacity: 1;
+  }
+}
+@keyframes one-thumb {
+  0%,
+  15% {
+    opacity: 0;
+    transform: translateX(var(--x0));
+  }
+  19.64% {
+    opacity: 1;
+    transform: translateX(var(--x0));
+  }
+  83.93% {
+    opacity: 1;
+    transform: translateX(var(--x1));
+  }
+  88%,
+  100% {
+    opacity: 0;
+    transform: translateX(var(--x1));
+  }
+}
+@keyframes one-time {
+  0%,
+  19.64% {
+    --t: 0;
+  }
+  83.93%,
+  100% {
+    --t: 5880;
+  }
+}
+@keyframes one-track {
+  0%,
+  12%,
+  84%,
+  100% {
+    opacity: 0;
+  }
+  19%,
+  76% {
+    opacity: 1;
+  }
+}
+@keyframes one-show {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes one-shut {
+  from {
+    clip-path: inset(0 round 99px);
+  }
+  98% {
+    visibility: visible;
+  }
+  to {
+    clip-path: inset(0 calc(100% - var(--u)) 0 0 round 99px);
+    visibility: hidden;
+  }
+}
+@keyframes one-fade-label {
+  to {
+    color: transparent;
+  }
+}
+/* Hidden until the dot of the n gets there, otherwise there are two dots. */
+@keyframes one-open {
+  from {
+    visibility: hidden;
+    clip-path: inset(0 calc(100% - var(--u)) 0 0 round 99px);
+  }
+  to {
+    visibility: visible;
+    clip-path: inset(0 round 99px);
+  }
+}
+@keyframes one-arrive {
+  from {
+    visibility: visible;
+    clip-path: inset(0 calc(100% - var(--u)) 0 0 round 99px);
+  }
+  to {
+    visibility: visible;
+    clip-path: inset(0 round 99px);
+  }
+}
+@keyframes one-grow {
+  from {
+    scale: 0 1;
+  }
+}
+@keyframes one-gone {
+  to {
+    visibility: hidden;
+  }
+}
+
+/* Where an element has two animations, the build writes 0s for a missing duration, so auto is spelled out. */
+@supports (animation-timeline: view()) {
+  html[data-motion="on"] .landing {
+    & .mark .line {
+      animation: one-draw 1.1s 0.15s cubic-bezier(0.6, 0, 0.2, 1) both;
+    }
+    & .mark .dot {
+      animation:
+        one-run 1.1s 0.15s cubic-bezier(0.6, 0, 0.2, 1) both,
+        one-gone linear both;
+      animation-timeline: auto, scroll();
+      animation-range:
+        normal,
+        11.9vh 12vh;
+    }
+    & .hero .cta {
+      animation: one-open 0.5s 1.2s cubic-bezier(0.3, 0, 0.1, 1) both;
+    }
+    & .hero .pill {
+      animation:
+        one-shut linear both,
+        one-fade-label linear both;
+      animation-duration: auto;
+      animation-timeline: scroll();
+      animation-range:
+        0 12vh,
+        0 5vh;
+    }
+    & section > .band .line {
+      animation: one-draw linear both;
+      animation-timeline: --s;
+    }
+    & section > .band .dot {
+      animation: one-run linear;
+      animation-timeline: --s;
+    }
+    /* From the moment the button has closed, after 12vh of scrolling (55vh + 12vh). */
+    & .hero > .band :is(.line, .dot) {
+      animation-range: cover 67vh cover 100%;
+    }
+    & .screen img {
+      animation: one-light linear both;
+      animation-timeline: --s;
+      animation-range: cover var(--on) cover calc(var(--on) + 24%);
+    }
+    & .tv .screen {
+      --from: 0% 50%;
+    }
+    & .film .screen {
+      --from: 30% 0%;
+    }
+    & .lib .screen {
+      --from: 100% 50%;
+    }
+    & .pad .lit {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: one-lamp linear both;
+      animation-timeline: --s;
+      animation-range: cover var(--on) cover calc(var(--on) + 8%);
+    }
+    & .pad .a {
+      animation: one-letter linear both;
+      animation-timeline: --s;
+      animation-range: cover var(--on) cover calc(var(--on) + 8%);
+    }
+    & .seek .line {
+      animation: one-draw-seek linear both;
+      animation-timeline: --s;
+    }
+    & .seek .dot {
+      animation: one-run-seek linear;
+      animation-timeline: --s;
+    }
+    & .seek .track {
+      animation: one-track linear both;
+      animation-timeline: --s;
+    }
+    & .thumb {
+      animation:
+        one-thumb linear both,
+        one-time linear both;
+      animation-duration: auto;
+      animation-timeline: --s;
+    }
+    & .thumb i:nth-child(n + 2) {
+      animation: one-show linear both;
+      animation-timeline: --s;
+      animation-range: cover 33% cover 33.5%;
+    }
+    & .thumb i:nth-child(3) {
+      animation-range: cover 51% cover 51.5%;
+    }
+    & .thumb i:nth-child(4) {
+      animation-range: cover 69% cover 69.5%;
+    }
+    & .speed dd i {
+      animation: one-grow linear both;
+      animation-timeline: view();
+      animation-range: entry 100% cover 45%;
+    }
+    /* The page ends at 53% of this section in a very tall window, so the button is open before that. */
+    & .end > .band :is(.line, .dot) {
+      animation-range: cover 0% cover 40%;
+    }
+    & .end > .band .dot {
+      animation-fill-mode: forwards;
+    }
+    & .end .cta {
+      visibility: hidden;
+      animation: one-arrive linear forwards;
+      animation-timeline: --s;
+      animation-range: cover 40% cover 52%;
+    }
+  }
+}
+@keyframes one-lamp {
+  from {
+    scale: 0;
+  }
+}
+@keyframes one-letter {
+  from {
+    fill: var(--sub);
+  }
+}

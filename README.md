@@ -1,188 +1,195 @@
 <div align="center">
 
-<img src="site/public/icon.svg" width="72" height="72" alt="">
+<img src="docs/images/header.webp" width="1280" alt="nuaro, a Windows player for your Silo library. 4K HDR, TV mode, Xbox controller">
 
-# nuaro
+<br>
 
-**A native Windows 11 player for your [Silo](https://github.com/Silo-Server/silo-server) library.**
+[![Release](https://img.shields.io/github/v/release/mrghxst/granary-desktop?label=release&labelColor=1c1c20&color=6a6a77)](https://github.com/mrghxst/granary-desktop/releases/latest)
+[![Released](https://img.shields.io/github/release-date/mrghxst/granary-desktop?label=released&labelColor=1c1c20&color=6a6a77)](CHANGELOG.md)
+[![Checks](https://img.shields.io/github/actions/workflow/status/mrghxst/granary-desktop/ci.yml?branch=main&label=checks&labelColor=1c1c20)](https://github.com/mrghxst/granary-desktop/actions/workflows/ci.yml)
+[![Website](https://img.shields.io/website?url=https%3A%2F%2Fmrghxst.github.io%2Fgranary-desktop%2F&label=website&labelColor=1c1c20)](https://mrghxst.github.io/granary-desktop/)
+[![Last commit](https://img.shields.io/github/last-commit/mrghxst/granary-desktop?label=last%20commit&labelColor=1c1c20&color=6a6a77)](https://github.com/mrghxst/granary-desktop/commits/main)
+[![Issues](https://img.shields.io/github/issues/mrghxst/granary-desktop?label=issues&labelColor=1c1c20&color=6a6a77)](https://github.com/mrghxst/granary-desktop/issues)
+[![License](https://img.shields.io/github/license/mrghxst/granary-desktop?label=license&labelColor=1c1c20&color=6a6a77)](LICENSE)
 
-Watch films in 4K HDR at your desk or on the TV, with a mouse, a keyboard or an Xbox controller.
+![Windows 11 x64](https://img.shields.io/badge/Windows_11-x64-6a6a77?labelColor=1c1c20)
+[![Download 48 MB](https://img.shields.io/badge/download-48_MB-6a6a77?labelColor=1c1c20)](https://github.com/mrghxst/granary-desktop/releases/latest)
+[![Rust 1.99](https://img.shields.io/badge/Rust-1.99-6a6a77?labelColor=1c1c20&logo=rust&logoColor=ededf0)](rust-toolchain.toml)
+[![Slint 1.19](https://img.shields.io/badge/Slint-1.19-6a6a77?labelColor=1c1c20)](https://slint.dev)
+[![libmpv 0.42](https://img.shields.io/badge/libmpv-0.42-6a6a77?labelColor=1c1c20&logo=mpv&logoColor=ededf0)](THIRD_PARTY_NOTICES.md)
+[![HDR10 and Dolby Vision](https://img.shields.io/badge/HDR-HDR10_%7C_Dolby_Vision-6a6a77?labelColor=1c1c20)](https://mrghxst.github.io/granary-desktop/docs/hdr-and-displays/)
+[![Xbox controller](https://img.shields.io/badge/controller-Xbox-6a6a77?labelColor=1c1c20)](https://mrghxst.github.io/granary-desktop/docs/tv-and-controller/)
+![Languages: English and German](https://img.shields.io/badge/languages-English_%7C_German-6a6a77?labelColor=1c1c20)
+[![Telemetry: none](https://img.shields.io/badge/telemetry-none-6a6a77?labelColor=1c1c20)](https://mrghxst.github.io/granary-desktop/docs/faq/#does-it-phone-home)
 
-Built with Rust, Slint and libmpv. Free and open source, with no telemetry.
-
-[**Download for Windows**](https://github.com/mrghxst/granary-desktop/releases/latest) · [Interactive tour](https://mrghxst.github.io/granary-desktop/#tour) · [Documentation](https://mrghxst.github.io/granary-desktop/docs/) · [Changelog](CHANGELOG.md)
-
-[![nuaro Home showing a featured film, Continue Watching and a link to explore the full row](site/public/screens/home.webp)](site/public/screens/home.webp)
+**[Download](https://github.com/mrghxst/granary-desktop/releases/latest)** &nbsp;·&nbsp;
+**[Website](https://mrghxst.github.io/granary-desktop/)** &nbsp;·&nbsp;
+**[Documentation](https://mrghxst.github.io/granary-desktop/docs/)** &nbsp;·&nbsp;
+**[Changelog](CHANGELOG.md)**
 
 </div>
 
-## What it does best
+nuaro plays films, series, audiobooks and books from your own
+[Silo](https://github.com/Silo-Server/silo-server) server. It is a native Windows 11 app for a desk with an HDR monitor
+and for a PC connected to a TV.
 
-- **HDR that fits your monitor.** nuaro adapts HDR films to the peak brightness of the monitor you are watching on. It can switch Windows HDR and the refresh rate for a film and restores both afterwards.
-- **Controller and TV mode.** Browse, search your library and control a film with an Xbox-style controller. TV mode fills the screen and makes text and controls larger.
-- **Quick to open.** One native program with no browser inside. On the test laptop it was ready 0.4 seconds after launch and used about 2% of the processor for a 4K HDR film. It needs more memory than other players during a film because it loads far ahead. [All figures and how they were measured](https://mrghxst.github.io/granary-desktop/docs/performance/)
-- **Previews on the timeline.** If your server has no pictures, nuaro makes them from the film during Direct Play, or gets them from Seekr.tv with your own API key.
-- **Your own mpv.conf.** nuaro picks the settings for you. If you know mpv, your own file takes over any picture, sound or buffering option.
+> [!NOTE]
+> nuaro used to be called Granary. Version 3.12 still has the old name and icon, and so has the installer file. Settings,
+> sign-ins and updates keep working.
 
-Watch Together, audiobooks, an EPUB, PDF and CBZ reader, requests and a release calendar are built in too.
+[![TV mode with large posters and one selected by the controller](site/public/screens/tv.webp)](site/public/screens/tv.webp)
+
+## Features
+
+### TV mode and Xbox controller
+
+TV mode fills the screen and makes text and controls larger. You can browse, search and control a film without a mouse.
+Press **A** on a text field and a keyboard opens on screen.
+
+| Button | Browsing | Playing |
+| --- | --- | --- |
+| **A** / **B** | Select / back | Play or pause / stop |
+| **X** / **Y** | Search / poster menu | Play or pause / subtitles |
+| **LB** / **RB** | Page up / down | Back / forward a minute |
+| **LT** / **RT** | Page up / down | Previous / next chapter |
+| **View** | TV mode on or off | |
+
+Remotes that send arrow keys work as well. [TV and controller guide](https://mrghxst.github.io/granary-desktop/docs/tv-and-controller/)
+
+### Speed and size
+
+nuaro is one native program with no browser inside. The installer is 48 MB.
+
+| Measured with the app open | nuaro | Other app |
+| --- | --- | --- |
+| Launch to the profile picker | **0.4 s** | 3.1 s (Nuvio) |
+| Memory on the profile picker | **258 MB** | 567 MB (Nuvio) |
+| Memory on Home | **409 MB** | 619 MB (Emby Theater) |
+| Processor on Home | **0.2%** | 0.5% (Emby Theater) |
+
+Median of several runs with nuaro 3.11 on an Intel Core Ultra 7 laptop with 32 GB of memory, 30 December 2026. nuaro
+showed its demo library and Emby Theater a larger, real one. During a film nuaro needs more memory than other players
+because it loads far ahead. [Every figure and how it was measured](https://mrghxst.github.io/granary-desktop/docs/performance/)
+
+### Picture and sound
+
+- HDR films are adapted to the peak brightness of your monitor.
+- nuaro can switch Windows HDR and the refresh rate for a film. Both are restored afterwards, even after a crash.
+- TrueHD and DTS-HD can go unchanged to a receiver that decodes them.
+- nuaro picks the mpv settings for your PC. Your own `mpv.conf` takes over any option you want.
+
+[![A film playing directly, with chapter marks and the native controls](site/public/screens/player.webp)](site/public/screens/player.webp)
+
+### Library and timeline
+
+- Arrange the rows on Home, filter a library or jump to a letter.
+- Hover over the timeline to see a scene before you jump. If your server has no pictures, nuaro makes them from the film
+  while it plays directly, or gets them from [Seekr.tv](https://seekr.tv) with your own API key.
+- Skip intros and credits, search long subtitle lists, or keep watching in a mini player.
+
+| [![Home with a featured film and Continue Watching](site/public/screens/home.webp)](site/public/screens/home.webp) | [![Film page with audio, quality and subtitle selectors](site/public/screens/detail.webp)](site/public/screens/detail.webp) |
+| --- | --- |
+| [![Audiobook with its chapter list open](site/public/screens/audiobook.webp)](site/public/screens/audiobook.webp) | [![EPUB chapter in the sepia reading theme](site/public/screens/book.webp)](site/public/screens/book.webp) |
+
+### Also included
+
+- **[Watch Together](https://mrghxst.github.io/granary-desktop/docs/watch-together/).** Play, pause and seek stay in sync for everyone with the room code.
+- **[Audiobooks and reading](https://mrghxst.github.io/granary-desktop/docs/audiobooks-and-reading/).** Chapters, speed and a sleep timer. A reader for EPUB, PDF and CBZ, with manga from right to left.
+- **[Discovery](https://mrghxst.github.io/granary-desktop/docs/browsing/).** Recommendations, requests, a release calendar, watchlist and history, as far as your server allows them.
+- **[Themes](https://mrghxst.github.io/granary-desktop/docs/themes/).** Eleven, including True Black for OLED screens.
+
+The screenshots come from the app itself and show made-up films.
 
 ## Install
 
-You need **Windows 11 x64**, a GPU with Direct3D 11 video decoding and access to a Silo server. nuaro is a client. Your server supplies the media.
+You need Windows 11 x64, a GPU that decodes video through Direct3D 11, and an account on a Silo server.
 
-1. Get the **x64 setup EXE** and matching **.sha256** file from the [latest release](https://github.com/mrghxst/granary-desktop/releases/latest). Compare the checksum in PowerShell using the actual filename.
+1. Download the setup EXE and its `.sha256` file from the
+   [latest release](https://github.com/mrghxst/granary-desktop/releases/latest).
+2. Compare the checksum in PowerShell:
 
    ```powershell
    Get-FileHash -Algorithm SHA256 .\Granary_3.12.0_x64-setup.exe
    ```
 
-2. Run the per-user installer. No administrator rights are needed. The installer is **unsigned**. Windows may warn about it, and Smart App Control may block it. See [installation and signing](https://mrghxst.github.io/granary-desktop/docs/installation/).
-3. Choose **Connect to a server**, enter its address, sign in and select your profile. Use HTTPS when available. Sessions are stored in Windows Credential Manager.
+3. Run the installer. It needs no administrator rights. It is unsigned, so Windows warns about it and Smart App Control
+   may block it. [What to do then](https://mrghxst.github.io/granary-desktop/docs/installation/)
+4. Choose **Connect to a server**, enter the address, sign in and pick a profile. Windows Credential Manager keeps your
+   session.
 
-**Updates** download in the background and are verified with nuaro’s signing key. Select **Restart to update** when ready. Choose **Stable** or **Beta** in Settings → General, or disable automatic downloads. Local Settings and About are available before sign-in.
-
-To uninstall, open Windows Settings → Apps → Installed apps → nuaro. Choose the data removal option if you also want to clear local settings, logs and caches.
-
-## Explore the app
-
-| [![Movies with filters, Shuffle and the alphabet rail](site/public/screens/library.webp)](site/public/screens/library.webp) | [![Movie details with audio, quality and subtitle selectors](site/public/screens/detail.webp)](site/public/screens/detail.webp) |
-| --- | --- |
-| **Browse your library** · Filter, sort, shuffle or jump to a letter. Explore full Home rows and switch between recommendations, titles and collections. | **Choose how to play** · Check the available editions, audio and subtitle tracks. Watch YouTube trailers in nuaro, with a browser fallback. Right-click an episode to play it or mark it watched. |
-
-**Edit home rows** saves changes to your Silo profile. **Reload from Silo** discards unsaved edits and previews library rows in sidebar order. Custom rows keep their slots. Choose **Save** to apply the order to your Silo profile. Continue Watching resumes directly. Right-click for details and other actions.
-
-Find recommendations, requests, upcoming releases, notifications, favorites, watchlists and history in the sidebar. Availability follows your server and profile permissions.
-
-### On the TV
-
-[![TV mode with large posters and one selected by the controller](site/public/screens/tv.webp)](site/public/screens/tv.webp)
-
-Turn on **TV mode** in Settings → General, or press **View** on the controller. **A** selects, **B** goes back, **X** searches and **Y** opens a poster's menu. While a film plays, the shoulder buttons jump a minute and the triggers a chapter. Remotes that send arrow keys work too. [All buttons](https://mrghxst.github.io/granary-desktop/docs/tv-and-controller/)
-
-### Find a scene with [Seekr.tv](https://seekr.tv)
-
-Hover over the timeline to see a scene before you jump. nuaro shows the previews your Silo server has made. If it has none, nuaro can fetch ready-made thumbnails for matching films and episodes.
-
-In **Settings → Player**, turn on seek-bar previews, save your **Seekr API key** and put **Seekr** above **Generate locally**. Leave local previews enabled for Direct Play files without a match. nuaro stores the key in Windows Credential Manager. [Setup and what gets shared](https://mrghxst.github.io/granary-desktop/docs/playback/#seek-previews)
-
-### Playback
-
-[![Paper Satellites playing directly with chapter markers, elapsed time and the native player controls](site/public/screens/player.webp)](site/public/screens/player.webp)
-
-- **Video** · libmpv renders through libplacebo’s `gpu-next` on Direct3D 11. Hardware decoding, HDR10 and Dolby Vision support depend on the file, GPU and display.
-- **Displays** · Adjust tone mapping per monitor, optionally switch HDR and match the refresh rate. nuaro records display changes so it can restore the desktop after playback or recover on the next launch.
-- **Audio** · Choose the output device and speaker layout. Enable WASAPI exclusive mode or passthrough for compatible receivers, including TrueHD and DTS-HD.
-- **Streaming** · Inspect Direct Play, Direct Stream and transcoding decisions. Set bitrate limits or let nuaro reduce quality after repeated buffering.
-- **Navigation** · Skip intros and credits, change speed, switch episodes or use the mini player.
-- **Watch Together** · Start or join a room and keep playback in sync.
-
-| [![Filtering subtitle tracks during playback](site/public/screens/subtitles.webp)](site/public/screens/subtitles.webp) | [![General settings including automatic downloads and the update channel](site/public/screens/settings.webp)](site/public/screens/settings.webp) |
-| --- | --- |
-| **Subtitles** · Search long track lists, style captions and use server-provided downloads or translation when available. | **Preferences** · Search settings, choose English or German and pick from [11 themes](https://mrghxst.github.io/granary-desktop/docs/themes/), including True Black, Nord and Catppuccin Latte. |
-
-### Audiobooks and reading
-
-| [![The Quiet Orchard with its chapter selector open](site/public/screens/audiobook.webp)](site/public/screens/audiobook.webp) | [![The Last Ferry in the sepia EPUB reader](site/public/screens/book.webp)](site/public/screens/book.webp) |
-| --- | --- |
-| **Listen** · Navigate a single timeline across files. Jump between chapters, change narration speed or set a sleep timer. | **Read** · Open EPUB, PDF and CBZ titles. Follow EPUB links, open footnotes in place or read manga right to left. |
-
-Progress syncs to your server. Select any screenshot to open it at full size. These previews use the native interface with fictional titles and original illustrations. Video stills sit behind the native controls.
+Updates download in the background and are checked against nuaro's signing key. They install when you choose
+**Restart to update**.
 
 ## Keyboard
 
-The defaults are close to mpv's. Press `?` or F1 while a video plays to see them all.
+The defaults are close to mpv's. Press <kbd>?</kbd> or <kbd>F1</kbd> during a film to see them all.
 
-| Keys              | Action                  | Keys            | Action                         |
-| ----------------- | ----------------------- | --------------- | ------------------------------ |
-| Space, k          | Play / pause            | f, double-click | Fullscreen                     |
-| ← / →             | Seek                    | ↓ / ↑           | Large seek                     |
-| PageDown / PageUp | Chapter                 | 9 / 0           | Volume                         |
-| a / v             | Audio track / subtitles | i               | Statistics                     |
-| N / P             | Next / previous episode | T               | Mini player                    |
-| q                 | Stop                    | Esc             | Leave fullscreen / close menus |
+| Keys | Action | Keys | Action |
+| --- | --- | --- | --- |
+| <kbd>Space</kbd> <kbd>K</kbd> | Play or pause | <kbd>F</kbd> | Fullscreen |
+| <kbd>←</kbd> <kbd>→</kbd> | Seek | <kbd>↓</kbd> <kbd>↑</kbd> | Large seek |
+| <kbd>PgDn</kbd> <kbd>PgUp</kbd> | Chapter | <kbd>9</kbd> <kbd>0</kbd> | Volume |
+| <kbd>A</kbd> <kbd>V</kbd> | Audio track, subtitles | <kbd>I</kbd> | Statistics |
+| <kbd>Shift</kbd>+<kbd>N</kbd> <kbd>P</kbd> | Next, previous episode | <kbd>Shift</kbd>+<kbd>T</kbd> | Mini player |
 
-The [docs](https://mrghxst.github.io/granary-desktop/docs/shortcuts/) list every shortcut, including the ones for
-audiobooks and the reader.
+[All shortcuts](https://mrghxst.github.io/granary-desktop/docs/shortcuts/)
 
-## Build from source
+## Development
 
-You need Windows 11 x64, Visual Studio 2022 Build Tools ("Desktop development with C++"),
-[rustup](https://rustup.rs) (the toolchain is pinned in `rust-toolchain.toml`), Node.js 24 with corepack, and 7-Zip.
-ffmpeg is optional and only used to make test media.
+You need Visual Studio 2022 Build Tools with "Desktop development with C++", [rustup](https://rustup.rs), Node.js 24 with
+corepack, and 7-Zip.
 
 ```powershell
 corepack enable
 pnpm install --frozen-lockfile
-./scripts/fetch-libmpv.ps1          # pinned libmpv, SHA-256 verified, into vendor-bin/
-./scripts/verify.ps1                # fmt, clippy -D warnings, tests, licenses, release tags, secret scan
-cargo run -p granary-native         # run the native app
-./scripts/release-build.ps1         # NSIS installer in target/release/bundle/nsis/
+./scripts/fetch-libmpv.ps1           # pinned libmpv, SHA-256 checked
+cargo run --locked -p granary-native # run the app
+./scripts/verify.ps1                 # formatting, clippy, tests, licences, secret scan
+./scripts/release-build.ps1          # installer
 ```
 
-For the built-in demo server, set `$env:GRANARY_MOCK_SERVER = "1"` before starting a debug build. It signs in automatically. Use `1234` for the Kids profile. Generate test clips with `./scripts/gen-test-media.ps1`.
+Set `$env:GRANARY_MOCK_SERVER = "1"` before a debug build to work without a server.
+[Building from source](https://mrghxst.github.io/granary-desktop/docs/building/) covers test clips, screenshots and the
+website.
 
-To [rebuild the screenshots](https://mrghxst.github.io/granary-desktop/docs/building/#native-screenshots) on Windows, install Pillow, NumPy and FFmpeg, then run:
-
-```powershell
-py scripts/gen-mock-art.py target/site-art
-node scripts/site-screens.mjs
+```mermaid
+flowchart LR
+  silo[Silo server] -- API --> host[Rust host]
+  silo -- media --> relay[Local relay]
+  host --> ui[Slint interface]
+  host --> relay --> mpv[libmpv]
+  mpv --> video[Direct3D 11 video]
+  ui --> window[One window]
+  video --> window
 ```
 
-The website and docs are in [`site/`](site) (a Next.js static export with Fumadocs):
+| Path | Contents |
+| --- | --- |
+| [`apps/native`](apps/native) | Windows app, Slint interface, installer |
+| [`crates/player`](crates/player) | libmpv wrapper, playback states, timeline previews |
+| [`crates/display`](crates/display) | HDR, refresh rate, restoring the display |
+| [`crates/silo-api`](crates/silo-api) | Typed server client, credential store, demo server |
+| [`site`](site) | Website and documentation |
 
-```powershell
-cd site; pnpm install; pnpm dev
-```
+Design decisions are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/adr`](docs/adr). Every server call is listed
+with its source in [`docs/research/silo-api.md`](docs/research/silo-api.md). Before a pull request, read
+[`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-[`CONTRIBUTING.md`](CONTRIBUTING.md) describes the workflow and rules.
+Almost all of the code was written by [Claude Code](https://claude.com/claude-code) from a written specification, under a
+person's supervision. [How it was built](https://mrghxst.github.io/granary-desktop/docs/how-it-was-built/) describes the rules and
+checks.
 
-## Architecture
+## Help
 
-The app has a native Slint interface. The Rust host manages authentication and routes media through a local relay to libmpv. The player renders on its own video surface with a transparent controls overlay.
-
-| Path                                 | What                                                              |
-| ------------------------------------ | ----------------------------------------------------------------- |
-| [`apps/native`](apps/native)         | Native Windows app and Slint interface                          |
-| `apps/native/windows` | Windows installer template and hooks |
-| [`crates/player`](crates/player)     | libmpv wrapper, option layering, state machine, seek previews     |
-| [`crates/display`](crates/display)   | HDR, SDR white, refresh rate, DXGI luminance, restore marker      |
-| [`crates/silo-api`](crates/silo-api) | Typed server client, credential store, events socket, mock server |
-| [`site`](site)                       | Website and documentation                                         |
-
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the decision records in [`docs/adr/`](docs/adr) go into more
-detail. Every server call nuaro makes is listed with its upstream source in
-[`docs/research/silo-api.md`](docs/research/silo-api.md).
-
-## How it was built
-
-Almost all of nuaro's code was written by [Claude Code](https://claude.com/claude-code), an AI coding tool, working
-from a written specification under a human's supervision. The working files are in the repository:
-
-- [`CLAUDE.md`](CLAUDE.md), the agent's standing instructions and rules.
-- [`PROGRESS.md`](PROGRESS.md), with phases, decisions, blockers and a log of every step.
-- [`docs/adr/`](docs/adr), the architecture decision records.
-- [`docs/reviews/`](docs/reviews), a review of each phase and how every finding was resolved.
-- [`docs/evidence/`](docs/evidence), the measurements and test runs behind each phase.
-
-The full check suite runs on GitHub after every push, and a version is only released when every check passes. The
-[website](https://mrghxst.github.io/granary-desktop/docs/how-it-was-built/) has more about the process.
-
-## Troubleshooting
-
-Start with the [troubleshooting guide](https://mrghxst.github.io/granary-desktop/docs/troubleshooting/). For playback issues, press **i** to inspect decoding and dropped frames. Include your GPU, display, playback mode and nuaro version when [reporting a bug](https://github.com/mrghxst/granary-desktop/issues). Review exported logs for private information before sharing them. Reports from Dolby Vision and receiver setups are especially helpful.
-
-## More docs
-
-- [`MANUAL_TEST_CHECKLIST.md`](MANUAL_TEST_CHECKLIST.md): checks that need a person, real displays or a real server.
-- [`docs/security.md`](docs/security.md): the security review, remaining risks and dependency audits.
-- [`docs/perf.md`](docs/perf.md): start time, memory and processor use, also next to other desktop apps.
-- [`docs/signing.md`](docs/signing.md): why the installer is unsigned, and notes on signing options.
+Start with the [troubleshooting guide](https://mrghxst.github.io/granary-desktop/docs/troubleshooting/). When you
+[report a problem](https://github.com/mrghxst/granary-desktop/issues), include your GPU, your display and the nuaro
+version, and check exported logs for private details first. Reports about Dolby Vision and receivers help the most, because
+automated checks can't cover them.
 
 ## License
 
-[GNU Affero General Public License v3.0 or later](LICENSE). nuaro bundles libmpv (a GPL-3.0-or-later build) and
-FFmpeg. Their versions and source links, and the other third-party licences, are in
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). The About screen links to the exact source commit of each build.
+[AGPL-3.0-or-later](LICENSE). nuaro includes libmpv and FFmpeg. Versions, sources and other licences are in
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
-<sub>nuaro is an independent project and is not affiliated with or endorsed by Silo Media L.L.C. "Silo" is their
-trademark; nuaro is compatible with Silo and nothing more.</sub>
+<sub>Compatible with Silo. nuaro is an independent project. Silo is a trademark of Silo Media L.L.C., which does not sponsor
+or endorse nuaro.</sub>

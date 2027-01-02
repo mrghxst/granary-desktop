@@ -1,264 +1,310 @@
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, Download } from "lucide-react";
-import { GithubIcon } from "@/components/github-icon";
-import { Tour } from "@/components/tour";
-import { Scene } from "@/components/scene";
-import { Bars } from "@/components/bars";
+import { Controller } from "@/components/controller";
+import { Band, MotionSwitch } from "@/components/one-line";
 import { openCharts } from "@/lib/perf";
 import { asset, releases, repo } from "@/lib/site";
-
-const highlights = [
-  [
-    "HDR that fits your monitor",
-    "Granary adapts HDR films to the peak brightness of the monitor you are watching on. It can switch Windows HDR and the refresh rate for a film. Both go back to how they were afterwards. If the app crashes, it repairs them at the next start.",
-    "hdr-and-displays",
-  ],
-  [
-    "Previews on the timeline",
-    "Hover over the timeline to see a scene before you jump to it. If your server has no pictures, Granary makes them from the film during Direct Play, or gets them from Seekr.tv with your own API key.",
-    "playback/#seek-previews",
-  ],
-  [
-    "Playback that survives a bad connection",
-    "If your server stops answering, Granary keeps trying for up to five minutes and then continues where the film stopped. If a film keeps buffering, it can ask the server for a lower quality.",
-    "streaming-quality",
-  ],
-  [
-    "Good defaults, or your own mpv.conf",
-    "Granary picks picture and sound settings for your PC and each film. If you know mpv, your own file takes over any picture, sound or buffering option, and the rest stays automatic.",
-    "playback/#advanced-your-own-mpv-options",
-  ],
-];
+import "./landing.css";
 
 const buttons = [
-  ["A", "Select or play"],
-  ["B", "Back"],
-  ["X", "Search or pause"],
-  ["Y", "Poster menu or subtitles"],
-  ["LB RB", "Back or forward a minute"],
-  ["LT RT", "Previous or next chapter"],
+  ["a", "A", "Select or play"],
+  ["b", "B", "Back"],
+  ["x", "X", "Search, or pause"],
+  ["y", "Y", "Poster menu, or subtitles"],
+  ["bumper", "LB RB", "Back or forward a minute"],
+  ["trigger", "LT RT", "Previous or next chapter"],
+  ["view", "View", "TV mode on or off"],
 ];
 
-const guides = [
-  [
-    "Home and libraries",
-    "Arrange the rows on Home, filter a library or jump to a letter. Right-click a poster to play it or mark it watched.",
-    "browsing",
-  ],
-  [
-    "Audio and receivers",
-    "Choose an output and speaker layout, or send TrueHD and DTS-HD unchanged to a receiver that can decode them.",
-    "audio",
-  ],
-  [
-    "Subtitles",
-    "Search long track lists, change size and colour, or let your server find and translate subtitles.",
-    "playback/#subtitles",
-  ],
+const more = [
   [
     "Watch Together",
-    "Start a room and share its code. Play, pause and seek stay in sync for everyone in it.",
+    "Share a room code. Play, pause and seek stay in sync for everyone in the room.",
     "watch-together",
   ],
   [
-    "Books and manga",
-    "Listen to audiobooks with chapters and a sleep timer. Read EPUB, PDF and CBZ files, manga from right to left.",
+    "Audio and receivers",
+    "Choose the output and speaker layout, or send TrueHD and DTS-HD unchanged to a receiver that can decode them.",
+    "audio",
+  ],
+  [
+    "Your own mpv.conf",
+    "nuaro picks picture and sound settings for your PC and each film. Your own file takes over any option you want.",
+    "playback/#advanced-your-own-mpv-options",
+  ],
+  [
+    "Subtitles",
+    "Search long track lists, change size and colour, or let your server find and translate them.",
+    "playback/#subtitles",
+  ],
+  [
+    "Audiobooks and manga",
+    "Chapters, speed and a sleep timer for listening. EPUB, PDF and CBZ for reading, also from right to left.",
     "audiobooks-and-reading",
   ],
   [
-    "Streaming quality",
-    "See whether a film plays directly or is converted, and why. Set a bitrate limit for a slower connection.",
-    "streaming-quality",
-  ],
-  [
-    "Keyboard shortcuts",
-    "The keys are close to mpv's and follow your keyboard layout. Press F1 during playback for the full list.",
-    "shortcuts",
-  ],
-  [
-    "Themes and settings",
-    "Pick one of 11 themes, including True Black for OLED screens. The app is in English and German.",
+    "Themes",
+    "Eleven of them, including True Black for OLED screens.",
     "themes",
-  ],
-  [
-    "Privacy",
-    "Granary has no telemetry and needs no extra account. The FAQ lists the services it contacts and why.",
-    "faq/#does-it-phone-home",
   ],
 ];
 
 function DownloadLink() {
   return (
-    <a className="download" href={releases + "/latest"}>
-      <Download size={19} />
-      Download for Windows
-    </a>
+    <div className="cta">
+      <a className="pill" href={releases + "/latest"}>
+        Download for Windows
+      </a>
+    </div>
+  );
+}
+
+function Screen({
+  name,
+  height,
+  alt,
+}: {
+  name: string;
+  height: number;
+  alt: string;
+}) {
+  return (
+    <div className="screen">
+      <img
+        src={asset(`/screens/${name}.webp`)}
+        width={2880}
+        height={height}
+        alt={alt}
+        loading="lazy"
+      />
+    </div>
   );
 }
 
 export default function Home() {
   return (
-    <div className="landing" id="top">
-      <header className="wrap">
-        <a className="brand" href="#top">
-          <img src={asset("/icon.svg")} width={38} height={38} alt="" />
-          Granary
-        </a>
+    <div className="landing">
+      <header className="top">
+        <span className="name">
+          <img src={asset("/icon.svg")} width={26} height={26} alt="" />
+          nuaro
+        </span>
         <nav aria-label="Main">
-          <a href="#tour">Tour</a>
-          <a href="#features">Features</a>
-          <a href="#performance">Performance</a>
           <Link href="/docs">Docs</Link>
-          <a href={repo} aria-label="Granary on GitHub">
-            <GithubIcon className="size-5" />
-          </a>
+          <a href={repo}>GitHub</a>
         </nav>
+        <MotionSwitch />
       </header>
       <main>
-        <div className="hero">
-          <div className="wrap intro">
-            <h1>Granary</h1>
-            <p>
-              A native Windows player for your Silo library.
-              <br />
-              Watch films in 4K HDR at your desk or on the TV, with a mouse, a
-              keyboard or an Xbox controller.
-            </p>
-            <div className="actions">
-              <DownloadLink />
-              <Link href="/docs/installation">
-                Setup guide <ArrowRight size={17} />
-              </Link>
-            </div>
-            <small>
-              Windows 11 x64 · Free and open source · Requires a Silo server
-            </small>
+        <section className="hero">
+          <Band />
+          <div className="mark">
+            <svg viewBox="0 0 400 400" aria-hidden="true">
+              <path
+                className="line"
+                pathLength="1"
+                d="M50 350V50H200A150 150 0 0 1 350 200V350"
+              />
+              <path
+                className="dot"
+                pathLength="1"
+                d="M50 350V50H200A150 150 0 0 1 350 200V350"
+              />
+            </svg>
           </div>
-          <Scene />
-        </div>
-        <Tour />
-        <section className="wrap capabilities" id="features">
-          <h2>What it does best</h2>
-          <div className="guides highlights">
-            {highlights.map(([label, copy, path]) => (
-              <Link key={path} href={"/docs/" + path}>
-                <h3>
-                  {label}
-                  <ArrowUpRight size={22} />
-                </h3>
-                <p>{copy}</p>
-              </Link>
-            ))}
+          <h1>A Windows player for your Silo library</h1>
+          <DownloadLink />
+          <p className="note">
+            4K HDR at your desk or on the TV, with a mouse, a keyboard or an
+            Xbox controller. Free and open source, no telemetry.
+          </p>
+        </section>
+
+        <section className="tv">
+          <Band />
+          <Screen
+            name="tv"
+            height={1620}
+            alt="TV mode with large posters and one selected by the controller"
+          />
+          <div className="text">
+            <h2>TV mode for the sofa</h2>
+            <p>
+              The app fills the screen, and text and controls get larger. Press
+              View on the controller to switch it on.
+            </p>
           </div>
         </section>
-        <section className="wrap sofa" id="controller">
-          <div>
-            <h2>Made for the TV, too</h2>
+
+        <section className="pad">
+          <Band />
+          <div className="text">
+            <h2>Browse and play with an Xbox controller</h2>
             <p>
-              Browse, search your library and control a film with an Xbox-style
-              controller. TV mode fills the screen and makes text and controls
-              larger. A remote that sends arrow keys works as well.
+              Press A on a text field and a keyboard opens on screen. A remote
+              that sends arrow keys works as well.
             </p>
             <dl>
-              {buttons.map(([key, does]) => (
-                <div key={key}>
+              {buttons.map(([id, key, does]) => (
+                <div key={id} data-row={id}>
                   <dt>{key}</dt>
                   <dd>{does}</dd>
                 </div>
               ))}
             </dl>
-            <Link className="more" href="/docs/tv-and-controller">
-              TV and controller guide <ArrowRight size={17} />
-            </Link>
+            <Link href="/docs/tv-and-controller">TV and controller guide</Link>
           </div>
-          <img
-            src={asset("/screens/tv.webp")}
-            width={1440}
-            height={810}
-            alt="TV mode with large posters and one selected by the controller"
-            loading="lazy"
-          />
+          <div className="controller">
+            <Controller />
+          </div>
         </section>
-        <section className="wrap speed" id="performance">
-          <h2>Quick to open, easy on the processor</h2>
-          <p>
-            Granary is a single native program with no browser inside. On the
-            test laptop it was ready 0.4 seconds after launch. With the Home
-            page open it used 409 MB of memory and 0.2% of the processor.
-          </p>
-          <div className="charts">
-            {openCharts.map((chart) => (
-              <Bars key={chart.title} {...chart} />
-            ))}
+
+        <section className="speed spine">
+          <Band />
+          <div className="text">
+            <h2>Ready in 0.4 seconds</h2>
+            <p>
+              nuaro is one native program with no browser inside. The download
+              is 48 MB.
+            </p>
           </div>
-          <p className="note">
+          <dl>
+            {openCharts.map(({ title, unit, rows }) => {
+              const top = Math.max(...rows.map(([, value]) => value));
+              return (
+                <div key={title}>
+                  <dt>{title}</dt>
+                  {rows.map(([name, value]) => (
+                    <dd
+                      key={name}
+                      style={{ "--v": value / top } as React.CSSProperties}
+                    >
+                      <i />
+                      <b>
+                        {value} {unit}
+                      </b>
+                      {name}
+                    </dd>
+                  ))}
+                </div>
+              );
+            })}
+          </dl>
+          <small>
             Median of several runs on an Intel Core Ultra 7 laptop with 32 GB of
-            memory, 30 December 2026. Granary showed its built-in demo library,
-            so a real server adds its own response time. Emby Theater showed a
-            larger, real library. During a film Granary needs more memory
-            because it loads far ahead.{" "}
+            memory, 30 December 2026. nuaro showed its built-in demo library, so
+            a real server adds its own response time. Emby Theater showed a
+            larger, real library. During a film nuaro needs more memory because
+            it loads far ahead.{" "}
             <Link href="/docs/performance">How it was measured</Link>
-          </p>
+          </small>
         </section>
-        <section className="wrap capabilities rest">
-          <h2>Also inside</h2>
-          <p>
-            Granary connects to your own{" "}
-            <a href="https://github.com/Silo-Server/silo-server">Silo server</a>
-            . The interface is written in Rust and Slint, and video plays
-            through libmpv.
-          </p>
-          <div className="guides">
-            {guides.map(([label, copy, path]) => (
-              <Link key={path} href={"/docs/" + path}>
-                <h3>
-                  {label}
-                  <ArrowUpRight size={20} />
-                </h3>
-                <p>{copy}</p>
-              </Link>
-            ))}
-          </div>
-        </section>
-        <section className="wrap start" id="download">
-          <h2>Get started</h2>
-          <div>
-            <p>
-              Use Windows 11 x64 with a GPU that supports Direct3D 11 video
-              decoding. Download the setup EXE and compare its SHA-256 with the
-              release checksum. The installer is unsigned, so Windows warns
-              about it, and Smart App Control may block it. You also need an
-              account on a Silo server.
-            </p>
-            <p>
-              Enter your server address, sign in and choose a profile. Granary
-              stores your session in Windows Credential Manager. Switch between
-              Stable and Beta updates in Settings.
-            </p>
-            <div className="actions">
-              <DownloadLink />
-              <Link href="/docs/connecting">
-                Connect to Silo <ArrowRight size={17} />
-              </Link>
+
+        <section className="film">
+          <Band />
+          <Screen
+            name="player"
+            height={1620}
+            alt="The player over a moonlit sky, with Direct Play, chapter marks and the remaining time"
+          />
+          <div className="text">
+            <h2>HDR that fits your monitor</h2>
+            <div>
+              <p>
+                nuaro adapts HDR films to the peak brightness of the screen you
+                watch on. It can switch Windows HDR and the refresh rate for a
+                film, and puts both back afterwards.
+              </p>
+              <Link href="/docs/hdr-and-displays">HDR and displays</Link>
             </div>
           </div>
         </section>
+
+        <section className="seek">
+          <div className="stage">
+            <Band track />
+            <div className="thumb" aria-hidden="true">
+              {[0, 1, 2, 3].map((i) => (
+                <i
+                  key={i}
+                  style={{ backgroundImage: `url(${asset("/screens/film.webp")})` }}
+                />
+              ))}
+              <b />
+            </div>
+            <div className="text">
+              <h2>See the scene before you jump</h2>
+              <div>
+                <p>
+                  Hover over the timeline for a picture. If your server has
+                  none, nuaro makes them from the film while it plays directly,
+                  or gets them from Seekr.tv with your own API key.
+                </p>
+                <Link href="/docs/playback/#seek-previews">
+                  Timeline previews
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="lib">
+          <Band />
+          <Screen
+            name="home"
+            height={1800}
+            alt="Home with a featured film above a row of films with watch progress"
+          />
+          <div className="text">
+            <h2>Everything on your server</h2>
+            <p>
+              Films, series, audiobooks and books. Arrange the rows on Home,
+              filter a library or jump to a letter.
+            </p>
+            <Link href="/docs/browsing">Browsing</Link>
+          </div>
+        </section>
+
+        <section className="more spine">
+          <Band />
+          <ul>
+            {more.map(([label, copy, path]) => (
+              <li key={path}>
+                <Link href={"/docs/" + path}>
+                  {label}
+                  <span>{copy}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="end spine">
+          <Band />
+          <DownloadLink />
+          <div className="text">
+            <p>
+              For Windows 11 x64 with a GPU that decodes video through Direct3D
+              11. You also need an account on a Silo server. The installer is
+              unsigned, so Windows warns about it. Compare its SHA-256 with the
+              one on the release page.
+            </p>
+            <p>
+              nuaro used to be called Granary. Version 3.12 still has the old
+              name and icon.
+            </p>
+            <Link href="/docs/installation">Setup guide</Link>
+          </div>
+        </section>
       </main>
-      <footer className="wrap">
-        <div>
-          <strong>Granary</strong>
-          <a href={releases}>Releases</a>
-          <Link href="/docs/troubleshooting">Support</Link>
-          <a href={repo + "/issues"}>Issues</a>
-          <a href={repo + "/blob/main/LICENSE"}>AGPL-3.0+</a>
-        </div>
+      <footer>
+        <a href={releases}>Releases</a>
+        <Link href="/docs/troubleshooting">Support</Link>
+        <a href={repo + "/issues"}>Issues</a>
+        <a href={repo + "/blob/main/LICENSE"}>AGPL-3.0</a>
         <p>
-          Original illustrations and fictional titles shown in native app
-          previews. Media is supplied by your server.
-        </p>
-        <p>
-          Granary is an independent project. Silo is a trademark of Silo Media
-          L.L.C., which does not sponsor or endorse Granary.
+          Compatible with Silo. nuaro is an independent project. Silo is a
+          trademark of Silo Media L.L.C., which does not sponsor or endorse
+          nuaro. The films shown are made up.
         </p>
       </footer>
     </div>

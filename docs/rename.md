@@ -1,10 +1,10 @@
 # Renaming Granary to nuaro
 
 Written nuaro, lowercase, also at the start of a sentence. Reason: another app for the same server used the old name first
-([issue 4](https://github.com/mrghxst/granary-desktop/issues/4)). The owner decides when the name goes public; until then this
-branch stays local.
+([issue 4](https://github.com/mrghxst/granary-desktop/issues/4)). The name and icon
+have been public on the website and in the source since 2 January 2027. The address nuaro.app is registered.
 
-## Done on this branch
+## Done
 
 Name and icon in the app, the German texts, file properties, website, docs, README and comments. The window title and its
 lookup in `single.rs` changed together.

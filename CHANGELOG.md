@@ -1,12 +1,14 @@
 # Changelog
 
-All notable changes to Granary. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions
+All notable changes to nuaro, called Granary until 3.12. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions
 follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
 ### Changed
 
+- Granary is now called nuaro and has a new icon. Settings, sign-ins and updates keep working
+  ([#4](https://github.com/mrghxst/granary-desktop/issues/4)).
 - Calmer colours. Off-white now marks the main action on a screen, and the tab, filter or day you chose has a raised grey.
 - Switches are outlined, with a hollow ring when off and a filled dot when on.
 - Status colours such as Direct Play, Transcoding or a declined request are a small dot beside plain text. The four colours

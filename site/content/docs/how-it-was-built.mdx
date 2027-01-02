@@ -3,6 +3,8 @@ title: How it was built
 description: An AI coding agent, a written specification and a strict check suite.
 ---
 
+import { asset } from "@/lib/site";
+
 nuaro was written almost entirely by Claude Code, Anthropic's coding agent, working from a written specification
 under a human's supervision. The files the agent worked from, and the ones it wrote along the way, are in the
 repository:
@@ -31,3 +33,10 @@ repository:
 A person uses the app on a real server, decides what is built next and when a version goes out. Automated checks
 cannot look at an OLED screen, listen to a receiver or sign a binary. Those checks are in the
 [manual test checklist](https://github.com/mrghxst/granary-desktop/blob/main/MANUAL_TEST_CHECKLIST.md).
+
+## The icon
+
+The icon is one line with a dot at its end. The width of that line sets every other measure. The app's switches and the
+front page use the same line and the same dot.
+
+<img className="rounded-xl border" src={asset("/icon-built.webp")} width={1600} height={989} alt="The icon on a grid of eight by eight squares: the n is four squares wide and high, its curve turns around the middle of the tile, and the dot fills one square" loading="lazy" />
