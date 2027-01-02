@@ -48,4 +48,12 @@ jobs:
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "libmpv corresponding source ($date)" --notes "$notes"
           fi
-          gh release upload "$tag" --clobber dist/*
+          # Only what is not there yet: --clobber deletes the published file first, and packing gives the same bytes again.
+          id=$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .id)
+          gh api --paginate "repos/$GH_REPO/releases/$id/assets?per_page=100" --jq '.[].digest' > published.txt
+          new=()
+          for f in dist/*; do
+            grep -qxF "sha256:$(sha256sum < "$f" | cut -d' ' -f1)" published.txt || new+=("$f")
+          done
+          echo "${#new[@]} to upload: ${new[*]}"
+          if ((${#new[@]})); then gh release upload "$tag" --clobber "${new[@]}"; fi
