@@ -25,8 +25,8 @@ The model is Dieter Rams' work for Braun: a plain dark body with one small thing
    is prettier on its own.
 
 What the owner has said so far: liked lowercase wordmarks, mostly dark marks, a letter built from one line, rows of lines.
-Turned down yellow and warm light, glow, and a milled 3D look ("a bit too fancy for the rest of the app"). Finds a plain play
-triangle too ordinary.
+Turned down yellow and warm light, glow, a milled 3D look ("a bit too fancy for the rest of the app"), and a dot bigger than its
+line ("wouldn't be Dieter Rams approved"). Finds a plain play triangle too ordinary.
 
 ## How to work
 
@@ -35,7 +35,7 @@ triangle too ordinary.
    the look, and check that the result is not close to someone else's mark or screen.
 3. **Go wide.** Put about ten rough ideas on one sheet. Keep the two to four that need no explanation.
 4. **Refine.** Tune weight, spacing and tone until no part can be removed. Ask what makes each part that size; "it looked right"
-   means the module is missing.
+   means the module is missing. When a fix adds a second size or a second idea, go back to the version before it first.
 5. **Look at the result** in every size, theme and place it ships in, and zoom in on the edges. Fix what you see and look again.
    Done when a fresh look finds nothing.
 6. **Show it.** Before and after side by side, in its real place, with your pick and the reason. The owner chooses before a new

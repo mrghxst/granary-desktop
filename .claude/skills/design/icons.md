@@ -10,10 +10,10 @@
   wrong.
 - A shape that points somewhere moves half a unit towards its tip. Centred by numbers, it looks too far back.
 - At most one off-white part. The rest uses colours from `DESIGN.md`.
-- Three tones have to stay apart: tile, main shape and bright detail, each 3 to 1 against the next. `#7a7a86` is the grey in the middle
-  (4 to 1 and 3.7 to 1). `border-strong` looks switched off on a taskbar, and `wordmark` swallows an off-white dot.
-- A bright dot is one and a half lines wide and sits on the line, like the handle on a progress bar. Inside the line it disappears, at
-  the same width it looks stuck on, and with a gap above it an n turns into "r.".
+- Three tones have to stay apart: tile, main shape and bright detail, each 3 to 1 against the next. `#6a6a77` does that and stays quiet
+  (3.3 and 4.6 to 1). `border-strong` is a little too dark for a taskbar, and `wordmark` swallows an off-white dot.
+- A bright dot is exactly as wide as its line and ends it. Smaller, inside the line, it disappears. Bigger, it shouts over the letter.
+  With a gap above it an n turns into "r.".
 
 ## Small sizes are drawn, not scaled
 
@@ -23,14 +23,13 @@ Windows shows 16, 24 and 32 px far more often than 256. Put 16, 20, 24, 30, 32, 
 - The unit is a whole number of pixels, and the mark fills a little more of the tile than at full size: for a mark 4 units wide that is
   3 px at 16, 4 at 24, 5 at 32, 7 at 48 and 9 at 64. Parts that no longer fit are left out, never drawn thinner.
 - Up to 40 px the tile's hairline is `border-strong`, or the tile melts into a dark taskbar. It stays 1 real pixel at every size.
-- Up to 32 px the line is `#85858f`, the lightest grey that keeps 3 to 1 to the dot. The dot sticks out by the same whole pixels on both
-  sides (at 16 px only inwards, so it stays clear of the hairline).
+- Up to 32 px the line is one step lighter, `#7a7a86`.
 - Zoom in by a whole number to check. Blurred edges mean a coordinate is off the pixel grid.
 
 ## One colour
 
-Every mark also needs a version in plain black and plain white. Where two parts only differ by shade, the brighter one becomes a
-hole. A dot wider than its line needs nothing.
+Every mark also needs a version in plain black and plain white. Where two parts only differ by shade, cut a gap of a quarter of the
+line width between them, following the shape of the brighter part.
 
 ## Check before showing
 
@@ -40,7 +39,8 @@ hole. A dot wider than its line needs nothing.
 - Before it becomes final: a comparison by picture with the public logo sets (Simple Icons, Arcticons, Dashboard Icons) and by eye with
   the closest hits. Uploading an unpublished mark to a search site needs the owner's yes.
 - A fresh look: a subagent that is told nothing sees the icon and says what it reads, what it resembles and what looks wrong. For a
-  choice between variants, two of them rank unlabelled pictures. They found three flaws the author had stopped seeing.
+  choice between variants, two of them rank unlabelled pictures. They find flaws, but they reward whatever stands out most. Take the
+  flaws from them, and decide by the rules in `SKILL.md` and the owner's eye.
 - No "Silo" and nothing that looks like a server's own logo (rule 7 in `CLAUDE.md`).
 
 ## Where an icon lives
