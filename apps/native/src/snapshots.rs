@@ -713,7 +713,7 @@ fn render() {
     for end in [120, 180, 240] {
         populate(end);
         for _ in 0..60 {
-            key(slint::platform::Key::RightArrow);
+            key(slint::platform::Key::DownArrow);
         }
         key(slint::platform::Key::Return);
         assert_eq!(*opened.borrow(), (end - 1).to_string());
@@ -766,10 +766,11 @@ fn render() {
         grid.set_restore_index(59);
         slint::platform::update_timers_and_animations();
         populate(120);
-        key(slint::platform::Key::RightArrow);
+        let below = 59 + grid.get_columns();
+        key(slint::platform::Key::DownArrow);
         key(slint::platform::Key::Menu);
         slint::platform::update_timers_and_animations();
-        assert_eq!(menu.get_target().id.as_str(), "60");
+        assert_eq!(menu.get_target().id, below.to_string());
         let pixels = ui.window().take_snapshot().unwrap();
         assert_eq!(pixels.width(), 960 * percent / 100);
         image::save_buffer(
@@ -782,9 +783,9 @@ fn render() {
         .unwrap();
         key(slint::platform::Key::Escape);
         slint::platform::update_timers_and_animations();
-        key(slint::platform::Key::RightArrow);
+        key(slint::platform::Key::LeftArrow);
         key(slint::platform::Key::Return);
-        assert_eq!(*opened.borrow(), "61");
+        assert_eq!(*opened.borrow(), (below - 1).to_string());
     }
     ui.window()
         .dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 1. });
