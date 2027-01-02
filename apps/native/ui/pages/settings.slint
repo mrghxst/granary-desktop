@@ -294,7 +294,7 @@ component Labelled inherits HorizontalLayout {
             text: setting.label;
             wrap: word-wrap;
             font-size: Theme.text-sm;
-            font-weight: 500;
+            font-weight: 600;
             color: Theme.foreground;
         }
         if setting.hint != "": Text {
@@ -553,6 +553,7 @@ export component SettingsPage inherits VerticalLayout {
     }
     if !Prefs.about: Field {
         max-width: 760px;
+        border-radius: self.height / 2;
         leading: Icons.search;
         has-leading: true;
         label: @tr("Search settings");

@@ -285,11 +285,10 @@ export component IconButton inherits Pressable {
     height: size;
     Rectangle {
         border-radius: self.height / 2;
-        background: root.filled && root.active ? (root.pressed ? Theme.primary.darker(16%) : root.hovered ? Theme.primary.darker(7%) : Theme.primary)
-            : root.filled ? (root.pressed ? Theme.surface-raised.brighter(5%) : root.hovered ? Theme.surface-raised : Theme.secondary)
+        background: root.filled ? (root.pressed ? Theme.surface-raised.brighter(5%) : root.active || root.hovered ? Theme.surface-raised : Theme.secondary)
             : root.pressed ? Theme.surface-raised : root.active || root.hovered ? Theme.surface-hover : Theme.surface.with-alpha(0.65);
-        border-width: root.filled && root.active ? 0 : 1px;
-        border-color: root.filled ? (root.hovered ? Theme.border-strong : Theme.border)
+        border-width: 1px;
+        border-color: root.filled ? (root.active ? Theme.foreground : root.hovered ? Theme.border-strong : Theme.border)
             : (root.active || root.hovered ? Theme.border-strong : Theme.border);
         opacity: root.enabled ? 1 : 0.4;
         animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
@@ -297,7 +296,7 @@ export component IconButton inherits Pressable {
             source: root.icon;
             size: root.icon-size;
             // An explicit colour (a favourite heart) wins; otherwise active and hovered read brighter.
-            tint: root.filled && root.active ? Theme.primary-foreground : root.tint != Theme.muted-foreground ? root.tint : root.active || root.hovered ? Theme.foreground : root.tint;
+            tint: root.tint != Theme.muted-foreground ? root.tint : root.active || root.hovered ? Theme.foreground : root.tint;
         }
     }
     FocusRing {
@@ -334,7 +333,8 @@ export component Field inherits Rectangle {
     border-radius: Theme.radius-sm;
     background: Theme.background;
     border-width: 1px;
-    border-color: input.has-focus ? Theme.foreground : Theme.border-strong;
+    // A search field is known by its magnifier, any other field by its stronger outline.
+    border-color: input.has-focus ? Theme.foreground : root.has-leading ? Theme.border : Theme.border-strong;
     animate border-color, background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
     // The TextInput inside is what a screen reader reads and types into.
     accessible-role: none;
@@ -432,12 +432,11 @@ export component Chip inherits Pressable {
     accessible-checked: selected;
     Rectangle {
         border-radius: self.height / 2;
-        background: root.selected ? (root.pressed ? Theme.primary.darker(15%) : root.hovered ? Theme.primary.darker(6%) : Theme.primary)
-            : root.pressed ? Theme.surface-raised.brighter(5%)
-            : root.hovered ? Theme.surface-raised
+        background: root.pressed ? Theme.surface-raised.brighter(5%)
+            : root.hovered || root.selected ? Theme.surface-raised
             : Theme.secondary;
-        border-width: root.selected ? 0 : 1px;
-        border-color: root.hovered ? Theme.border-strong : Theme.border;
+        border-width: 1px;
+        border-color: root.selected ? Theme.foreground : root.hovered ? Theme.border-strong : Theme.border;
         opacity: root.enabled ? 1 : 0.45;
         animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
         row := HorizontalLayout {
@@ -447,28 +446,28 @@ export component Chip inherits Pressable {
                 y: (parent.height - self.height) / 2;
                 source: root.icon;
                 size: 15px;
-                tint: root.selected ? Theme.primary-foreground : Theme.foreground;
+                tint: Theme.foreground;
             }
             if root.prefix != "": Text {
                 text: root.prefix;
                 vertical-alignment: center;
                 font-size: Theme.text-xs;
                 font-weight: 500;
-                color: root.selected ? Theme.primary-foreground.with-alpha(0.75) : Theme.muted-foreground;
+                color: Theme.muted-foreground;
             }
             Text {
                 text: root.text;
                 vertical-alignment: center;
                 font-size: Theme.text-sm;
                 font-weight: 600;
-                color: root.selected ? Theme.primary-foreground : Theme.foreground;
+                color: Theme.foreground;
                 animate color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
             }
             if root.caret: Icon {
                 y: (parent.height - self.height) / 2;
                 source: Icons.chevron-down;
                 size: 14px;
-                tint: root.selected ? Theme.primary-foreground : Theme.muted-foreground;
+                tint: Theme.muted-foreground;
             }
         }
     }
@@ -486,9 +485,9 @@ export component Alert inherits Rectangle {
     in property <bool> retry: true;
     callback retried();
     border-radius: Theme.radius;
-    background: Theme.destructive.with-alpha(0.12);
+    background: Theme.card;
     border-width: 1px;
-    border-color: Theme.destructive.with-alpha(0.4);
+    border-color: Theme.border-strong;
     accessible-role: AccessibleRole.text;
     accessible-label: text;
     accessible-live-region: polite;
@@ -622,19 +621,22 @@ export component Switch inherits Pressable {
             height: 24px;
             y: (parent.height - self.height) / 2;
             border-radius: 12px;
-            background: root.checked ? Theme.primary : root.hovered ? Theme.surface-raised : Theme.secondary;
-            border-width: root.checked ? 0 : 1px;
-            border-color: root.hovered ? Theme.border-strong : Theme.border;
+            background: root.checked ? Theme.surface-hover : transparent;
+            border-width: 1px;
+            border-color: root.checked || root.hovered ? Theme.border-strong : Theme.border;
             opacity: root.enabled ? 1 : 0.45;
             animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
+            // Lit or hollow, so the state does not hang on a colour.
             Rectangle {
-                width: 18px;
-                height: 18px;
-                y: 3px;
-                x: root.checked ? parent.width - self.width - 3px : 3px;
-                border-radius: 9px;
-                background: root.checked ? Theme.primary-foreground : Theme.muted-foreground;
-                animate x, background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
+                width: 16px;
+                height: 16px;
+                y: 4px;
+                x: root.checked ? parent.width - self.width - 4px : 4px;
+                border-radius: 8px;
+                background: root.checked ? Theme.primary : transparent;
+                border-width: 2px;
+                border-color: root.checked ? Theme.primary : root.hovered ? Theme.foreground : Theme.wordmark;
+                animate x, background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
             }
             FocusRing {
                 target-width: parent.width;
@@ -806,10 +808,10 @@ export component Badge inherits Rectangle {
     in property <bool> strong;
     height: 24px;
     width: t.preferred-width + 16px;
-    border-radius: 6px;
+    border-radius: Theme.radius-xs;
     background: strong ? Theme.secondary : Theme.surface-raised.with-alpha(0.75);
     border-width: 1px;
-    border-color: strong ? Theme.foreground.with-alpha(0.55) : Theme.border;
+    border-color: strong ? Theme.border-strong : Theme.border;
     t := Text {
         text: root.text;
         font-size: Theme.text-xs;

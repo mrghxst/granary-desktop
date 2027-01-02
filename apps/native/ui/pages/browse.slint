@@ -237,7 +237,7 @@ component LetterRail inherits FocusScope {
                     width: root.dot;
                     height: root.dot;
                     border-radius: root.dot / 2;
-                    background: Browse.letter == l ? Theme.primary : btn.pressed ? Theme.surface-raised : btn.has-hover ? Theme.surface-hover : transparent;
+                    background: Browse.letter == l || btn.pressed ? Theme.surface-raised : btn.has-hover ? Theme.surface-hover : transparent;
                     animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
                     Text {
                         text: l;
@@ -245,7 +245,7 @@ component LetterRail inherits FocusScope {
                         vertical-alignment: center;
                         font-size: Theme.text-xs;
                         font-weight: Browse.letter == l ? 700 : 600;
-                        color: Browse.letter == l ? Theme.primary-foreground : btn.has-hover ? Theme.foreground : Theme.muted-foreground;
+                        color: Browse.letter == l || btn.has-hover ? Theme.foreground : Theme.muted-foreground;
                         animate color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
                     }
                 }
@@ -270,7 +270,7 @@ component Hero inherits HorizontalLayout {
     if Browse.has-hero-image || Browse.hero-initials != "": Rectangle {
         width: root.wide ? 240px : 192px;
         height: self.width * 1.5;
-        border-radius: 16px;
+        border-radius: Theme.radius-lg;
         clip: true;
         background: Theme.surface-raised;
         drop-shadow-blur: 40px;

@@ -32,21 +32,21 @@ export global Theme {
     in-out property <color> base-subtle-foreground: #9696a2;
     in-out property <color> base-border: #3a3a44;
     in-out property <color> base-border-subtle: #222229;
-    in-out property <color> base-border-strong: #5b5b68;
+    in-out property <color> base-border-strong: #6a6a77;
     in-out property <color> base-ring: #ededf0;
-    in-out property <color> base-destructive: #cd323a;
+    in-out property <color> base-destructive: #c13b42;
     in-out property <color> base-destructive-foreground: white;
     in-out property <color> base-sidebar: #0f0f12;
     in-out property <color> base-surface: #1c1c20;
     in-out property <color> base-surface-hover: #26262d;
     in-out property <color> base-surface-raised: #2e2e36;
     in-out property <color> base-wordmark: #91919d;
-    in-out property <color> base-favorite: #f43f5e;
-    in-out property <color> base-rating: #fcd34d;
-    in-out property <color> base-success: #34d399;
-    in-out property <color> base-waiting: #fbbf24;
-    in-out property <color> base-refused: #f87171;
-    in-out property <color> base-error-text: #fca5a5;
+    in-out property <color> base-favorite: #f58c89;
+    in-out property <color> base-rating: #dda944;
+    in-out property <color> base-success: #57cb95;
+    in-out property <color> base-waiting: #dda944;
+    in-out property <color> base-refused: #f58c89;
+    in-out property <color> base-error-text: #f58c89;
 
     property <color> hc-text: light ? #11111b : #dedee6;
     property <color> hc-border: light ? #2c2c38 : #adadb9;
@@ -60,10 +60,16 @@ export global Theme {
     out property <color> player-panel: light ? #1a1a1ffc : popover.with-alpha(0.99);
     out property <color> player-caption: high-contrast ? #dedee6 : base-player-caption;
     out property <color> player-track: base-player-track;
+    out property <color> player-foreground: light ? #ededf0 : foreground;
+    out property <color> player-background: light ? #141417 : background;
+    // How it plays: Direct Play, Direct Stream, Transcoding.
+    out property <color> player-success: light ? #57cb95 : success;
+    out property <color> player-info: #4fbaf3;
+    out property <color> player-waiting: light ? #dda944 : waiting;
     out property <color> player-row: light ? #1c1c20 : card;
     out property <color> player-row-hover: light ? #26262d : surface-hover;
     out property <color> player-border: high-contrast ? #adadb9 : light ? #3a3a44 : border;
-    out property <color> player-border-strong: high-contrast ? #adadb9 : light ? #5b5b68 : border-strong;
+    out property <color> player-border-strong: high-contrast ? #adadb9 : light ? #6a6a77 : border-strong;
     out property <color> primary: base-primary;
     out property <color> primary-foreground: base-primary-foreground;
     out property <color> secondary: base-secondary;

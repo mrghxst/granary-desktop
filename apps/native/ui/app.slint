@@ -114,7 +114,7 @@ export component AppWindow inherits Window {
                 y: 40px;
                 width: parent.width - root.sidebar-width;
                 height: 34px;
-                background: Theme.waiting.with-alpha(0.12);
+                background: Theme.card;
                 accessible-role: text;
                 accessible-label: @tr("You appear to be offline.");
                 HorizontalLayout {
@@ -145,7 +145,7 @@ export component AppWindow inherits Window {
                 Rectangle {
                     y: parent.height - 1px;
                     height: 1px;
-                    background: Theme.waiting.with-alpha(0.3);
+                    background: Theme.border;
                 }
             }
             Rectangle {

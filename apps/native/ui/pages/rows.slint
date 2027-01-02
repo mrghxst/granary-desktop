@@ -32,13 +32,13 @@ export component Segmented inherits Rectangle {
             clicked => { root.picked(t.value); }
             Rectangle {
                 border-radius: 16px;
-                background: t.selected ? Theme.primary : pill.pressed ? Theme.surface-raised : pill.hovered ? Theme.surface-hover : transparent;
+                background: t.selected ? Theme.surface-raised : pill.pressed ? Theme.surface-raised : pill.hovered ? Theme.surface-hover : transparent;
                 animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
                 name := Text {
                     text: t.label;
                     font-size: Theme.text-sm;
                     font-weight: 600;
-                    color: t.selected ? Theme.primary-foreground : pill.hovered ? Theme.foreground : Theme.muted-foreground;
+                    color: t.selected || pill.hovered ? Theme.foreground : Theme.muted-foreground;
                     animate color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
                 }
             }

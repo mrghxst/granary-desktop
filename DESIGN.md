@@ -5,7 +5,7 @@
 **Precision Cinema Minimalism** — uniting Silo's midnight-cinema dark palette with Dieter Rams' functional restraint ("less, but better") and Vercel's crisp hairline geometry, optical alignment, and zero-noise monochrome discipline.
 
 - **Mode**: Operate (media browsing, settings, management) transitioning to Experience (title detail, video/audiobook playback, reading).
-- **Principle**: Media artwork carries the color; the interface is calibrated neutral obsidian, razor-sharp 1px hairlines, and crisp high-contrast typography. Color appears only for semantic meaning (Direct Play green, Direct Stream cyan, Transcoding/warning amber, Destructive red, Favorite rose, Rating gold).
+- **Principle**: Media artwork carries the color; the interface is calibrated neutral obsidian, razor-sharp 1px hairlines, and crisp high-contrast typography. Color appears only for semantic meaning, and only as a small dot or glyph (see Signals).
 
 The icon, the website and the README follow the same direction. The `design` skill (`.claude/skills/design/`) says how.
 
@@ -20,18 +20,34 @@ The icon, the website and the README follow the same direction. The `design` ski
 | `card` / `surface` | `#1c1c20` | `#111114` | Elevated containers, inputs, grouped settings |
 | `popover` | `#1a1a1f` | `#0e0e11` | Floating menus, dropdowns, toasts |
 | `surface-hover` | `#26262d` | `#202027` | Interactive hover & active subtle ground |
-| `surface-raised` | `#2e2e36` | `#292932` | Artwork placeholders, switch tracks, raised pills |
+| `surface-raised` | `#2e2e36` | `#292932` | Artwork placeholders, the chosen chip, tab or day |
 | `border` | `#3a3a44` | `#34343d` | Standard 1px hairline border |
 | `border-subtle` | `#222229` | `#191920` | Quiet internal row dividers |
-| `border-strong` | `#5b5b68` | `#51515d` | Hovered control border & emphasis hairlines |
+| `border-strong` | `#6a6a77` | `#6a6a77` | Hovered control border & emphasis hairlines, at least 3:1 on the background |
 | `foreground` | `#ededf0` | `#ededf0` | Primary text (~15.5:1 on background) |
 | `muted-foreground` | `#a4a4ae` | `#a4a4ae` | Secondary labels, metadata, hints (≥6.2:1) |
 | `subtle-foreground` | `#9696a2` | `#9696a2` | Quiet captions, shortcuts, overlines (≥4.5:1) |
-| `primary` | `#ededf0` | `#ededf0` | Primary actions, active selections |
+| `primary` | `#ededf0` | `#ededf0` | The one main action; the lit dot of a switch |
 | `primary-foreground` | `#141417` | `#000000` | Text/icons on primary fill |
 | `wordmark` | `#91919d` | `#91919d` | Understated grey-on-grey title-bar wordmark |
 
-Semantic accents: `success` (`#34d399`), `waiting` (`#fbbf24`), `refused` (`#f87171`), `destructive` (`#cd323a`), `error-text` (`#fca5a5`), `favorite` (`#f43f5e`), `rating` (`#fcd34d`).
+### Signals
+
+| Colour | Tokens | Means |
+|---|---|---|
+| Green `#57cb95` | `success` | Direct Play, available, done |
+| Blue `#4fbaf3` | `player-info` | Direct Stream |
+| Amber `#dda944` | `waiting`, `rating` | Transcoding, pending, stars |
+| Red `#f58c89` | `favorite`, `refused`, `error-text` | Favourite, declined, error |
+| Deep red `#c13b42` | `destructive` | Fill of a button that deletes |
+
+The first four are equally bright and equally strong. A signal is a dot or a glyph; its pill, line or banner stays neutral with a normal border and off-white text. The player uses the `player-*` tokens, which stay dark in light themes.
+
+## Off-white and the Chosen State
+
+- Off-white fill (`primary`) is the one main action on a screen: Play, Shuffle, Save.
+- Chosen is a raised ground (`surface-raised`) plus one off-white part: the outline of a chip or round button, the text of a tab or day.
+- A switch is a 44 × 24 px outline with a 16 px lamp: a hollow 2 px ring when off, a filled dot when on. Shape tells the state, so it holds in every theme.
 
 ## Typography
 
@@ -57,9 +73,11 @@ Single typeface: **Plus Jakarta Sans** (self-hosted Latin + Latin-Ext in `apps/n
 - `radius-sm`: `8px` — buttons, inputs, popups, sidebar rows, segmented containers
 - `radius-xs`: `6px` — menu items, small badges, inline pills
 
+Everything else with round ends uses half its height. `status_screens` in `apps/native/src/snapshots.rs` draws the chosen, status and error states in every theme.
+
 ## Current Row in a List
 
-The current row (the sidebar's open page, the chapter playing now) has a `surface-hover` ground, a 1px border and a semibold title. Never a side bar or other extra marker. Rows that all have a border use `border-strong` on the current one; build them with `RowSurface` (`widgets.slint`). On the player it uses the `player-row` tokens, which stay dark in light themes. Tabs, chips and menu checks keep their own styles.
+The current row (the sidebar's open page, the chapter playing now) has a `surface-hover` ground, a 1px border and a semibold title. Never a side bar or other extra marker. Rows that all have a border use `border-strong` on the current one; build them with `RowSurface` (`widgets.slint`). On the player it uses the `player-row` tokens. Menu checks keep their own style.
 
 ## Motion & Stability Rules
 

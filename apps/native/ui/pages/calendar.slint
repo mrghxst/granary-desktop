@@ -71,10 +71,10 @@ component DayButton inherits Pressable {
     accessible-checked: on;
     clicked => { Agenda.pick(day.date); }
     Rectangle {
-        border-radius: 12px;
+        border-radius: Theme.radius;
         border-width: 1px;
-        border-color: on ? Theme.foreground : day.today || root.hovered ? Theme.border-strong : Theme.border-subtle;
-        background: on ? Theme.foreground : root.pressed ? Theme.surface-raised : day.today || root.hovered ? Theme.surface-hover : Theme.surface.with-alpha(0.6);
+        border-color: on || day.today || root.hovered ? Theme.border-strong : Theme.border-subtle;
+        background: on || root.pressed ? Theme.surface-raised : day.today || root.hovered ? Theme.surface-hover : Theme.surface.with-alpha(0.6);
         animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
         VerticalLayout {
             alignment: center;
@@ -84,14 +84,14 @@ component DayButton inherits Pressable {
                 horizontal-alignment: center;
                 font-size: Theme.text-xs;
                 font-weight: 500;
-                color: on ? Theme.background : Theme.muted-foreground;
+                color: Theme.muted-foreground;
             }
             Text {
                 text: day.day;
                 horizontal-alignment: center;
                 font-size: Theme.text-base;
                 font-weight: 700;
-                color: on ? Theme.background : Theme.foreground;
+                color: Theme.foreground;
             }
             HorizontalLayout {
                 alignment: center;
@@ -99,7 +99,7 @@ component DayButton inherits Pressable {
                     width: 4px;
                     height: 4px;
                     border-radius: 2px;
-                    background: day.count == 0 ? transparent : on ? Theme.background : Theme.muted-foreground;
+                    background: day.count == 0 ? transparent : Theme.muted-foreground;
                 }
             }
         }
@@ -147,7 +147,7 @@ export component CalendarPage inherits VerticalLayout {
         }
     }
     Rectangle {
-        border-radius: 16px;
+        border-radius: Theme.radius-lg;
         border-width: 1px;
         border-color: Theme.border;
         background: Theme.card;

@@ -88,17 +88,28 @@ component StatePill inherits Rectangle {
         : state == "declined" || state == "failed" ? Theme.refused
         : state == "cancelled" ? Theme.muted-foreground : Theme.waiting;
     height: 24px;
-    width: t.preferred-width + 20px;
+    width: row.preferred-width + 20px;
     border-radius: 12px;
-    // The colour is only the tint: as text it is too faint in some themes.
-    background: tone.with-alpha(0.15);
+    background: Theme.secondary;
     border-width: 1px;
-    border-color: tone.with-alpha(0.6);
-    t := Text {
-        text: Requests.state-label(root.state);
-        font-size: Theme.text-xs;
-        font-weight: 600;
-        color: Theme.foreground;
+    border-color: Theme.border;
+    row := HorizontalLayout {
+        x: 10px;
+        spacing: 7px;
+        Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 6px;
+            height: 6px;
+            border-radius: 3px;
+            background: root.tone;
+        }
+        Text {
+            text: Requests.state-label(root.state);
+            font-size: Theme.text-xs;
+            font-weight: 600;
+            color: Theme.foreground;
+            vertical-alignment: center;
+        }
     }
 }
 
@@ -110,8 +121,8 @@ component Pill inherits Pressable {
     height: 26px;
     width: row.preferred-width + 22px;
     Rectangle {
-        border-radius: 14px;
-        background: root.strong ? (root.pressed ? Theme.foreground.darker(15%) : root.hovered ? Theme.foreground.with-alpha(0.9) : Theme.foreground) : (root.hovered ? Theme.success.with-alpha(0.25) : Theme.success.with-alpha(0.15));
+        border-radius: self.height / 2;
+        background: root.strong ? (root.pressed ? Theme.foreground.darker(15%) : root.hovered ? Theme.foreground.with-alpha(0.9) : Theme.foreground) : (root.hovered ? Theme.surface-raised : Theme.secondary);
         opacity: root.enabled ? 1 : 0.5;
         animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
         row := HorizontalLayout {
@@ -128,7 +139,7 @@ component Pill inherits Pressable {
                 vertical-alignment: center;
                 font-size: Theme.text-xs;
                 font-weight: 600;
-                color: root.strong ? Theme.background : Theme.success;
+                color: root.strong ? Theme.background : Theme.foreground;
             }
         }
     }
@@ -146,7 +157,7 @@ component OfferCard inherits VerticalLayout {
     spacing: 8px;
     Rectangle {
         height: 240px;
-        border-radius: 12px;
+        border-radius: Theme.radius;
         clip: true;
         background: Theme.surface-raised;
         if offer.has-image: Image {
@@ -289,7 +300,7 @@ component AskLine inherits Rectangle {
         spacing: 14px;
         Rectangle {
             width: 40px;
-            border-radius: 6px;
+            border-radius: Theme.radius-xs;
             clip: true;
             background: Theme.surface-raised;
             if ask.has-image: Image {

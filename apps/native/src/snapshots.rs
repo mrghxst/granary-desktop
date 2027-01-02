@@ -1474,3 +1474,102 @@ fn render_site() {
     save(video.window(), "audiobook");
     video.hide().unwrap();
 }
+
+/// The states with a status colour or a chosen look (requests, ratings, switches, filters, errors), in every theme.
+#[test]
+#[ignore = "renders pages in a separate process with a software platform"]
+fn status_screens() {
+    std::thread::Builder::new()
+        .stack_size(32 * 1024 * 1024)
+        .spawn(render_status)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn render_status() {
+    use slint::{ModelRc, VecModel};
+    slint::platform::set_platform(Box::new(Preview)).unwrap();
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/status");
+    std::fs::create_dir_all(&dir).unwrap();
+    let ui = AppWindow::new().unwrap();
+    ui.show().unwrap();
+    ui.window().set_size(slint::PhysicalSize::new(1180, 800));
+    ui.global::<Theme>().set_reduce_motion(true);
+    let n = ui.global::<Nav>();
+    n.set_signed_in(true);
+    n.set_profile_name("Alex".into());
+    let r = ui.global::<Requests>();
+    r.set_status("ready".into());
+    r.set_tab("mine".into());
+    r.set_error("The server did not answer.".into());
+    r.set_mine(ModelRc::new(VecModel::from(
+        ["pending", "processing", "available", "declined", "cancelled"]
+            .map(|state| Ask {
+                id: state.into(),
+                title: "Glass Garden".into(),
+                details: "Film · 2017".into(),
+                state: state.into(),
+                can_cancel: state == "pending",
+                ..Default::default()
+            })
+            .to_vec(),
+    )));
+    let b = ui.global::<Browse>();
+    b.set_title("Movies".into());
+    b.set_has_letters(true);
+    b.set_has_filters(true);
+    b.set_has_shuffle(true);
+    b.set_has_sort(true);
+    b.set_sort_label("Title".into());
+    b.set_filters_open(true);
+    b.set_active_filters(1);
+    b.set_letter("G".into());
+    b.set_filter_toggles(ModelRc::new(VecModel::from(
+        [("Unwatched", true), ("4K", false), ("HDR", false)]
+            .map(|(label, on)| FilterControl {
+                label: label.into(),
+                on,
+                ..Default::default()
+            })
+            .to_vec(),
+    )));
+    let i = ui.global::<Item>();
+    i.set_title("Northern Lights".into());
+    i.set_facts("2016 · 1h 48m · Drama".into());
+    i.set_content_rating("12".into());
+    i.set_rating("7.9".into());
+    i.set_stars(4);
+    i.set_favorite(true);
+    i.set_can_play(true);
+    let seasons = |from: i32| {
+        ModelRc::new(VecModel::from(
+            (from..from + 3)
+                .map(|s| Choice {
+                    label: format!("Season {s}").into(),
+                    selected: s == 1,
+                    ..Default::default()
+                })
+                .collect::<Vec<_>>(),
+        ))
+    };
+    i.set_seasons(seasons(1));
+    pages::settings::preview_defaults(&ui);
+    for id in crate::themes::IDS {
+        crate::themes::apply(&ui.global::<Theme>(), id);
+        for page in ["requests", "library-grid", "item", "settings"] {
+            n.set_page(page.into());
+            slint::platform::update_timers_and_animations();
+            let _ = ui.window().take_snapshot().unwrap();
+            let pixels = ui.window().take_snapshot().unwrap();
+            image::save_buffer(
+                dir.join(format!("{page}-{id}.png")),
+                pixels.as_bytes(),
+                pixels.width(),
+                pixels.height(),
+                image::ColorType::Rgba8,
+            )
+            .unwrap();
+        }
+    }
+}

@@ -598,10 +598,10 @@ component Hero inherits Rectangle {
                     if Item.rating != "": Rectangle {
                         height: 24px;
                         width: rating-row.preferred-width + 16px;
-                        border-radius: 6px;
-                        background: Theme.rating.with-alpha(0.13);
+                        border-radius: Theme.radius-xs;
+                        background: Theme.surface-raised.with-alpha(0.75);
                         border-width: 1px;
-                        border-color: Theme.rating.with-alpha(0.32);
+                        border-color: Theme.border;
                         rating-row := HorizontalLayout {
                             x: 8px;
                             spacing: 5px;
@@ -664,7 +664,7 @@ component Hero inherits Rectangle {
                     icon: Icons.check;
                     label: Item.book ? (Item.watched ? @tr("Mark as unread") : @tr("Mark as read")) : (Item.watched ? @tr("Mark as unwatched") : @tr("Mark as watched"));
                     active: Item.watched;
-                    tint: Item.watched ? Theme.primary-foreground : Theme.foreground;
+                    tint: Theme.foreground;
                     accessible-checked: Item.watched;
                     clicked => { Item.toggle-watched(); }
                 }
@@ -816,7 +816,7 @@ component BookHero inherits HorizontalLayout {
         spacing: 16px;
         Rectangle {
             height: self.width;
-            border-radius: 16px;
+            border-radius: Theme.radius-lg;
             background: Theme.surface-raised;
             border-width: 1px;
             border-color: white.with-alpha(0.1);
@@ -920,7 +920,7 @@ component BookHero inherits HorizontalLayout {
                 icon: Icons.check;
                 label: Item.watched ? @tr("Mark as incomplete") : @tr("Mark as complete");
                 active: Item.watched;
-                tint: Item.watched ? Theme.primary-foreground : Theme.foreground;
+                tint: Theme.foreground;
                 accessible-checked: Item.watched;
                 clicked => { Item.toggle-watched(); }
             }
@@ -1277,7 +1277,7 @@ component PersonTile inherits HorizontalLayout {
 
 // Type the times of the intro, recap, credits and preview.
 component MarkerCard inherits Rectangle {
-    border-radius: 16px;
+    border-radius: Theme.radius-lg;
     background: Theme.card;
     border-width: 1px;
     border-color: Theme.border;
@@ -1370,7 +1370,7 @@ export component ItemView inherits VerticalLayout {
     }
     if Item.loading && Item.title == "": Rectangle {
         height: CardActions.edge-artwork ? 500px : 448px;
-        border-radius: 16px;
+        border-radius: Theme.radius-lg;
         background: CardActions.edge-artwork ? transparent : Theme.card;
         clip: !CardActions.edge-artwork;
         if CardActions.edge-artwork: EdgeArtwork {
@@ -1446,7 +1446,7 @@ export component ItemView inherits VerticalLayout {
                 color: Theme.muted-foreground;
             }
             Rectangle {
-                border-radius: 10px;
+                border-radius: Theme.radius;
                 border-width: 1px;
                 border-color: Theme.border;
                 background: Theme.card;

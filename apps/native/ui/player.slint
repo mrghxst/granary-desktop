@@ -44,9 +44,6 @@ export struct QualityRung {
 }
 
 export global Player {
-    // The warning amber of the quality UI (Transcoding, buffering).
-    out property <color> amber: #fbbf24;
-    out property <color> amber-text: #fcd34d;
     // How it plays: `direct_play`, `direct_stream`, `transcode`, `transcode_audio`, or "" before a plan.
     in property <string> method;
     in property <string> method-summary;
@@ -76,12 +73,12 @@ export global Player {
     callback pill-act(string);
     public pure function method-color(m: string) -> color {
         if (m == "direct_play") {
-            return #34d399;
+            return Theme.player-success;
         }
         if (m == "direct_stream") {
-            return #38bdf8;
+            return Theme.player-info;
         }
-        return amber;
+        return Theme.player-waiting;
     }
     public pure function method-name(m: string) -> string {
         if (m == "direct_play") {
@@ -335,19 +332,19 @@ component Round inherits Pressable {
     changed hovered => { Player.hovered = max(0, Player.hovered + (self.hovered ? 1 : -1)); }
     Rectangle {
         border-radius: root.size / 2;
-        background: root.hovered ? white.with-alpha(0.16) : transparent;
+        background: root.hovered ? Theme.player-foreground.with-alpha(0.16) : transparent;
         animate background { duration: Theme.pace; }
         Icon {
             source: root.icon;
             size: root.icon-size;
-            tint: !root.enabled ? white.with-alpha(0.35) : root.active ? white : white.with-alpha(0.92);
+            tint: !root.enabled ? Theme.player-foreground.with-alpha(0.35) : root.active ? Theme.player-foreground : Theme.player-foreground.with-alpha(0.92);
         }
         if root.active: Rectangle {
             y: parent.height - 7px;
             width: 4px;
             height: 4px;
             border-radius: 2px;
-            background: white;
+            background: Theme.player-foreground;
         }
     }
     FocusRing {
@@ -401,9 +398,9 @@ export component LaunchScreen inherits Rectangle {
         width: root.poster-w;
         height: self.width * 1.5;
         clip: true;
-        border-radius: 12px;
+        border-radius: Theme.radius;
         border-width: 1px;
-        border-color: white.with-alpha(0.1);
+        border-color: Theme.player-foreground.with-alpha(0.1);
         drop-shadow-blur: 36px;
         drop-shadow-offset-y: 14px;
         drop-shadow-color: black.with-alpha(0.75);
@@ -429,13 +426,13 @@ export component LaunchScreen inherits Rectangle {
         if Player.launch-logo.width == 0: Text {
             text: Player.launch-title == "" ? "Granary" : Player.launch-title;
             overflow: elide;
-            color: white;
+            color: Theme.player-foreground;
             font-size: root.width >= 1024px ? 54px : 34px;
             font-weight: 700;
         }
         if Player.launch-subtitle != "": Text {
             text: Player.launch-subtitle;
-            color: white.with-alpha(0.75);
+            color: Theme.player-foreground.with-alpha(0.75);
             font-size: 18px;
             overflow: elide;
         }
@@ -444,19 +441,19 @@ export component LaunchScreen inherits Rectangle {
             Rectangle {
                 width: min(448px, parent.width);
                 height: 2px;
-                background: white.with-alpha(0.15);
+                background: Theme.player-foreground.with-alpha(0.15);
                 clip: true;
                 Rectangle {
                     width: parent.width / 3;
                     x: !Player.launching || Theme.reduce-motion ? self.width : (mod(animation-tick() / 1ms, 1400) / 1400) * (parent.width + self.width) - self.width;
-                    background: white;
+                    background: Theme.player-foreground;
                 }
             }
             Text {
                 text: @tr("PREPARING PLAYBACK");
                 font-size: 12px;
                 letter-spacing: 2px;
-                color: white.with-alpha(0.6);
+                color: Theme.player-foreground.with-alpha(0.6);
             }
         }
     }
@@ -481,7 +478,7 @@ component Panel inherits Rectangle {
     border-radius: Theme.radius-lg;
     background: Theme.player-panel;
     border-width: 1px;
-    border-color: white.with-alpha(0.12);
+    border-color: Theme.player-foreground.with-alpha(0.12);
     drop-shadow-blur: 32px;
     drop-shadow-offset-y: 12px;
     drop-shadow-color: black.with-alpha(0.6);
@@ -499,7 +496,7 @@ component Panel inherits Rectangle {
                 horizontal-stretch: 1;
                 font-size: Theme.text-base;
                 font-weight: 600;
-                color: white;
+                color: Theme.player-foreground;
                 accessible-role: none;
             }
             close := Pressable {
@@ -510,11 +507,11 @@ component Panel inherits Rectangle {
                 clicked => { root.closed(); }
                 Rectangle {
                     border-radius: 16px;
-                    background: close.hovered ? white.with-alpha(0.1) : transparent;
+                    background: close.hovered ? Theme.player-foreground.with-alpha(0.1) : transparent;
                     Icon {
                         source: Icons.x;
                         size: 16px;
-                        tint: white.with-alpha(0.7);
+                        tint: Theme.player-foreground.with-alpha(0.7);
                     }
                 }
                 FocusRing {
@@ -561,7 +558,7 @@ component Panel inherits Rectangle {
 // A line of help text in a menu.
 component Note inherits HorizontalLayout {
     in property <string> text;
-    in property <color> color: white.with-alpha(0.6);
+    in property <color> color: Theme.player-foreground.with-alpha(0.6);
     padding-left: 12px;
     padding-right: 12px;
     padding-top: 2px;
@@ -578,7 +575,7 @@ component MenuHeading inherits Text {    height: 30px;
     vertical-alignment: center;
     font-size: Theme.text-xs;
     font-weight: 600;
-    color: white.with-alpha(0.6);
+    color: Theme.player-foreground.with-alpha(0.6);
     x: 12px;
 }
 
@@ -593,8 +590,8 @@ component ChoiceRow inherits Pressable {
     accessible-checkable: true;
     changed has-focus => { if (self.has-focus) { Player.reveal(self.absolute-position.y, self.height); } }
     Rectangle {
-        border-radius: 10px;
-        background: root.selected ? white.with-alpha(0.12) : root.hovered ? white.with-alpha(0.07) : transparent;
+        border-radius: Theme.radius-sm;
+        background: root.selected ? Theme.player-foreground.with-alpha(0.12) : root.hovered ? Theme.player-foreground.with-alpha(0.07) : transparent;
         HorizontalLayout {
             padding-left: 12px;
             padding-right: 12px;
@@ -603,7 +600,7 @@ component ChoiceRow inherits Pressable {
                 y: (parent.height - self.height) / 2;
                 source: Icons.check;
                 size: 15px;
-                tint: white;
+                tint: Theme.player-foreground;
                 // A transparent colorize counts as none in Slint and draws the check anyway.
                 opacity: root.selected ? 1 : 0;
             }
@@ -613,7 +610,7 @@ component ChoiceRow inherits Pressable {
                 height: 14px;
                 border-radius: 7px;
                 border-width: 1px;
-                border-color: white.with-alpha(0.3);
+                border-color: Theme.player-foreground.with-alpha(0.3);
                 background: root.swatch;
             }
             VerticalLayout {
@@ -624,7 +621,7 @@ component ChoiceRow inherits Pressable {
                     overflow: elide;
                     font-size: Theme.text-sm;
                     font-weight: root.selected ? 600 : 500;
-                    color: root.selected || root.hovered ? white : white.with-alpha(0.85);
+                    color: root.selected || root.hovered ? Theme.player-foreground : Theme.player-foreground.with-alpha(0.85);
                 }
                 if root.detail != "": Text {
                     text: root.detail;
@@ -650,8 +647,8 @@ export component LinkRow inherits Pressable {
     height: 40px;
     changed has-focus => { if (self.has-focus) { Player.reveal(self.absolute-position.y, self.height); } }
     Rectangle {
-        border-radius: 10px;
-        background: root.hovered ? white.with-alpha(0.07) : transparent;
+        border-radius: Theme.radius-sm;
+        background: root.hovered ? Theme.player-foreground.with-alpha(0.07) : transparent;
         HorizontalLayout {
             padding-left: 12px;
             padding-right: 12px;
@@ -662,19 +659,19 @@ export component LinkRow inherits Pressable {
                 horizontal-stretch: 1;
                 font-size: Theme.text-sm;
                 font-weight: 500;
-                color: white.with-alpha(0.85);
+                color: Theme.player-foreground.with-alpha(0.85);
             }
             if root.value != "": Text {
                 text: root.value;
                 vertical-alignment: center;
                 font-size: Theme.text-xs;
-                color: white.with-alpha(0.55);
+                color: Theme.player-foreground.with-alpha(0.55);
             }
             Icon {
                 y: (parent.height - self.height) / 2;
                 source: Icons.chevron-right;
                 size: 15px;
-                tint: white.with-alpha(0.6);
+                tint: Theme.player-foreground.with-alpha(0.6);
             }
         }
     }
@@ -682,7 +679,7 @@ export component LinkRow inherits Pressable {
         target-width: parent.width;
         target-height: parent.height;
         shown: root.has-focus;
-        radius: 10px;
+        radius: Theme.radius-sm;
     }
 }
 
@@ -691,12 +688,12 @@ component StepButton inherits Pressable {
     width: self.text == "" ? 72px : 32px;
     height: 30px;
     Rectangle {
-        border-radius: 8px;
-        background: root.hovered ? white.with-alpha(0.15) : transparent;
+        border-radius: Theme.radius-sm;
+        background: root.hovered ? Theme.player-foreground.with-alpha(0.15) : transparent;
         @children
         Text {
             text: root.text;
-            color: white;
+            color: Theme.player-foreground;
             font-size: Theme.text-base;
             font-weight: 600;
         }
@@ -724,7 +721,7 @@ component Stepper inherits HorizontalLayout {
         vertical-alignment: center;
         horizontal-stretch: 1;
         font-size: Theme.text-sm;
-        color: white.with-alpha(0.85);
+        color: Theme.player-foreground.with-alpha(0.85);
     }
     StepButton {
         y: 5px;
@@ -738,7 +735,7 @@ component Stepper inherits HorizontalLayout {
         clicked => { root.reset(); }
         Text {
             text: root.value;
-            color: white;
+            color: Theme.player-foreground;
             font-size: Theme.text-sm;
         }
     }
@@ -754,7 +751,7 @@ component Divider inherits Rectangle {
     height: 9px;
     Rectangle {
         height: 1px;
-        background: white.with-alpha(0.1);
+        background: Theme.player-foreground.with-alpha(0.1);
     }
 }
 
@@ -766,14 +763,14 @@ component Prompt inherits Pressable {
     preferred-width: t.preferred-width + 40px;
     min-width: self.preferred-width;
     Rectangle {
-        border-radius: 10px;
-        background: root.primary ? (root.hovered ? #ffffff : #e8e8ec) : root.hovered ? #2e2e36 : black.with-alpha(0.7);
+        border-radius: Theme.radius-sm;
+        background: root.primary ? (root.hovered ? Theme.primary.darker(7%) : Theme.primary) : root.hovered ? Theme.surface-raised : black.with-alpha(0.7);
         border-width: root.primary ? 0 : 1px;
-        border-color: white.with-alpha(0.3);
+        border-color: Theme.player-foreground.with-alpha(0.3);
         animate background { duration: Theme.pace; }
         t := Text {
             text: root.text;
-            color: root.primary ? #141417 : white;
+            color: root.primary ? #141417 : Theme.player-foreground;
             font-size: Theme.text-sm;
             font-weight: 600;
         }
@@ -791,14 +788,14 @@ component PlaybackTime inherits HorizontalLayout {
     horizontal-stretch: 1;
     Text {
         text: Player.position-text + (Player.duration > 0 ? " / " + Player.time-text(Player.duration) : "");
-        color: white;
+        color: Theme.player-foreground;
         font-size: 16px;
         font-weight: 700;
         vertical-alignment: center;
     }
     Text {
         text: Player.chapter;
-        color: #ccccd3;
+        color: Theme.player-caption;
         font-size: 15px;
         font-weight: 500;
         horizontal-stretch: 1;
@@ -813,7 +810,7 @@ component VolumeTrack inherits Rectangle {
     height: engaged ? 12px : 9px;
     border-radius: self.height / 2;
     border-width: 0.65px;
-    border-color: white.with-alpha(Theme.high-contrast || engaged ? 0.70 : 0.30);
+    border-color: Theme.player-foreground.with-alpha(Theme.high-contrast || engaged ? 0.70 : 0.30);
     background: Theme.player-track;
     clip: true;
     animate height { duration: Theme.pace; }
@@ -821,7 +818,7 @@ component VolumeTrack inherits Rectangle {
         x: 0;
         width: parent.width * (Player.muted ? 0 : clamp(Player.volume / 100, 0, 1));
         border-radius: min(self.width, self.height) / 2;
-        background: white;
+        background: Theme.player-foreground;
     }
 }
 
@@ -855,7 +852,7 @@ component ChapterTick inherits Rectangle {
     width: max(1, round(1.5px / pixel)) * pixel;
     visible: fraction > 0 && fraction < 1;
     background: played ? #18181b.with-alpha(scrubbing ? 0.65 : 0.38)
-                       : white.with-alpha(scrubbing ? 0.72 : 0.45);
+                       : Theme.player-foreground.with-alpha(scrubbing ? 0.72 : 0.45);
 }
 
 component SeekBar inherits SliderKeys {
@@ -875,7 +872,7 @@ component SeekBar inherits SliderKeys {
         height: root.has-focus || drag.has-hover || drag.pressed ? 12px : 9px;
         border-radius: self.height / 2;
         border-width: 0.65px;
-        border-color: white.with-alpha(Theme.high-contrast || root.has-focus || drag.has-hover ? 0.70 : 0.30);
+        border-color: Theme.player-foreground.with-alpha(Theme.high-contrast || root.has-focus || drag.has-hover ? 0.70 : 0.30);
         background: Theme.player-track;
         clip: true;
         animate height { duration: Theme.pace; }
@@ -906,8 +903,8 @@ component SeekBar inherits SliderKeys {
         y: -self.height - 38px;
         width: Player.has-preview ? self.frame-w : min(root.width, 320px, hint.preferred-width + 24px);
         height: Player.has-preview ? 135px + 26px : 26px;
-        border-radius: 6px;
-        background: #0c0c0ee6;
+        border-radius: Theme.radius-xs;
+        background: Theme.player-panel;
         clip: true;
         if Player.has-preview: Image {
             x: 0;
@@ -926,7 +923,7 @@ component SeekBar inherits SliderKeys {
             horizontal-alignment: center;
             overflow: elide;
             text: Player.time-text(seconds) + (chapter-name != "" ? "    " + chapter-name : "");
-            color: white;
+            color: Theme.player-foreground;
             font-size: Theme.text-xs;
             font-weight: 600;
         }
@@ -1066,7 +1063,7 @@ component Menus inherits Rectangle {
             }
             if Player.find-warnings != "": Note {
                 text: Player.find-warnings;
-                color: Player.amber-text;
+                color: Theme.player-waiting;
             }
             if Player.find-searched && Player.find-results.length == 0: Note {
                 text: @tr("Nothing found in this language.");
@@ -1213,10 +1210,10 @@ component Menus inherits Rectangle {
         // What plays now, how, and why.
         Rectangle {
             height: now.preferred-height;
-            border-radius: 12px;
-            background: Player.method-color(Player.method).with-alpha(0.12);
+            border-radius: Theme.radius;
+            background: Theme.player-row;
             border-width: 1px;
-            border-color: Player.method-color(Player.method).with-alpha(0.4);
+            border-color: Theme.player-border;
             now := VerticalLayout {
                 padding: 12px;
                 spacing: 6px;
@@ -1231,7 +1228,7 @@ component Menus inherits Rectangle {
                     }
                     Text {
                         text: Player.method-name(Player.method);
-                        color: Player.method-color(Player.method);
+                        color: Theme.player-foreground;
                         font-size: Theme.text-base;
                         font-weight: 600;
                         horizontal-stretch: 1;
@@ -1240,7 +1237,7 @@ component Menus inherits Rectangle {
                 Text {
                     text: Player.method-sentence(Player.method);
                     wrap: word-wrap;
-                    color: white.with-alpha(0.8);
+                    color: Theme.player-foreground.with-alpha(0.8);
                     font-size: Theme.text-sm;
                 }
                 for line in [
@@ -1259,13 +1256,13 @@ component Menus inherits Rectangle {
                     VerticalLayout {
                         Text {
                             text: line.main;
-                            color: white.with-alpha(0.9);
+                            color: Theme.player-foreground.with-alpha(0.9);
                             font-size: Theme.text-sm;
                             overflow: elide;
                         }
                         if line.sub != "": Text {
                             text: line.sub;
-                            color: white.with-alpha(0.6);
+                            color: Theme.player-foreground.with-alpha(0.6);
                             font-size: Theme.text-sm;
                             overflow: elide;
                         }
@@ -1273,7 +1270,7 @@ component Menus inherits Rectangle {
                 }
                 Rectangle {
                     height: 1px;
-                    background: white.with-alpha(0.1);
+                    background: Theme.player-foreground.with-alpha(0.1);
                 }
                 Text {
                     text: @tr("Why");
@@ -1287,7 +1284,7 @@ component Menus inherits Rectangle {
                         width: 14px;
                         accessible-role: none;
                         text: r.kind == "warning" ? "!" : "→";
-                        color: r.kind == "warning" ? Player.amber-text : white.with-alpha(0.4);
+                        color: r.kind == "warning" ? Theme.player-waiting : Theme.player-foreground.with-alpha(0.4);
                         font-size: Theme.text-sm;
                     }
                     Text {
@@ -1295,7 +1292,7 @@ component Menus inherits Rectangle {
                         accessible-label: r.kind == "warning" ? @tr("Warning: {}", self.text) : self.text;
                         wrap: word-wrap;
                         horizontal-stretch: 1;
-                        color: r.kind == "warning" ? #fde68a : r.kind == "change" ? white.with-alpha(0.75) : white.with-alpha(0.85);
+                        color: r.kind == "warning" ? Theme.player-waiting : r.kind == "change" ? Theme.player-foreground.with-alpha(0.75) : Theme.player-foreground.with-alpha(0.85);
                         font-size: Theme.text-sm;
                     }
                 }
@@ -1309,7 +1306,7 @@ component Menus inherits Rectangle {
             width: parent.width - 24px;
             text: @tr("In a Watch Party everyone plays the original; quality cannot be changed here.");
             wrap: word-wrap;
-            color: white.with-alpha(0.6);
+            color: Theme.player-foreground.with-alpha(0.6);
             font-size: Theme.text-sm;
         }
         if !Player.in-party: ChoiceRow {
@@ -1343,7 +1340,7 @@ component Menus inherits Rectangle {
             width: parent.width - 24px;
             text: @tr("The server offers no other quality for this file.");
             wrap: word-wrap;
-            color: white.with-alpha(0.6);
+            color: Theme.player-foreground.with-alpha(0.6);
             font-size: Theme.text-sm;
         }
         if !Player.in-party: Text {
@@ -1516,9 +1513,9 @@ component Help inherits Rectangle {
         width: min(560px, parent.width - 48px);
         height: min(list.preferred-height + 84px, parent.height - 48px);
         border-radius: Theme.radius;
-        background: #0c0c0ef2;
+        background: Theme.player-panel;
         border-width: 1px;
-        border-color: white.with-alpha(0.1);
+        border-color: Theme.player-foreground.with-alpha(0.1);
         clip: true;
         accessible-role: groupbox;
         accessible-label: @tr("Keyboard shortcuts");
@@ -1531,7 +1528,7 @@ component Help inherits Rectangle {
                     text: @tr("Keyboard shortcuts");
                     vertical-alignment: center;
                     horizontal-stretch: 1;
-                    color: white;
+                    color: Theme.player-foreground;
                     font-size: Theme.text-lg;
                     font-weight: 700;
                 }
@@ -1556,13 +1553,13 @@ component Help inherits Rectangle {
                         Text {
                             width: 170px;
                             text: r.keys;
-                            color: white;
+                            color: Theme.player-foreground;
                             font-size: Theme.text-sm;
                             font-weight: 600;
                         }
                         Text {
                             text: r.label;
-                            color: white.with-alpha(0.8);
+                            color: Theme.player-foreground.with-alpha(0.8);
                             font-size: Theme.text-sm;
                             horizontal-stretch: 1;
                             wrap: word-wrap;
@@ -1584,12 +1581,12 @@ component ContextItem inherits Pressable {
         root.chosen();
     }
     Rectangle {
-        border-radius: 6px;
-        background: root.current || root.hovered || root.has-focus ? white.with-alpha(0.1) : transparent;
+        border-radius: Theme.radius-xs;
+        background: root.current || root.hovered || root.has-focus ? Theme.player-foreground.with-alpha(0.1) : transparent;
         Text {
             x: 12px;
             text: root.text;
-            color: white;
+            color: Theme.player-foreground;
             font-size: Theme.text-sm;
         }
     }
@@ -1606,9 +1603,9 @@ component BookPill inherits Pressable {
     label: self.text + ": " + self.value;
     Rectangle {
         border-radius: 19px;
-        background: root.active || root.hovered ? white.with-alpha(0.16) : white.with-alpha(0.07);
+        background: root.active || root.hovered ? Theme.player-foreground.with-alpha(0.16) : Theme.player-foreground.with-alpha(0.07);
         border-width: 1px;
-        border-color: root.active ? white.with-alpha(0.25) : white.with-alpha(0.1);
+        border-color: root.active ? Theme.player-foreground.with-alpha(0.25) : Theme.player-foreground.with-alpha(0.1);
         animate background { duration: Theme.pace; }
         pill-row := HorizontalLayout {
             x: 14px;
@@ -1618,18 +1615,18 @@ component BookPill inherits Pressable {
                 y: (parent.height - self.height) / 2;
                 source: root.icon;
                 size: 16px;
-                tint: root.active ? white : white.with-alpha(0.6);
+                tint: root.active ? Theme.player-foreground : Theme.player-foreground.with-alpha(0.6);
             }
             Text {
                 vertical-alignment: center;
                 text: root.text;
-                color: white.with-alpha(0.6);
+                color: Theme.player-foreground.with-alpha(0.6);
                 font-size: Theme.text-sm;
             }
             Text {
                 vertical-alignment: center;
                 text: root.value;
-                color: white;
+                color: Theme.player-foreground;
                 font-size: Theme.text-sm;
                 font-weight: 600;
             }
@@ -1647,10 +1644,10 @@ component BookPill inherits Pressable {
 component BookChapters inherits Rectangle {
     in property <length> row-h: 54px;
     in property <length> header-h: 52px;
-    border-radius: 16px;
+    border-radius: Theme.radius-lg;
     background: Theme.player-panel;
     border-width: 1px;
-    border-color: white.with-alpha(Theme.high-contrast ? 0.6 : 0.12);
+    border-color: Theme.player-foreground.with-alpha(Theme.high-contrast ? 0.6 : 0.12);
     clip: true;
     accessible-role: list;
     accessible-label: @tr("Chapters");
@@ -1669,7 +1666,7 @@ component BookChapters inherits Rectangle {
             Text {
                 vertical-alignment: center;
                 text: @tr("Chapters");
-                color: white;
+                color: Theme.player-foreground;
                 font-size: Theme.text-base;
                 font-weight: 600;
             }
@@ -1728,7 +1725,7 @@ component BookChapters inherits Rectangle {
                             border-radius: 1px;
                             // Just after a chapter starts it would be a speck.
                             visible: self.width >= 8px;
-                            background: white.with-alpha(0.48);
+                            background: Theme.player-foreground.with-alpha(0.48);
                         }
                         HorizontalLayout {
                             padding-left: 8px;
@@ -1739,14 +1736,14 @@ component BookChapters inherits Rectangle {
                                 vertical-alignment: center;
                                 horizontal-alignment: right;
                                 text: i + 1;
-                                color: i == Player.book-current ? white.with-alpha(0.85) : Theme.player-caption;
+                                color: i == Player.book-current ? Theme.player-foreground.with-alpha(0.85) : Theme.player-caption;
                                 font-size: Theme.text-xs;
                             }
                             c-title := Text {
                                 vertical-alignment: center;
                                 horizontal-stretch: 1;
                                 text: c.title != "" ? c.title : @tr("Chapter {}", i + 1);
-                                color: i == Player.book-current ? white : white.with-alpha(0.8);
+                                color: i == Player.book-current ? Theme.player-foreground : Theme.player-foreground.with-alpha(0.8);
                                 font-size: Theme.text-sm;
                                 font-weight: i == Player.book-current ? 600 : 400;
                                 overflow: elide;
@@ -1754,7 +1751,7 @@ component BookChapters inherits Rectangle {
                             Text {
                                 vertical-alignment: center;
                                 text: Player.time-text(c.start);
-                                color: i == Player.book-current ? white.with-alpha(0.85) : Theme.player-caption;
+                                color: i == Player.book-current ? Theme.player-foreground.with-alpha(0.85) : Theme.player-caption;
                                 font-size: Theme.text-xs;
                             }
                         }
@@ -1788,7 +1785,7 @@ component BookSeekBar inherits SliderKeys {
         height: root.has-focus || drag.has-hover || drag.pressed ? 12px : 9px;
         border-radius: self.height / 2;
         border-width: 0.65px;
-        border-color: white.with-alpha(Theme.high-contrast || root.has-focus || drag.has-hover ? 0.70 : 0.30);
+        border-color: Theme.player-foreground.with-alpha(Theme.high-contrast || root.has-focus || drag.has-hover ? 0.70 : 0.30);
         background: Theme.player-track;
         clip: true;
         animate height { duration: Theme.pace; }
@@ -1796,7 +1793,7 @@ component BookSeekBar inherits SliderKeys {
             x: 0;
             width: parent.width * clamp(root.shown, 0, 1);
             border-radius: 4px;
-            background: white;
+            background: Theme.player-foreground;
         }
         // More ticks than this would only be noise.
         if Player.book-chapters.length <= 80 && Player.book-total > 0: Rectangle {
@@ -1816,8 +1813,8 @@ component BookSeekBar inherits SliderKeys {
         y: -self.height - 6px;
         width: min(root.width, 320px, hint.preferred-width + 24px);
         height: 26px;
-        border-radius: 6px;
-        background: #000000d9;
+        border-radius: Theme.radius-xs;
+        background: Theme.player-panel;
         hint := Text {
             property <float> seconds: at * Player.book-total;
             property <string> chapter-name: Player.preview-chapter(seconds, Player.book-chapters);
@@ -1825,7 +1822,7 @@ component BookSeekBar inherits SliderKeys {
             horizontal-alignment: center;
             overflow: elide;
             text: Player.time-text(seconds) + (chapter-name != "" ? "    " + chapter-name : "");
-            color: white;
+            color: Theme.player-foreground;
             font-size: Theme.text-xs;
             font-weight: 600;
         }
@@ -1857,7 +1854,7 @@ component BookView inherits Rectangle {
     property <bool> browsing: Player.book-list-open && !root.wide;
     property <length> cover-size: min(320px, self.height * 0.36, max(56px, self.height - (compact ? 414px : 510px)));
     property <float> chapter-end: Player.book-current + 1 < Player.book-chapters.length ? Player.book-chapters[Player.book-current + 1].start : Player.book-total;
-    background: #08080a;
+    background: Theme.player-background;
     TouchArea { clicked => { Player.book-list-open = false; Player.menu = ""; } }
     if Player.has-book-cover: Image {
         width: parent.width;
@@ -1926,10 +1923,10 @@ component BookView inherits Rectangle {
                 opacity: root.browsing ? 0 : 1;
                 width: root.cover-size;
                 height: root.cover-size;
-                border-radius: 16px;
-                background: white.with-alpha(0.05);
+                border-radius: Theme.radius-lg;
+                background: Theme.player-foreground.with-alpha(0.05);
                 border-width: 1px;
-                border-color: white.with-alpha(0.1);
+                border-color: Theme.player-foreground.with-alpha(0.1);
                 clip: true;
                 drop-shadow-blur: 60px;
                 drop-shadow-color: black.with-alpha(0.8);
@@ -1944,7 +1941,7 @@ component BookView inherits Rectangle {
                 if !Player.has-book-cover: Icon {
                     source: Icons.headphones;
                     size: 64px;
-                    tint: white.with-alpha(0.3);
+                    tint: Theme.player-foreground.with-alpha(0.3);
                 }
             }
         }
@@ -1956,7 +1953,7 @@ component BookView inherits Rectangle {
             overflow: elide;
             max-height: root.compact ? 30px : 74px;
             horizontal-alignment: center;
-            color: white;
+            color: Theme.player-foreground;
             font-size: root.compact ? 21px : 28px;
             font-weight: 700;
         }
@@ -1965,7 +1962,7 @@ component BookView inherits Rectangle {
             text: Player.book-authors;
             horizontal-alignment: center;
             overflow: elide;
-            color: white.with-alpha(0.75);
+            color: Theme.player-foreground.with-alpha(0.75);
             font-size: 15px;
             font-weight: 500;
         }
@@ -1981,7 +1978,7 @@ component BookView inherits Rectangle {
             text: Player.error;
             wrap: word-wrap;
             horizontal-alignment: center;
-            color: Player.amber-text;
+            color: Theme.player-waiting;
             font-size: Theme.text-sm;
         }
         Rectangle { height: root.compact ? 8px : 18px; }
@@ -1994,9 +1991,9 @@ component BookView inherits Rectangle {
                 clicked => { Player.menu = ""; Player.book-list-open = !Player.book-list-open; }
                 Rectangle {
                     border-radius: 17px;
-                    background: chip.hovered || Player.book-list-open ? white.with-alpha(0.14) : white.with-alpha(0.08);
+                    background: chip.hovered || Player.book-list-open ? Theme.player-foreground.with-alpha(0.14) : Theme.player-foreground.with-alpha(0.08);
                     border-width: 1px;
-                    border-color: white.with-alpha(0.1);
+                    border-color: Theme.player-foreground.with-alpha(0.1);
                     chip-row := HorizontalLayout {
                         x: 12px;
                         width: parent.width - 28px;
@@ -2005,13 +2002,13 @@ component BookView inherits Rectangle {
                             y: (parent.height - self.height) / 2;
                             source: Icons.list-ordered;
                             size: 16px;
-                            tint: white.with-alpha(0.6);
+                            tint: Theme.player-foreground.with-alpha(0.6);
                         }
                         Text {
                             vertical-alignment: center;
                             horizontal-stretch: 1;
                             text: Player.book-chapters[Player.book-current].title != "" ? Player.book-chapters[Player.book-current].title : @tr("Chapter {}", Player.book-current + 1);
-                            color: white;
+                            color: Theme.player-foreground;
                             font-size: Theme.text-sm;
                             font-weight: 500;
                             overflow: elide;
@@ -2036,7 +2033,7 @@ component BookView inherits Rectangle {
         times := HorizontalLayout {
             Text {
                 text: Player.time-text(Player.book-at);
-                color: white.with-alpha(0.92);
+                color: Theme.player-foreground.with-alpha(0.92);
                 font-size: 17px;
                 font-weight: 700;
             }
@@ -2049,7 +2046,7 @@ component BookView inherits Rectangle {
             }
             Text {
                 text: "-" + Player.time-text(max(0, Player.book-total - Player.book-at) / root.speed);
-                color: white.with-alpha(0.92);
+                color: Theme.player-foreground.with-alpha(0.92);
                 font-size: 17px;
                 font-weight: 700;
             }
@@ -2082,7 +2079,7 @@ component BookView inherits Rectangle {
                 clicked => { Player.toggle-pause(); }
                 Rectangle {
                     border-radius: 36px;
-                    background: play.pressed ? white.darker(15%) : play.hovered ? white.darker(5%) : white;
+                    background: play.pressed ? Theme.player-foreground.darker(15%) : play.hovered ? Theme.player-foreground.darker(5%) : Theme.player-foreground;
                     Icon {
                         x: (parent.width - self.width) / 2 + (Player.paused ? 2px : 0);
                         source: Player.paused ? Icons.play-filled : Icons.pause-filled;
@@ -2127,9 +2124,9 @@ component BookView inherits Rectangle {
                     width: 170px;
                     height: 38px;
                     border-radius: 19px;
-                    background: white.with-alpha(0.07);
+                    background: Theme.player-foreground.with-alpha(0.07);
                     border-width: 1px;
-                    border-color: white.with-alpha(0.1);
+                    border-color: Theme.player-foreground.with-alpha(0.1);
                     HorizontalLayout {
                         padding-left: 4px;
                         padding-right: 16px;
@@ -2369,13 +2366,13 @@ export component PlayerWindow inherits Window {
             width: min(520px, parent.width - 48px);
             height: err.preferred-height + 32px;
             border-radius: Theme.radius;
-            background: #0c0c0ee6;
+            background: Theme.player-panel;
             err := Text {
                 width: parent.width - 32px;
                 text: Player.error;
                 wrap: word-wrap;
                 horizontal-alignment: center;
-                color: white;
+                color: Theme.player-foreground;
                 font-size: Theme.text-sm;
             }
         }
@@ -2402,14 +2399,14 @@ export component PlayerWindow inherits Window {
                     horizontal-stretch: 1;
                     Text {
                         text: Player.title;
-                        color: white;
+                        color: Theme.player-foreground;
                         font-size: Theme.text-lg;
                         font-weight: 700;
                         overflow: elide;
                     }
                     if Player.subtitle != "": Text {
                         text: Player.subtitle;
-                        color: white.with-alpha(0.75);
+                        color: Theme.player-foreground.with-alpha(0.75);
                         font-size: Theme.text-sm;
                         overflow: elide;
                     }
@@ -2422,14 +2419,14 @@ export component PlayerWindow inherits Window {
                     height: 32px;
                     width: party-code.preferred-width + 26px;
                     border-radius: 16px;
-                    background: white.with-alpha(0.12);
+                    background: Theme.player-foreground.with-alpha(0.12);
                     border-width: 1px;
-                    border-color: white.with-alpha(0.3);
+                    border-color: Theme.player-foreground.with-alpha(0.3);
                     accessible-role: text;
                     accessible-label: @tr("Room code") + " " + Player.party-code;
                     party-code := Text {
                         text: @tr("Room code") + "  " + Player.party-code;
-                        color: white;
+                        color: Theme.player-foreground;
                         font-size: Theme.text-sm;
                         font-weight: 600;
                         accessible-role: none;
@@ -2446,9 +2443,9 @@ export component PlayerWindow inherits Window {
                     clicked => { Player.menu = Player.menu == "quality" ? "" : "quality"; }
                     Rectangle {
                         border-radius: 16px;
-                        background: Player.method-color(Player.method).with-alpha(chip.hovered ? 0.25 : 0.15);
+                        background: chip.hovered ? Theme.player-row-hover : Theme.player-panel;
                         border-width: 1px;
-                        border-color: Player.method-color(Player.method).with-alpha(0.45);
+                        border-color: chip.hovered ? Theme.player-border-strong : Theme.player-border;
                         chip-row := HorizontalLayout {
                             x: 13px;
                             width: self.preferred-width;
@@ -2467,14 +2464,14 @@ export component PlayerWindow inherits Window {
                             Text {
                                 vertical-alignment: center;
                                 text: Player.quality-busy ? @tr("Switching quality…") : Player.method-name(Player.method);
-                                color: Player.method-color(Player.method).brighter(0.2);
+                                color: Theme.player-foreground;
                                 font-size: Theme.text-sm;
                                 font-weight: 600;
                             }
                             if Player.method-summary != "": Text {
                                 vertical-alignment: center;
                                 text: Player.method-summary;
-                                color: white.with-alpha(0.75);
+                                color: Theme.player-foreground.with-alpha(0.75);
                                 font-size: Theme.text-sm;
                             }
                         }
@@ -2564,30 +2561,23 @@ export component PlayerWindow inherits Window {
                     if !Player.mini && Player.method != "": res := Pressable {
                         y: (parent.height - self.height) / 2;
                         height: 28px;
-                        width: max(44px, res-text.preferred-width + 28px);
+                        width: max(44px, res-text.preferred-width + 24px);
                         enabled: Player.bars;
                         label: @tr("Quality: {}", Player.method-text(Player.method, Player.res));
                         changed hovered => { Player.hovered = max(0, Player.hovered + (self.hovered ? 1 : -1)); }
                         clicked => { Player.menu = Player.menu == "quality" ? "" : "quality"; }
                         Rectangle {
-                            border-radius: 6px;
-                            background: res.hovered ? white.with-alpha(0.15) : Player.method-color(Player.method).with-alpha(0.15);
-                            border-width: Player.menu == "quality" ? 2px : 1px;
-                            border-color: Player.menu == "quality" ? white.with-alpha(0.6) : Player.method-color(Player.method).with-alpha(0.45);
+                            border-radius: 14px;
+                            background: res.hovered ? Theme.player-row-hover : Theme.player-panel;
+                            border-width: 1px;
+                            border-color: Player.menu == "quality" || res.hovered ? Theme.player-border-strong : Theme.player-border;
                             HorizontalLayout {
                                 alignment: center;
                                 spacing: 6px;
-                                Rectangle {
-                                    y: (parent.height - self.height) / 2;
-                                    width: 6px;
-                                    height: 6px;
-                                    border-radius: 3px;
-                                    background: Player.method-color(Player.method);
-                                }
                                 res-text := Text {
                                     vertical-alignment: center;
                                     text: Player.res == "" ? "—" : Player.res;
-                                    color: white;
+                                    color: Theme.player-foreground;
                                     font-size: Theme.text-xs;
                                     font-weight: 700;
                                 }
@@ -2597,7 +2587,7 @@ export component PlayerWindow inherits Window {
                             target-width: parent.width;
                             target-height: parent.height;
                             shown: res.has-focus;
-                            radius: 6px;
+                            radius: 14px;
                         }
                     }
                     if !Player.mini && Player.audio.length > 1: Round {
@@ -2670,7 +2660,7 @@ export component PlayerWindow inherits Window {
             border-radius: Theme.radius;
             background: black.with-alpha(0.85);
             border-width: 1px;
-            border-color: white.with-alpha(0.15);
+            border-color: Theme.player-foreground.with-alpha(0.15);
             accessible-role: groupbox;
             accessible-label: Player.asking ? @tr("Are you still watching?") : @tr("Up next");
             accessible-live-region: polite;
@@ -2680,13 +2670,13 @@ export component PlayerWindow inherits Window {
                 spacing: 10px;
                 Text {
                     text: Player.asking ? @tr("Are you still watching?") : @tr("Up next in {}", Player.up-next);
-                    color: Player.asking ? white : white.with-alpha(0.6);
+                    color: Player.asking ? Theme.player-foreground : Theme.player-foreground.with-alpha(0.6);
                     font-size: Player.asking ? Theme.text-base : Theme.text-xs;
                     font-weight: 600;
                 }
                 Text {
                     text: Player.asking ? @tr("Next: {}", Player.next-title) : Player.next-title;
-                    color: Player.asking ? white.with-alpha(0.7) : white;
+                    color: Player.asking ? Theme.player-foreground.with-alpha(0.7) : Theme.player-foreground;
                     font-size: Player.asking ? Theme.text-sm : Theme.text-base;
                     font-weight: Player.asking ? 400 : 600;
                     overflow: elide;
@@ -2735,7 +2725,7 @@ export component PlayerWindow inherits Window {
                 padding-right: 12px;
                 for line in Player.stats: Text {
                     text: line;
-                    color: white.with-alpha(0.9);
+                    color: Theme.player-foreground.with-alpha(0.9);
                     font-family: "Consolas";
                     font-size: Theme.text-xs;
                     overflow: elide;
@@ -2760,7 +2750,7 @@ export component PlayerWindow inherits Window {
             border-radius: Theme.radius;
             background: black.with-alpha(0.85);
             border-width: 1px;
-            border-color: Player.amber.with-alpha(0.3);
+            border-color: Theme.player-border;
             clip: true;
             accessible-role: groupbox;
             accessible-label: Player.pill == "prompt" ? @tr("Playback keeps buffering") : @tr("Quality lowered after buffering");
@@ -2774,20 +2764,20 @@ export component PlayerWindow inherits Window {
                     Icon {
                         source: Icons.triangle-alert;
                         size: 20px;
-                        tint: Player.amber-text;
+                        tint: Theme.player-waiting;
                     }
                     VerticalLayout {
                         spacing: 2px;
                         Text {
                             text: Player.pill == "prompt" ? @tr("Playback keeps buffering") : @tr("Quality lowered after buffering");
-                            color: white;
+                            color: Theme.player-foreground;
                             font-size: Theme.text-base;
                             font-weight: 600;
                             wrap: word-wrap;
                         }
                         Text {
                             text: Player.pill == "prompt" ? @tr("Lower the quality so it plays smoothly?") : @tr("The server now sends a lower quality that fits the connection.");
-                            color: white.with-alpha(0.7);
+                            color: Theme.player-foreground.with-alpha(0.7);
                             font-size: Theme.text-sm;
                             wrap: word-wrap;
                         }
@@ -2813,11 +2803,11 @@ export component PlayerWindow inherits Window {
             Rectangle {
                 y: parent.height - 2px;
                 height: 2px;
-                background: white.with-alpha(0.1);
+                background: Theme.player-foreground.with-alpha(0.1);
                 Rectangle {
                     x: 0;
                     width: parent.width * Player.pill-left;
-                    background: Player.amber-text.with-alpha(0.8);
+                    background: Theme.player-waiting.with-alpha(0.8);
                 }
             }
         }
@@ -2828,7 +2818,7 @@ export component PlayerWindow inherits Window {
             width: min(tt.preferred-width + 32px, parent.width - 48px);
             height: tt.preferred-height + 20px;
             border-radius: Theme.radius-sm;
-            background: #0c0c0ee6;
+            background: Theme.player-panel;
             accessible-role: text;
             accessible-label: Player.toast;
             accessible-live-region: polite;
@@ -2837,7 +2827,7 @@ export component PlayerWindow inherits Window {
                 text: Player.toast;
                 wrap: word-wrap;
                 horizontal-alignment: center;
-                color: white;
+                color: Theme.player-foreground;
                 font-size: Theme.text-sm;
             }
         }
@@ -2850,9 +2840,9 @@ export component PlayerWindow inherits Window {
             x: max(8px, min(Player.context-at.x, parent.width - self.width - 8px));
             y: max(8px, min(Player.context-at.y, parent.height - self.height - 8px));
             border-radius: Theme.radius;
-            background: #0e0e12f6;
+            background: Theme.player-panel;
             border-width: 1px;
-            border-color: white.with-alpha(0.12);
+            border-color: Theme.player-foreground.with-alpha(0.12);
             drop-shadow-blur: 28px;
             drop-shadow-offset-y: 10px;
             drop-shadow-color: black.with-alpha(0.6);
