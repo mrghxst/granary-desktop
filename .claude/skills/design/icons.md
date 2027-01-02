@@ -9,10 +9,11 @@
 - Lay the grid over the finished drawing before showing it. An edge that runs between two grid lines means the unit or the shape is
   wrong.
 - A shape that points somewhere moves half a unit towards its tip. Centred by numbers, it looks too far back.
-- At most one off-white part. The rest uses colours from `DESIGN.md`. The main shape needs a contrast of 3 to 1 with the tile: `wordmark`
-  has it, `border-strong` does not and looks switched off on a taskbar.
-- A bright dot sits inside the line with a rim of an eighth of its width, like the knob in the app's switch. Laid over the end of a
-  line at full width, it leaves two corners beside it and looks stuck on.
+- At most one off-white part. The rest uses colours from `DESIGN.md`.
+- Three tones have to stay apart: tile, main shape and bright detail, each 3 to 1 against the next. `#7a7a86` is the grey in the middle
+  (4 to 1 and 3.7 to 1). `border-strong` looks switched off on a taskbar, and `wordmark` swallows an off-white dot.
+- A bright dot is one and a half lines wide and sits on the line, like the handle on a progress bar. Inside the line it disappears, at
+  the same width it looks stuck on, and with a gap above it an n turns into "r.".
 
 ## Small sizes are drawn, not scaled
 
@@ -22,12 +23,14 @@ Windows shows 16, 24 and 32 px far more often than 256. Put 16, 20, 24, 30, 32, 
 - The unit is a whole number of pixels, and the mark fills a little more of the tile than at full size: for a mark 4 units wide that is
   3 px at 16, 4 at 24, 5 at 32, 7 at 48 and 9 at 64. Parts that no longer fit are left out, never drawn thinner.
 - Up to 40 px the tile's hairline is `border-strong`, or the tile melts into a dark taskbar. It stays 1 real pixel at every size.
-- Below 40 px the rim around the dot goes, and the dot is as wide as the line.
+- Up to 32 px the line is `#85858f`, the lightest grey that keeps 3 to 1 to the dot. The dot sticks out by the same whole pixels on both
+  sides (at 16 px only inwards, so it stays clear of the hairline).
 - Zoom in by a whole number to check. Blurred edges mean a coordinate is off the pixel grid.
 
 ## One colour
 
-Every mark also needs a version in plain black and plain white. Where two parts only differ by shade, the brighter one becomes a hole.
+Every mark also needs a version in plain black and plain white. Where two parts only differ by shade, the brighter one becomes a
+hole. A dot wider than its line needs nothing.
 
 ## Check before showing
 
