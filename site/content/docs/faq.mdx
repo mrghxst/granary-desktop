@@ -5,7 +5,7 @@ description: Short answers.
 
 ## Is this an official Silo app?
 
-No. Granary is an independent client that is compatible with Silo media servers. It is not affiliated with or
+No. nuaro is an independent client that is compatible with Silo media servers. It is not affiliated with or
 endorsed by Silo Media L.L.C.
 
 ## Does it run on macOS or Linux?
@@ -15,24 +15,24 @@ No. Its display handling uses Windows HDR, DXGI and Direct3D 11, and that handli
 ## Why not just use the web app?
 
 A browser supports fewer codecs and less HDR, cannot switch the display's HDR mode or refresh rate, and cannot send
-audio to a receiver. Granary does those things through mpv and puts the display back afterwards.
+audio to a receiver. nuaro does those things through mpv and puts the display back afterwards.
 
 ## Does it phone home?
 
-Granary has no telemetry and requires no separate Granary account. You sign in to your own Silo server. Granary connects to:
+nuaro has no telemetry and requires no separate nuaro account. You sign in to your own Silo server. nuaro connects to:
 
 - the servers you add, and the artwork and media hosts those servers point to;
 - GitHub (`mrghxst.github.io` and the release downloads) to look for updates. You can turn the automatic check off
   under **Settings → General**;
 - YouTube for the pictures of a title's trailers when you open its page, and its media servers when you play one;
 - `image.tmdb.org` for the posters on the Requests page;
-- [Seekr.tv](/docs/playback#seek-previews), but only if you enter your own API key. Granary checks the key there once. While Seekr is on as a preview source, it receives a title's TMDB or
+- [Seekr.tv](/docs/playback#seek-previews), but only if you enter your own API key. nuaro checks the key there once. While Seekr is on as a preview source, it receives a title's TMDB or
   IMDb ID and runtime, plus season and episode numbers for TV.
 
 ## Why does Windows warn about the installer?
 
 It is not code-signed, so SmartScreen does not know it. Compare the SHA-256 with the file on the releases page,
-then choose **More info** and **Run anyway**. Updates after that are checked against Granary's own signing key.
+then choose **More info** and **Run anyway**. Updates after that are checked against nuaro's own signing key.
 
 ## Can I use a controller or a TV remote?
 

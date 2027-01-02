@@ -12,7 +12,7 @@ const sans = localFont({
   display: "swap",
 });
 
-const title = "Granary · Native Silo player for Windows 11";
+const title = "nuaro · Native Silo player for Windows 11";
 const description =
   "Watch your Silo library in 4K HDR at your desk or on the TV, with a mouse, keyboard or Xbox controller. A free, open-source Windows 11 app built with Rust and libmpv.";
 

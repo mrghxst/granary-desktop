@@ -1,6 +1,6 @@
 ---
 title: Performance
-description: How Granary compares with other desktop apps in start time, memory and processor use.
+description: How nuaro compares with other desktop apps in start time, memory and processor use.
 ---
 
 import { Bars } from "@/components/bars";
@@ -17,7 +17,7 @@ All figures come from one PC on 30 December 2026: an Intel Core Ultra 7 258V lap
 
 ## Results
 
-|                           | Granary 3.11 | Nuvio 1.1.41 | Emby Theater 2.330.2 | mpv 0.40-dev | Edge 159 |
+|                           | nuaro 3.11 | Nuvio 1.1.41 | Emby Theater 2.330.2 | mpv 0.40-dev | Edge 159 |
 | ------------------------- | ------------ | ------------ | -------------------- | ------------ | -------- |
 | Launch to profile picker  | 0.4 s        | 3.1 s        |                      |              |          |
 | Memory, profile picker    | 258 MB       | 567 MB       |                      |              |          |
@@ -31,7 +31,7 @@ An empty cell was not measured, or the two apps did not show comparable screens.
 
 ## Memory during a film
 
-Granary uses more memory than the other players while a film plays, because it loads the film far ahead. A slow moment in
+nuaro uses more memory than the other players while a film plays, because it loads the film far ahead. A slow moment in
 the network then does not stop the picture. It loads between 384 MB and 1 GB ahead, depending on the memory in your PC.
 
 To use less, set both limits in [your own mpv.conf](/docs/playback#advanced-your-own-mpv-options):
@@ -50,15 +50,15 @@ use is the share of the whole processor. Both include the other processes an app
 - **Start.** Five runs each, until "Who is watching?" is complete. Both apps have this page.
 - **Home page.** Three runs each.
 - **Film.** Three runs each, full screen, with the same 4K HDR10 test clip (HEVC, 24 frames a second, 19 Mbit/s) and
-  hardware decoding. mpv and Edge opened the file from the disk with the sound muted. Granary streamed it from its demo
+  hardware decoding. mpv and Edge opened the file from the disk with the sound muted. nuaro streamed it from its demo
   server with sound.
 
 ## What the figures leave out
 
-- Granary ran with its built-in demo library. That skips the network, the update check and the control of Windows HDR and
+- nuaro ran with its built-in demo library. That skips the network, the update check and the control of Windows HDR and
   the refresh rate. With your server, the start takes longer by the time the server needs to answer. Nuvio may also have
   waited for the network.
-- Granary's demo server runs inside the app, so its share is part of Granary's figures.
+- nuaro's demo server runs inside the app, so its share is part of nuaro's figures.
 - Emby Theater showed a real library that is larger than the demo library. Its start is not listed, because it plays an
   intro and waits for a server.
 - The first run in Edge used a new browser profile and needed 29% of the processor. It is not counted.
@@ -67,5 +67,5 @@ use is the share of the whole processor. Both include the other processes an app
 
 The script is
 [`scripts/compare-apps.py`](https://github.com/mrghxst/granary-desktop/blob/main/scripts/compare-apps.py). The commands, the
-range of the runs and measurements of start-up, seeking and display switching inside Granary are in
+range of the runs and measurements of start-up, seeking and display switching inside nuaro are in
 [`docs/perf.md`](https://github.com/mrghxst/granary-desktop/blob/main/docs/perf.md).

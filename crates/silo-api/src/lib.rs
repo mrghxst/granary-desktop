@@ -24,7 +24,7 @@ pub use models::{Account, Profile, SystemInfo, UserLibrary};
 pub use secret::Secret;
 pub use session::Session;
 
-/// `contract_digest` values (SHA-256 of the served OpenAPI artifact) Granary was built and tested against:
+/// `contract_digest` values (SHA-256 of the served OpenAPI artifact) nuaro was built and tested against:
 /// `silo-server/contracts/api/v2/openapi.json@6791aac867664c41c55ee82909fe063d145911a6`
 /// (`git show 6791aac:contracts/api/v2/openapi.json | sha256sum`). Any other digest is an untested server
 /// version: the add-server flow warns but continues, because the digest is diagnostic only and must never gate

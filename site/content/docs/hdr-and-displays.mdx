@@ -3,7 +3,7 @@ title: HDR and displays
 description: Tone mapping, Windows HDR switching, refresh rate, VRR and the restore marker.
 ---
 
-Granary is made for an OLED HDR desktop monitor first, and a TV with an AV receiver second.
+nuaro is made for an OLED HDR desktop monitor first, and a TV with an AV receiver second.
 
 ## Tone mapping
 
@@ -31,12 +31,12 @@ If Windows HDR is already on, which is common on OLED desktops, video plays in H
 | Match the video exactly (TV) | Switch to the content's rate, for example 23.976 Hz. |
 | Never change | Leave the rate alone and resample. |
 
-Windows cannot tell whether a monitor uses VRR. Tick **Uses VRR** for that monitor, and Granary never switches its
+Windows cannot tell whether a monitor uses VRR. Tick **Uses VRR** for that monitor, and nuaro never switches its
 refresh rate.
 
 ## Restoring the display
 
-Before Granary changes HDR or the refresh rate, it writes a restore marker: a small file with the old settings. When
+Before nuaro changes HDR or the refresh rate, it writes a restore marker: a small file with the old settings. When
 playback stops, the change is undone. If the app crashes or the PC loses power, the next start puts the display back
 from the marker.
 

@@ -30,7 +30,7 @@ unsafe impl Send for KeepAwake {}
 
 impl KeepAwake {
     pub fn new() -> Option<Self> {
-        let mut reason: Vec<u16> = "Granary is playing video".encode_utf16().chain(Some(0)).collect();
+        let mut reason: Vec<u16> = "nuaro is playing video".encode_utf16().chain(Some(0)).collect();
         let ctx = REASON_CONTEXT {
             Version: 0, // POWER_REQUEST_CONTEXT_VERSION
             Flags: POWER_REQUEST_CONTEXT_SIMPLE_STRING,
@@ -302,7 +302,7 @@ pub fn os_version() -> String {
     }
 }
 
-/// The monitor showing the main window, whether Windows HDR is active on it and whether Granary would switch it on
+/// The monitor showing the main window, whether Windows HDR is active on it and whether nuaro would switch it on
 /// (`hdr_switching`: the HDR mode setting is not "off").
 pub fn output_facts(hdr_switching: bool) -> OutputFacts {
     use granary_display::DisplayController;

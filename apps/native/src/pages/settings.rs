@@ -976,7 +976,7 @@ fn about_groups(p: &Prefs, page: &Page) -> Vec<SettingGroup> {
         r.word("about.licenseText"),
     );
     r.button("source", l, SharedString::default(), b).extra = x;
-    r.group(&mut out, "granary", "Granary".into(), SharedString::default());
+    r.group(&mut out, "granary", "nuaro".into(), SharedString::default());
 
     update_rows(&mut r, p, page);
     r.group(&mut out, "updates", r.word("update.title"), r.word("update.hint"));

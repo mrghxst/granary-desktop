@@ -26,7 +26,7 @@ $ass = Join-Path $out 'subs.en.ass'
 if (-not (Test-Path $ass) -or $Force) {
   @'
 [Script Info]
-Title: Granary test subtitles
+Title: nuaro test subtitles
 ScriptType: v4.00+
 PlayResX: 1920
 PlayResY: 1080
@@ -38,7 +38,7 @@ Style: Sign,Arial,48,&H0000FFFF,&H000000FF,&H00000000,&H64000000,1,0,0,0,100,100
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-Dialogue: 0,0:00:00.50,0:00:03.00,Default,,0,0,0,,Granary test subtitle one
+Dialogue: 0,0:00:00.50,0:00:03.00,Default,,0,0,0,,nuaro test subtitle one
 Dialogue: 0,0:00:03.50,0:00:06.00,Default,,0,0,0,,{\i1}Italic line two{\i0}
 Dialogue: 0,0:00:06.50,0:00:09.50,Sign,,0,0,0,,{\pos(960,120)}Positioned sign (ASS styling)
 '@ | Set-Content -Encoding utf8 $ass

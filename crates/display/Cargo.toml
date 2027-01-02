@@ -1,6 +1,6 @@
 [package]
 name = "granary-display"
-description = "Windows display helpers for Granary: HDR state, SDR white, DXGI luminance, refresh rate and restore marker"
+description = "Windows display helpers for nuaro: HDR state, SDR white, DXGI luminance, refresh rate and restore marker"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

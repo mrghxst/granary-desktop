@@ -1,4 +1,4 @@
-//! What Granary declares to the server (playback protocol v3, ADR-0008): everything libmpv/FFmpeg decodes, so the
+//! What nuaro declares to the server (playback protocol v3, ADR-0008): everything libmpv/FFmpeg decodes, so the
 //! server direct-plays the original file wherever it can and remuxes/transcodes only when it must.
 //!
 //! - Evidence tier `declared`: flat codec lists grant direct play (`playback-protocol-v3.md@6791aac` §3). mpv decodes
@@ -80,7 +80,7 @@ const MKV_SUBTITLES: &[&str] = &[
 ];
 const MP4_SUBTITLES: &[&str] = &["mov_text"];
 
-/// Features Granary implements, sent only when the server advertises them (`playback_plan_v3` always).
+/// Features nuaro implements, sent only when the server advertises them (`playback_plan_v3` always).
 const CLIENT_FEATURES: &[&str] = &[
     "playback_plan_v3",
     "sequenced_progress_v1",
@@ -104,7 +104,7 @@ pub struct OutputFacts {
     pub display_id: Option<String>,
     /// Windows HDR (advanced colour) active on that monitor; `None` when it could not be probed.
     pub hdr_active: Option<bool>,
-    /// HDR is off but the panel supports it and Granary switches it on for HDR content (HDR mode not "off"), so the
+    /// HDR is off but the panel supports it and nuaro switches it on for HDR content (HDR mode not "off"), so the
     /// output is HDR-capable for this playback (phase-7 review M1; ADR-0006).
     pub hdr_switchable: bool,
 }
@@ -253,7 +253,7 @@ pub fn playback_context(app_version: &str, os_version: &str, facts: &OutputFacts
     }
 }
 
-/// Granary's features intersected with the server's (`playback_plan_v3` is always sent).
+/// nuaro's features intersected with the server's (`playback_plan_v3` is always sent).
 pub fn client_features(server: &PlaybackCapabilities) -> Vec<String> {
     CLIENT_FEATURES
         .iter()
@@ -332,7 +332,7 @@ mod tests {
             },
         );
         assert_eq!(sdr.output.display.unwrap().hdr_types, None);
-        // HDR off, but Granary will switch it on for HDR content: the server may plan native HDR.
+        // HDR off, but nuaro will switch it on for HDR content: the server may plan native HDR.
         let switchable = playback_context(
             "0.1.0",
             "10",

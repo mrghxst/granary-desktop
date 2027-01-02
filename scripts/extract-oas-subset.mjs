@@ -1,4 +1,4 @@
-// Extract the operations Granary uses (and every schema they reference) from the upstream Silo OpenAPI document
+// Extract the operations nuaro uses (and every schema they reference) from the upstream Silo OpenAPI document
 // into crates/silo-api/tests/fixtures/openapi-subset.json, so contract tests run without the gitignored .ref/ clone.
 //
 // Usage (repo root): node scripts/extract-oas-subset.mjs [path/to/openapi.json] [upstream-sha]

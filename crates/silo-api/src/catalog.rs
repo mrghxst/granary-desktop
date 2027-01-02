@@ -1,4 +1,4 @@
-//! Browse/detail models (Phase 5). Lenient subsets of the upstream schemas: only the fields Granary renders, every
+//! Browse/detail models (Phase 5). Lenient subsets of the upstream schemas: only the fields nuaro renders, every
 //! optional field defaulted, unknown fields ignored. Schema names and OAS lines refer to
 //! `silo-server/contracts/api/v2/openapi.json@6791aac` (docs/research/silo-api.md §4, §5).
 
@@ -1016,7 +1016,7 @@ pub struct WatchSubtitleSignature {
     pub source: Option<String>,
 }
 
-/// Query for `listCatalogItems` (only the parameters Granary sets).
+/// Query for `listCatalogItems` (only the parameters nuaro sets).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CatalogQuery {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1059,7 +1059,7 @@ pub struct CatalogQuery {
     pub groups: Option<String>,
 }
 
-/// `CatalogFilters` (`getCatalogFilters`) subset: the facets Granary offers.
+/// `CatalogFilters` (`getCatalogFilters`) subset: the facets nuaro offers.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CatalogFilters {

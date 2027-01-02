@@ -1,4 +1,4 @@
-# Granary 2.5 desktop review
+# nuaro 2.5 desktop review
 
 19 December 2026 · [Previous review](impeccable-2.4.md)
 

@@ -1,4 +1,4 @@
-//! Granary on a television (ADR-0018): TV mode (full screen, everything larger) and control without a mouse. A
+//! nuaro on a television (ADR-0018): TV mode (full screen, everything larger) and control without a mouse. A
 //! controller's buttons become the key presses a remote or keyboard would send, so all three share one behaviour.
 use crate::pad::Button;
 use crate::spatial::{self, Dir, Spot};
@@ -21,7 +21,7 @@ pub fn on() -> bool {
     ON.load(Relaxed)
 }
 
-/// Is Granary controlled from the sofa: a controller, or TV mode with a remote?
+/// Is nuaro controlled from the sofa: a controller, or TV mode with a remote?
 pub fn remote() -> bool {
     on() || PAD.load(Relaxed)
 }

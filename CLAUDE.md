@@ -1,10 +1,10 @@
-# CLAUDE.md — Granary
+# CLAUDE.md — nuaro
 
 **Read "Current work" at the top of `PROGRESS.md` first.** It holds the project status and what needs a person; the rest is a historical log. Decisions are in `docs/adr/`.
 `prompt.md` (PART B) is the original specification. Where it differs (Tauri/React, private repo), this file and the ADRs apply. Never edit `prompt.md`.
 
 ## What this is
-Granary: a Windows 11 x64 desktop client for the self-hosted Silo media server.
+nuaro: a Windows 11 x64 desktop client for the self-hosted Silo media server.
 Rust and Slint with libmpv (gpu-next, D3D11) and a transparent native controls overlay. Primary target: OLED HDR desktop
 monitors, high refresh/VRR, Windows HDR often permanently on. Secondary: HTPC + AV receiver.
 

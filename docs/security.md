@@ -1,6 +1,6 @@
 # Security review
 
-Scope: Granary 3 (native Slint client), reviewed on 2026-12-22. The review of the retired WebView client (0.1) is in the
+Scope: nuaro 3 (native Slint client), reviewed on 2026-12-22. The review of the retired WebView client (0.1) is in the
 Git history.
 
 Sources of risk:
@@ -46,7 +46,7 @@ run code, read files or reach other hosts with credentials; display changes are 
   unguessable 128-bit routes, forwards a fixed set of headers and drops its routes when playback stops.
 - libmpv runs with `config`, `ytdl`, `load-scripts`, `osc` and default key bindings off. These options are applied after
   the user's own `mpv.conf`, which is trusted because it belongs to the person running the app. Such a file can load a
-  script it names itself (`script=`); Granary never writes one, and the file can be switched off in Settings.
+  script it names itself (`script=`); nuaro never writes one, and the file can be switched off in Settings.
 - Settings shows what that file sets by loading it into mpv handles without a window, scripts, pipes, log or
   statistics files. The log has the names of its options, never their values, and hides user names and passwords in
   addresses.

@@ -1,4 +1,4 @@
-//! Display state for Granary (ADR-0006): per-monitor HDR state, SDR white level, DXGI luminance, refresh rate,
+//! Display state for nuaro (ADR-0006): per-monitor HDR state, SDR white level, DXGI luminance, refresh rate,
 //! temporary HDR/refresh changes and the persisted restore marker that guarantees every change is undone.
 //!
 //! The [`DisplayController`] trait is the seam: [`win::WindowsDisplayController`] talks to DisplayConfig/DXGI,

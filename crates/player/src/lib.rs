@@ -1,4 +1,4 @@
-//! Player core for Granary (ADR-0002): a small safe layer over `libmpv2-sys`, the [`PlayerBackend`] seam, the
+//! Player core for nuaro (ADR-0002): a small safe layer over `libmpv2-sys`, the [`PlayerBackend`] seam, the
 //! desktop-tuned option set and a pure state machine fed by mpv events.
 
 pub mod backend;

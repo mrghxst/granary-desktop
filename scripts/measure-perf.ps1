@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Measure Granary cold start and idle memory (Phase 8, docs/perf.md).
+  Measure nuaro cold start and idle memory (Phase 8, docs/perf.md).
 
 .DESCRIPTION
   Launches the given granary.exe -Runs times. For each run it:
@@ -27,7 +27,7 @@ $exePath = (Resolve-Path $Exe).Path
 $logDir = Join-Path $env:LOCALAPPDATA "Granary\logs"
 
 if (Get-Process granary, granary-native -ErrorAction SilentlyContinue) {
-  throw "Granary is already running; close it first (single instance)."
+  throw "nuaro is already running; close it first (single instance)."
 }
 
 function Get-Tree([int]$rootPid) {

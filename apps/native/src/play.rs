@@ -1,6 +1,6 @@
 //! What to play: version, audio and subtitle track and the resume point. A port of the WebView build's
 //! `lib/play.ts`, itself ported from the web app (`usePlaybackSession.ts`, `subtitleSort.ts`, `languageTags.ts`
-//! @6791aac), so Granary starts with the tracks the web app would.
+//! @6791aac), so nuaro starts with the tracks the web app would.
 use granary_silo_api::catalog::{FileVersion, SubtitleTrack, WatchDetail, WatchSubtitleSignature};
 
 #[derive(Debug, Clone, PartialEq)]

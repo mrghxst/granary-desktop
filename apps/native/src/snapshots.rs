@@ -523,13 +523,13 @@ fn render() {
             prefs.set_about(about);
             prefs.set_title(if about { "About" } else { "Settings" }.into());
             prefs.set_groups(slint::ModelRc::new(slint::VecModel::from(vec![SettingGroup {
-                title: if about { "Granary" } else { "General" }.into(),
+                title: if about { "nuaro" } else { "General" }.into(),
                 rows: slint::ModelRc::new(slint::VecModel::from(vec![Setting {
                     label: if about { "Version" } else { "Update channel" }.into(),
                     value: env!("CARGO_PKG_VERSION").into(),
                     kind: if about { "fact" } else { "choice" }.into(),
                     shown: "Beta".into(),
-                    hint: if about { "" } else { "Stable offers regular releases. Beta also includes pre-releases. Switching channels never downgrades Granary." }.into(),
+                    hint: if about { "" } else { "Stable offers regular releases. Beta also includes pre-releases. Switching channels never downgrades nuaro." }.into(),
                     enabled: true,
                     ..Default::default()
                 }])),
@@ -744,7 +744,7 @@ fn render() {
     menu.set_menu_open(false);
     grid.set_restore_index(998);
     slint::platform::update_timers_and_animations();
-    // Exercise physical DPI independently of Granary's text preference. Cross the
+    // Exercise physical DPI independently of nuaro's text preference. Cross the
     // pagination boundary and verify keyboard recovery after dismissing a menu.
     slint::select_bundled_translation("de").unwrap();
     let s = ui.global::<Strings>();

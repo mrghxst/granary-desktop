@@ -38,7 +38,7 @@ struct Active {
     policy: Policy,
     /// The user's `mpv.conf` it was decided with.
     conf: Arc<UserConf>,
-    /// Granary switched HDR on for this (held) output.
+    /// nuaro switched HDR on for this (held) output.
     hdr_switched: bool,
     /// Display-side mpv options of this monitor (audio options are added on every call).
     /// The swapchain is HDR for this playback.
@@ -59,7 +59,7 @@ pub struct Output {
     inner: Mutex<Inner>,
 }
 
-/// The user's `mpv.conf`, whose options replace Granary's one by one.
+/// The user's `mpv.conf`, whose options replace nuaro's one by one.
 #[derive(Default)]
 struct Conf {
     /// What the player runs with.
@@ -533,7 +533,7 @@ impl Output {
             });
         if !retune {
             // Different needs (or another monitor): undo the previous changes first, so restore always returns to the
-            // state before Granary touched anything.
+            // state before nuaro touched anything.
             Self::restore(inner, Some(ctrl));
             inner.active = None;
         }
@@ -771,7 +771,7 @@ mod tests {
         assert!(!m.display(&m.id()).unwrap().hdr_enabled);
     }
 
-    /// Also the check that [`MANAGED`] has every option set for a title: one that is missing keeps Granary's value.
+    /// Also the check that [`MANAGED`] has every option set for a title: one that is missing keeps nuaro's value.
     #[test]
     fn what_the_user_conf_sets_is_never_replaced() {
         use granary_player::user_conf::MANAGED;
@@ -790,7 +790,7 @@ mod tests {
         set.extend(out.audio_now());
         let other: Vec<_> = set.iter().filter(|(k, v)| k != "vf" && v != "mine").collect();
         assert!(set.len() > 40 && other.is_empty(), "{other:?}");
-        // One line of the file leaves the rest to Granary.
+        // One line of the file leaves the rest to nuaro.
         out.set_user_conf(UserConf::default(), own(&["video-sync"]));
         let o = out.prepare(&source("hdr10", 24.0));
         assert_eq!(
@@ -845,7 +845,7 @@ mod tests {
             out.summary()
                 .iter()
                 .any(|(k, v)| k == "output-dynamic-range" && v.contains("switched on")),
-            "still reported as switched by Granary"
+            "still reported as switched by nuaro"
         );
         m.fail_set_hdr(false);
         out.release();

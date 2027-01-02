@@ -10,7 +10,7 @@ body:
       required: true
   - type: input
     attributes:
-      label: Granary version
+      label: nuaro version
       description: Shown under About.
     validations:
       required: true

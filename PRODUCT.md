@@ -12,11 +12,11 @@ Self-hosted Silo media server users on Windows 11 who want a fast, lightweight n
 
 ## Product Purpose
 
-Granary delivers native desktop media playback and library browsing for Silo servers without browser codec, HDR, refresh-rate, or audio-passthrough limitations. Success means instant-feeling navigation, accurate HDR/SDR playback through libmpv (`gpu-next` on D3D11) with safe automatic display restore, and an ultra-minimal, modern interface that stays out of the way of the media.
+nuaro delivers native desktop media playback and library browsing for Silo servers without browser codec, HDR, refresh-rate, or audio-passthrough limitations. Success means instant-feeling navigation, accurate HDR/SDR playback through libmpv (`gpu-next` on D3D11) with safe automatic display restore, and an ultra-minimal, modern interface that stays out of the way of the media.
 
 ## Positioning
 
-Unlike watching Silo in a browser (or a heavy WebView wrapper), Granary is a single-process native Windows app (`apps/native`, Rust + Slint) paired with an in-process libmpv player that handles direct-play 4K HDR10/Dolby Vision, DXGI peak-brightness tone-mapping, optional HDR and refresh-rate switching with crash-safe restore, WASAPI exclusive/passthrough audio, and local/Seekr seek previews—all with zero telemetry and Windows Credential Manager token storage.
+Unlike watching Silo in a browser (or a heavy WebView wrapper), nuaro is a single-process native Windows app (`apps/native`, Rust + Slint) paired with an in-process libmpv player that handles direct-play 4K HDR10/Dolby Vision, DXGI peak-brightness tone-mapping, optional HDR and refresh-rate switching with crash-safe restore, WASAPI exclusive/passthrough audio, and local/Seekr seek previews—all with zero telemetry and Windows Credential Manager token storage.
 
 ## Operating Context
 
@@ -39,7 +39,7 @@ Unlike watching Silo in a browser (or a heavy WebView wrapper), Granary is a sin
 
 ## Brand Commitments
 
-- Name: **Granary** (wordmark in the custom title bar, bold, understated, no icon clutter).
+- Name: **nuaro** (wordmark in the custom title bar, bold, understated, no icon clutter).
 - Voice: Plain, concise, direct English (no marketing slogans or filler).
 - Existing brand assets: app icon (`apps/native/granary.ico`, `site/public/icon.svg`), Plus Jakarta Sans font (`apps/native/ui/fonts`), Lucide icons (`apps/native/ui/icons`).
 

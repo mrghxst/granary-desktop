@@ -22,7 +22,7 @@ pub fn forced(wid: isize) -> Vec<(String, String)> {
         // A title that starts over never ends: no next episode, no trailer end.
         ("loop-file", "no".into()),
         ("loop-playlist", "no".into()),
-        // Where a title starts and ends is Granary's: resume, "from the beginning", the next episode.
+        // Where a title starts and ends is nuaro's: resume, "from the beginning", the next episode.
         ("start", "none".into()),
         ("end", "none".into()),
         ("length", "none".into()),

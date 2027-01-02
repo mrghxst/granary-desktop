@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// The controls window's title; the backend hook makes the window with this title see-through.
-pub const TITLE: &str = "Granary controls";
+pub const TITLE: &str = "nuaro controls";
 
 /// The up-next countdown, in media seconds.
 const UP_NEXT_SECONDS: f64 = 10.0;
@@ -271,7 +271,7 @@ fn host() -> crate::shim::State<'static, PlayerHost> {
     ctx().state::<PlayerHost>()
 }
 
-/// What an adjustment goes back to: the value of the user's `mpv.conf`, or Granary's.
+/// What an adjustment goes back to: the value of the user's `mpv.conf`, or nuaro's.
 fn preset(name: &str, value: f64, (min, max): (f64, f64)) -> String {
     let conf = host().output().user_conf();
     let own = conf.owned.get(name).and_then(|v| v.parse().ok());
@@ -1414,7 +1414,7 @@ pub fn play_choice(id: String, from_start: bool, choice: play::Choice, quality: 
     );
 }
 
-/// Play a YouTube trailer natively inside Granary's player, falling back to the browser if unavailable.
+/// Play a YouTube trailer natively inside nuaro's player, falling back to the browser if unavailable.
 pub fn play_trailer(key: String, title: String) {
     if !crate::trailer::valid_key(&key) {
         crate::app::toast_error(&CommandError::invalid("not a YouTube video id".into()));

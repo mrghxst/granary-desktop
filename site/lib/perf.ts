@@ -7,7 +7,7 @@ export const openCharts: Chart[] = [
     title: "From launch to the profile picker",
     unit: "s",
     rows: [
-      ["Granary 3.11 (demo library)", 0.4],
+      ["nuaro 3.11 (demo library)", 0.4],
       ["Nuvio 1.1", 3.1],
     ],
   },
@@ -15,7 +15,7 @@ export const openCharts: Chart[] = [
     title: "Memory with the profile picker open",
     unit: "MB",
     rows: [
-      ["Granary 3.11 (demo library)", 258],
+      ["nuaro 3.11 (demo library)", 258],
       ["Nuvio 1.1", 567],
     ],
   },
@@ -23,7 +23,7 @@ export const openCharts: Chart[] = [
     title: "Memory with the Home page open",
     unit: "MB",
     rows: [
-      ["Granary 3.11 (demo library)", 409],
+      ["nuaro 3.11 (demo library)", 409],
       ["Emby Theater 2.330 (real library)", 619],
     ],
   },
@@ -31,7 +31,7 @@ export const openCharts: Chart[] = [
     title: "Processor use with the Home page open",
     unit: "%",
     rows: [
-      ["Granary 3.11 (demo library)", 0.2],
+      ["nuaro 3.11 (demo library)", 0.2],
       ["Emby Theater 2.330 (real library)", 0.5],
     ],
   },
@@ -43,7 +43,7 @@ export const filmCharts: Chart[] = [
     title: "Processor use, 4K HDR film",
     unit: "%",
     rows: [
-      ["Granary 3.11", 1.9],
+      ["nuaro 3.11", 1.9],
       ["mpv 0.40-dev", 1.6],
       ["Microsoft Edge 159", 3.4],
     ],
@@ -52,7 +52,7 @@ export const filmCharts: Chart[] = [
     title: "Memory, 4K HDR film",
     unit: "GB",
     rows: [
-      ["Granary 3.11", 1.9],
+      ["nuaro 3.11", 1.9],
       ["mpv 0.40-dev", 0.5],
       ["Microsoft Edge 159", 0.7],
     ],

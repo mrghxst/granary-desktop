@@ -8,7 +8,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 
 pub const PROTOCOL: &str = "silo.events.v2";
-/// Viewer channels Granary uses (`types.go` `ClientChannels`): watch-state changes and catalog metadata updates.
+/// Viewer channels nuaro uses (`types.go` `ClientChannels`): watch-state changes and catalog metadata updates.
 pub const CHANNELS: &[&str] = &["user_state", "catalog"];
 /// Close code after `access_changed` (`realtime-api.md` L257-305).
 pub const CLOSE_ACCESS_CHANGED: u16 = 4001;
@@ -39,7 +39,7 @@ pub enum Frame {
     /// Access changed: refetch everything and reconnect with a new ticket.
     AccessChanged,
     Error(String),
-    /// A frame type Granary does not use (`snapshot`, future additions).
+    /// A frame type nuaro does not use (`snapshot`, future additions).
     Other(String),
 }
 

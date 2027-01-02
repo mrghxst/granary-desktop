@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 /// Value of `X-Silo-Client`: the client name the prompt asks for (`<APP_NAME> for Windows`).
-pub const CLIENT_NAME: &str = "Granary for Windows";
+pub const CLIENT_NAME: &str = "nuaro for Windows";
 /// Value of `X-Silo-Client-Family`; one of `tv|mobile|tablet|desktop|web`
 /// (`silo-server/internal/api/handlers/settings_values_seam.go@6791aac` L183).
 pub const CLIENT_FAMILY: &str = "desktop";

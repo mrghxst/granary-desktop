@@ -7,7 +7,7 @@ description: Requirements, the per-user installer, updates and uninstalling.
 
 - Windows 11 x64.
 - A GPU with Direct3D 11 video decoding and its current driver.
-- An account on a Silo server with API v2. Granary is a player and has no films of its own.
+- An account on a Silo server with API v2. nuaro is a player and has no films of its own.
 
 Windows 10 and Windows on ARM are not supported.
 
@@ -24,10 +24,10 @@ Windows 10 and Windows on ARM are not supported.
 3. Run the installer. It installs for your user only, so you need no administrator rights.
 4. The build is not code-signed, so SmartScreen shows "Windows protected your PC". Choose **More info**, then
    **Run anyway**.
-5. Start Granary from the Start menu and [connect to your server](/docs/connecting).
+5. Start nuaro from the Start menu and [connect to your server](/docs/connecting).
 
 <Callout type="warn" title="Smart App Control">
-  If Windows Smart App Control is on, it may block Granary, because the installer is unsigned and there are no plans to
+  If Windows Smart App Control is on, it may block nuaro, because the installer is unsigned and there are no plans to
   sign it. Smart App Control has no exception for a single app. We recommend leaving it on, because turning it off lowers
   the protection of the whole PC.
 </Callout>
@@ -36,18 +36,18 @@ Windows 10 and Windows on ARM are not supported.
 
 Choose Stable in Settings for regular releases or Beta to include prereleases.
 
-1. It looks for a new version in the background, downloads it and checks it against Granary's signing key.
+1. It looks for a new version in the background, downloads it and checks it against nuaro's signing key.
 2. **Restart to update** then appears in the sidebar and under **About → Updates**. Nothing is installed until you
    click it.
-3. Granary stops playback properly, installs the update and opens again.
+3. nuaro stops playback properly, installs the update and opens again.
 
 To stop the background download, turn off **Settings → General → Download updates automatically**. **About → Check
 for updates** still works. Versions up to 0.6.1 have no updater, so install the current version over them once.
 
 ## Uninstall
 
-Use **Settings → Apps → Granary** in Windows. Tick **Also delete settings and local app data** to remove settings, logs,
-and the artwork and shader caches. Saved sign-ins are in Windows Credential Manager; remove them with **Remove** on Granary's start
+Use **Settings → Apps → nuaro** in Windows. Tick **Also delete settings and local app data** to remove settings, logs,
+and the artwork and shader caches. Saved sign-ins are in Windows Credential Manager; remove them with **Remove** on nuaro's start
 screen.
 
 ## Where things are

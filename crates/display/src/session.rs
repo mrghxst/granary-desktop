@@ -56,9 +56,9 @@ pub struct Applied {
     /// HDR output is active (PQ swapchain).
     pub hdr_output: bool,
     pub plan: RefreshPlan,
-    /// Granary switched HDR on for this playback.
+    /// nuaro switched HDR on for this playback.
     pub hdr_switched: bool,
-    /// Granary switched the refresh rate for this playback.
+    /// nuaro switched the refresh rate for this playback.
     pub refresh_switched: bool,
     /// Per-monitor mpv options (tone-mapping target, SDR white, video sync, display fps).
     pub options: Vec<(String, String)>,
@@ -219,7 +219,7 @@ impl DisplaySession {
             original_refresh: d.refresh,
             refresh_changed: refresh,
         };
-        // A leftover for the same monitor holds the state before any Granary change: it wins.
+        // A leftover for the same monitor holds the state before any nuaro change: it wins.
         if let Some(i) = self.leftover.iter().position(|l| same_display(l, &entry)) {
             let l = self.leftover.remove(i);
             entry.original_hdr = l.original_hdr;

@@ -1,6 +1,6 @@
-# Contributing to Granary
+# Contributing to nuaro
 
-Thanks for helping. Granary is a small project with a few firm rules. They exist because the app changes the user's
+Thanks for helping. nuaro is a small project with a few firm rules. They exist because the app changes the user's
 display settings, holds their server credentials, and talks to an API it does not control.
 
 ## Setup
@@ -23,7 +23,7 @@ Logs are in `%LOCALAPPDATA%\Granary\logs`. Raise the log detail with `$env:GRANA
 ## Rules
 
 1. **Never invent Silo API behaviour.**
-   - Every endpoint and field Granary uses is documented in
+   - Every endpoint and field nuaro uses is documented in
      [`docs/research/silo-api.md`](docs/research/silo-api.md) with the upstream file path and commit.
    - To use something new, add it there first, with its citation.
    - If it cannot be confirmed upstream, mark it `UNVERIFIED` and keep it behind an interface.
@@ -38,7 +38,7 @@ Logs are in `%LOCALAPPDATA%\Granary\logs`. Raise the log detail with `$env:GRANA
 6. **Trademark.** "Silo" never appears in the app name, binary, window title, icon or installer. Only "compatible
    with Silo" is allowed, in the README and the About screen.
 7. **Licensing.**
-   - Granary is AGPL-3.0-or-later.
+   - nuaro is AGPL-3.0-or-later.
    - When a bundled binary changes (libmpv/FFmpeg), update `THIRD_PARTY_NOTICES.md` and `scripts/libmpv.pin.json`.
 8. **Decisions.** Significant choices (a dependency, a protocol, a policy) get an ADR in `docs/adr/`, or an amendment
    to an existing one.

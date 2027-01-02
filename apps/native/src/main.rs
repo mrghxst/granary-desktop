@@ -1,4 +1,4 @@
-//! Granary desktop app with a native Slint UI (ADR-0017). Startup order matters:
+//! nuaro desktop app with a native Slint UI (ADR-0017). Startup order matters:
 //! 1. logging (redacted, rotated) and the panic hook that restores the display;
 //! 2. single instance: a second launch brings the running window forward and exits;
 //! 3. libmpv probe (delay-loaded DLL, ADR-0005);
@@ -117,12 +117,12 @@ fn repair_displays() {
 fn fatal_message(error: &str) {
     use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
     let text = windows::core::HSTRING::from(format!(
-        "Granary has to close.\n\n{error}\n\nUpdating the graphics driver often helps. The log is in {}.",
+        "nuaro has to close.\n\n{error}\n\nUpdating the graphics driver often helps. The log is in {}.",
         paths::log_dir().display()
     ));
     // SAFETY: plain modal message box with two valid, NUL-terminated strings.
     unsafe {
-        MessageBoxW(None, &text, windows::core::w!("Granary"), MB_OK | MB_ICONERROR);
+        MessageBoxW(None, &text, windows::core::w!("nuaro"), MB_OK | MB_ICONERROR);
     }
 }
 
@@ -147,7 +147,7 @@ fn main() {
         match single::acquire() {
             Some(guard) => Some(guard),
             None => {
-                tracing::info!("Granary is already running; brought it forward");
+                tracing::info!("nuaro is already running; brought it forward");
                 logging::flush();
                 return;
             }
@@ -161,7 +161,7 @@ fn main() {
     }
 
     let version = env!("CARGO_PKG_VERSION").to_owned();
-    tracing::info!(%version, "Granary starting");
+    tracing::info!(%version, "nuaro starting");
     // A mock-mode dev build may run beside the installed app, whose marker is not ours to repair.
     #[cfg(windows)]
     if !mock_mode() && !second {
@@ -171,7 +171,7 @@ fn main() {
     let code = match app::run(version, libmpv) {
         Ok(()) => 0,
         Err(e) => {
-            tracing::error!(error = %e, "Granary stopped with an error");
+            tracing::error!(error = %e, "nuaro stopped with an error");
             // Without a working OpenGL driver (a new PC, a virtual machine) draw with the processor instead.
             let software = std::env::var_os("GRANARY_RENDERER").is_some();
             drop(instance);
@@ -190,7 +190,7 @@ fn main() {
             1
         }
     };
-    tracing::info!("Granary exiting");
+    tracing::info!("nuaro exiting");
     logging::flush();
     std::process::exit(code);
 }

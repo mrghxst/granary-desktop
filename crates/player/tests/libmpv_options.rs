@@ -1,4 +1,4 @@
-//! The real libmpv must accept every option Granary sets: `Mpv::new` fails on the first rejected option, which would
+//! The real libmpv must accept every option nuaro sets: `Mpv::new` fails on the first rejected option, which would
 //! disable playback entirely. Runs against the pinned DLL from `scripts/fetch-libmpv.ps1`; skipped (with a message)
 //! when it has not been fetched.
 #![cfg(windows)]
@@ -316,7 +316,7 @@ fn read_conf(name: &str, text: &str) -> granary_player::user_conf::UserConf {
     conf
 }
 
-/// Every probe value has to be accepted and to differ from Granary's own, or an option of the file goes unnoticed.
+/// Every probe value has to be accepted and to differ from nuaro's own, or an option of the file goes unnoticed.
 #[test]
 fn an_empty_user_conf_owns_nothing_and_a_full_one_everything() {
     use granary_player::user_conf::MANAGED;

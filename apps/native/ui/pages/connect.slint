@@ -105,7 +105,7 @@ export component ServersPage inherits Centered {
     // Room for the address beside Open, Sign out and Remove.
     column-width: 680px;
     Heading {
-        text: @tr("Welcome to Granary");
+        text: @tr("Welcome to nuaro");
         font-size: Theme.text-3xl;
         horizontal-alignment: center;
     }
@@ -212,7 +212,7 @@ export component ServersPage inherits Centered {
                 }
             }
             Muted {
-                text: @tr("Your password is never stored; Granary keeps only the server's session token in Windows Credential Manager.");
+                text: @tr("Your password is never stored; nuaro keeps only the server's session token in Windows Credential Manager.");
                 font-size: Theme.text-xs;
                 color: Theme.subtle-foreground;
             }
@@ -278,7 +278,7 @@ export component AddServerPage inherits Centered {
             init => { self.focus-input(); }
         }
         Muted {
-            text: @tr("The address you use for the Silo web app. Without https:// or http://, Granary tries https first.");
+            text: @tr("The address you use for the Silo web app. Without https:// or http://, nuaro tries https first.");
             font-size: Theme.text-xs;
         }
         if Connect.error-code != "": Alert {
@@ -321,7 +321,7 @@ export component AddServerPage inherits Centered {
         }
         if Connect.probe-untested: Alert {
             retry: false;
-            text: @tr("Granary has not been tested with this server version. Most things should work; report anything that does not.");
+            text: @tr("nuaro has not been tested with this server version. Most things should work; report anything that does not.");
         }
         if Connect.probe-reported-origin != "": Muted {
             text: @tr("The server reports that it was reached as {}. If that is unexpected, a proxy or redirect sits in between.", Connect.probe-reported-origin);

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Build the Granary NSIS installer (per-user install) of the native app with the pinned libmpv bundled next to granary.exe.
+  Build the nuaro NSIS installer (per-user install) of the native app with the pinned libmpv bundled next to granary.exe.
   Writes target/release/bundle/nsis/<installer>.exe plus a .sha256 file and prints both. Idempotent.
   Runs on Windows PowerShell 5.1 and PowerShell 7; CI release.yml calls the same script.
 .PARAMETER Install

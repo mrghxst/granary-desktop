@@ -348,7 +348,7 @@ impl SiloState {
             })
             .await;
         if let Err(e) = saved {
-            tracing::warn!(code = %e.code, "server list not saved; the sign-in lasts until Granary closes");
+            tracing::warn!(code = %e.code, "server list not saved; the sign-in lasts until nuaro closes");
         }
         tracing::info!(server_id, user_id = %account.user_id, "signed in");
         Ok(LoginView {

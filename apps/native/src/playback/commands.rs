@@ -80,7 +80,7 @@ impl Ui for TauriUi {
 #[cfg(windows)]
 fn show_item(media: &super::platform::MediaControls, item: &MediaItem) {
     let title = if item.title.is_empty() {
-        "Granary"
+        "nuaro"
     } else {
         item.title.as_str()
     };
@@ -103,7 +103,7 @@ pub struct WindowState {
     pub mini: bool,
 }
 
-/// What Granary sets before the user's `mpv.conf` (ADR-0002 L2). The bundled `mpv.conf` ships next to the executable.
+/// What nuaro sets before the user's `mpv.conf` (ADR-0002 L2). The bundled `mpv.conf` ships next to the executable.
 #[cfg(windows)]
 fn mpv_presets(app_version: &str, hwdec: &str) -> Vec<(String, String)> {
     use granary_player::options;

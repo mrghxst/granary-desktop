@@ -1,6 +1,6 @@
-# Granary architecture
+# nuaro architecture
 
-Granary is a Windows 11 x64 desktop client for the self-hosted Silo media server. The desktop app uses Rust and Slint. [Native desktop](#native-desktop) describes the current application. The Next.js documentation site builds independently.
+nuaro is a Windows 11 x64 desktop client for the self-hosted Silo media server. The desktop app uses Rust and Slint. [Native desktop](#native-desktop) describes the current application. The Next.js documentation site builds independently.
 
 ## Decision records
 

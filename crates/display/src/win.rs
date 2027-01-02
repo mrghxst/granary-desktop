@@ -482,7 +482,7 @@ impl DisplayController for WindowsDisplayController {
         }
     }
 
-    /// Back to the persisted configuration: `SetDisplayConfig(SDC_APPLY | SDC_USE_DATABASE_CURRENT)` (Granary never
+    /// Back to the persisted configuration: `SetDisplayConfig(SDC_APPLY | SDC_USE_DATABASE_CURRENT)` (nuaro never
     /// saves to the database), then the CDS reset for this device, which also undoes a `CDS_FULLSCREEN` change.
     fn restore_mode(&self, gdi_name: &str) -> Result<(), DisplayError> {
         // SAFETY: no arrays; the flags select the persisted database configuration.

@@ -1,6 +1,6 @@
 [package]
 name = "granary-native"
-description = "Granary desktop client: native Slint UI (ADR-0017)"
+description = "nuaro desktop client: native Slint UI (ADR-0017)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

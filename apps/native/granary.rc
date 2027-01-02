@@ -15,12 +15,12 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "CompanyName", "Granary contributors"
-      VALUE "FileDescription", "Granary"
+      VALUE "CompanyName", "nuaro contributors"
+      VALUE "FileDescription", "nuaro"
       VALUE "FileVersion", QUOTED(VERSION)
-      VALUE "LegalCopyright", "Copyright (C) Granary contributors. AGPL-3.0-or-later."
+      VALUE "LegalCopyright", "Copyright (C) nuaro contributors. AGPL-3.0-or-later."
       VALUE "OriginalFilename", "granary.exe"
-      VALUE "ProductName", "Granary"
+      VALUE "ProductName", "nuaro"
       VALUE "ProductVersion", QUOTED(VERSION)
     END
   END

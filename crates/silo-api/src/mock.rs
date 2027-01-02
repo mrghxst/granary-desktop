@@ -2325,11 +2325,11 @@ impl SiloApi for MockSiloApi {
         let (name, bio) = match id {
             "p1" => (
                 "Ada Brook",
-                "Ada Brook is a fictional actor in the Granary demo catalogue.",
+                "Ada Brook is a fictional actor in the nuaro demo catalogue.",
             ),
             "p2" => (
                 "Mira Holt",
-                "Mira Holt is a fictional director in the Granary demo catalogue.",
+                "Mira Holt is a fictional director in the nuaro demo catalogue.",
             ),
             _ => return Err(problem(404, "not_found")),
         };

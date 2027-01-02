@@ -1,6 +1,6 @@
 # Native audit follow-up
 
-The starting point was Granary 2.0.0 at `bcb9d22`. This is a change log and a list of remaining checks, not a new release.
+The starting point was nuaro 2.0.0 at `bcb9d22`. This is a change log and a list of remaining checks, not a new release.
 
 ## Home and playback
 

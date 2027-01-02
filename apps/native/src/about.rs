@@ -188,7 +188,7 @@ pub async fn logs_tail(lines: Option<u32>) -> CmdResult<Vec<String>> {
 pub fn export(dir: &Path, dest_dir: &Path, stamp: &str) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(dest_dir)?;
     let dest = dest_dir.join(format!("granary-logs-{stamp}.txt"));
-    let mut text = format!("Granary {} log export ({stamp})\n", env!("CARGO_PKG_VERSION"));
+    let mut text = format!("nuaro {} log export ({stamp})\n", env!("CARGO_PKG_VERSION"));
     for f in log_files(dir) {
         let name = f.file_name().and_then(|n| n.to_str()).unwrap_or("?").to_owned();
         text.push_str(&format!("\n===== {name} =====\n"));

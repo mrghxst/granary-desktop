@@ -5,10 +5,10 @@ graphics, internal 2880×1800 panel at 60/120 Hz. Every number has a script or t
 
 ## Next to other desktop apps (3.11.0)
 
-Captured on 2026-12-30, on mains power, with `scripts/compare-apps.py` (it describes the method). Medians; Granary is an
+Captured on 2026-12-30, on mains power, with `scripts/compare-apps.py` (it describes the method). Medians; nuaro is an
 optimized build with the demo library (`CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true`), Emby Theater showed a real library.
 
-| | Granary 3.11.0 | Nuvio 1.1.41 | Emby Theater 2.330.2 | mpv 0.40-dev | Edge 159 |
+| | nuaro 3.11.0 | Nuvio 1.1.41 | Emby Theater 2.330.2 | mpv 0.40-dev | Edge 159 |
 |---|---|---|---|---|---|
 | Launch to the complete profile picker (5 runs) | **0.39 s** (0.37-0.44) | 3.12 s (2.85-3.53) | | | |
 | Private working set on that page | **258 MiB** | 567 MiB | | | |
@@ -18,12 +18,12 @@ optimized build with the demo library (`CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=t
 | Processor, 4K HDR10 HEVC film, full screen (3 runs) | 1.85 % | | | **1.60 %** | 3.37 % |
 | Private working set during it | 1934 MiB | | | **485 MiB** | 666 MiB |
 
-- Granary's memory during a film is its read-ahead (`options::demuxer_cache_mib`, by installed memory) plus the demo server
+- nuaro's memory during a film is its read-ahead (`options::demuxer_cache_mib`, by installed memory) plus the demo server
   in the same process.
-- Film runs: Granary 1.57-2.23 %, mpv 1.57-1.69 %, Edge 3.04-3.37 %. The clip is `test-media/hdr10_hevc_main10_2160p.mkv`,
+- Film runs: nuaro 1.57-2.23 %, mpv 1.57-1.69 %, Edge 3.04-3.37 %. The clip is `test-media/hdr10_hevc_main10_2160p.mkv`,
   looped to six minutes with `ffmpeg -stream_loop 5 -c copy` (`-tag:v hvc1` in an MP4 for Edge).
 - mpv: `--no-config --hwdec=auto --fs --mute=yes`. Edge: `--user-data-dir=<temporary> --mute-audio --kiosk <file>`, 20 s
-  before the sample. Granary: `GRANARY_MOCK_SERVER=1` with its own `APPDATA`, `hdrMode` `off` and `refresh` `never`.
+  before the sample. nuaro: `GRANARY_MOCK_SERVER=1` with its own `APPDATA`, `hdrMode` `off` and `refresh` `never`.
 - A first Edge run with a new browser profile measured 29 %; it is not counted, the figure is from settled runs.
 - Start figures from windows that were covered by another window were thrown away; the script now keeps the window on top.
 
@@ -44,7 +44,7 @@ Captured on 2026-12-20 against the release build of `granary-player` and the liv
 
 ### Measurement notes and limits
 - **Cold-start hook:** the first screen calls `commands::app_ready()` once it shows its answer (Home, the profile picker, the sign-in form or the server list, also when the answer is an error; 3.8.0 and earlier logged it as soon as the empty window was shown, so their figures are not comparable), logging `ready cold_start_ms=…` so `scripts/measure-perf.ps1` works directly with `target/release/granary-native.exe`.
-- **Fresh cold-start run deferred:** `scripts/measure-perf.ps1` requires Granary not to be running (single instance); it was not run during the 2.8.0 pass to leave the active desktop session (PID 14692) undisturbed. Run `./scripts/measure-perf.ps1 -Exe target/release/granary-native.exe -Runs 5` after closing Granary to record fresh idle startup and memory numbers.
+- **Fresh cold-start run deferred:** `scripts/measure-perf.ps1` requires nuaro not to be running (single instance); it was not run during the 2.8.0 pass to leave the active desktop session (PID 14692) undisturbed. Run `./scripts/measure-perf.ps1 -Exe target/release/granary-native.exe -Runs 5` after closing nuaro to record fresh idle startup and memory numbers.
 - **UHD HDR presentation drops:** the short 2.5.0 SiloServer comparison is recorded in `docs/impeccable-2.5.md` (Automatic Fast profile: 0 presentation drops over 32.5 s). Longer 2–5 min live-server release playback and cross-monitor HDR transitions remain open in `MANUAL_TEST_CHECKLIST.md`.
 
 ```powershell
@@ -83,7 +83,7 @@ Raw results remain in `docs/evidence/phase-8/`.
 - Idle memory is measured on the start screen, a best case; a library page with artwork holds more.
 
 ## Display switching (part of the first frame when it happens)
-Granary changes the display before `loadfile`, so the first frame is already in the final mode (ADR-0006). These
+nuaro changes the display before `loadfile`, so the first frame is already in the final mode (ADR-0006). These
 costs come on top of TTFF only when a switch is needed. The next episode within 10 s reuses the state, so it pays
 nothing.
 

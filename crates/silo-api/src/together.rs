@@ -1,7 +1,7 @@
 //! Watch Together (silo-api.md §4.1i, `silo-server/docs/realtime-api.md@749db96a`): rooms over HTTP, then the room
 //! socket. A room proof (`room_access_token`) from create, join or select goes in `X-Room-Token` to mint a single-use
 //! socket ticket; the socket offers `silo.room.v2` and `silo.ticket.<ticket>` and lasts at most 5 minutes.
-//! Frames are JSON objects with a `type`; Granary relays them to the page, which runs the sync.
+//! Frames are JSON objects with a `type`; nuaro relays them to the page, which runs the sync.
 use crate::ws::Socket;
 use crate::{Result, Secret};
 use serde::{Deserialize, Serialize};
@@ -21,7 +21,7 @@ pub const CLIENT_FRAMES: &[&str] = &[
 /// A larger client frame closes the socket with 1009.
 pub const MAX_CLIENT_FRAME: usize = 64 * 1024;
 
-/// `WatchTogetherCapabilities` (`getWatchTogetherCapabilities`); members Granary does not use are dropped.
+/// `WatchTogetherCapabilities` (`getWatchTogetherCapabilities`); members nuaro does not use are dropped.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TogetherCapabilities {

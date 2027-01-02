@@ -2,7 +2,7 @@
 
 <img src="site/public/icon.svg" width="72" height="72" alt="">
 
-# Granary
+# nuaro
 
 **A native Windows 11 player for your [Silo](https://github.com/Silo-Server/silo-server) library.**
 
@@ -12,23 +12,23 @@ Built with Rust, Slint and libmpv. Free and open source, with no telemetry.
 
 [**Download for Windows**](https://github.com/mrghxst/granary-desktop/releases/latest) · [Interactive tour](https://mrghxst.github.io/granary-desktop/#tour) · [Documentation](https://mrghxst.github.io/granary-desktop/docs/) · [Changelog](CHANGELOG.md)
 
-[![Granary Home showing a featured film, Continue Watching and a link to explore the full row](site/public/screens/home.webp)](site/public/screens/home.webp)
+[![nuaro Home showing a featured film, Continue Watching and a link to explore the full row](site/public/screens/home.webp)](site/public/screens/home.webp)
 
 </div>
 
 ## What it does best
 
-- **HDR that fits your monitor.** Granary adapts HDR films to the peak brightness of the monitor you are watching on. It can switch Windows HDR and the refresh rate for a film and restores both afterwards.
+- **HDR that fits your monitor.** nuaro adapts HDR films to the peak brightness of the monitor you are watching on. It can switch Windows HDR and the refresh rate for a film and restores both afterwards.
 - **Controller and TV mode.** Browse, search your library and control a film with an Xbox-style controller. TV mode fills the screen and makes text and controls larger.
 - **Quick to open.** One native program with no browser inside. On the test laptop it was ready 0.4 seconds after launch and used about 2% of the processor for a 4K HDR film. It needs more memory than other players during a film because it loads far ahead. [All figures and how they were measured](https://mrghxst.github.io/granary-desktop/docs/performance/)
-- **Previews on the timeline.** If your server has no pictures, Granary makes them from the film during Direct Play, or gets them from Seekr.tv with your own API key.
-- **Your own mpv.conf.** Granary picks the settings for you. If you know mpv, your own file takes over any picture, sound or buffering option.
+- **Previews on the timeline.** If your server has no pictures, nuaro makes them from the film during Direct Play, or gets them from Seekr.tv with your own API key.
+- **Your own mpv.conf.** nuaro picks the settings for you. If you know mpv, your own file takes over any picture, sound or buffering option.
 
 Watch Together, audiobooks, an EPUB, PDF and CBZ reader, requests and a release calendar are built in too.
 
 ## Install
 
-You need **Windows 11 x64**, a GPU with Direct3D 11 video decoding and access to a Silo server. Granary is a client. Your server supplies the media.
+You need **Windows 11 x64**, a GPU with Direct3D 11 video decoding and access to a Silo server. nuaro is a client. Your server supplies the media.
 
 1. Get the **x64 setup EXE** and matching **.sha256** file from the [latest release](https://github.com/mrghxst/granary-desktop/releases/latest). Compare the checksum in PowerShell using the actual filename.
 
@@ -39,15 +39,15 @@ You need **Windows 11 x64**, a GPU with Direct3D 11 video decoding and access to
 2. Run the per-user installer. No administrator rights are needed. The installer is **unsigned**. Windows may warn about it, and Smart App Control may block it. See [installation and signing](https://mrghxst.github.io/granary-desktop/docs/installation/).
 3. Choose **Connect to a server**, enter its address, sign in and select your profile. Use HTTPS when available. Sessions are stored in Windows Credential Manager.
 
-**Updates** download in the background and are verified with Granary’s signing key. Select **Restart to update** when ready. Choose **Stable** or **Beta** in Settings → General, or disable automatic downloads. Local Settings and About are available before sign-in.
+**Updates** download in the background and are verified with nuaro’s signing key. Select **Restart to update** when ready. Choose **Stable** or **Beta** in Settings → General, or disable automatic downloads. Local Settings and About are available before sign-in.
 
-To uninstall, open Windows Settings → Apps → Installed apps → Granary. Choose the data removal option if you also want to clear local settings, logs and caches.
+To uninstall, open Windows Settings → Apps → Installed apps → nuaro. Choose the data removal option if you also want to clear local settings, logs and caches.
 
 ## Explore the app
 
 | [![Movies with filters, Shuffle and the alphabet rail](site/public/screens/library.webp)](site/public/screens/library.webp) | [![Movie details with audio, quality and subtitle selectors](site/public/screens/detail.webp)](site/public/screens/detail.webp) |
 | --- | --- |
-| **Browse your library** · Filter, sort, shuffle or jump to a letter. Explore full Home rows and switch between recommendations, titles and collections. | **Choose how to play** · Check the available editions, audio and subtitle tracks. Watch YouTube trailers in Granary, with a browser fallback. Right-click an episode to play it or mark it watched. |
+| **Browse your library** · Filter, sort, shuffle or jump to a letter. Explore full Home rows and switch between recommendations, titles and collections. | **Choose how to play** · Check the available editions, audio and subtitle tracks. Watch YouTube trailers in nuaro, with a browser fallback. Right-click an episode to play it or mark it watched. |
 
 **Edit home rows** saves changes to your Silo profile. **Reload from Silo** discards unsaved edits and previews library rows in sidebar order. Custom rows keep their slots. Choose **Save** to apply the order to your Silo profile. Continue Watching resumes directly. Right-click for details and other actions.
 
@@ -61,18 +61,18 @@ Turn on **TV mode** in Settings → General, or press **View** on the controller
 
 ### Find a scene with [Seekr.tv](https://seekr.tv)
 
-Hover over the timeline to see a scene before you jump. Granary shows the previews your Silo server has made. If it has none, Granary can fetch ready-made thumbnails for matching films and episodes.
+Hover over the timeline to see a scene before you jump. nuaro shows the previews your Silo server has made. If it has none, nuaro can fetch ready-made thumbnails for matching films and episodes.
 
-In **Settings → Player**, turn on seek-bar previews, save your **Seekr API key** and put **Seekr** above **Generate locally**. Leave local previews enabled for Direct Play files without a match. Granary stores the key in Windows Credential Manager. [Setup and what gets shared](https://mrghxst.github.io/granary-desktop/docs/playback/#seek-previews)
+In **Settings → Player**, turn on seek-bar previews, save your **Seekr API key** and put **Seekr** above **Generate locally**. Leave local previews enabled for Direct Play files without a match. nuaro stores the key in Windows Credential Manager. [Setup and what gets shared](https://mrghxst.github.io/granary-desktop/docs/playback/#seek-previews)
 
 ### Playback
 
 [![Paper Satellites playing directly with chapter markers, elapsed time and the native player controls](site/public/screens/player.webp)](site/public/screens/player.webp)
 
 - **Video** · libmpv renders through libplacebo’s `gpu-next` on Direct3D 11. Hardware decoding, HDR10 and Dolby Vision support depend on the file, GPU and display.
-- **Displays** · Adjust tone mapping per monitor, optionally switch HDR and match the refresh rate. Granary records display changes so it can restore the desktop after playback or recover on the next launch.
+- **Displays** · Adjust tone mapping per monitor, optionally switch HDR and match the refresh rate. nuaro records display changes so it can restore the desktop after playback or recover on the next launch.
 - **Audio** · Choose the output device and speaker layout. Enable WASAPI exclusive mode or passthrough for compatible receivers, including TrueHD and DTS-HD.
-- **Streaming** · Inspect Direct Play, Direct Stream and transcoding decisions. Set bitrate limits or let Granary reduce quality after repeated buffering.
+- **Streaming** · Inspect Direct Play, Direct Stream and transcoding decisions. Set bitrate limits or let nuaro reduce quality after repeated buffering.
 - **Navigation** · Skip intros and credits, change speed, switch episodes or use the mini player.
 - **Watch Together** · Start or join a room and keep playback in sync.
 
@@ -138,11 +138,11 @@ cd site; pnpm install; pnpm dev
 
 ## Architecture
 
-Granary 3 runs a native Slint interface. The Rust host manages authentication and routes media through a local relay to libmpv. The player renders on its own video surface with a transparent controls overlay.
+The app has a native Slint interface. The Rust host manages authentication and routes media through a local relay to libmpv. The player renders on its own video surface with a transparent controls overlay.
 
 | Path                                 | What                                                              |
 | ------------------------------------ | ----------------------------------------------------------------- |
-| [`apps/native`](apps/native)         | Granary 3 native Windows app and Slint interface                  |
+| [`apps/native`](apps/native)         | Native Windows app and Slint interface                          |
 | `apps/native/windows` | Windows installer template and hooks |
 | [`crates/player`](crates/player)     | libmpv wrapper, option layering, state machine, seek previews     |
 | [`crates/display`](crates/display)   | HDR, SDR white, refresh rate, DXGI luminance, restore marker      |
@@ -150,12 +150,12 @@ Granary 3 runs a native Slint interface. The Rust host manages authentication an
 | [`site`](site)                       | Website and documentation                                         |
 
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the decision records in [`docs/adr/`](docs/adr) go into more
-detail. Every server call Granary makes is listed with its upstream source in
+detail. Every server call nuaro makes is listed with its upstream source in
 [`docs/research/silo-api.md`](docs/research/silo-api.md).
 
 ## How it was built
 
-Almost all of Granary's code was written by [Claude Code](https://claude.com/claude-code), an AI coding tool, working
+Almost all of nuaro's code was written by [Claude Code](https://claude.com/claude-code), an AI coding tool, working
 from a written specification under a human's supervision. The working files are in the repository:
 
 - [`CLAUDE.md`](CLAUDE.md), the agent's standing instructions and rules.
@@ -169,7 +169,7 @@ The full check suite runs on GitHub after every push, and a version is only rele
 
 ## Troubleshooting
 
-Start with the [troubleshooting guide](https://mrghxst.github.io/granary-desktop/docs/troubleshooting/). For playback issues, press **i** to inspect decoding and dropped frames. Include your GPU, display, playback mode and Granary version when [reporting a bug](https://github.com/mrghxst/granary-desktop/issues). Review exported logs for private information before sharing them. Reports from Dolby Vision and receiver setups are especially helpful.
+Start with the [troubleshooting guide](https://mrghxst.github.io/granary-desktop/docs/troubleshooting/). For playback issues, press **i** to inspect decoding and dropped frames. Include your GPU, display, playback mode and nuaro version when [reporting a bug](https://github.com/mrghxst/granary-desktop/issues). Review exported logs for private information before sharing them. Reports from Dolby Vision and receiver setups are especially helpful.
 
 ## More docs
 
@@ -180,9 +180,9 @@ Start with the [troubleshooting guide](https://mrghxst.github.io/granary-desktop
 
 ## License
 
-[GNU Affero General Public License v3.0 or later](LICENSE). Granary bundles libmpv (a GPL-3.0-or-later build) and
+[GNU Affero General Public License v3.0 or later](LICENSE). nuaro bundles libmpv (a GPL-3.0-or-later build) and
 FFmpeg. Their versions and source links, and the other third-party licences, are in
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). The About screen links to the exact source commit of each build.
 
-<sub>Granary is an independent project and is not affiliated with or endorsed by Silo Media L.L.C. "Silo" is their
-trademark; Granary is compatible with Silo and nothing more.</sub>
+<sub>nuaro is an independent project and is not affiliated with or endorsed by Silo Media L.L.C. "Silo" is their
+trademark; nuaro is compatible with Silo and nothing more.</sub>

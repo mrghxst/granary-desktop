@@ -1,8 +1,8 @@
 # Third-party notices
 
-Granary is licensed under the GNU Affero General Public License v3.0 or later (see `LICENSE`).
-Granary is an independent project, compatible with Silo media servers; it is not made or endorsed by Silo Media.
-This file lists third-party components shipped in, or copied into, Granary builds. It is updated with every libmpv
+nuaro is licensed under the GNU Affero General Public License v3.0 or later (see `LICENSE`).
+nuaro is an independent project, compatible with Silo media servers; it is not made or endorsed by Silo Media.
+This file lists third-party components shipped in, or copied into, nuaro builds. It is updated with every libmpv
 pin bump (ADR-0005) and every change of bundled components.
 
 ## libmpv (bundled as `libmpv-2.dll`)
@@ -10,7 +10,7 @@ pin bump (ADR-0005) and every change of bundled components.
 - Build: shinchiro/mpv-winbuild-cmake release `20261210`, asset `mpv-dev-x86_64-20261210-git-afd386480c.7z`,
   SHA-256 `9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5`
   (https://github.com/shinchiro/mpv-winbuild-cmake/releases/tag/20261210). Built with `--enable-gpl --enable-version3`:
-  the DLL as a whole is **GPL-3.0-or-later**, which combines with Granary's AGPL-3.0-or-later (GPLv3/AGPLv3 §13).
+  the DLL as a whole is **GPL-3.0-or-later**, which combines with nuaro's AGPL-3.0-or-later (GPLv3/AGPLv3 §13).
 - mpv `v0.42.0-269-gafd386480` — source: https://github.com/mpv-player/mpv/commit/afd386480c (GPL-2.0-or-later /
   LGPL-2.1-or-later parts; GPL in this build).
 - FFmpeg `N-129782-ga08586ab6` — source: https://github.com/FFmpeg/FFmpeg/commit/a08586ab6 (GPL in this build).
@@ -62,7 +62,7 @@ Programme within The Commons Conservancy, https://github.com/tauri-apps/tauri).
 `msvcp140.dll`, `vcruntime140.dll` and `vcruntime140_1.dll` are the unmodified Microsoft Visual C++ runtime, installed next
 to `granary.exe` under the Visual Studio redistribution terms
 (https://learn.microsoft.com/visualstudio/releases/2022/redistribution). They are a system library in the sense of the GPL
-and not part of Granary's source.
+and not part of nuaro's source.
 
 Full licence texts: `THIRD_PARTY_LICENSES.txt`, installed next to `granary.exe`. It contains the GPL-3.0 text for
 libmpv/FFmpeg, the LGPL-2.1 text, and the published licence files of every Rust crate linked into the Windows binary

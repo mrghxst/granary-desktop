@@ -1,4 +1,4 @@
-//! PDF pages for the reader through Windows' own renderer (`Windows.Data.Pdf`), so no PDF engine ships with Granary.
+//! PDF pages for the reader through Windows' own renderer (`Windows.Data.Pdf`), so no PDF engine ships with nuaro.
 //! One worker thread owns the open document; pages come back as PNG bytes at the width asked for.
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};

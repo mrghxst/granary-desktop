@@ -69,8 +69,8 @@ msgid "Connection lost. Reconnecting…"
 msgstr "Verbindung verloren. Neue Verbindung wird aufgebaut…"
 
 #: apps/native/ui/errors.slint
-msgid "Granary sent an invalid request. Please try again."
-msgstr "Granary hat eine ungültige Anfrage gesendet. Bitte versuche es erneut."
+msgid "nuaro sent an invalid request. Please try again."
+msgstr "nuaro hat eine ungültige Anfrage gesendet. Bitte versuche es erneut."
 
 #: apps/native/ui/errors.slint
 msgid "Internal error."
@@ -89,8 +89,8 @@ msgid "Not found on the server."
 msgstr "Auf dem Server nicht gefunden."
 
 #: apps/native/ui/errors.slint
-msgid "Not running inside Granary."
-msgstr "Läuft nicht innerhalb von Granary."
+msgid "Not running inside nuaro."
+msgstr "Läuft nicht innerhalb von nuaro."
 
 #: apps/native/ui/errors.slint
 msgid "Please sign in."
@@ -141,12 +141,12 @@ msgid "The server reported an error."
 msgstr "Der Server hat einen Fehler gemeldet."
 
 #: apps/native/ui/errors.slint
-msgid "The server requires a newer Granary."
-msgstr "Der Server benötigt eine neuere Granary-Version."
+msgid "The server requires a newer nuaro."
+msgstr "Der Server benötigt eine neuere nuaro-Version."
 
 #: apps/native/ui/errors.slint
-msgid "The server sent a response Granary does not understand."
-msgstr "Der Server hat eine Antwort gesendet, die Granary nicht versteht."
+msgid "The server sent a response nuaro does not understand."
+msgstr "Der Server hat eine Antwort gesendet, die nuaro nicht versteht."
 
 #: apps/native/ui/errors.slint
 msgid "The server was reconfigured; progress may not be saved for this playback."
@@ -209,8 +209,8 @@ msgid "This book is damaged and can't be shown."
 msgstr "Dieses Buch ist beschädigt und kann nicht angezeigt werden."
 
 #: apps/native/ui/errors.slint
-msgid "This book format can't be opened in Granary yet (EPUB, PDF and CBZ can)."
-msgstr "Dieses Buchformat kann Granary noch nicht öffnen (EPUB, PDF und CBZ gehen)."
+msgid "This book format can't be opened in nuaro yet (EPUB, PDF and CBZ can)."
+msgstr "Dieses Buchformat kann nuaro noch nicht öffnen (EPUB, PDF und CBZ gehen)."
 
 #: apps/native/ui/errors.slint
 msgid "This book is too large to open here."
@@ -229,16 +229,16 @@ msgid "This profile needs its PIN."
 msgstr "Dieses Profil benötigt seine PIN."
 
 #: apps/native/ui/errors.slint
-msgid "This server does not offer the playback protocol Granary needs."
-msgstr "Dieser Server bietet das von Granary benötigte Wiedergabeprotokoll nicht an."
+msgid "This server does not offer the playback protocol nuaro needs."
+msgstr "Dieser Server bietet das von nuaro benötigte Wiedergabeprotokoll nicht an."
 
 #: apps/native/ui/errors.slint
 msgid "This server is no longer saved."
 msgstr "Dieser Server ist nicht mehr gespeichert."
 
 #: apps/native/ui/errors.slint
-msgid "This server speaks an API version Granary does not support."
-msgstr "Dieser Server spricht eine API-Version, die Granary nicht unterstützt."
+msgid "This server speaks an API version nuaro does not support."
+msgstr "Dieser Server spricht eine API-Version, die nuaro nicht unterstützt."
 
 #: apps/native/ui/errors.slint
 msgid "Too many attempts. Wait a moment and try again."
@@ -717,8 +717,8 @@ msgid "Found a Silo server"
 msgstr "Silo-Server gefunden"
 
 #: apps/native/ui/pages/connect.slint
-msgid "Granary has not been tested with this server version. Most things should work; report anything that does not."
-msgstr "Granary wurde mit dieser Serverversion nicht getestet. Das meiste sollte funktionieren; melde, was nicht geht."
+msgid "nuaro has not been tested with this server version. Most things should work; report anything that does not."
+msgstr "nuaro wurde mit dieser Serverversion nicht getestet. Das meiste sollte funktionieren; melde, was nicht geht."
 
 #: apps/native/ui/pages/connect.slint
 msgid "Kids"
@@ -789,8 +789,8 @@ msgid "Signing in…"
 msgstr "Melde an…"
 
 #: apps/native/ui/pages/connect.slint
-msgid "The address you use for the Silo web app. Without https:// or http://, Granary tries https first."
-msgstr "Die Adresse, die du für die Silo-Web-App verwendest. Ohne https:// oder http:// versucht Granary zuerst https."
+msgid "The address you use for the Silo web app. Without https:// or http://, nuaro tries https first."
+msgstr "Die Adresse, die du für die Silo-Web-App verwendest. Ohne https:// oder http:// versucht nuaro zuerst https."
 
 #: apps/native/ui/pages/connect.slint
 msgid "The server reports that it was reached as {}. If that is unexpected, a proxy or redirect sits in between."
@@ -829,8 +829,8 @@ msgid "Username"
 msgstr "Benutzername"
 
 #: apps/native/ui/pages/connect.slint
-msgid "Welcome to Granary"
-msgstr "Willkommen bei Granary"
+msgid "Welcome to nuaro"
+msgstr "Willkommen bei nuaro"
 
 #: apps/native/ui/pages/connect.slint
 msgid "Couldn’t load profiles"
@@ -840,8 +840,8 @@ msgid "Who is watching?"
 msgstr "Wer schaut?"
 
 #: apps/native/ui/pages/connect.slint
-msgid "Your password is never stored; Granary keeps only the server's session token in Windows Credential Manager."
-msgstr "Dein Passwort wird nie gespeichert; Granary behält nur das Sitzungstoken des Servers in der Windows-Anmeldeinformationsverwaltung."
+msgid "Your password is never stored; nuaro keeps only the server's session token in Windows Credential Manager."
+msgstr "Dein Passwort wird nie gespeichert; nuaro behält nur das Sitzungstoken des Servers in der Windows-Anmeldeinformationsverwaltung."
 
 #: apps/native/ui/pages/home.slint
 msgid "Reload from Silo arranges library rows in sidebar order and discards unsaved edits. Save applies this layout to your profile."
@@ -1488,8 +1488,8 @@ msgstr[0] "{n} Titel"
 msgstr[1] "{n} Titel"
 
 #: apps/native/ui/pages/settings.slint
-msgid "About Granary"
-msgstr "Über Granary"
+msgid "About nuaro"
+msgstr "Über nuaro"
 
 #: apps/native/ui/pages/settings.slint
 msgid "Add, sign in to or remove servers."
@@ -1662,28 +1662,28 @@ msgid "Generate locally"
 msgstr "Lokal erzeugen"
 
 #: apps/native/ui/pages/settings.slint
-msgid "Granary checks for new versions and downloads them in the background. Installing waits until you choose Restart to update."
-msgstr "Granary sucht nach neuen Versionen und lädt sie im Hintergrund. Installiert wird erst, wenn du „Neu starten und aktualisieren“ wählst."
+msgid "nuaro checks for new versions and downloads them in the background. Installing waits until you choose Restart to update."
+msgstr "nuaro sucht nach neuen Versionen und lädt sie im Hintergrund. Installiert wird erst, wenn du „Neu starten und aktualisieren“ wählst."
 
 #: apps/native/ui/pages/settings.slint
-msgid "Granary is an independent desktop client compatible with Silo media servers. It is not affiliated with or endorsed by the Silo project."
-msgstr "Granary ist ein unabhängiger Desktop-Client, kompatibel mit Silo-Medienservern. Es steht in keiner Verbindung zum Silo-Projekt und wird von diesem nicht unterstützt."
+msgid "nuaro is an independent desktop client compatible with Silo media servers. It is not affiliated with or endorsed by the Silo project."
+msgstr "nuaro ist ein unabhängiger Desktop-Client, kompatibel mit Silo-Medienservern. Es steht in keiner Verbindung zum Silo-Projekt und wird von diesem nicht unterstützt."
 
 #: apps/native/ui/pages/settings.slint
-msgid "Granary is free software under the GNU Affero General Public License v3 or later. Its complete source code is available from the repository."
-msgstr "Granary ist freie Software unter der GNU Affero General Public License v3 oder neuer. Der vollständige Quellcode ist im Repository verfügbar."
+msgid "nuaro is free software under the GNU Affero General Public License v3 or later. Its complete source code is available from the repository."
+msgstr "nuaro ist freie Software unter der GNU Affero General Public License v3 oder neuer. Der vollständige Quellcode ist im Repository verfügbar."
 
 #: apps/native/ui/pages/settings.slint
-msgid "Granary is up to date."
-msgstr "Granary ist auf dem neuesten Stand."
+msgid "nuaro is up to date."
+msgstr "nuaro ist auf dem neuesten Stand."
 
 #: apps/native/ui/pages/settings.slint
-msgid "Granary looks for new versions in the background."
-msgstr "Granary sucht im Hintergrund nach neuen Versionen."
+msgid "nuaro looks for new versions in the background."
+msgstr "nuaro sucht im Hintergrund nach neuen Versionen."
 
 #: apps/native/ui/pages/settings.slint
-msgid "Granary reads frames from the file itself. Uses some extra bandwidth while you hover the seek bar."
-msgstr "Granary liest Bilder direkt aus der Datei. Braucht beim Überfahren der Zeitleiste etwas zusätzliche Bandbreite."
+msgid "nuaro reads frames from the file itself. Uses some extra bandwidth while you hover the seek bar."
+msgstr "nuaro liest Bilder direkt aus der Datei. Braucht beim Überfahren der Zeitleiste etwas zusätzliche Bandbreite."
 
 #: apps/native/ui/pages/settings.slint
 msgid "HDR off"
@@ -1802,8 +1802,8 @@ msgid "Never change the quality because of buffering."
 msgstr "Die Qualität nie wegen Pufferns ändern."
 
 #: apps/native/ui/pages/settings.slint
-msgid "New versions download in the background and are checked against Granary's signing key. Nothing is installed until you choose Restart to update; playback stops first and Granary reopens by itself."
-msgstr "Neue Versionen werden im Hintergrund geladen und mit dem Signaturschlüssel von Granary geprüft. Installiert wird erst, wenn du „Neu starten und aktualisieren“ wählst; die Wiedergabe stoppt vorher und Granary öffnet sich von selbst wieder."
+msgid "New versions download in the background and are checked against nuaro's signing key. Nothing is installed until you choose Restart to update; playback stops first and nuaro reopens by itself."
+msgstr "Neue Versionen werden im Hintergrund geladen und mit dem Signaturschlüssel von nuaro geprüft. Installiert wird erst, wenn du „Neu starten und aktualisieren“ wählst; die Wiedergabe stoppt vorher und nuaro öffnet sich von selbst wieder."
 
 #: apps/native/ui/pages/settings.slint
 msgid "No key saved"
@@ -2078,8 +2078,8 @@ msgid "Version {}"
 msgstr "Version {}"
 
 #: apps/native/ui/pages/settings.slint
-msgid "Version {} is ready. Restart Granary to finish updating."
-msgstr "Version {} ist bereit. Starte Granary neu, um das Update abzuschließen."
+msgid "Version {} is ready. Restart nuaro to finish updating."
+msgstr "Version {} ist bereit. Starte nuaro neu, um das Update abzuschließen."
 
 #: apps/native/ui/pages/settings.slint
 msgid "When Windows HDR is already on, video is shown in HDR without any switching. Changes are always restored after playback."
@@ -2480,8 +2480,8 @@ msgid "The original fits the quality you chose."
 msgstr "Das Original passt zur gewählten Qualität."
 
 #: apps/native/ui/player.slint
-msgid "The original plays; Granary shows its HDR or Dolby Vision itself."
-msgstr "Das Original läuft; Granary stellt HDR oder Dolby Vision selbst dar."
+msgid "The original plays; nuaro shows its HDR or Dolby Vision itself."
+msgstr "Das Original läuft; nuaro stellt HDR oder Dolby Vision selbst dar."
 
 #: apps/native/ui/player.slint
 msgid "The original when the connection allows it"
@@ -3030,7 +3030,7 @@ msgstr "Stabil"
 msgid "Beta"
 msgstr "Beta"
 
-msgid "Stable offers regular releases. Beta also includes pre-releases. Switching channels never downgrades Granary."
+msgid "Stable offers regular releases. Beta also includes pre-releases. Switching channels never downgrades nuaro."
 msgstr "Stabil bietet reguläre Versionen an, Beta auch Vorabversionen. Beim Wechsel bleibt die installierte Version erhalten."
 
 msgid "No matches"
@@ -3108,8 +3108,8 @@ msgid "Full screen with larger text and controls, for a television with a contro
 msgstr "Vollbild mit größerer Schrift und größeren Bedienelementen, für einen Fernseher mit Controller oder Fernbedienung. Die Ansichtstaste schaltet ihn ebenfalls um."
 
 #: apps/native/ui/shell.slint
-msgid "Exit Granary"
-msgstr "Granary beenden"
+msgid "Exit nuaro"
+msgstr "nuaro beenden"
 
 #: apps/native/ui/osk.slint
 msgid "On-screen keyboard"
@@ -3132,16 +3132,16 @@ msgid "Advanced"
 msgstr "Erweitert"
 
 #: apps/native/ui/pages/settings.slint
-msgid "Granary already picks the best picture and sound for this PC. This is for people who know mpv, the player inside Granary."
-msgstr "Granary wählt bereits das beste Bild und den besten Ton für diesen PC. Dieser Bereich ist für alle, die mpv kennen, den Player in Granary."
+msgid "nuaro already picks the best picture and sound for this PC. This is for people who know mpv, the player inside nuaro."
+msgstr "nuaro wählt bereits das beste Bild und den besten Ton für diesen PC. Dieser Bereich ist für alle, die mpv kennen, den Player in nuaro."
 
 #: apps/native/ui/pages/settings.slint
 msgid "Use my own mpv.conf"
 msgstr "Eigene mpv.conf verwenden"
 
 #: apps/native/ui/pages/settings.slint
-msgid "An option in your file wins over Granary's own choice; everything else stays as it is. Creating the file turns this on. Applies from the next title."
-msgstr "Eine Option in deiner Datei hat Vorrang vor der Wahl von Granary; alles andere bleibt, wie es ist. Das Erstellen der Datei schaltet dies ein. Gilt ab dem nächsten Titel."
+msgid "An option in your file wins over nuaro's own choice; everything else stays as it is. Creating the file turns this on. Applies from the next title."
+msgstr "Eine Option in deiner Datei hat Vorrang vor der Wahl von nuaro; alles andere bleibt, wie es ist. Das Erstellen der Datei schaltet dies ein. Gilt ab dem nächsten Titel."
 
 #: apps/native/ui/pages/settings.slint
 msgid "Server previews"
@@ -3176,8 +3176,8 @@ msgid "Lines mpv could not use"
 msgstr "Zeilen, die mpv nicht verwenden konnte"
 
 #: apps/native/ui/pages/settings.slint
-msgid "mpv does not start with this file, so Granary plays without it"
-msgstr "mpv startet nicht mit dieser Datei, deshalb spielt Granary ohne sie"
+msgid "mpv does not start with this file, so nuaro plays without it"
+msgstr "mpv startet nicht mit dieser Datei, deshalb spielt nuaro ohne sie"
 
 #: apps/native/ui/pages/settings.slint
 msgid "Set by {} in your mpv.conf."
@@ -3188,5 +3188,5 @@ msgid "Set by {0} in your mpv.conf: {1}"
 msgstr "Durch {0} in deiner mpv.conf festgelegt: {1}"
 
 #: apps/native/ui/pages/settings.slint
-msgid "Granary keeps these for its own window and controls: {}"
-msgstr "Diese behält Granary für das eigene Fenster und die Bedienung: {}"
+msgid "nuaro keeps these for its own window and controls: {}"
+msgstr "Diese behält nuaro für das eigene Fenster und die Bedienung: {}"

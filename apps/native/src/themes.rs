@@ -1,4 +1,4 @@
-//! Color themes for Granary: Midnight cinema (default), True black (OLED), the four Catppuccin flavours,
+//! Color themes for nuaro: Midnight cinema (default), True black (OLED), the four Catppuccin flavours,
 //! Rosé Pine, Tokyo Night, Nord, Dracula and Gruvbox. Every palette defines only colors — layout, typography,
 //! radii and spacing stay identical across themes.
 #![allow(clippy::unusual_byte_groupings)]

@@ -1,4 +1,4 @@
-//! Wire models for the endpoints Granary uses. Shapes follow `silo-server/contracts/api/v2/openapi.json@6791aac`
+//! Wire models for the endpoints nuaro uses. Shapes follow `silo-server/contracts/api/v2/openapi.json@6791aac`
 //! (component names in each doc comment; see docs/research/silo-api.md §1–§4). Deserialization is lenient where the
 //! client does not depend on a field (`#[serde(default)]`) and ignores unknown fields, because pre-1.0 servers add
 //! members; the contract tests check every fixture against the upstream schema subset.

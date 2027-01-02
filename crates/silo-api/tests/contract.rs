@@ -1319,7 +1319,7 @@ async fn http_client_reads_the_recommendations() {
 }
 
 /// `getCalendar` is not in the OAS subset yet, so this serves the upstream fixture
-/// (`silo-server/contracts/api/v2/fixtures/get_calendar_ok.json@749db96a`) and checks the request Granary sends.
+/// (`silo-server/contracts/api/v2/fixtures/get_calendar_ok.json@749db96a`) and checks the request nuaro sends.
 #[tokio::test]
 async fn http_client_reads_the_calendar() {
     use granary_silo_api::catalog::CalendarQuery;
@@ -1356,7 +1356,7 @@ async fn http_client_reads_the_calendar() {
 
 /// The inbox operations are not in the OAS subset yet: this serves the upstream fixtures
 /// (`silo-server/contracts/api/v2/fixtures/notification_{list_notifications,get_notification_unread_count}.json@749db96a`)
-/// and checks the two writes Granary sends.
+/// and checks the two writes nuaro sends.
 #[tokio::test]
 async fn http_client_speaks_the_notifications_contract() {
     use wiremock::matchers::body_json;
@@ -1405,7 +1405,7 @@ async fn http_client_speaks_the_notifications_contract() {
 
 /// The request operations are not in the OAS subset yet: this serves the upstream fixtures
 /// (`silo-server/contracts/api/v2/fixtures/{request_status,list_my_requests,create_request,cancel_request}_ok.json@749db96a`)
-/// and checks the body Granary sends for a new request.
+/// and checks the body nuaro sends for a new request.
 #[tokio::test]
 async fn http_client_speaks_the_requests_contract() {
     use granary_silo_api::catalog::TitleRequestCreate;

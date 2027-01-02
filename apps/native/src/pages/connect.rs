@@ -71,11 +71,11 @@ pub fn load_servers(w: &AppWindow) {
     c.set_status(
         match &info.libmpv.error {
             None => format!(
-                "Granary {} · libmpv {}",
+                "nuaro {} · libmpv {}",
                 info.version,
                 info.libmpv.api_version.clone().unwrap_or_default()
             ),
-            Some(e) => format!("Granary {} · libmpv: {e}", info.version),
+            Some(e) => format!("nuaro {} · libmpv: {e}", info.version),
         }
         .into(),
     );
@@ -362,7 +362,7 @@ pub fn wire(w: &AppWindow) {
         spawn_page(
             async move {
                 let r = silo::auth_login(ctx().state(), server.clone(), user, pass).await;
-                // The server only allows a password change in this state; Granary has no such screen.
+                // The server only allows a password change in this state; nuaro has no such screen.
                 if let Ok(v) = &r
                     && v.password_change_required
                 {

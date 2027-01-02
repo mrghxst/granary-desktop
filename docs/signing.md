@@ -6,7 +6,7 @@ certificate, key or signing secret. The notes below stay in case this changes. L
 rules change, so confirm them on the provider's page before paying or applying.
 
 Authenticode signing is separate from the **updater signature** (ADR-0015): the updater key only proves to an
-installed Granary that an update is ours; Windows does not know it. Authenticode is what Windows SmartScreen and
+installed nuaro that an update is ours; Windows does not know it. Authenticode is what Windows SmartScreen and
 Smart App Control look at.
 
 ## What unsigned means for testers
@@ -15,7 +15,7 @@ Smart App Control look at.
   resets with every unsigned version. With the in-app updater (ADR-0015) testers see this only for the first install.
 - **Smart App Control** (Windows 11, on by default on some clean installs) blocks unsigned executables with no
   reputation outright. On some Windows versions it cannot be turned back on without resetting Windows, so do not ask
-  testers to turn it off; tell them Granary cannot run on that PC.
+  testers to turn it off; tell them nuaro cannot run on that PC.
 - Integrity holds without a signature: every installer ships with a `.sha256` file, and updates are verified against
   the updater key.
 - A signature does not make SmartScreen silent at once: since 2024 every certificate (OV and EV) builds reputation
@@ -32,7 +32,7 @@ Smart App Control look at.
 | OV/EV certificate from a commercial CA                | roughly €200 to €500 a year                                                                    | Only with a cloud HSM                 | anyone, identity check                                                                                        | your name or organisation            |
 
 **Recommendation:** apply to the SignPath Foundation first. It costs nothing, signs in CI from the existing release
-workflow, and Granary qualifies (AGPL-3.0, public repository, real releases). If the application is refused or takes
+workflow, and nuaro qualifies (AGPL-3.0, public repository, real releases). If the application is refused or takes
 too long, Certum's open-source certificate is the cheapest certificate in your own name, but it is awkward to
 automate. Use Azure only if you are eligible where you live.
 
@@ -43,8 +43,8 @@ What you prepare:
 1. **Two-factor authentication** on your GitHub account (required for everyone with signing rights).
 2. A **code signing policy page** in the repository or on the website. It states who may approve a signing, that only
    builds from this repository's release workflow are signed, the team roles (you as author, reviewer and approver),
-   and the privacy note that Granary sends nothing to third parties without the user's action. Many projects publish
-   this as `CODE_SIGNING.md`; Granary can do the same.
+   and the privacy note that nuaro sends nothing to third parties without the user's action. Many projects publish
+   this as `CODE_SIGNING.md`; nuaro can do the same.
 3. The line **"Free code signing provided by SignPath.io, certificate by SignPath Foundation"** on the website and in
    the README (a condition of the program).
 4. Accept that the publisher shown in Windows is **SignPath Foundation**, not your name.
@@ -93,7 +93,7 @@ Only if you (or an organisation you own) are in a supported country.
 4. In GitHub: a federated credential (OIDC) for the repository, so no secret is stored; `id-token: write` in the
    signing job.
 5. Signing via `signCommand` in `bundle.windows`, for example
-   `artifact-signing-cli -e https://<region>.codesigning.azure.net -a <account> -c <profile> -d Granary %1`.
+   `artifact-signing-cli -e https://<region>.codesigning.azure.net -a <account> -c <profile> -d nuaro %1`.
 
 ## What stays the same in every option
 

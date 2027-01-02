@@ -1,4 +1,4 @@
-//! The [`SiloApi`] trait (one method per endpoint Granary uses, all listed in docs/research/silo-api.md) and its
+//! The [`SiloApi`] trait (one method per endpoint nuaro uses, all listed in docs/research/silo-api.md) and its
 //! HTTP implementation. Methods are stateless: tokens and refresh live in [`crate::session::Session`].
 use crate::catalog::*;
 use crate::device::{CLIENT_FAMILY, CLIENT_NAME, DEVICE_PLATFORM, DeviceIdentity};
@@ -46,7 +46,7 @@ const THEME_FORMATS: &[(&str, &str)] = &[
     ("wav", "pcm"),
 ];
 
-/// Raster image types Granary displays. SVG is refused: it can carry script and refer to
+/// Raster image types nuaro displays. SVG is refused: it can carry script and refer to
 /// other files (phase-5 review M3).
 pub const IMAGE_TYPES: &[&str] = &["image/jpeg", "image/png", "image/webp", "image/gif"];
 
@@ -1268,7 +1268,7 @@ impl SiloApi for HttpSiloApi {
     }
 }
 
-/// Resolve an artwork reference from a server response to the URL Granary may fetch: a relative reference is
+/// Resolve an artwork reference from a server response to the URL nuaro may fetch: a relative reference is
 /// resolved against the server origin; an absolute one must be `https` or share the server's origin. Anything else
 /// (other schemes, credentials in the URL, plain `http` to a foreign host, a foreign host that is `localhost` or a
 /// loopback, private, link-local or otherwise local IP literal) is refused, so server data cannot point the artwork

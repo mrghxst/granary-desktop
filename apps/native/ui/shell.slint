@@ -149,7 +149,7 @@ export component TitleBar inherits Rectangle {
     // Grey on grey: present, not loud (owner's choice, 2026-12-13). Decorative; the window title names the app.
     Text {
         x: 20px;
-        text: root.sidebar-width > 0px && root.sidebar-width < 100px ? "G" : "Granary";
+        text: root.sidebar-width > 0px && root.sidebar-width < 100px ? "n" : "nuaro";
         font-size: 15px;
         font-weight: 800;
         letter-spacing: -0.3px;
@@ -482,7 +482,7 @@ export component Sidebar inherits Rectangle {
                 clicked => { Nav.go("about"); }
             }
             if Nav.tv: SideItem {
-                text: @tr("Exit Granary");
+                text: @tr("Exit nuaro");
                 icon: Icons.power;
                 compact: root.compact;
                 clicked => { Nav.close(); }

@@ -157,7 +157,7 @@ pub struct PlayRequest {
     /// The next part or an episode of the same series: the viewer's speed and picture adjustments stay.
     #[serde(default)]
     pub keep_adjustments: bool,
-    /// An audiobook: Granary saves the position in the whole book, the server must not save the part's.
+    /// An audiobook: nuaro saves the position in the whole book, the server must not save the part's.
     #[serde(default)]
     pub client_progress: bool,
 }

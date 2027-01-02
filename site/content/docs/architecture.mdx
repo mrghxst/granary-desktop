@@ -3,7 +3,7 @@ title: Architecture
 description: How the native Windows client connects Slint, Silo and libmpv.
 ---
 
-Granary 3 runs the library and playback controls in **Slint**. Rust handles server requests, user settings and display changes. A separate video surface lets libmpv render through Direct3D 11 while the controls fade independently.
+nuaro 3 runs the library and playback controls in **Slint**. Rust handles server requests, user settings and display changes. A separate video surface lets libmpv render through Direct3D 11 while the controls fade independently.
 
 1. The Silo client authenticates the selected profile and requests a playback plan.
 2. A local relay supplies the media to libmpv. Server credentials stay with the Rust client.
@@ -37,7 +37,7 @@ Each larger choice is written down as an architecture decision record in
 
 ## The server contract
 
-Every server operation Granary uses is listed in
+Every server operation nuaro uses is listed in
 [`docs/research/silo-api.md`](https://github.com/mrghxst/granary-desktop/blob/main/docs/research/silo-api.md) with
 the upstream file and commit it was read from. Contract tests check the client against recorded server responses.
 

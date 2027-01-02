@@ -55,7 +55,7 @@ fn font(family: Option<&str>) -> String {
     }
 }
 
-/// The mpv options for `a`; `scale` is Granary's own subtitle size (`sub-scale`, Settings).
+/// The mpv options for `a`; `scale` is nuaro's own subtitle size (`sub-scale`, Settings).
 pub fn mpv_options(a: &SubtitleAppearance, scale: f64) -> Vec<(String, String)> {
     // The web's cue sizes at its 720-line reference frame (`web/src/lib/subtitleAppearance.ts@749db96a`); mpv's
     // `sub-font-size` is measured against a 720-line window too.

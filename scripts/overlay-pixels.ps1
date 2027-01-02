@@ -3,7 +3,7 @@
   Pixel check that the video is really visible under the transparent overlay (0.1.0 user report: with the overlay
   shown, the window showed the desktop behind it instead of the picture).
 .DESCRIPTION
-  Captures the composed screen (DWM output, like a screenshot) inside the client area of the running Granary
+  Captures the composed screen (DWM output, like a screenshot) inside the client area of the running nuaro
   window, samples one row at the given height and counts saturated colour families (6 hue buckets of 60 degrees).
   The test clips are colour bars, so a visible picture gives several families; the desktop or a black window gives
   0-1. Prints one JSON line: { buckets, samples, saturated, width, height }. Exit 0 always; the caller judges.
@@ -32,7 +32,7 @@ public static class GranaryPix {
 '@
 [void][GranaryPix]::SetProcessDPIAware()
 $proc = Get-Process granary, granary-native -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-if (-not $proc) { throw 'no Granary window' }
+if (-not $proc) { throw 'no nuaro window' }
 $h = $proc.MainWindowHandle
 [void][GranaryPix]::SetForegroundWindow($h)
 Start-Sleep -Milliseconds 400

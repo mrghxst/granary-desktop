@@ -1,4 +1,4 @@
-# Design System — Granary Native (`apps/native`)
+# Design System — nuaro Native (`apps/native`)
 
 ## Aesthetic Direction
 

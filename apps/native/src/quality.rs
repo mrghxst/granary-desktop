@@ -12,7 +12,7 @@ type CmdResult<T> = Result<T, CommandError>;
 const PREFERRED_QUALITY: &str = "playback.preferred_quality";
 const MAX_BITRATE: &str = "playback.max_bitrate_kbps";
 const BUFFERING_MODE: &str = "playback.buffering_quality_mode";
-/// The scope Granary writes: this profile on this computer, so a slow laptop link does not cap the living room.
+/// The scope nuaro writes: this profile on this computer, so a slow laptop link does not cap the living room.
 const SCOPE: &str = "profile_device";
 
 /// The resolved streaming-quality settings.
@@ -84,7 +84,7 @@ pub async fn quality_settings(silo: State<'_, SiloState>, server_id: String) -> 
     .await
 }
 
-/// Whether `value` is one Granary writes for `key` (`contracts/settings/v1/manifest.json` @749db96a).
+/// Whether `value` is one nuaro writes for `key` (`contracts/settings/v1/manifest.json` @749db96a).
 fn valid(key: &str, value: &serde_json::Value) -> bool {
     match key {
         PREFERRED_QUALITY => value

@@ -44,7 +44,7 @@ jobs:
         run: |
           date=$(node -e 'const m=require("./scripts/libmpv-sources.json");console.log(m.libmpv.asset.match(/-(\d{8})-/)[1])')
           tag="libmpv-source-$date"
-          notes="Corresponding Source of the libmpv build bundled with Granary (${date}): every library at the exact commit the build used, the release tarballs, the build recipe with its patches, and libmpv-sources.json, which says how each commit was determined. Verify with SHA256SUMS. See THIRD_PARTY_NOTICES.md."
+          notes="Corresponding Source of the libmpv build bundled with nuaro (${date}): every library at the exact commit the build used, the release tarballs, the build recipe with its patches, and libmpv-sources.json, which says how each commit was determined. Verify with SHA256SUMS. See THIRD_PARTY_NOTICES.md."
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "libmpv corresponding source ($date)" --notes "$notes"
           fi

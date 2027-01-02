@@ -1,4 +1,4 @@
-//! One Granary at a time: a second launch brings the running window forward and exits before it touches anything
+//! One nuaro at a time: a second launch brings the running window forward and exits before it touches anything
 //! (display repair, player). The named mutex is per user session.
 use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, GetLastError, HANDLE};
 use windows::Win32::System::Threading::CreateMutexW;
@@ -19,7 +19,7 @@ impl Drop for Guard {
     }
 }
 
-/// `Some` when this is the only Granary; `None` after bringing the running one forward.
+/// `Some` when this is the only nuaro; `None` after bringing the running one forward.
 pub fn acquire() -> Option<Guard> {
     // SAFETY: creates (or opens) a named mutex owned by this process; the handle is closed by `Guard`.
     let handle = unsafe { CreateMutexW(None, false, w!("Local\\Granary.Desktop.SingleInstance")) };
@@ -29,13 +29,13 @@ pub fn acquire() -> Option<Guard> {
         tracing::warn!(error = %e, "single-instance lock not created");
         HANDLE::default()
     });
-    // Access denied: the running Granary was started as administrator.
+    // Access denied: the running nuaro was started as administrator.
     if error == ERROR_ALREADY_EXISTS || error == ERROR_ACCESS_DENIED {
         // SAFETY: closing the handle we just got; then plain window queries and activation.
         unsafe {
             let _ = CloseHandle(handle);
             // winit's window class: an Explorer window can have the same title.
-            if let Ok(h) = FindWindowW(w!("Window Class"), w!("Granary"))
+            if let Ok(h) = FindWindowW(w!("Window Class"), w!("nuaro"))
                 && !h.is_invalid()
             {
                 if IsIconic(h).as_bool() {

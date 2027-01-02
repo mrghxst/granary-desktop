@@ -1,4 +1,4 @@
-# Granary 2.3 interaction review
+# nuaro 2.3 interaction review
 
 19 December 2026 · Compared with the 2.2.0 review of 18 December
 

@@ -78,7 +78,7 @@ execFileSync(
     "-i",
     "target/site-art/backdrop-m6.png",
     "-vf",
-    "scale=1200:675,crop=1200:630,drawtext=fontfile=apps/native/ui/fonts/PlusJakartaSans-latin.ttf:text=Granary:fontsize=128:fontcolor=white:x=68:y=206,drawtext=fontfile=apps/native/ui/fonts/PlusJakartaSans-latin.ttf:text=Native Silo player for Windows:fontsize=32:fontcolor=white:x=74:y=373",
+    "scale=1200:675,crop=1200:630,drawtext=fontfile=apps/native/ui/fonts/PlusJakartaSans-latin.ttf:text=nuaro:fontsize=128:fontcolor=white:x=68:y=206,drawtext=fontfile=apps/native/ui/fonts/PlusJakartaSans-latin.ttf:text=Native Silo player for Windows:fontsize=32:fontcolor=white:x=74:y=373",
     "-q:v",
     "2",
     "site/public/og.jpg",

@@ -1,7 +1,7 @@
 //! Per-user locations: config in `%APPDATA%\Granary`, logs and runtime state in `%LOCALAPPDATA%\Granary`.
 use std::path::PathBuf;
 
-pub const APP_DIR: &str = "Granary";
+pub const APP_DIR: &str = "nuaro";
 
 fn known(var: &str) -> PathBuf {
     // Both variables always exist in a Windows user session; fall back to the temp dir rather than fail startup.

@@ -9,10 +9,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-/// The options Granary sets again for every title, each with a value that differs from [`options::desktop_baseline`]
-/// and from mpv's default. `vf` is not here: Granary adds its filters after the ones of the file.
+/// The options nuaro sets again for every title, each with a value that differs from [`options::desktop_baseline`]
+/// and from mpv's default. `vf` is not here: nuaro adds its filters after the ones of the file.
 pub const MANAGED: &[(&str, &str)] = &[
-    // Not one of Granary's own choices, which the presets carry already.
+    // Not one of nuaro's own choices, which the presets carry already.
     ("hwdec", "vdpau"),
     ("target-peak", "333"),
     ("target-contrast", "333"),
@@ -109,7 +109,7 @@ pub struct UserConf {
     pub owned: BTreeMap<String, String>,
     /// Every option it sets or changes.
     pub changes: BTreeMap<String, String>,
-    /// Options it names that Granary keeps ([`options::forced`]).
+    /// Options it names that nuaro keeps ([`options::forced`]).
     pub kept: Vec<String>,
     /// What mpv said about lines it could not use.
     pub problems: Vec<String>,
@@ -243,7 +243,7 @@ impl UserConf {
         Ok(())
     }
 
-    /// `options` with the file's values in place of Granary's.
+    /// `options` with the file's values in place of nuaro's.
     pub fn over(&self, mut options: Options) -> Options {
         for (name, value) in &mut options {
             if let Some(v) = self.owned.get(name) {

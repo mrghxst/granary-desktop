@@ -127,7 +127,7 @@ export global Player {
             if (key == "auto_original") { return @tr("Auto: the connection allows the original."); }
             if (key == "original") { return @tr("The original fits the quality you chose."); }
             if (key == "learned") { return @tr("Auto keeps to {} on this connection after it buffered.", a); }
-            if (key == "client_range") { return @tr("The original plays; Granary shows its HDR or Dolby Vision itself."); }
+            if (key == "client_range") { return @tr("The original plays; nuaro shows its HDR or Dolby Vision itself."); }
             return @tr("Server decision: {}", a);
         }
         if (kind == "change") {
@@ -424,7 +424,7 @@ export component LaunchScreen inherits Rectangle {
             image-fit: contain;
         }
         if Player.launch-logo.width == 0: Text {
-            text: Player.launch-title == "" ? "Granary" : Player.launch-title;
+            text: Player.launch-title == "" ? "nuaro" : Player.launch-title;
             overflow: elide;
             color: Theme.player-foreground;
             font-size: root.width >= 1024px ? 54px : 34px;
@@ -2205,7 +2205,7 @@ component BookView inherits Rectangle {
 
 export component PlayerWindow inherits Window {
     // Never translated: `player::TITLE` finds this window by it and makes it see-through.
-    title: "Granary controls";
+    title: "nuaro controls";
     no-frame: true;
     background: transparent;
     default-font-family: Theme.font;

@@ -1,4 +1,4 @@
-//! Resolves YouTube trailer IDs to direct playable streams and serves them through Granary's loopback relay
+//! Resolves YouTube trailer IDs to direct playable streams and serves them through nuaro's loopback relay
 //! with bounded 512 KiB HTTP range requests (required by YouTube's iOS adaptive endpoints, which return 403 on
 //! HEAD or open-ended GET requests). Tries InnerTube iOS Producer then iOS (pure HTTP)
 //! and falls back to `yt-dlp` on `PATH` if installed; the player falls back to the browser if playback fails.

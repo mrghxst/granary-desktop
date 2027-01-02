@@ -1,4 +1,4 @@
-# Granary 2.4 interaction review
+# nuaro 2.4 interaction review
 
 19 December 2026 · [Previous review](impeccable-2.3.md)
 

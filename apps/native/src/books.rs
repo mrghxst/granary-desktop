@@ -57,7 +57,7 @@ pub struct BookInfo {
 fn unsupported() -> CommandError {
     CommandError::plain(
         "unsupported_book",
-        "this book format cannot be opened in Granary".into(),
+        "this book format cannot be opened in nuaro".into(),
     )
 }
 

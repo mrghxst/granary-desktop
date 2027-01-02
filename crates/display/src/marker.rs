@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 const MARKER_VERSION: u32 = 1;
 
-/// Original state of one display that Granary changed (or is about to change).
+/// Original state of one display that nuaro changed (or is about to change).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MarkerEntry {
     pub id: DisplayId,
@@ -111,7 +111,7 @@ impl RestoreMarker {
     }
 
     /// Record an intended change. The first recorded original state of a display wins, so repeated changes
-    /// (e.g. HDR now, refresh later) always restore to the state before Granary touched it.
+    /// (e.g. HDR now, refresh later) always restore to the state before nuaro touched it.
     pub fn record(&mut self, entry: MarkerEntry) {
         if let Some(e) = self.entries.iter_mut().find(|e| e.id == entry.id) {
             e.hdr_changed |= entry.hdr_changed;
@@ -311,7 +311,7 @@ mod tests {
         let mut m = RestoreMarker::default();
         m.record(mock.entry(true, false));
         let mut later = mock.entry(false, true);
-        later.original_hdr = true; // state after Granary enabled HDR must not overwrite the original
+        later.original_hdr = true; // state after nuaro enabled HDR must not overwrite the original
         m.record(later);
         assert_eq!(m.entries.len(), 1);
         assert!(!m.entries[0].original_hdr);

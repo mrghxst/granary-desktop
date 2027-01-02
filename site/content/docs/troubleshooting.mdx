@@ -23,19 +23,19 @@ stay.
 
 - Open the address in a browser on the same PC.
 - A certificate warning means the server's TLS certificate does not match its name, or is self-signed. Fix it on the
-  server; Granary does not skip the check.
-- When the connection drops, Granary shows an offline banner and reloads by itself once the server is back.
+  server; nuaro does not skip the check.
+- When the connection drops, nuaro shows an offline banner and reloads by itself once the server is back.
 
 ## The video is black but the sound and the controls work
 
-Update Granary first. If the picture is still black, the graphics driver may be drawing the player controls as a solid
-sheet over the video. Close Granary and run this in PowerShell to let the processor draw the interface:
+Update nuaro first. If the picture is still black, the graphics driver may be drawing the player controls as a solid
+sheet over the video. Close nuaro and run this in PowerShell to let the processor draw the interface:
 
 ```powershell
 [Environment]::SetEnvironmentVariable("GRANARY_RENDERER", "software", "User")
 ```
 
-Then start Granary again. The video itself still plays on the graphics chip. To undo it, run the same line with `$null`
+Then start nuaro again. The video itself still plays on the graphics chip. To undo it, run the same line with `$null`
 in place of `"software"`. Please also [open an issue](https://github.com/mrghxst/granary-desktop/issues) with the name of
 your graphics chip and its driver version.
 
@@ -47,24 +47,24 @@ your graphics chip and its driver version.
 
 ## It buffers, or plays in a lower quality than it should
 
-Open the quality chip in the player. It says how the title plays and why. If Granary learned a limit from earlier
+Open the quality chip in the player. It says how the title plays and why. If nuaro learned a limit from earlier
 buffering, clear it with **Settings → Streaming quality → This connection → Reset**.
 
 ## Stutter
 
 - Statistics show dropped and delayed frames.
-- On a VRR monitor, tick **Uses VRR** so Granary never switches the refresh rate.
+- On a VRR monitor, tick **Uses VRR** so nuaro never switches the refresh rate.
 - Try **Hardware decoding → Automatic (copy-back)** to rule out a driver problem.
 
 ## The controller does nothing
 
-- Granary reads Xbox-style controllers (XInput). Check that the controller works in another game or in Steam.
+- nuaro reads Xbox-style controllers (XInput). Check that the controller works in another game or in Steam.
 - A PlayStation controller works when Steam presents it as an Xbox controller.
-- Granary only listens while its window is in front.
+- nuaro only listens while its window is in front.
 
 ## The display stayed in HDR or another refresh rate
 
-This should not happen: the restore marker is applied at the next start, so start Granary once. If the display is
+This should not happen: the restore marker is applied at the next start, so start nuaro once. If the display is
 still wrong after that, please open an issue and attach your logs.
 
 ## Logs

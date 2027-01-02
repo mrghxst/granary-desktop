@@ -42,7 +42,7 @@ pub enum ApiError {
     Redirected { location: String },
     #[error("not a Silo server or the /api/v2 surface is missing (HTTP {status})")]
     NotSilo { status: u16 },
-    #[error("server speaks API major {api_major}, Granary needs 2")]
+    #[error("server speaks API major {api_major}, nuaro needs 2")]
     UnsupportedApi { api_major: i64 },
     #[error("HTTP {status}: {}", problem.as_deref().map(Problem::id).unwrap_or("no problem document"))]
     Http {
@@ -68,7 +68,7 @@ pub enum ApiError {
     /// A profile-scoped request (catalog, watch state) without a selected profile.
     #[error("no profile selected")]
     ProfileRequired,
-    /// An artwork reference that is not an image URL Granary may load.
+    /// An artwork reference that is not an image URL nuaro may load.
     #[error("artwork URL rejected: {0}")]
     BadArtworkUrl(String),
     #[error("wrong PIN")]
