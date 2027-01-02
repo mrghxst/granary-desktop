@@ -35,19 +35,21 @@ The icon, the website and the README follow the same direction. The `design` ski
 
 | Colour | Tokens | Means |
 |---|---|---|
-| Green `#57cb95` | `success` | Direct Play, available, done |
+| Green `#57cb95` | `success` | Direct Play, available |
 | Blue `#4fbaf3` | `player-info` | Direct Stream |
 | Amber `#dda944` | `waiting`, `rating` | Transcoding, pending, stars |
 | Red `#f58c89` | `favorite`, `refused`, `error-text` | Favourite, declined, error |
 | Deep red `#c13b42` | `destructive` | Fill of a button that deletes |
 
-The first four are equally bright and equally strong. A signal is a dot or a glyph; its pill, line or banner stays neutral with a normal border and off-white text. The player uses the `player-*` tokens, which stay dark in light themes.
+The first four are equally bright and equally strong. A check is off-white or grey, never green: its shape already says done. A signal is a dot or a glyph; its pill, line or banner stays neutral with a normal border and off-white text. The player uses the `player-*` tokens, which stay dark in light themes.
 
 ## Off-white and the Chosen State
 
 - Off-white fill (`primary`) is the one main action on a screen: Play, Shuffle, Save.
 - Chosen is a raised ground (`surface-raised`) plus one off-white part: the outline of a chip or round button, the text of a tab or day.
 - A switch is a 44 × 24 px outline with a 16 px lamp: a hollow 2 px ring when off, a filled dot when on. Shape tells the state, so it holds in every theme.
+
+- An index is a scale, like the one on a radio: the letter bar writes every fifth letter and draws a tick for the others, and shows all of them under the pointer or the focus. The chosen letter has the outline of a chosen button.
 
 ## Typography
 
@@ -83,6 +85,7 @@ The current row (the sidebar's open page, the chapter playing now) has a `surfac
 
 - **Single pace**: `Theme.pace` (`160ms` standard, `0ms` when Windows Animation Effects are off via `SPI_GETCLIENTAREAANIMATION`).
 - **No flicker on state change**: Models (especially Settings rows and Home sections) update in place rather than tearing down widget trees.
+- **Nothing moves when it arrives**: a page of rows loads as empty cards in the places of the real ones (`RowsPlaceholder`). A spinner is for lists whose shape is unknown.
 - **No hover jitter**: Poster captions remain stationary; only the poster frame lifts cleanly (`3px`) with a subtle hairline brighten. Horizontal drag-scroll tracks the pointer 1:1 with zero lag; chevron buttons page smoothly.
 - **Clamped overlays**: Every popup (`Select`, `More`, `Contents`, `ContextMenu`) uses deterministic sizing and window-bound clamping (`WindowBounds`) so it never clips off the right or bottom edge—flipping upward when near the bottom of the viewport.
 - **Seek hold**: Seeking holds the released position cleanly until playback settles so progress bars never snap back.

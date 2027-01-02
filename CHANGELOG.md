@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Posters of a series you have started show how many episodes are left.
+
 ### Changed
 
 - Granary is now called nuaro and has a new icon. Settings, sign-ins and updates keep working
@@ -14,6 +18,12 @@ follow [Semantic Versioning](https://semver.org/).
 - Status colours such as Direct Play, Transcoding or a declined request are a small dot beside plain text. The four colours
   now belong together, and the player follows the theme you chose.
 - Panels and menus use the same few corner sizes everywhere.
+- The featured title on Home shows its own logo when the server has one. A featured episode also names its series, season
+  and number.
+- Home and For You keep the place of every row while they load, so nothing jumps when the pictures arrive.
+- The letters beside a library are a quiet scale now. Point at it, or reach it with Tab or a controller, and every letter
+  shows.
+- Checkmarks are plain white or grey instead of green.
 
 ## [3.12.0] - 2027-01-02
 

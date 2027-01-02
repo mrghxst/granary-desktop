@@ -180,7 +180,8 @@ export component PosterCard inherits Pressable {
     // Keep the tab target alive even when its artwork and menu have not been built.
     in property <bool> materialized: true;
     in property <bool> highlighted;
-    label: card.title + (card.author != "" ? ", " + card.author : "") + (card.subtitle != "" ? ", " + card.subtitle : "") + (card.time-left != "" ? ", " + @tr("{} left", card.time-left) : "");
+    label: card.title + (card.author != "" ? ", " + card.author : "") + (card.subtitle != "" ? ", " + card.subtitle : "") + (card.time-left != "" ? ", " + @tr("{} left", card.time-left) : "")
+        + (card.unwatched > 0 ? ", " + @tr("{n} episode left" | "{n} episodes left" % card.unwatched) : "");
     clicked => {
         if (card.wide && card.can-play && card.play-id != "" && card.kind != "trailer" && card.kind != "extra") {
             CardActions.play(card, false);
@@ -318,19 +319,31 @@ export component PosterCard inherits Pressable {
                         y: t1.y + (parent.fit2 ? 0 : 19px);
                     }
                 }
-                if card.played: Rectangle {
-                    x: parent.width - 32px;
+                // The check of a watched title, or how many episodes a started series has left.
+                if card.played || card.unwatched > 0: Rectangle {
+                    x: parent.width - 8px - self.width;
                     y: 8px;
-                    width: 24px;
+                    width: card.played ? 24px : max(24px, left.preferred-width + 14px);
                     height: 24px;
                     border-radius: 12px;
-                    background: black.with-alpha(0.6);
+                    background: black.with-alpha(0.72);
+                    border-width: 1px;
+                    border-color: white.with-alpha(0.16);
                     accessible-role: text;
-                    accessible-label: @tr("Watched");
-                    Icon {
+                    accessible-label: card.played ? @tr("Watched") : left.text;
+                    if card.played: Icon {
                         source: Icons.check;
                         size: 14px;
                         tint: white;
+                    }
+                    left := Text {
+                        visible: !card.played;
+                        text: card.unwatched;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        font-size: Theme.text-xs;
+                        font-weight: 700;
+                        color: white;
                     }
                 }
                 if card.progress > 0: Bar {
@@ -375,6 +388,50 @@ export component PosterCard inherits Pressable {
                     font-weight: 500;
                     color: Theme.muted-foreground;
                 }
+            }
+        }
+    }
+}
+
+component Blank inherits Rectangle {
+    border-radius: Theme.radius;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+    opacity: Theme.reduce-motion ? 1 : 0.75 + 0.25 * cos(animation-tick() * 360deg / 1800ms);
+}
+
+// A page of rows that is still loading: empty cards where the real ones go, so nothing moves when they arrive.
+export component RowsPlaceholder inherits VerticalLayout {
+    in property <length> banner;
+    in property <[bool]> wide;
+    spacing: 40px;
+    accessible-role: progress-indicator;
+    accessible-label: @tr("Loading");
+    if banner > 0px: Blank {
+        height: banner;
+        border-radius: Theme.radius-lg;
+    }
+    // The sizes of MediaRow and PosterCard.
+    for w in wide: VerticalLayout {
+        spacing: 10px;
+        Rectangle {
+            height: 40px;
+            Blank {
+                x: 0;
+                width: 148px;
+                height: 14px;
+                border-radius: 7px;
+            }
+        }
+        Rectangle {
+            height: w ? 218px : 296px;
+            clip: true;
+            for i in ceil(self.width / (w ? 304px : 176px)): Blank {
+                x: i * (w ? 304px : 176px);
+                y: 4px;
+                width: w ? 288px : 160px;
+                height: w ? 162px : 240px;
             }
         }
     }

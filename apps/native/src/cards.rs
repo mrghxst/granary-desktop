@@ -91,11 +91,13 @@ pub fn mark_watched(id: &str, on: bool) -> impl FnOnce() + Send + use<> {
                     key,
                     index,
                     card.played,
+                    card.unwatched,
                     card.progress,
                     card.can_from_start,
                     card.can_unwatched,
                 ));
                 card.played = on;
+                card.unwatched = 0;
                 card.progress = 0.0;
                 card.can_from_start = false;
                 card.can_watched = !on;
@@ -106,13 +108,14 @@ pub fn mark_watched(id: &str, on: bool) -> impl FnOnce() + Send + use<> {
     });
     let id = id.to_owned();
     move || {
-        for (key, index, played, progress, restart, unwatch) in undo {
+        for (key, index, played, unwatched, progress, restart, unwatch) in undo {
             if let Some(model) = registered(key)
                 && let Some(mut card) = model.row_data(index)
                 && card.id.as_str() == id
                 && card.played == on
             {
                 card.played = played;
+                card.unwatched = unwatched;
                 card.progress = progress;
                 card.can_from_start = restart;
                 card.can_watched = !played;
@@ -268,6 +271,12 @@ pub fn card(item: &CatalogItem, wide: bool, surface: &str) -> (Card, Option<Stri
         0.0
     };
     let partly = item.user_state.as_ref().and_then(|u| u.watched_count).unwrap_or(0) > 0;
+    // Only for a series that was started, as in Silo's web app: every new show would carry a number otherwise.
+    let unwatched = if partly && !played && !wide {
+        item.user_state.as_ref().and_then(|u| u.unplayed_count).unwrap_or(0)
+    } else {
+        0
+    };
     let dismissable = dismissal(item, surface).is_some();
     let tags = if wide || book {
         Vec::new()
@@ -307,6 +316,7 @@ pub fn card(item: &CatalogItem, wide: bool, surface: &str) -> (Card, Option<Stri
         square: item.kind == "audiobook" && (book || item.backdrop_url.is_none()),
         progress,
         played,
+        unwatched: unwatched.clamp(0, 9999) as i32,
         tags: ModelRc::new(VecModel::from(
             tags.into_iter().map(SharedString::from).collect::<Vec<_>>(),
         )),
@@ -442,6 +452,7 @@ mod tests {
         let card = Card {
             id: "a".into(),
             progress: 0.25,
+            unwatched: 3,
             can_watched: true,
             can_unwatched: true,
             can_from_start: true,
@@ -451,12 +462,35 @@ mod tests {
         assert_eq!(register(&model), register(&model));
         let rollback = mark_watched("a", true);
         assert_eq!(model.iter().map(|c| c.played).collect::<Vec<_>>(), [true, false, true]);
+        assert!(model.iter().all(|c| c.unwatched == 0));
         rollback();
         assert!(model.iter().filter(|c| c.id == "a").all(|c| !c.played
             && c.can_watched
             && c.can_unwatched
             && c.can_from_start
+            && c.unwatched == 3
             && c.progress == 0.25));
+    }
+
+    #[test]
+    fn only_started_series_count_what_is_left() {
+        let left = |watched, unplayed, played, wide| {
+            let item = CatalogItem {
+                user_state: Some(granary_silo_api::catalog::CatalogItemUserState {
+                    played,
+                    watched_count: watched,
+                    unplayed_count: unplayed,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            super::card(&item, wide, "").0.unwatched
+        };
+        assert_eq!(left(Some(2), Some(8), false, false), 8);
+        assert_eq!(left(Some(0), Some(8), false, false), 0);
+        assert_eq!(left(Some(10), None, true, false), 0);
+        assert_eq!(left(Some(2), Some(8), false, true), 0);
+        assert_eq!(left(None, None, false, false), 0);
     }
 
     #[test]

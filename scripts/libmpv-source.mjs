@@ -57,6 +57,33 @@ function archive(name, repo, commit, file, prefix, paths = []) {
 
 const wanted = (n) => !only || only.has(n);
 
+/** Download a tarball, or take the copy from an earlier source release when its host is down. */
+async function download(url, file) {
+  const get = async (from, headers) => {
+    const res = await fetch(from, { headers });
+    if (!res.ok) throw new Error(`${from}: HTTP ${String(res.status)}`);
+    return res;
+  };
+  try {
+    return Buffer.from(await (await get(url)).arrayBuffer());
+  } catch (e) {
+    console.log(`  ${e.cause?.code ?? e.message}, looking for a published copy`);
+    const token = process.env.GH_TOKEN;
+    const releases = await get(
+      "https://api.github.com/repos/mrghxst/granary-desktop/releases?per_page=100",
+      token ? { authorization: `Bearer ${token}` } : {},
+    );
+    const copy = (await releases.json())
+      .filter((r) => r.tag_name.startsWith("libmpv-source-"))
+      .flatMap((r) => r.assets)
+      .find((a) => a.name === file);
+    if (!copy) throw e;
+    return Buffer.from(
+      await (await get(copy.browser_download_url)).arrayBuffer(),
+    );
+  }
+}
+
 for (const p of manifest.packages) {
   if (!wanted(p.name)) continue;
   const short = p.commit.slice(0, 12);
@@ -84,14 +111,13 @@ for (const p of manifest.packages) {
 for (const t of manifest.tarballs) {
   if (!wanted(t.name)) continue;
   console.log(`${t.name} ${t.url}`);
-  const res = await fetch(t.url);
-  if (!res.ok) throw new Error(`${t.name}: HTTP ${String(res.status)}`);
-  const body = Buffer.from(await res.arrayBuffer());
+  const file = decodeURIComponent(t.url.split("/").pop());
+  const body = await download(t.url, file);
   const algo = t.sha256 ? "sha256" : "sha1";
   const got = createHash(algo).update(body).digest("hex");
   if (got !== (t.sha256 ?? t.sha1))
     throw new Error(`${t.name}: ${algo} mismatch`);
-  writeFileSync(join(out, decodeURIComponent(t.url.split("/").pop())), body);
+  writeFileSync(join(out, file), body);
 }
 
 if (wanted("recipe")) {

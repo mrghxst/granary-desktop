@@ -2,8 +2,8 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Card, Section } from "../data.slint";
-import { Button, Alert, Muted, Spinner, Loading, Empty, Icon, IconButton, Heading, EdgeArtwork } from "../widgets.slint";
-import { MediaRow, CardActions } from "../cards.slint";
+import { Button, Alert, Muted, Spinner, Empty, Icon, IconButton, Heading, EdgeArtwork } from "../widgets.slint";
+import { MediaRow, RowsPlaceholder, CardActions } from "../cards.slint";
 
 // One row in the home rows editor.
 export struct EditRow {
@@ -20,6 +20,13 @@ export global HomePage {
     in property <Card> hero;
     in property <string> hero-overview;
     in property <image> hero-backdrop;
+    in property <image> hero-logo;
+    // No title while its logo is on the way, so the name does not change shape in front of the viewer.
+    in property <bool> hero-logo-loading;
+    // An episode: its series and number.
+    in property <string> hero-series;
+    in property <int> hero-season;
+    in property <int> hero-episode;
     in property <[Section]> sections;
     callback art-range(int, int, int);
     callback retry();
@@ -46,6 +53,9 @@ export component Hero inherits Rectangle {
     property <bool> edge: CardActions.edge-artwork;
     // The WebView build's min-h-[18rem] / lg:min-h-[24rem].
     property <bool> wide: self.width >= 900px;
+    // A title logo names the film or the series.
+    property <bool> logo: HomePage.hero-logo.width > 0 || HomePage.hero-logo-loading;
+    property <bool> episode: HomePage.hero-series != "";
     height: max((self.wide ? 384px : 288px) + (self.edge ? 56px : 0px), body.preferred-height);
     border-radius: Theme.radius-lg;
     background: self.edge ? transparent : Theme.card;
@@ -53,7 +63,7 @@ export component Hero inherits Rectangle {
     border-color: Theme.border;
     clip: !self.edge;
     accessible-role: groupbox;
-    accessible-label: card.title;
+    accessible-label: (HomePage.hero-series != "" ? HomePage.hero-series + ", " : "") + card.title;
     if root.edge: EdgeArtwork {
         page-width: root.page-width;
         height: parent.height + 180px;
@@ -79,13 +89,41 @@ export component Hero inherits Rectangle {
         padding-bottom: root.wide ? 40px : 24px;
         spacing: 16px;
         alignment: end;
-        Text {
-            text: root.card.title;
-            font-size: root.wide ? 48px : Theme.text-3xl;
-            font-weight: 600;
-            letter-spacing: root.wide ? -1.2px : -0.75px;
-            color: Theme.foreground;
-            wrap: word-wrap;
+        if root.logo: HorizontalLayout {
+            alignment: start;
+            padding-bottom: root.episode ? 0px : 8px;
+            Image {
+                source: HomePage.hero-logo;
+                height: root.episode ? 72px : 104px;
+                max-width: 416px;
+                image-fit: contain;
+                horizontal-alignment: left;
+            }
+        }
+        if !root.logo || root.episode: VerticalLayout {
+            spacing: 6px;
+            if root.episode && !root.logo: Text {
+                text: HomePage.hero-series;
+                overflow: elide;
+                font-size: Theme.text-xl;
+                font-weight: 600;
+                letter-spacing: -0.3px;
+                color: Theme.foreground;
+            }
+            Text {
+                text: root.card.title;
+                font-size: !root.wide ? Theme.text-3xl : root.logo ? 36px : 48px;
+                font-weight: 600;
+                letter-spacing: root.wide ? -1.2px : -0.75px;
+                color: Theme.foreground;
+                wrap: word-wrap;
+            }
+            if root.episode && HomePage.hero-episode > 0: Text {
+                text: @tr("Season {0}, episode {1}", HomePage.hero-season, HomePage.hero-episode);
+                font-size: Theme.text-sm;
+                font-weight: 600;
+                color: root.edge ? Theme.foreground : Theme.muted-foreground;
+            }
         }
         if root.overview != "": Text {
             text: root.overview;
@@ -234,7 +272,10 @@ export component Home inherits VerticalLayout {
         text: HomePage.error;
         retried => { HomePage.retry(); }
     }
-    if HomePage.loading && HomePage.sections.length == 0: Loading { }
+    if HomePage.loading && HomePage.sections.length == 0: RowsPlaceholder {
+        banner: (root.width >= 900px ? 384px : 288px) + (CardActions.edge-artwork ? 56px : 0px);
+        wide: [true, false];
+    }
     if HomePage.has-hero: Hero {
         card: HomePage.hero;
         overview: HomePage.hero-overview;

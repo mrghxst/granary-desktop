@@ -4,7 +4,7 @@ import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Section, Choice } from "../data.slint";
 import { Alert, Muted, Loading, Empty, Icon, Overline } from "../widgets.slint";
-import { MediaRow, PosterCard } from "../cards.slint";
+import { RowsPlaceholder, MediaRow, PosterCard } from "../cards.slint";
 import { Nav } from "../shell.slint";
 import { Pressable, FocusRing } from "../widgets.slint";
 
@@ -146,7 +146,8 @@ export component RowsPage inherits VerticalLayout {
         text: Rows.error;
         retried => { Rows.retry(); }
     }
-    if Rows.loading && Rows.sections.length == 0: Loading { }
+    if Rows.loading && Rows.sections.length == 0 && root.collections: Loading { }
+    if Rows.loading && Rows.sections.length == 0 && !root.collections: RowsPlaceholder { wide: [false, false, false]; }
     if !Rows.loading && Rows.error == "" && Rows.sections.length == 0: Empty {
         icon: root.collections ? Icons.folder : Icons.sparkles;
         text: root.collections ? @tr("No collections yet.") : @tr("No recommendations yet");

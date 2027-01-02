@@ -125,25 +125,37 @@ pub fn can_explore(s: &ApiSection) -> bool {
     !s.id.trim().is_empty()
 }
 
-fn hero_picture(server: &str, item: &granary_silo_api::catalog::CatalogItem) {
-    let Some(url) = item.backdrop_url.clone() else { return };
-    let scale = ctx().scale();
-    let (bw, bh) = ((1600.0 * scale) as u32, (900.0 * scale) as u32);
-    let app = ctx().app.clone();
-    let srv = server.to_owned();
-    let hero_id = item.content_id.clone();
-    let owner = server.to_owned();
-    crate::app::spawn(
-        async move { crate::art::foreground(&app, &srv, &url, bw, bh).await },
-        move |w, px| {
-            if ctx().server() == owner
-                && w.global::<HomePage>().get_hero().id.as_str() == hero_id
-                && let Some(px) = px
-            {
-                w.global::<HomePage>().set_hero_backdrop(slint::Image::from_rgba8(px));
-            }
-        },
-    );
+/// Load the banner's picture and title logo.
+fn hero_pictures(server: &str, item: &granary_silo_api::catalog::CatalogItem) {
+    let px = |n: f32| (n * ctx().scale()) as u32;
+    for (url, w, h, logo) in [
+        (&item.backdrop_url, px(1600.0), px(900.0), false),
+        (&item.logo_url, px(416.0), px(104.0), true),
+    ] {
+        let Some(url) = url.clone() else { continue };
+        let app = ctx().app.clone();
+        let (srv, owner) = (server.to_owned(), server.to_owned());
+        let hero_id = item.content_id.clone();
+        crate::app::spawn(
+            async move { crate::art::foreground(&app, &srv, &url, w, h).await },
+            move |w, px| {
+                let p = w.global::<HomePage>();
+                if ctx().server() != owner || p.get_hero().id.as_str() != hero_id {
+                    return;
+                }
+                if logo {
+                    p.set_hero_logo_loading(false);
+                }
+                let Some(px) = px else { return };
+                let image = slint::Image::from_rgba8(px);
+                if logo {
+                    p.set_hero_logo(image);
+                } else {
+                    p.set_hero_backdrop(image);
+                }
+            },
+        );
+    }
 }
 
 fn apply_sections(w: &AppWindow, server: &str, all: &[ApiSection]) {
@@ -174,10 +186,18 @@ fn apply_sections(w: &AppWindow, server: &str, all: &[ApiSection]) {
             if p.get_hero().id != card.id || f.backdrop_url.is_none() {
                 p.set_hero_backdrop(slint::Image::default());
             }
+            if p.get_hero().id != card.id || f.logo_url.is_none() {
+                p.set_hero_logo(slint::Image::default());
+            }
+            p.set_hero_logo_loading(f.logo_url.is_some() && p.get_hero_logo().size().width == 0);
+            let series = f.series_title.as_deref().filter(|_| f.kind == "episode");
+            p.set_hero_series(series.unwrap_or_default().into());
+            p.set_hero_season(f.season_number.unwrap_or(0) as i32);
+            p.set_hero_episode(f.episode_number.unwrap_or(0) as i32);
             p.set_hero(card);
             p.set_hero_overview(f.overview.clone().unwrap_or_default().into());
             p.set_has_hero(true);
-            hero_picture(server, f);
+            hero_pictures(server, f);
         }
         None => p.set_has_hero(false),
     }
@@ -230,6 +250,7 @@ pub fn load(w: &AppWindow) {
         p.set_sections(ModelRc::default());
         p.set_has_hero(false);
         p.set_hero_backdrop(slint::Image::default());
+        p.set_hero_logo(slint::Image::default());
         SHELVES.with(|s| s.borrow_mut().clear());
     }
     spawn_page(
@@ -274,9 +295,10 @@ pub fn load(w: &AppWindow) {
                 let featured = sections.iter().find(|s| s.featured && !s.items.is_empty());
                 // A banner picture that failed before gets another try.
                 if let Some(s) = featured
-                    && p.get_hero_backdrop().size().width == 0
+                    && (p.get_hero_backdrop().size().width == 0
+                        || (s.items[0].logo_url.is_some() && p.get_hero_logo().size().width == 0))
                 {
-                    hero_picture(&server, &s.items[0]);
+                    hero_pictures(&server, &s.items[0]);
                 }
             } else {
                 apply_sections(w, &server, &sections);

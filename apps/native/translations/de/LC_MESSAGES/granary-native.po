@@ -56,6 +56,12 @@ msgstr "noch {}"
 msgid "{} – explore all"
 msgstr "{} – alle entdecken"
 
+#: apps/native/ui/cards.slint
+msgid "{n} episode left"
+msgid_plural "{n} episodes left"
+msgstr[0] "Noch {n} Folge"
+msgstr[1] "Noch {n} Folgen"
+
 #: apps/native/ui/errors.slint
 msgid "A secure connection to the server could not be established."
 msgstr "Es konnte keine sichere Verbindung zum Server aufgebaut werden."
@@ -900,6 +906,10 @@ msgstr "{} (ausgeblendet)"
 #: apps/native/ui/pages/home.slint
 msgid "{} · Featured"
 msgstr "{} · Hervorgehoben"
+
+#: apps/native/ui/pages/home.slint
+msgid "Season {0}, episode {1}"
+msgstr "Staffel {0}, Folge {1}"
 
 #: apps/native/ui/pages/item.slint
 msgid "Add to favorites"

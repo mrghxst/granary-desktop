@@ -172,10 +172,13 @@ export global Browse {
     callback shuffle();
 }
 
+// A tuning scale: every fifth letter and a tick for the ones between, all letters once the pointer or the focus is on it.
 component LetterRail inherits FocusScope {
     // One tab stop. Moving the cursor does not trigger a server request.
     in property <bool> compact;
     property <int> cursor: 0;
+    property <int> pointed: -1;
+    property <bool> open: compact || pointed >= 0 || self.has-focus;
     property <int> cols: compact ? 2 : 1;
     changed height => { move-to(cursor); }
     function move-to(index: int) {
@@ -205,17 +208,11 @@ component LetterRail inherits FocusScope {
     width: compact ? 60px : 36px;
     accessible-role: AccessibleRole.list;
     accessible-label: @tr("Jump to letter") + " " + letters[cursor];
-    // Silo-style floating pill capsule containing circular letter targets.
-    capsule := Rectangle {
+    Rectangle {
         x: 0;
         y: max(0px, (parent.height - root.pill-h) / 2);
         width: root.width;
         height: min(parent.height, root.pill-h);
-        border-radius: 18px;
-        background: Theme.card;
-        border-width: 1px;
-        border-color: Theme.border;
-
         clip: true;
         scroll := Flickable {
             content-height: root.pill-h;
@@ -231,12 +228,25 @@ component LetterRail inherits FocusScope {
                 accessible-label: l;
                 accessible-checked: Browse.letter == l;
                 clicked => { root.move-to(i); Browse.jump(Browse.letter == l ? "" : l); }
+                changed has-hover => { root.pointed = self.has-hover ? i : root.pointed == i ? -1 : root.pointed; }
+                property <bool> written: root.open || Browse.letter == l || Math.mod(i, 5) == 1;
+                Rectangle {
+                    width: 6px;
+                    height: 1px;
+                    background: Theme.border-strong;
+                    opacity: btn.written ? 0 : 1;
+                    animate opacity { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
+                }
                 Rectangle {
                     x: (parent.width - root.dot) / 2;
                     y: (parent.height - root.dot) / 2;
                     width: root.dot;
                     height: root.dot;
                     border-radius: root.dot / 2;
+                    border-width: Browse.letter == l ? 1px : 0px;
+                    border-color: Theme.primary;
+                    opacity: btn.written ? 1 : 0;
+                    animate opacity { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
                     background: Browse.letter == l || btn.pressed ? Theme.surface-raised : btn.has-hover ? Theme.surface-hover : transparent;
                     animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
                     Text {

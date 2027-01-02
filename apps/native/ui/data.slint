@@ -17,6 +17,8 @@ export struct Card {
     square: bool,
     progress: float,
     played: bool,
+    // Episodes left in a series or season that was started.
+    unwatched: int,
     tags: [string],
     // The home surface it sits on ("continue_watching", "next_up" or empty).
     surface: string,
