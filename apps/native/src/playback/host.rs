@@ -1272,7 +1272,9 @@ impl Runner {
             c.on_event(&ev).await;
             let s = c.state();
             let duration = c.source_duration();
-            self.state.phase = Some(s.phase);
+            // FILE_LOADED precedes the first decoded frame. Keep the title card up until `hwdec_logged` marks it.
+            let waiting = self.hwdec_logged.is_none() && !matches!(s.phase, Phase::Ended | Phase::Error | Phase::Idle);
+            self.state.phase = Some(if waiting { Phase::Loading } else { s.phase });
             self.state.position = c.source_position();
             self.state.duration = duration;
             self.state.paused = s.paused;
@@ -1293,8 +1295,6 @@ impl Runner {
             if d.state.position != previous || matches!(ev, MpvEvent::PlaybackRestart | MpvEvent::Seek) {
                 d.last_progress = Instant::now();
             }
-            // FILE_LOADED precedes the first decoded frame. Keep the title
-            // card up through decoder setup and the initial buffer fill.
             self.state.phase = Some(if d.loaded { d.state.phase } else { Phase::Loading });
             self.state.position = d.state.position;
             self.state.duration = d.state.duration;
@@ -2016,8 +2016,10 @@ mod tests {
         assert!(r.is_ok(), "{r:?}");
         host.send(Cmd::Event(stale, MpvEvent::FileLoaded));
         assert_eq!(host.ask(Cmd::State).await.unwrap().phase, Some(Phase::Loading));
+        // The file is open, and there is no picture yet.
+        host.send(Cmd::Event(Instant::now(), MpvEvent::FileLoaded));
+        assert_eq!(host.ask(Cmd::State).await.unwrap().phase, Some(Phase::Loading));
         for ev in [
-            MpvEvent::FileLoaded,
             MpvEvent::PlaybackRestart,
             MpvEvent::Property {
                 name: "time-pos".into(),

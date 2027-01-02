@@ -139,12 +139,14 @@ export component RowSurface inherits Rectangle {
     in property <bool> hovered;
     // On the player, which is dark in every theme.
     in property <bool> on-player;
+    // Beside a line the rows need no outline of their own.
+    in property <bool> bare;
     property <color> active-ground: on-player ? Theme.player-row-hover : Theme.surface-hover;
     border-radius: Theme.radius-sm;
     border-width: 1px;
-    border-color: on-player ? (current || hovered ? Theme.player-border-strong : Theme.player-border)
+    border-color: bare && !current ? transparent : on-player ? (current || hovered ? Theme.player-border-strong : Theme.player-border)
         : current || hovered ? Theme.border-strong : Theme.border;
-    background: current ? active-ground : hovered ? active-ground.with-alpha(0.65) : on-player ? Theme.player-row : Theme.card;
+    background: current ? active-ground : hovered ? active-ground.with-alpha(0.65) : bare ? transparent : on-player ? Theme.player-row : Theme.card;
     animate background, border-color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
 }
 
@@ -648,19 +650,27 @@ export component Switch inherits Pressable {
     }
 }
 
-// Thin progress bar (cards, downloads).
+// How far a title is, on its picture: the timeline of the player in small, so it stays dark in light themes too.
+// On the page itself set `page`, and it takes the colours of `LineStop`.
 export component Bar inherits Rectangle {
     in property <float> value;
-    in property <color> fill: Theme.primary;
-    height: 4px;
-    border-radius: 2px;
-    background: white.with-alpha(0.25);
+    in property <bool> page;
+    height: 6px;
+    border-radius: 3px;
+    background: page ? Theme.border-strong.with-alpha(0.3) : Theme.player-track;
     clip: true;
     Rectangle {
         x: 0;
-        width: parent.width * clamp(root.value, 0, 1);
-        background: root.fill;
-        border-radius: 2px;
+        width: root.height + (root.width - root.height) * clamp(root.value, 0, 1);
+        border-radius: 3px;
+        // Lighter than the grey elsewhere: it is thin and lies on artwork.
+        background: root.page ? Theme.border-strong : #8e8e9a;
+        Rectangle {
+            x: parent.width - self.width;
+            width: root.height;
+            border-radius: 3px;
+            background: root.page ? Theme.primary : Theme.player-foreground;
+        }
     }
 }
 
@@ -844,5 +854,37 @@ export component EdgeArtwork inherits Rectangle {
     }
     Rectangle {
         background: @linear-gradient(0deg, Theme.background 0%, Theme.background.with-alpha(0.88) 20%, Theme.background.with-alpha(0.25) 60%, Theme.background.with-alpha(0) 85%);
+    }
+}
+
+// One part of the line beside an ordered list: grey is behind you, and the dot, as wide as the line, is where you are.
+export component LineStop inherits Rectangle {
+    in property <bool> first;
+    in property <bool> last;
+    in property <bool> done;
+    in property <bool> here;
+    // How far into this part, 0 to 1.
+    in property <float> at;
+    in property <color> line: Theme.border-strong;
+    in property <color> dot: Theme.primary;
+    width: 8px;
+    clip: true;
+    border-top-left-radius: first ? 4px : 0px;
+    border-top-right-radius: self.border-top-left-radius;
+    border-bottom-left-radius: last ? 4px : 0px;
+    border-bottom-right-radius: self.border-bottom-left-radius;
+    // A share of the grey itself, so that it differs from it in light themes too.
+    background: root.line.with-alpha(0.3);
+    property <length> spot: (root.height - 8px) * clamp(root.at, 0, 1);
+    Rectangle {
+        y: 0;
+        height: root.done ? parent.height : root.here ? root.spot + 4px : 0px;
+        background: root.line;
+    }
+    if root.here: Rectangle {
+        y: root.spot;
+        height: 8px;
+        border-radius: 4px;
+        background: root.dot;
     }
 }

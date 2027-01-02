@@ -101,7 +101,136 @@ component Centered inherits Rectangle {
     }
 }
 
-export component ServersPage inherits Centered {
+// The icon's n beside what a page says. Its line ends in a dot, and the dot opens into the one thing to do here.
+component LinePage inherits Rectangle {
+    in property <string> title;
+    in property <string> action;
+    // Everything the action needs is there: the dot is open.
+    in property <bool> ready;
+    in property <bool> busy;
+    // The page the app starts with has Settings and About below, the others Cancel.
+    in property <bool> first;
+    callback go();
+    // The width of the line: the n is four of them wide and high.
+    property <length> u: 64px;
+    property <length> text-x: 4 * u + 44px;
+    property <length> text-w: 380px;
+    // The top of the dot. The text grows upwards from here, so the fields and the button stay where they are.
+    property <length> base: max(32px + body.height, root.height / 2 + u);
+    Flickable {
+        content-height: max(self.height, root.base + root.u + (root.first ? 130px : 86px));
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            width: root.text-x + root.text-w;
+            Image {
+                x: 0;
+                y: root.base - 3 * root.u;
+                width: 4 * root.u;
+                height: 4 * root.u;
+                source: Icons.nuaro-n;
+                colorize: Theme.border-strong;
+                accessible-role: none;
+            }
+            body := VerticalLayout {
+                x: root.text-x;
+                y: root.base - self.height;
+                width: root.text-w;
+                height: max(3 * root.u, self.preferred-height);
+                padding-bottom: 20px;
+                spacing: 12px;
+                Heading {
+                    text: root.title;
+                    // A long address still fits.
+                    font-size: root.title.character-count > 22 ? Theme.text-xl : Theme.text-3xl;
+                    overflow: elide;
+                }
+                @children
+            }
+            dot := Pressable {
+                property <bool> open: root.ready || root.busy;
+                x: 3 * root.u;
+                y: root.base;
+                width: self.open ? root.text-x + root.text-w - self.x : root.u;
+                height: root.u;
+                animate width { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
+                label: root.action;
+                enabled: root.ready && !root.busy;
+                clicked => { root.go(); }
+                Rectangle {
+                    border-radius: root.u / 2;
+                    background: dot.pressed ? Theme.primary.darker(16%) : dot.hovered ? Theme.primary.darker(7%) : Theme.primary;
+                    animate background { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
+                }
+                HorizontalLayout {
+                    x: root.text-x - dot.x;
+                    width: self.preferred-width;
+                    spacing: 10px;
+                    opacity: dot.open ? 1 : 0;
+                    animate opacity { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
+                    if root.busy: Spinner {
+                        y: (parent.height - self.height) / 2;
+                        tint: Theme.primary-foreground;
+                    }
+                    Text {
+                        text: root.action;
+                        vertical-alignment: center;
+                        font-size: 16px;
+                        font-weight: 700;
+                        color: Theme.primary-foreground;
+                    }
+                }
+                FocusRing {
+                    target-width: parent.width;
+                    target-height: parent.height;
+                    shown: dot.has-focus;
+                    radius: root.u / 2;
+                }
+            }
+            HorizontalLayout {
+                x: root.text-x;
+                y: root.base + root.u + 24px;
+                width: self.preferred-width;
+                height: 38px;
+                spacing: 10px;
+                if root.first: Button {
+                    text: @tr("Settings");
+                    pill: true;
+                    has-icon: true;
+                    icon: Icons.settings;
+                    clicked => { Connect.settings(); }
+                }
+                if root.first: Button {
+                    text: @tr("About");
+                    pill: true;
+                    has-icon: true;
+                    icon: Icons.info;
+                    clicked => { Connect.about(); }
+                }
+                if !root.first: Button {
+                    text: @tr("Cancel");
+                    pill: true;
+                    clicked => { Connect.cancel(); }
+                }
+            }
+            if root.first: Muted {
+                x: root.text-x;
+                y: root.base + root.u + 78px;
+                width: root.text-w;
+                text: Connect.status;
+                font-size: Theme.text-xs;
+                color: Theme.subtle-foreground;
+            }
+        }
+    }
+}
+
+// Takes the room between the text and the fields.
+component Slack inherits Rectangle {
+    vertical-stretch: 1;
+    min-height: 0px;
+}
+
+component ServerList inherits Centered {
     // Room for the address beside Open, Sign out and Remove.
     column-width: 680px;
     Heading {
@@ -110,11 +239,7 @@ export component ServersPage inherits Centered {
         horizontal-alignment: center;
     }
     Panel {
-        if Connect.loading: HorizontalLayout {
-            alignment: center;
-            Spinner { }
-        }
-        if !Connect.loading && Connect.servers.length > 0: VerticalLayout {
+        VerticalLayout {
             spacing: 12px;
             Text {
                 text: @tr("Servers");
@@ -190,39 +315,6 @@ export component ServersPage inherits Centered {
                 }
             }
         }
-        if !Connect.loading && Connect.servers.length == 0: VerticalLayout {
-            spacing: 12px;
-            Text {
-                text: @tr("Get started");
-                font-size: Theme.text-lg;
-                font-weight: 600;
-                letter-spacing: -0.25px;
-                color: Theme.foreground;
-            }
-            VerticalLayout {
-                spacing: 8px;
-                Muted {
-                    text: "1. " + @tr("Add your Silo server by its address (for example https://media.example.com).");
-                }
-                Muted {
-                    text: "2. " + @tr("Sign in and pick your profile.");
-                }
-                Muted {
-                    text: "3. " + @tr("Browse your libraries and play: video runs in the native player with HDR and refresh-rate matching for your monitor.");
-                }
-            }
-            Muted {
-                text: @tr("Your password is never stored; nuaro keeps only the server's session token in Windows Credential Manager.");
-                font-size: Theme.text-xs;
-                color: Theme.subtle-foreground;
-            }
-            Rectangle { height: 2px; }
-            Button {
-                text: @tr("Connect to a server");
-                variant: "primary";
-                clicked => { Connect.add(); }
-            }
-        }
         if Connect.error-code != "": Alert {
             text: Errors.message(Connect.error-code, Connect.error-detail);
             retry: false;
@@ -255,155 +347,130 @@ export component ServersPage inherits Centered {
     }
 }
 
-export component AddServerPage inherits Centered {
-    Heading {
-        text: @tr("Add a server");
-    }
-    Panel {
-        Text {
-            text: @tr("Server address");
-            font-size: Theme.text-sm;
-            font-weight: 600;
-            color: Theme.foreground;
-        }
-        url := Field {
-            placeholder: "https://media.example.com";
-            label: @tr("Server address");
-            type: InputType.text;
-            text <=> Connect.url;
-            enabled: !Connect.adding;
-            // What was checked is no longer what would be added.
-            edited => { Connect.probing = false; Connect.probed = false; Connect.error-code = ""; }
-            accepted(t) => { if (t != "" && !Connect.probing) { Connect.check(t); } }
-            init => { self.focus-input(); }
+export component ServersPage inherits Rectangle {
+    if Connect.loading && Connect.servers.length == 0: Spinner { }
+    if Connect.servers.length > 0: ServerList { }
+    if !Connect.loading && Connect.servers.length == 0: LinePage {
+        first: true;
+        title: @tr("Welcome to nuaro");
+        action: @tr("Connect to a server");
+        ready: true;
+        go => { Connect.add(); }
+        Muted {
+            text: @tr("Add your Silo server by its address, then sign in and pick your profile.");
         }
         Muted {
-            text: @tr("The address you use for the Silo web app. Without https:// or http://, nuaro tries https first.");
+            text: @tr("Your password is never stored; nuaro keeps only the server's session token in Windows Credential Manager.");
             font-size: Theme.text-xs;
+            color: Theme.subtle-foreground;
         }
         if Connect.error-code != "": Alert {
             text: Errors.message(Connect.error-code, Connect.error-detail);
             retry: false;
         }
-        HorizontalLayout {
-            alignment: end;
-            spacing: 8px;
-            Button {
-                text: @tr("Cancel");
-                variant: "ghost";
-                clicked => { Connect.cancel(); }
-            }
-            Button {
-                text: Connect.probing ? @tr("Checking…") : @tr("Check");
-                variant: Connect.probed ? "secondary" : "primary";
-                busy: Connect.probing;
-                enabled: !Connect.probing && !Connect.adding && Connect.url != "";
-                clicked => { Connect.check(Connect.url); }
-            }
-        }
-    }
-    if Connect.probed: Panel {
-        VerticalLayout {
-            spacing: 4px;
-            Text {
-                text: @tr("Found a Silo server");
-                font-weight: 600;
-                font-size: Theme.text-base;
-                color: Theme.foreground;
-            }
-            Muted {
-                text: Connect.probe-version;
-            }
-        }
-        if Connect.probe-insecure: Alert {
-            retry: false;
-            text: @tr("This address uses plain http. Your password and everything you watch travel unencrypted. Use https if the server offers it.");
-        }
-        if Connect.probe-untested: Alert {
-            retry: false;
-            text: @tr("nuaro has not been tested with this server version. Most things should work; report anything that does not.");
-        }
-        if Connect.probe-reported-origin != "": Muted {
-            text: @tr("The server reports that it was reached as {}. If that is unexpected, a proxy or redirect sits in between.", Connect.probe-reported-origin);
-        }
-        if Connect.probe-known: Muted {
-            text: @tr("This server is already saved; adding it again updates its address.");
-        }
-        HorizontalLayout {
-            alignment: end;
-            Button {
-                text: Connect.probe-known ? @tr("Update address") : @tr("Add server");
-                variant: "primary";
-                enabled: !Connect.probing && !Connect.adding;
-                clicked => { Connect.confirm-add(); }
-            }
-        }
+        Slack { }
     }
 }
 
-export component LoginPage inherits Centered {
-    Heading {
-        text: Connect.login-server == "" ? @tr("Sign in") : @tr("Sign in to {}", Connect.login-server);
+export component AddServerPage inherits LinePage {
+    title: @tr("Add a server");
+    action: Connect.probing ? @tr("Checking…") : !Connect.probed ? @tr("Check") : Connect.probe-known ? @tr("Update address") : @tr("Add server");
+    ready: Connect.url != "";
+    busy: Connect.probing || Connect.adding;
+    go => { root.submit(); }
+    // A double click on "Check" must not also add the server, before its warnings could be read.
+    property <bool> probed: Connect.probed;
+    property <bool> settled;
+    changed probed => { root.settled = false; }
+    Timer {
+        interval: 600ms;
+        running: root.probed && !root.settled;
+        triggered => { root.settled = true; }
     }
-    Panel {
-        if Connect.login-revoked && Connect.error-code == "": Muted {
-            text: @tr("Your session ended. Please sign in again.");
-        }
-        Text {
-            text: @tr("Username");
-            font-size: Theme.text-sm;
-            font-weight: 600;
-            color: Theme.foreground;
-        }
-        user := Field {
-            label: @tr("Username");
-            text <=> Connect.username;
-            accepted => { pass.focus-input(); }
-            init => { self.focus-input(); }
-        }
-        Text {
-            text: @tr("Password");
-            font-size: Theme.text-sm;
-            font-weight: 600;
-            color: Theme.foreground;
-        }
-        pass := Field {
-            label: @tr("Password");
-            password: true;
-            accepted(p) => {
-                if (Connect.username != "" && p != "" && !Connect.login-busy) {
-                    Connect.sign-in(Connect.username, p);
-                    self.text = "";
-                }
-            }
-        }
-        if Connect.error-code != "": Alert {
-            text: Errors.message(Connect.error-code, Connect.error-detail);
-            retry: false;
-        }
-        if Connect.password-change: Alert {
-            retry: false;
-            text: @tr("This account has a temporary password. Change it in the Silo web app, then sign in here again.");
-        }
-        HorizontalLayout {
-            alignment: end;
-            spacing: 8px;
-            Button {
-                text: @tr("Cancel");
-                variant: "ghost";
-                clicked => { Connect.cancel(); }
-            }
-            Button {
-                text: Connect.login-busy ? @tr("Signing in…") : @tr("Sign in");
-                variant: "primary";
-                busy: Connect.login-busy;
-                enabled: !Connect.login-busy && Connect.username != "" && pass.text != "";
-                clicked => {
-                    Connect.sign-in(Connect.username, pass.text);
-                    pass.text = "";
-                }
-            }
-        }
+    function submit() {
+        if (Connect.url == "" || root.busy) { return; }
+        if (!Connect.probed) { Connect.check(Connect.url); } else if (root.settled) { Connect.confirm-add(); }
+    }
+    if !Connect.probed: Muted {
+        text: @tr("The address you use for the Silo web app. Without https:// or http://, nuaro tries https first.");
+    }
+    if Connect.probed: Muted {
+        text: @tr("Found a Silo server") + " · " + Connect.probe-version;
+        color: Theme.foreground;
+        accessible-role: text;
+        accessible-label: self.text;
+        accessible-live-region: polite;
+    }
+    if Connect.probed && Connect.probe-insecure: Alert {
+        retry: false;
+        text: @tr("This address uses plain http. Your password and everything you watch travel unencrypted. Use https if the server offers it.");
+    }
+    if Connect.probed && Connect.probe-untested: Alert {
+        retry: false;
+        text: @tr("nuaro has not been tested with this server version. Most things should work; report anything that does not.");
+    }
+    if Connect.probed && Connect.probe-reported-origin != "": Muted {
+        text: @tr("The server reports that it was reached as {}. If that is unexpected, a proxy or redirect sits in between.", Connect.probe-reported-origin);
+    }
+    if Connect.probed && Connect.probe-known: Muted {
+        text: @tr("This server is already saved; adding it again updates its address.");
+    }
+    if Connect.error-code != "": Alert {
+        text: Errors.message(Connect.error-code, Connect.error-detail);
+        retry: false;
+    }
+    Slack { }
+    Field {
+        height: 44px;
+        placeholder: "https://media.example.com";
+        label: @tr("Server address");
+        text <=> Connect.url;
+        enabled: !Connect.adding;
+        // What was checked is no longer what would be added.
+        edited => { Connect.probing = false; Connect.probed = false; Connect.error-code = ""; }
+        accepted => { root.submit(); }
+        init => { self.focus-input(); }
+    }
+}
+
+export component LoginPage inherits LinePage {
+    title: Connect.login-server == "" ? @tr("Sign in") : Connect.login-server;
+    action: Connect.login-busy ? @tr("Signing in…") : @tr("Sign in");
+    ready: Connect.username != "" && pass.text != "";
+    busy: Connect.login-busy;
+    go => { root.submit(); }
+    function submit() {
+        if (!root.ready || root.busy) { return; }
+        Connect.sign-in(Connect.username, pass.text);
+        pass.text = "";
+        pass.focus-input();
+    }
+    if Connect.login-revoked && Connect.error-code == "": Muted {
+        text: @tr("Your session ended. Please sign in again.");
+    }
+    if Connect.error-code != "": Alert {
+        text: Errors.message(Connect.error-code, Connect.error-detail);
+        retry: false;
+    }
+    if Connect.password-change: Alert {
+        retry: false;
+        text: @tr("This account has a temporary password. Change it in the Silo web app, then sign in here again.");
+    }
+    Slack { }
+    Field {
+        height: 44px;
+        placeholder: @tr("Username");
+        label: @tr("Username");
+        text <=> Connect.username;
+        accepted => { pass.focus-input(); }
+        init => { self.focus-input(); }
+    }
+    pass := Field {
+        height: 44px;
+        placeholder: @tr("Password");
+        label: @tr("Password");
+        password: true;
+        accepted => { root.submit(); }
     }
 }
 

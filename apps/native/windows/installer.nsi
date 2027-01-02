@@ -99,14 +99,14 @@ Var OldMainBinaryName
 !define MUI_INSTFILESPAGE_COLORS "EEEEF0 202024"
 !define MUI_CUSTOMFUNCTION_GUIINIT GranaryFrame
 !define MUI_CUSTOMFUNCTION_UNGUIINIT un.GranaryFrame
-!define MUI_WELCOMEPAGE_TITLE "Install Granary"
-!define MUI_WELCOMEPAGE_TEXT "Set up Granary for this Windows account."
-!define MUI_FINISHPAGE_TITLE "Granary is ready"
+!define MUI_WELCOMEPAGE_TITLE "Install nuaro"
+!define MUI_WELCOMEPAGE_TEXT "Set up nuaro for this Windows account."
+!define MUI_FINISHPAGE_TITLE "nuaro is ready"
 !define MUI_FINISHPAGE_TEXT "Select what happens when you finish."
 SetFont "Segoe UI" 9
 MiscButtonText "Back" "Next" "Cancel" "Close"
 Name "${PRODUCTNAME}"
-BrandingText "Granary  ${VERSION}"
+BrandingText "nuaro  ${VERSION}"
 OutFile "${OUTFILE}"
 
 ; We don't actually use this value as default install path,
@@ -282,15 +282,15 @@ Function PageReinstall
   ; Reinstalling the same version
   ${If} $R0 = 0
     StrCpy $R1 "Reinstall to replace missing or damaged files."
-    StrCpy $R2 "Reinstall Granary"
-    StrCpy $R3 "Remove Granary"
-    !insertmacro MUI_HEADER_TEXT "Manage Granary" "Version ${VERSION} is installed."
+    StrCpy $R2 "Reinstall nuaro"
+    StrCpy $R3 "Remove nuaro"
+    !insertmacro MUI_HEADER_TEXT "Manage nuaro" "Version ${VERSION} is installed."
   ; Upgrading
   ${ElseIf} $R0 = 1
     StrCpy $R1 "Keep your app data during removal to preserve your settings."
     StrCpy $R2 "Remove the previous version first (recommended)"
     StrCpy $R3 "Install over the previous version"
-    !insertmacro MUI_HEADER_TEXT "Update Granary" "An earlier version is installed."
+    !insertmacro MUI_HEADER_TEXT "Update nuaro" "An earlier version is installed."
   ; Downgrading
   ${ElseIf} $R0 = -1
     StrCpy $R1 "$(newerVersionInstalled)"
@@ -463,7 +463,7 @@ FunctionEnd
 !insertmacro MUI_PAGE_DIRECTORY
 Function GranaryDirectory
   Call GranaryPage
-  !insertmacro MUI_HEADER_TEXT "Installation folder" "Choose where to install Granary."
+  !insertmacro MUI_HEADER_TEXT "Installation folder" "Choose where to install nuaro."
   SendMessage $mui.DirectoryPage.Text ${WM_SETTEXT} 0 "STR:Folder"
   !insertmacro GRANARY_RECT $mui.DirectoryPage.Text 0 4 294 14
   !insertmacro GRANARY_RECT $mui.DirectoryPage.Directory 0 23 236 15
@@ -555,11 +555,11 @@ Function un.ConfirmShow ; Add add a `Delete app data` check box
   !insertmacro GRANARY_RECT $DeleteAppDataCheckbox 0 80 294 16
   SendMessage $mui.UnConfirmPage.DirectoryText ${WM_SETTEXT} 0 "STR:Installation folder"
   SendMessage $DeleteAppDataCheckbox ${WM_SETTEXT} 0 "STR:Also delete settings and local app data"
-  !insertmacro MUI_HEADER_TEXT "Remove Granary" "Close Granary before continuing."
+  !insertmacro MUI_HEADER_TEXT "Remove nuaro" "Close nuaro before continuing."
   SetCtlColors $mui.UnConfirmPage EEEEF0 141416
   SetCtlColors $mui.UnConfirmPage.Directory EEEEF0 242429
   SetCtlColors $mui.UnConfirmPage.Text C0C0CB 141416
-  SendMessage $mui.UnConfirmPage.Text 0x000C 0 'STR:Granary will be removed from this computer. Keep your app data if you plan to reinstall.'
+  SendMessage $mui.UnConfirmPage.Text 0x000C 0 'STR:nuaro will be removed from this computer. Keep your app data if you plan to reinstall.'
   !insertmacro GRANARY_OPTION $DeleteAppDataCheckbox
   ; An upgrade keeps the settings: do not offer what it would not do.
   ${If} $UpdateMode = 1
@@ -569,7 +569,7 @@ FunctionEnd
 
 ; 2. Uninstalling Page
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW un.GranaryProgress
-!define MUI_INSTFILESPAGE_FINISHHEADER_TEXT "Granary removed"
+!define MUI_INSTFILESPAGE_FINISHHEADER_TEXT "nuaro removed"
 !define MUI_INSTFILESPAGE_FINISHHEADER_SUBTEXT "You can close this window."
 !insertmacro MUI_UNPAGE_INSTFILES
 
@@ -687,7 +687,7 @@ Section Install
     !insertmacro NSIS_HOOK_PREINSTALL
   !endif
 
-  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "nuaro"
 
   ; Copy main executable
   File "${MAINBINARYSRCPATH}"
@@ -824,7 +824,7 @@ Section Uninstall
     !insertmacro NSIS_HOOK_PREUNINSTALL
   !endif
 
-  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "nuaro"
 
   ; Delete the app directory and its content from disk
   ; Copy main executable

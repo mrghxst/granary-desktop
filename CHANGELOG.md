@@ -8,11 +8,18 @@ follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Posters of a series you have started show how many episodes are left.
+- A line beside the episodes of a season shows what you have watched and where you stopped.
 
 ### Changed
 
 - Granary is now called nuaro and has a new icon. Settings, sign-ins and updates keep working
   ([#4](https://github.com/mrghxst/granary-desktop/issues/4)).
+- New welcome, sign-in and "Add a server" pages with the n from the icon. Its dot opens into the button as soon as
+  everything is filled in.
+- The timeline, the volume, the chapters of an audiobook and every progress bar are drawn like the icon: a grey line for what
+  is behind you, and a small dot where you are. Intro, recap and credits are only a faint hint on the timeline.
+- While a title loads you already see its timeline, in the same place and with the dot where playback will start.
+- "Explore all" and the arrows of a row on Home show when you point at the row or move to it, so the page is quieter.
 - Calmer colours. Off-white now marks the main action on a screen, and the tab, filter or day you chose has a raised grey.
 - Switches are outlined, with a hollow ring when off and a filled dot when on.
 - Status colours such as Direct Play, Transcoding or a declined request are a small dot beside plain text. The four colours
@@ -24,6 +31,11 @@ follow [Semantic Versioning](https://semver.org/).
 - The letters beside a library are a quiet scale now. Point at it, or reach it with Tab or a controller, and every letter
   shows.
 - Checkmarks are plain white or grey instead of green.
+
+### Fixed
+
+- The loading picture of a film or an episode stays until the video shows. On a slow connection the screen went black for a
+  moment before.
 
 ## [3.12.0] - 2027-01-02
 

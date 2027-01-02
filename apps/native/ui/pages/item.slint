@@ -3,7 +3,7 @@
 import { Theme, WindowBounds } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Choice, Person, Fact, Section, EpisodeRow, Card } from "../data.slint";
-import { Icon, Pressable, MenuKeys, FocusRing, RowSurface, Button, IconButton, Select, Chip, Alert, Muted, Spinner, Bar, Badge, Field, EdgeArtwork } from "../widgets.slint";
+import { Icon, Pressable, MenuKeys, FocusRing, RowSurface, Button, IconButton, Select, Chip, Alert, Muted, Spinner, Bar, LineStop, Badge, Field, EdgeArtwork } from "../widgets.slint";
 import { MediaRow, CardActions } from "../cards.slint";
 
 // A manga chapter on its series' page.
@@ -95,6 +95,8 @@ export global Item {
     in property <string> episodes-error;
     callback retry-episodes();
     in property <[EpisodeRow]> episodes;
+    // Where the viewer stopped in this season, -1: not started or all watched.
+    in property <int> episode-here: -1;
     in property <[Person]> cast;
     in property <bool> has-box-set;
     in property <Section> box-set;
@@ -387,18 +389,11 @@ component ChapterLine inherits Pressable {
             if c.progress > 0 && c.progress < 0.999: HorizontalLayout {
                 horizontal-stretch: 0;
                 spacing: 8px;
-                Rectangle {
+                Bar {
                     y: (parent.height - self.height) / 2;
                     width: 64px;
-                    height: 4px;
-                    border-radius: 2px;
-                    background: Theme.surface-hover;
-                    Rectangle {
-                        x: 0;
-                        width: parent.width * c.progress;
-                        border-radius: 2px;
-                        background: Theme.primary;
-                    }
+                    page: true;
+                    value: c.progress;
                 }
                 Text {
                     text: Math.round(c.progress * 100) + "%";
@@ -878,16 +873,9 @@ component BookHero inherits HorizontalLayout {
         }
         if Item.progress > 0 && !Item.watched: VerticalLayout {
             spacing: 6px;
-            Rectangle {
-                height: 6px;
-                border-radius: 3px;
-                background: Theme.foreground.with-alpha(0.15);
-                Rectangle {
-                    x: 0;
-                    width: parent.width * clamp(Item.progress, 0, 1);
-                    border-radius: 3px;
-                    background: Theme.primary;
-                }
+            Bar {
+                page: true;
+                value: Item.progress;
             }
             HorizontalLayout {
                 Text {
@@ -1037,11 +1025,29 @@ component BookHero inherits HorizontalLayout {
                 font-weight: 600;
                 color: Theme.foreground;
             }
+            // One line beside the chapters, as beside a season's episodes.
             VerticalLayout {
-                spacing: 6px;
-                for c[i] in Item.chapters: BookChapterLine {
-                    c: c;
-                    n: i + 1;
+                for c[i] in Item.chapters: HorizontalLayout {
+                    spacing: 20px;
+                    property <bool> last: i + 1 == Item.chapters.length;
+                    VerticalLayout {
+                        padding-bottom: parent.last ? 0px : 2px;
+                        LineStop {
+                            first: i == 0;
+                            last: i + 1 == Item.chapters.length;
+                            done: c.progress >= 0.999;
+                            here: c.current;
+                            at: c.progress;
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        padding-bottom: parent.last ? 0px : 6px;
+                        BookChapterLine {
+                            c: c;
+                            n: i + 1;
+                        }
+                    }
                 }
             }
         }
@@ -1122,7 +1128,7 @@ component EpisodeLine inherits Rectangle {
                 }
                 if e.progress > 0: Bar {
                     x: 8px;
-                    y: parent.height - 12px;
+                    y: parent.height - 14px;
                     width: parent.width - 16px;
                     value: e.progress;
                 }
@@ -1154,32 +1160,13 @@ component EpisodeLine inherits Rectangle {
                     color: Theme.muted-foreground;
                     vertical-alignment: center;
                 }
-                if e.played: Rectangle {
-                    height: 20px;
-                    width: w-row.preferred-width + 12px;
-                    border-radius: 10px;
-                    background: Theme.secondary;
-                    border-width: 1px;
-                    border-color: Theme.border;
+                if e.played: Icon {
+                    y: (parent.height - self.height) / 2;
+                    source: Icons.check;
+                    size: 14px;
+                    tint: Theme.muted-foreground;
                     accessible-role: AccessibleRole.text;
                     accessible-label: @tr("Watched");
-                    w-row := HorizontalLayout {
-                        x: 6px;
-                        spacing: 4px;
-                        Icon {
-                            y: (parent.height - self.height) / 2;
-                            source: Icons.check;
-                            size: 12px;
-                            tint: Theme.foreground;
-                        }
-                        Text {
-                            text: @tr("Watched");
-                            vertical-alignment: center;
-                            font-size: 11px;
-                            font-weight: 600;
-                            color: Theme.foreground;
-                        }
-                    }
                 }
             }
             Rectangle { height: 2px; }
@@ -1423,8 +1410,27 @@ export component ItemView inherits VerticalLayout {
             text: Item.episodes-error;
             retried => { Item.retry-episodes(); }
         }
-        for e in Item.episodes: EpisodeLine {
-            e: e;
+        // The season is one line beside its episodes, cut between them like the chapters on a timeline.
+        VerticalLayout {
+            for e[i] in Item.episodes: HorizontalLayout {
+                spacing: 20px;
+                property <bool> last: i + 1 == Item.episodes.length;
+                VerticalLayout {
+                    padding-bottom: parent.last ? 0px : 2px;
+                    LineStop {
+                        first: i == 0;
+                        last: i + 1 == Item.episodes.length;
+                        done: e.played;
+                        here: i == Item.episode-here;
+                        at: e.progress;
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    padding-bottom: parent.last ? 0px : 16px;
+                    EpisodeLine { e: e; }
+                }
+            }
         }
     }
     if Item.chapters.length > 0 && !Item.audiobook: VerticalLayout {

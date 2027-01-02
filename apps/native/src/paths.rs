@@ -1,7 +1,8 @@
 //! Per-user locations: config in `%APPDATA%\Granary`, logs and runtime state in `%LOCALAPPDATA%\Granary`.
 use std::path::PathBuf;
 
-pub const APP_DIR: &str = "nuaro";
+/// Still the old name: under another one an update would start without settings and servers (docs/rename.md).
+pub const APP_DIR: &str = "Granary";
 
 fn known(var: &str) -> PathBuf {
     // Both variables always exist in a Windows user session; fall back to the temp dir rather than fail startup.
@@ -31,8 +32,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn dirs_end_with_app_name() {
-        assert!(config_dir().ends_with(APP_DIR));
-        assert!(log_dir().ends_with(PathBuf::from(APP_DIR).join("logs")));
+    fn an_update_finds_what_the_last_version_saved() {
+        // Written out: changing one of these names needs a migration first (docs/rename.md).
+        assert!(config_dir().ends_with("Granary"));
+        assert!(log_dir().ends_with("Granary/logs"));
+        assert_eq!(granary_silo_api::credentials::SERVICE, "Granary");
     }
 }

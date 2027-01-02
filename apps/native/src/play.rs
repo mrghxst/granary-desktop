@@ -311,6 +311,21 @@ pub fn resume_position(w: &WatchDetail) -> f64 {
     if p > 0.0 { p.floor() } else { 0.0 }
 }
 
+/// How far into the title `at` is, 0 to 1; an audiobook's versions are its parts.
+pub fn share(w: &WatchDetail, at: f64) -> f32 {
+    let parts = crate::audiobook::parts(&w.versions);
+    let total = if w.kind == "audiobook" {
+        crate::audiobook::duration(&parts)
+    } else {
+        default_version(w).map_or(0.0, |v| v.duration_seconds as f64)
+    };
+    if total > 0.0 {
+        (at / total).clamp(0.0, 1.0) as f32
+    } else {
+        0.0
+    }
+}
+
 pub fn default_choice(w: &WatchDetail) -> Option<Choice> {
     let v = default_version(w)?;
     let audio = default_audio(v);
@@ -557,6 +572,21 @@ mod tests {
         });
         assert_eq!(default_choice(&w).unwrap().file_id, "f2");
         assert_eq!(resume_position(&w), 61.0);
+    }
+
+    #[test]
+    fn the_loading_line_shows_the_share_of_the_title() {
+        let mut w = watch("auto", None, version(&["eng"], vec![]));
+        w.versions[0].duration_seconds = 200;
+        assert_eq!(share(&w, 50.0), 0.25);
+        assert_eq!(share(&w, 900.0), 1.0);
+        w.versions[0].duration_seconds = 0;
+        assert_eq!(share(&w, 50.0), 0.0, "length unknown");
+        // A book is as long as its parts together.
+        w.kind = "audiobook".into();
+        w.versions[0].duration_seconds = 100;
+        w.versions.push(w.versions[0].clone());
+        assert_eq!(share(&w, 150.0), 0.75);
     }
 
     #[test]

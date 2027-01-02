@@ -109,7 +109,7 @@ Function "${PREFIX}GranaryProgress"
   !if "${PREFIX}" == ""
     ${If} $PassiveMode = 1
     ${AndIf} $UpdateMode = 1
-      !insertmacro MUI_HEADER_TEXT "Updating Granary" "Granary will reopen when the update is complete."
+      !insertmacro MUI_HEADER_TEXT "Updating nuaro" "nuaro will reopen when the update is complete."
     ${EndIf}
   !endif
 FunctionEnd
@@ -138,7 +138,7 @@ FunctionEnd
   !insertmacro GRANARY_PAGES ""
   !insertmacro GRANARY_PAGES "un."
   Function GranaryWelcome
-    !insertmacro GRANARY_COVER Welcome "Install Granary"
+    !insertmacro GRANARY_COVER Welcome "Install nuaro"
     Push $0
     ${NSD_CreateLabel} 15u 72u 290u 30u "Version ${VERSION}  ·  For this Windows account"
     Pop $0
@@ -146,10 +146,10 @@ FunctionEnd
     Pop $0
   FunctionEnd
   Function GranaryFinish
-    !insertmacro GRANARY_COVER Finish "Granary is ready"
+    !insertmacro GRANARY_COVER Finish "nuaro is ready"
     ShowWindow $mui.FinishPage.Run ${SW_HIDE}
     ShowWindow $mui.FinishPage.ShowReadme ${SW_HIDE}
-    ${NSD_CreateCheckbox} 15u 76u 290u 16u "Open Granary"
+    ${NSD_CreateCheckbox} 15u 76u 290u 16u "Open nuaro"
     Pop $mui.FinishPage.Run
     ${NSD_CreateCheckbox} 15u 96u 290u 16u "Create a desktop shortcut"
     Pop $mui.FinishPage.ShowReadme
@@ -160,7 +160,7 @@ FunctionEnd
   FunctionEnd
   Function GranaryLicense
     Call GranaryPage
-    !insertmacro MUI_HEADER_TEXT "License" "Granary is distributed under the GNU AGPL."
+    !insertmacro MUI_HEADER_TEXT "License" "nuaro is distributed under the GNU AGPL."
     ShowWindow $mui.LicensePage.TopText 0
     !insertmacro GRANARY_RECT $mui.LicensePage.LicenseText 0 0 300 104
     SendMessage $mui.LicensePage.Text ${WM_SETTEXT} 0 "STR:Select I agree to accept the license and continue."

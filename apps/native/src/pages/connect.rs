@@ -112,10 +112,15 @@ pub fn load_login(w: &AppWindow, server: &str, revoked: bool) {
     let id = server.to_owned();
     spawn_page(silo::servers_list(ctx().state()), move |w, r| {
         if let Some(s) = r.ok().and_then(|l| l.into_iter().find(|s| s.server_id == id)) {
-            w.global::<Connect>().set_login_server(s.origin.into());
+            w.global::<Connect>().set_login_server(shown(&s.origin).into());
         }
         crate::commands::app_ready();
     });
+}
+
+/// A server's address as people say it. Without encryption the `http://` stays.
+fn shown(origin: &str) -> &str {
+    origin.strip_prefix("https://").unwrap_or(origin)
 }
 
 fn initial(name: &str) -> String {
@@ -180,7 +185,7 @@ pub fn load_profiles(w: &AppWindow, server: &str, auto: bool) {
                 None => {}
             }
             let c = w.global::<Connect>();
-            c.set_login_server(origin.into());
+            c.set_login_server(shown(&origin).into());
             c.set_profiles_loading(false);
             match list {
                 Ok(p) => {

@@ -1249,6 +1249,7 @@ fn begin_launch(id: &str, trailer: Option<String>, card: Option<&crate::Card>, m
             p.set_launch_logo(logo.clone());
             p.set_launch_art(backdrop.clone());
             p.set_has_launch_art(backdrop.size().width > 0);
+            p.set_launch_at(0.0);
             p.set_launching(true);
         };
         init(main.global::<PlayerGlobal>());
@@ -1666,11 +1667,20 @@ async fn prepare_and_play(
         }
     };
     let (heading, sub) = play::media_lines(&w);
+    let at = opts.at.unwrap_or_else(|| {
+        if opts.from_start {
+            0.0
+        } else {
+            play::resume_position(&w)
+        }
+    });
+    let share = play::share(&w, at);
     crate::app::on_ui(move |main| {
         if generation() == mine {
             let apply = |p: PlayerGlobal<'_>| {
                 p.set_launch_title(heading.as_str().into());
                 p.set_launch_subtitle(sub.as_deref().unwrap_or_default().into());
+                p.set_launch_at(share);
             };
             apply(main.global::<PlayerGlobal>());
             with_global(apply);
@@ -1694,19 +1704,13 @@ async fn prepare_and_play(
     }
     // An audiobook's versions are its parts: the book position picks the part and the place in it.
     let mut opts = opts.clone();
-    if w.kind == "audiobook" && opts.file.is_none() {
-        let at = opts.at.unwrap_or_else(|| {
-            if opts.from_start {
-                0.0
-            } else {
-                play::resume_position(&w)
-            }
-        });
-        if let Some((i, local)) = crate::audiobook::part_at(&crate::audiobook::parts(&w.versions), at) {
-            opts.file = Some(w.versions[i].file_id.clone());
-            opts.at = Some(local);
-            opts.choice = None;
-        }
+    if w.kind == "audiobook"
+        && opts.file.is_none()
+        && let Some((i, local)) = crate::audiobook::part_at(&crate::audiobook::parts(&w.versions), at)
+    {
+        opts.file = Some(w.versions[i].file_id.clone());
+        opts.at = Some(local);
+        opts.choice = None;
     }
     let opts = &opts;
     let picked = opts
@@ -1770,13 +1774,7 @@ async fn prepare_and_play(
         server_id: server.to_owned(),
         item_id: w.content_id.clone(),
         file_id: choice.file_id.clone(),
-        start_seconds: if let Some(at) = opts.at {
-            at
-        } else if opts.from_start {
-            0.0
-        } else {
-            play::resume_position(&w)
-        },
+        start_seconds: opts.at.unwrap_or(at),
         audio_index: choice.audio_index,
         subtitle_index: play::protocol_subtitle_index(version, choice.subtitle_index),
         title: Some(title.clone()),

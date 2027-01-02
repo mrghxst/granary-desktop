@@ -289,8 +289,8 @@ export default function Home() {
               one on the release page.
             </p>
             <p>
-              nuaro used to be called Granary. Version 3.12 still has the old
-              name and icon.
+              nuaro used to be called Granary. The installer file still has the
+              old name.
             </p>
             <Link href="/docs/installation">Setup guide</Link>
           </div>

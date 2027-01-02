@@ -34,8 +34,8 @@ nuaro plays films, series, audiobooks and books from your own
 and for a PC connected to a TV.
 
 > [!NOTE]
-> nuaro used to be called Granary. Version 3.12 still has the old name and icon, and so has the installer file. Settings,
-> sign-ins and updates keep working.
+> nuaro used to be called Granary. The installer file and the program folder still have the old name. Settings, sign-ins
+> and updates keep working.
 
 [![TV mode with large posters and one selected by the controller](site/public/screens/tv.webp)](site/public/screens/tv.webp)
 

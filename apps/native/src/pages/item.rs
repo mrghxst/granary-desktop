@@ -902,6 +902,7 @@ fn episodes(w: &AppWindow, list: &[Episode]) {
         PAGE.with(|pg| pg.borrow_mut().episodes = Some(model.clone()));
         model
     };
+    show_stop(w, &model);
     let scale = ctx().scale();
     let (pw, ph) = ((176.0 * scale) as u32, (99.0 * scale) as u32);
     for (i, r) in refs.into_iter().enumerate() {
@@ -1175,6 +1176,22 @@ fn similar(w: &AppWindow, id: &str) {
     );
 }
 
+/// Where the viewer stopped in a season: the furthest episode they started, or the one after it once it is watched.
+/// `None` for a season not begun, and for one watched to its end.
+fn stopped_at(episodes: &[(bool, f32)]) -> Option<usize> {
+    let far = episodes
+        .iter()
+        .rposition(|(played, progress)| *played || *progress > 0.0)?;
+    let here = far + usize::from(episodes[far].0);
+    (here < episodes.len()).then_some(here)
+}
+
+fn show_stop(w: &AppWindow, model: &VecModel<EpisodeRow>) {
+    let rows: Vec<_> = model.iter().map(|e| (e.played, e.progress)).collect();
+    w.global::<Item>()
+        .set_episode_here(stopped_at(&rows).map_or(-1, |i| i as i32));
+}
+
 fn mark_rows(model: &VecModel<EpisodeRow>, id: &str, all: bool, on: bool) -> Vec<(String, bool, f32)> {
     let mut previous = Vec::new();
     for (i, mut row) in model.iter().enumerate() {
@@ -1203,7 +1220,13 @@ pub(super) fn mark_watched(w: &AppWindow, id: String, on: bool) {
     if detail {
         p.set_watched(on);
     }
-    let previous = rows.map(|m| mark_rows(&m, &id, detail, on)).unwrap_or_default();
+    let previous = rows
+        .map(|m| {
+            let previous = mark_rows(&m, &id, detail, on);
+            show_stop(w, &m);
+            previous
+        })
+        .unwrap_or_default();
     crate::app::spawn_session(
         crate::catalog::catalog_set_flag(ctx().state(), ctx().server(), id.clone(), UserFlag::Watched, on),
         move |w, result| {
@@ -1225,6 +1248,7 @@ pub(super) fn mark_watched(w: &AppWindow, id: String, on: bool) {
                                 m.set_row_data(i, row);
                             }
                         }
+                        show_stop(w, m);
                     }
                 });
                 toast_error(&e);
@@ -1462,6 +1486,21 @@ pub fn wire(w: &AppWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_season_line_stops_where_the_viewer_did() {
+        let (seen, new) = ((true, 0.0), (false, 0.0));
+        assert_eq!(stopped_at(&[new, new]), None, "not begun");
+        assert_eq!(stopped_at(&[seen, (false, 0.4), new]), Some(1));
+        assert_eq!(stopped_at(&[seen, seen, new]), Some(2), "the next one");
+        assert_eq!(
+            stopped_at(&[seen, new, seen, new]),
+            Some(3),
+            "a skipped episode is no second stop"
+        );
+        assert_eq!(stopped_at(&[new, seen]), None, "watched to its end");
+        assert_eq!(stopped_at(&[]), None);
+    }
 
     #[test]
     fn episode_actions_follow_watch_state_and_only_update_the_target() {

@@ -6,10 +6,10 @@ have been public on the website and in the source since 2 January 2027. The addr
 
 ## Done
 
-Name and icon in the app, the German texts, file properties, website, docs, README and comments. The window title and its
-lookup in `single.rs` changed together.
+Name and icon in the app, the German texts, file properties, the installer's own texts, website, docs, README and comments. The window title and its
+lookup in `single.rs` changed together. 4.0.0 will be the first release with them.
 
-## Waits for the release that renames the program (planned: 4.0.0)
+## Has to change together, in 4.0.0
 
 Changing one of these alone loses a user's settings or sign-in, or stops their updates.
 

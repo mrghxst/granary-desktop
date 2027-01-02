@@ -11,6 +11,8 @@ use std::time::Duration;
 static ON: AtomicBool = AtomicBool::new(false);
 /// The last input came from a controller; moving the mouse ends it.
 static PAD: AtomicBool = AtomicBool::new(false);
+/// The last input was a finger on the screen.
+static TOUCH: AtomicBool = AtomicBool::new(false);
 /// The interface was enlarged at least once: from then on its scale is ours to keep right.
 static SCALED: AtomicBool = AtomicBool::new(false);
 
@@ -79,6 +81,15 @@ pub fn fit(w: &slint::Window) {
     w.request_redraw();
 }
 
+/// A finger cannot point: what waits for the mouse shows all the time.
+fn touch(on: bool) {
+    if TOUCH.swap(on, Relaxed) != on
+        && let Some(main) = crate::app::ctx().win.upgrade()
+    {
+        main.global::<crate::CardActions>().set_touch(on);
+    }
+}
+
 /// Window events both windows share: the scale, the mouse taking over again, and a remote's Back key.
 pub fn window_event(w: &slint::Window, event: &slint::winit_030::winit::event::WindowEvent, back: fn()) -> bool {
     use slint::winit_030::WinitWindowAccessor;
@@ -92,6 +103,9 @@ pub fn window_event(w: &slint::Window, event: &slint::winit_030::winit::event::W
             // Windows also reports a move when only the content under a resting mouse changes.
             let old = MOUSE.with(|m| m.replace(Some((position.x, position.y))));
             let moved = old.is_some_and(|(x, y)| (x - position.x).abs() + (y - position.y).abs() > 2.0);
+            if moved {
+                touch(false);
+            }
             if moved && PAD.swap(false, Relaxed) {
                 w.with_winit_window(|w| w.set_cursor_visible(true));
                 if let Some(main) = crate::app::ctx().win.upgrade() {
@@ -99,6 +113,7 @@ pub fn window_event(w: &slint::Window, event: &slint::winit_030::winit::event::W
                 }
             }
         }
+        Event::Touch(_) => touch(true),
         Event::KeyboardInput { event, .. } if event.logical_key == WinKey::Named(NamedKey::BrowserBack) => {
             if event.state == ElementState::Pressed {
                 back();

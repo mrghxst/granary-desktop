@@ -695,12 +695,8 @@ msgid "Add server"
 msgstr "Server hinzufügen"
 
 #: apps/native/ui/pages/connect.slint
-msgid "Add your Silo server by its address (for example https://media.example.com)."
-msgstr "Füge deinen Silo-Server mit seiner Adresse hinzu (zum Beispiel https://media.example.com)."
-
-#: apps/native/ui/pages/connect.slint
-msgid "Browse your libraries and play: video runs in the native player with HDR and refresh-rate matching for your monitor."
-msgstr "Durchsuche deine Mediatheken und spiele ab: Videos laufen im nativen Player mit HDR und Bildwiederholrate passend zu deinem Monitor."
+msgid "Add your Silo server by its address, then sign in and pick your profile."
+msgstr "Füge deinen Silo-Server mit seiner Adresse hinzu, melde dich an und wähle dein Profil."
 
 #: apps/native/ui/pages/connect.slint
 msgid "Cancel"
@@ -773,14 +769,6 @@ msgstr "Einstellungen"
 #: apps/native/ui/pages/connect.slint
 msgid "Sign in"
 msgstr "Anmelden"
-
-#: apps/native/ui/pages/connect.slint
-msgid "Sign in and pick your profile."
-msgstr "Melde dich an und wähle dein Profil."
-
-#: apps/native/ui/pages/connect.slint
-msgid "Sign in to {}"
-msgstr "Bei {} anmelden"
 
 #: apps/native/ui/pages/connect.slint
 msgid "Sign out"
@@ -3027,10 +3015,6 @@ msgstr "Du bist offenbar offline."
 msgid "Server unreachable. Showing cached content where available."
 msgstr "Server nicht erreichbar. Zwischengespeicherte Inhalte werden angezeigt, sofern verfügbar."
 
-#: apps/native/ui/pages/connect.slint
-msgid "Get started"
-msgstr "Erste Schritte"
-
 msgid "Update channel"
 msgstr "Update-Kanal"
 
@@ -3081,10 +3065,6 @@ msgstr "Zur Fußnote"
 
 msgid "On"
 msgstr "An"
-
-#: apps/native/ui/player.slint
-msgid "PREPARING PLAYBACK"
-msgstr "WIEDERGABE WIRD VORBEREITET"
 
 msgid "{0} {1}"
 msgstr "{0}. {1}"

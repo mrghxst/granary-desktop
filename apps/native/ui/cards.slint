@@ -23,6 +23,8 @@ export global CardActions {
     in-out property <bool> show-tags: false;
     // The Home banner and a title's artwork fill the page's width instead of a framed box.
     in property <bool> edge-artwork;
+    // The last input was a finger: nothing can be pointed at, so nothing may wait for it.
+    in property <bool> touch;
 }
 
 // One quality tag on a poster: small, bold, upper case on a dark plate.
@@ -348,7 +350,7 @@ export component PosterCard inherits Pressable {
                 }
                 if card.progress > 0: Bar {
                     x: 8px;
-                    y: parent.height - 12px;
+                    y: parent.height - 14px;
                     width: parent.width - 16px;
                     value: card.progress;
                 }
@@ -438,8 +440,8 @@ export component RowsPlaceholder inherits VerticalLayout {
 }
 
 // A titled horizontal row: wheel, drag, Tab or the arrow buttons scroll it. The title opens the full list when the
-// row has one (`link`), as the web app's "explore all".
-export component MediaRow inherits VerticalLayout {
+// row has one (`link`), as the web app's "explore all". Link and arrows show on the row in use only.
+export component MediaRow inherits TouchArea {
     in property <Section> section;
     in property <bool> lazy;
     callback request-art(int, int);
@@ -457,108 +459,120 @@ export component MediaRow inherits VerticalLayout {
     callback open-all(Section);
     // Smooth animation applies only to arrow-button paging; dragging stays 1:1 with the pointer.
     property <bool> smooth: false;
-    spacing: 10px;
+    // The card with the keyboard focus.
+    property <int> focused: -1;
+    property <bool> in-use: root.has-hover || root.focused >= 0 || title.has-focus || CardActions.touch;
     accessible-role: list;
     accessible-label: section.title;
 
-    HorizontalLayout {
-        height: 40px;
-        spacing: 8px;
-        title := Pressable {
-            enabled: section.link;
-            cursor: section.link ? MouseCursor.pointer : MouseCursor.default;
-            label: section.link ? @tr("{} – explore all", section.title) : section.title;
-            horizontal-stretch: 0;
-            min-width: min(title-row.preferred-width, max(100px, root.width - 112px));
-            clicked => { root.open-all(section); }
-            title-row := HorizontalLayout {
-                spacing: 8px;
-                Text {
-                    text: section.title;
-                    overflow: elide;
-                    font-size: Theme.text-lg;
-                    font-weight: 700;
-                    letter-spacing: -0.25px;
-                    color: Theme.foreground;
-                    vertical-alignment: center;
-                }
-                if section.link: Rectangle {
-                    width: explore.preferred-width + 6px;
-                    explore := HorizontalLayout {
-                        spacing: 2px;
-                        Text {
-                            text: @tr("Explore all");
-                            font-size: Theme.text-xs;
-                            font-weight: 600;
-                            color: title.hovered ? Theme.foreground : Theme.muted-foreground;
-                            vertical-alignment: center;
-                            animate color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
-                        }
-                        Icon {
-                            y: (parent.height - self.height) / 2;
-                            source: Icons.chevron-right;
-                            size: 15px;
-                            tint: title.hovered ? Theme.foreground : Theme.muted-foreground;
+    VerticalLayout {
+        spacing: 10px;
+        HorizontalLayout {
+            height: 40px;
+            spacing: 8px;
+            title := Pressable {
+                enabled: section.link;
+                cursor: section.link ? MouseCursor.pointer : MouseCursor.default;
+                label: section.link ? @tr("{} – explore all", section.title) : section.title;
+                horizontal-stretch: 0;
+                min-width: min(title-row.preferred-width, max(100px, root.width - 112px));
+                clicked => { root.open-all(section); }
+                title-row := HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: section.title;
+                        overflow: elide;
+                        font-size: Theme.text-lg;
+                        font-weight: 700;
+                        letter-spacing: -0.25px;
+                        color: Theme.foreground;
+                        vertical-alignment: center;
+                    }
+                    if section.link: Rectangle {
+                        width: explore.preferred-width + 6px;
+                        opacity: root.in-use ? 1 : 0;
+                        animate opacity { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
+                        explore := HorizontalLayout {
+                            spacing: 2px;
+                            Text {
+                                text: @tr("Explore all");
+                                font-size: Theme.text-xs;
+                                font-weight: 600;
+                                color: title.hovered ? Theme.foreground : Theme.muted-foreground;
+                                vertical-alignment: center;
+                                animate color { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
+                            }
+                            Icon {
+                                y: (parent.height - self.height) / 2;
+                                source: Icons.chevron-right;
+                                size: 15px;
+                                tint: title.hovered ? Theme.foreground : Theme.muted-foreground;
+                            }
                         }
                     }
                 }
+                FocusRing {
+                    target-width: parent.width;
+                    target-height: parent.height;
+                    shown: title.has-focus;
+                }
             }
-            FocusRing {
-                target-width: parent.width;
-                target-height: parent.height;
-                shown: title.has-focus;
+            Rectangle {
+                horizontal-stretch: 1;
             }
-        }
-        Rectangle {
-            horizontal-stretch: 1;
-        }
-        if flick.content-width > flick.width + 1px: IconButton {
-            icon: Icons.chevron-left;
-            size: 40px;
-            icon-size: 23px;
-            tint: Theme.foreground;
-            filled: true;
-            label: @tr("Scroll left");
-            // For the mouse: moving through the cards scrolls the row.
-            focus-on-tab-navigation: false;
-            enabled: flick.content-x < 0;
-            clicked => {
-                root.smooth = true;
-                flick.content-x = min(0px, flick.content-x + flick.width * 0.85);
+            if flick.content-width > flick.width + 1px: IconButton {
+                icon: Icons.chevron-left;
+                size: 40px;
+                icon-size: 23px;
+                tint: Theme.foreground;
+                filled: true;
+                opacity: root.in-use ? 1 : 0;
+                animate opacity { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
+                label: @tr("Scroll left");
+                // For the mouse: moving through the cards scrolls the row.
+                focus-on-tab-navigation: false;
+                enabled: flick.content-x < 0;
+                clicked => {
+                    root.smooth = true;
+                    flick.content-x = min(0px, flick.content-x + flick.width * 0.85);
+                }
             }
-        }
-        if flick.content-width > flick.width + 1px: IconButton {
-            icon: Icons.chevron-right;
-            size: 40px;
-            icon-size: 23px;
-            tint: Theme.foreground;
-            filled: true;
-            label: @tr("Scroll right");
-            focus-on-tab-navigation: false;
-            enabled: flick.content-x > flick.width - flick.content-width;
-            clicked => {
-                root.smooth = true;
-                flick.content-x = max(flick.width - flick.content-width, flick.content-x - flick.width * 0.85);
-            }
-        }
-    }
-    flick := Flickable {
-        height: cards.preferred-height + 4px;
-        content-width: cards.preferred-width;
-        interactive: true;
-        animate content-x { duration: root.smooth && !Theme.reduce-motion ? 240ms : 0ms; easing: cubic-bezier(0.2, 0, 0, 1); }
-        // A vertical wheel over the row still scrolls the page; a horizontal wheel or trackpad swipe scrolls the row.
-        cards := HorizontalLayout {
-            y: 0;
-            spacing: 16px;
-            // Keep shelf geometry and scroll offsets stable. Only instantiate the heavy
-            // menus, badges and images inside the same overscan range as artwork.
-            for c[i] in section.cards: PosterCard {
-                card: c;
-                materialized: !root.lazy || (root.nearby && i >= root.first && i < root.first + root.count);
+            if flick.content-width > flick.width + 1px: IconButton {
+                icon: Icons.chevron-right;
+                size: 40px;
+                icon-size: 23px;
+                tint: Theme.foreground;
+                filled: true;
+                opacity: root.in-use ? 1 : 0;
+                animate opacity { duration: Theme.pace; easing: cubic-bezier(0.2, 0, 0, 1); }
+                label: @tr("Scroll right");
+                focus-on-tab-navigation: false;
+                enabled: flick.content-x > flick.width - flick.content-width;
+                clicked => {
+                    root.smooth = true;
+                    flick.content-x = max(flick.width - flick.content-width, flick.content-x - flick.width * 0.85);
+                }
             }
         }
-        flicked => { root.smooth = false; }
+        flick := Flickable {
+            height: cards.preferred-height + 4px;
+            content-width: cards.preferred-width;
+            interactive: true;
+            animate content-x { duration: root.smooth && !Theme.reduce-motion ? 240ms : 0ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+            // A vertical wheel over the row still scrolls the page; a horizontal wheel or trackpad swipe scrolls the row.
+            cards := HorizontalLayout {
+                y: 0;
+                spacing: 16px;
+                // Keep shelf geometry and scroll offsets stable. Only instantiate the heavy
+                // menus, badges and images inside the same overscan range as artwork.
+                for c[i] in section.cards: PosterCard {
+                    card: c;
+                    changed has-focus => { root.focused = self.has-focus ? i : root.focused == i ? -1 : root.focused; }
+                    materialized: !root.lazy || (root.nearby && i >= root.first && i < root.first + root.count);
+                }
+            }
+            flicked => { root.smooth = false; }
+        }
     }
 }
 
