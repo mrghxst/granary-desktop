@@ -9,35 +9,42 @@
 - Lay the grid over the finished drawing before showing it. An edge that runs between two grid lines means the unit or the shape is
   wrong.
 - A shape that points somewhere moves half a unit towards its tip. Centred by numbers, it looks too far back.
-- At most one off-white part. Other parts use colours from `DESIGN.md`, mostly `border-strong`.
+- At most one off-white part. The rest uses colours from `DESIGN.md`. The main shape needs a contrast of 3 to 1 with the tile: `wordmark`
+  has it, `border-strong` does not and looks switched off on a taskbar.
+- A bright dot sits inside the line with a rim of an eighth of its width, like the knob in the app's switch. Laid over the end of a
+  line at full width, it leaves two corners beside it and looks stuck on.
 
 ## Small sizes are drawn, not scaled
 
-Windows shows 16, 24 and 32 px far more often than 256. Draw 16, 24, 32, 48 and 64 on whole pixels, each on its own.
+Windows shows 16, 24 and 32 px far more often than 256. Put 16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96 and 256 into the `.ico`
+(the sizes of the title bar and the taskbar at every screen scaling), each drawn on whole pixels.
 
 - The unit is a whole number of pixels, and the mark fills a little more of the tile than at full size: for a mark 4 units wide that is
   3 px at 16, 4 at 24, 5 at 32, 7 at 48 and 9 at 64. Parts that no longer fit are left out, never drawn thinner.
-- Greys get lighter as the icon gets smaller, or they vanish on a dark taskbar. The hairline stays 1 real pixel.
+- Up to 40 px the tile's hairline is `border-strong`, or the tile melts into a dark taskbar. It stays 1 real pixel at every size.
+- Below 40 px the rim around the dot goes, and the dot is as wide as the line.
 - Zoom in by a whole number to check. Blurred edges mean a coordinate is off the pixel grid.
 
 ## One colour
 
-Every mark also needs a version in plain black and plain white. Where two parts only differ by shade, cut a gap of a quarter of the
-line width between them, following the shape of the brighter part.
+Every mark also needs a version in plain black and plain white. Where two parts only differ by shade, the brighter one becomes a hole.
 
 ## Check before showing
 
 - On a dark and a light taskbar at 24 px, next to ordinary Windows icons.
 - Next to the closest competing apps. Name and icon together must not read as theirs.
 - Beside the wordmark, and in the website header at 38 px.
-- Before it becomes final: a search for similar logos, above all in media software.
+- Before it becomes final: a comparison by picture with the public logo sets (Simple Icons, Arcticons, Dashboard Icons) and by eye with
+  the closest hits. Uploading an unpublished mark to a search site needs the owner's yes.
+- A fresh look: a subagent that is told nothing sees the icon and says what it reads, what it resembles and what looks wrong. For a
+  choice between variants, two of them rank unlabelled pictures. They found three flaws the author had stopped seeing.
 - No "Silo" and nothing that looks like a server's own logo (rule 7 in `CLAUDE.md`).
 
 ## Where an icon lives
 
 Change all of them together:
 
-- `apps/native/granary.ico`: 16, 24, 32, 48, 64 and 256 px, for the program and the installer
+- `apps/native/granary.ico`: the program and the installer
 - `apps/native/ui/granary.png`: the window icon
 - `site/public/icon.svg`: website, docs and README
 - `site/public/og.jpg`: the picture shown with shared links
