@@ -3,6 +3,14 @@
 All notable changes to Granary. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- On some AMD graphics chips the player controls turned into a black sheet over the video after going fullscreen or
+  jumping, until Granary was restarted. That should no longer happen
+  ([#3](https://github.com/mrghxst/granary-desktop/issues/3)).
+
 ## [3.11.0] - 2026-12-30
 
 ### Added

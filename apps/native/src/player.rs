@@ -301,6 +301,15 @@ pub fn create(main: &AppWindow) -> Result<Player, Box<dyn std::error::Error>> {
     main.global::<PlayerGlobal>().on_stop(cancel_launch);
     let w = PlayerWindow::new()?;
     wire(&w);
+    // Setup runs once the window exists and before its first frame. The software renderer has no such step and needs none.
+    let weak = w.as_weak();
+    let _ = w.window().set_rendering_notifier(move |state, _| {
+        if matches!(state, slint::RenderingState::RenderingSetup)
+            && let Some(h) = weak.upgrade().and_then(|w| crate::app::hwnd_of(w.window()))
+        {
+            crate::window::keep_see_through(h);
+        }
+    });
     w.show()?;
     // winit makes the HWND once the event loop runs: wait for it, then hand the window to the host modules.
     let weak = w.as_weak();

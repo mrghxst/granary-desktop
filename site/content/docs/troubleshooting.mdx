@@ -26,6 +26,19 @@ stay.
   server; Granary does not skip the check.
 - When the connection drops, Granary shows an offline banner and reloads by itself once the server is back.
 
+## The video is black but the sound and the controls work
+
+Update Granary first. If the picture is still black, the graphics driver may be drawing the player controls as a solid
+sheet over the video. Close Granary and run this in PowerShell to let the processor draw the interface:
+
+```powershell
+[Environment]::SetEnvironmentVariable("GRANARY_RENDERER", "software", "User")
+```
+
+Then start Granary again. The video itself still plays on the graphics chip. To undo it, run the same line with `$null`
+in place of `"software"`. Please also [open an issue](https://github.com/mrghxst/granary-desktop/issues) with the name of
+your graphics chip and its driver version.
+
 ## The picture looks washed out or too dark
 
 - Open Statistics (`i`) and check the HDR format and the display mode.

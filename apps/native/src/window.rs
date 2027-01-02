@@ -617,6 +617,23 @@ pub fn attach_overlay(overlay: isize) {
     fit_overlay();
 }
 
+/// Mark the controls window as layered before its first frame. A graphics driver cannot see that a window is meant to be
+/// see-through, and may present OpenGL in a way where Windows ignores its transparency: the controls then cover the
+/// video in black (seen on AMD). The layered style keeps drivers off that path.
+pub fn keep_see_through(overlay: isize) {
+    let o = hwnd(overlay);
+    // SAFETY: our own window on the UI thread.
+    unsafe {
+        let _ = SetWindowSubclass(o, Some(overlay_proc), 8, 0);
+        let ex = GetWindowLongPtrW(o, GWL_EXSTYLE);
+        SetWindowLongPtrW(o, GWL_EXSTYLE, ex | WS_EX_LAYERED.0 as isize);
+        // 255: only the alpha of each pixel counts.
+        if let Err(e) = SetLayeredWindowAttributes(o, COLORREF(0), 255, LWA_ALPHA) {
+            tracing::warn!(error = %e, "player controls window could not be made layered");
+        }
+    }
+}
+
 /// Over the opaque parts of the controls (the menus) the overlay gets clicks without the pointer moves before them,
 /// and winit places a click at the last move: give it the click's own position first.
 unsafe extern "system" fn overlay_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _id: usize, _d: usize) -> LRESULT {
@@ -627,8 +644,16 @@ unsafe extern "system" fn overlay_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         // SAFETY: the next handler (winit) with a move to the position Windows gives for this click.
         unsafe { DefSubclassProc(h, WM_MOUSEMOVE, wp, lp) };
     }
-    // SAFETY: next handler in the chain (winit).
-    unsafe { DefSubclassProc(h, msg, wp, lp) }
+    // SAFETY: next handler in the chain (winit); lParam is STYLESTRUCT for WM_STYLECHANGING.
+    unsafe {
+        let r = DefSubclassProc(h, msg, wp, lp);
+        // winit writes all styles anew when it shows the window: a layered one stays layered.
+        if msg == WM_STYLECHANGING && wp.0 as i32 == GWL_EXSTYLE.0 {
+            let style = &mut *(lp.0 as *mut STYLESTRUCT);
+            style.styleNew |= style.styleOld & WS_EX_LAYERED.0;
+        }
+        r
+    }
 }
 
 /// The main window, as the host modules address it (`get_webview_window("main")` in the Tauri app).
@@ -811,4 +836,38 @@ fn on_ui(f: impl FnOnce() + Send + 'static) -> Result<(), Error> {
     .map_err(|e| Error(e.to_string()))?;
     rx.recv_timeout(std::time::Duration::from_secs(5))
         .map_err(|_| Error("UI thread did not answer".into()))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use windows::core::w;
+
+    #[test]
+    fn the_controls_window_stays_layered_when_its_styles_are_rewritten() {
+        // SAFETY: a hidden window of a system class, made, used and destroyed on this thread.
+        unsafe {
+            let h = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("STATIC"),
+                None,
+                WS_POPUP,
+                0,
+                0,
+                10,
+                10,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            keep_see_through(h.0 as isize);
+            SetWindowLongPtrW(h, GWL_EXSTYLE, WS_EX_TOOLWINDOW.0 as isize);
+            let ex = GetWindowLongPtrW(h, GWL_EXSTYLE) as u32;
+            let _ = DestroyWindow(h);
+            assert_eq!(ex, (WS_EX_TOOLWINDOW | WS_EX_LAYERED).0);
+        }
+    }
 }
