@@ -55,10 +55,7 @@ pub struct BookInfo {
 }
 
 fn unsupported() -> CommandError {
-    CommandError::plain(
-        "unsupported_book",
-        "this book format cannot be opened in nuaro".into(),
-    )
+    CommandError::plain("unsupported_book", "this book format cannot be opened in nuaro".into())
 }
 
 pub(crate) fn is_image(name: &str) -> bool {

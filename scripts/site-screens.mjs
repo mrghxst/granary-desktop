@@ -33,7 +33,7 @@ function encode(name, ...args) {
       "-c:v",
       "libwebp",
       "-quality",
-      name.startsWith("scene-") ? "82" : "93",
+      "82",
       output + "/" + name + ".webp",
     ],
     { stdio: "inherit" },
@@ -63,7 +63,7 @@ for (const name of ["player", "subtitles"]) {
     "-i",
     "target/site-shots/" + name + ".png",
     "-filter_complex",
-    "[0]scale=1440:810[frame];[frame][1]overlay=format=rgb",
+    "[0]scale=2880:1620[frame];[frame][1]overlay=format=rgb",
   );
 }
 [6, 4, 3].forEach((id, index) =>

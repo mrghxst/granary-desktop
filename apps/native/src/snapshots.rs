@@ -1152,9 +1152,14 @@ fn render_site() {
         )
         .unwrap();
     };
+    // Twice the size: the website shows them at full width.
+    let size = |win: &slint::Window, width: f32, height: f32| {
+        win.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 2. });
+        win.set_size(slint::LogicalSize::new(width, height));
+    };
     let ui = AppWindow::new().unwrap();
     ui.show().unwrap();
-    ui.window().set_size(slint::PhysicalSize::new(1440, 900));
+    size(ui.window(), 1440., 900.);
     ui.global::<Theme>().set_reduce_motion(true);
     let n = ui.global::<Nav>();
     n.set_signed_in(true);
@@ -1237,26 +1242,18 @@ fn render_site() {
         shelf("Hidden Gems", &[5, 11, 4, 9, 10, 8, 2], false),
     ])));
     save(ui.window(), "home");
-    // The themes page shows these at full width, so they are drawn at twice the size.
-    let scale = |factor: f32| {
-        ui.window()
-            .dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: factor });
-        ui.window().set_size(slint::LogicalSize::new(1440., 900.));
-    };
-    scale(2.);
     for id in crate::themes::IDS {
         crate::themes::apply(&ui.global::<Theme>(), id);
         save(ui.window(), &format!("theme-{id}"));
     }
     crate::themes::apply(&ui.global::<Theme>(), crate::themes::IDS[0]);
-    scale(1.);
     ui.global::<CardActions>().set_edge_artwork(true);
     save(ui.window(), "home-edge");
     h.set_hero_backdrop(white());
     save(ui.window(), "home-edge-white");
-    ui.window().set_size(slint::PhysicalSize::new(960, 600));
+    size(ui.window(), 960., 600.);
     save(ui.window(), "home-edge-small");
-    ui.window().set_size(slint::PhysicalSize::new(1440, 900));
+    size(ui.window(), 1440., 900.);
     h.set_hero_backdrop(art("backdrop-m4"));
     ui.global::<CardActions>().set_edge_artwork(false);
     let grid = ui.global::<Browse>();
@@ -1309,9 +1306,9 @@ fn render_site() {
     save(ui.window(), "detail-edge");
     i.set_backdrop(white());
     save(ui.window(), "detail-edge-white");
-    ui.window().set_size(slint::PhysicalSize::new(960, 600));
+    size(ui.window(), 960., 600.);
     save(ui.window(), "detail-edge-small");
-    ui.window().set_size(slint::PhysicalSize::new(1440, 900));
+    size(ui.window(), 1440., 900.);
     ui.global::<CardActions>().set_edge_artwork(false);
     n.set_signed_in(false);
     n.set_page("settings".into());
@@ -1373,8 +1370,8 @@ fn render_site() {
     {
         use slint::platform::{Key, WindowEvent};
         let window = ui.window();
-        window.set_size(slint::PhysicalSize::new(1440, 810));
-        window.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 1.125 });
+        window.set_size(slint::PhysicalSize::new(2880, 1620));
+        window.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 2.25 });
         window.dispatch_event(WindowEvent::Resized {
             size: slint::LogicalSize::new(1280., 720.),
         });
@@ -1393,7 +1390,7 @@ fn render_site() {
     ui.hide().unwrap();
     let video = PlayerWindow::new().unwrap();
     video.show().unwrap();
-    video.window().set_size(slint::PhysicalSize::new(1440, 810));
+    size(video.window(), 1440., 810.);
     video.global::<Theme>().set_reduce_motion(true);
     video.global::<ChoiceSearch>().on_filtered(crate::pages::filter_choices);
     let p = video.global::<Player>();
